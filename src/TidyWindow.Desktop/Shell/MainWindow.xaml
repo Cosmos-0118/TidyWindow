@@ -130,8 +130,8 @@
        <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Configure your terminal">
         <TextBlock Text="Configure your terminal" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
        </RadioButton>
-       <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Health">
-        <TextBlock Text="Health" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="System info">
+        <TextBlock Text="System info" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
        </RadioButton>
       </StackPanel>
      </Grid>

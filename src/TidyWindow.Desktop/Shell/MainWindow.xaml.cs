@@ -700,7 +700,8 @@ public sealed partial class MainWindow : Window
         TerminalScroll.Visibility = tab == "Terminal" ? Visibility.Visible : Visibility.Collapsed;
         HealthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;
         OverviewRefresh.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
-        if (tab == "Health") health.ShowDevices();
+        // The first time Health opens it reads this PC; after that it shows what was read until Refresh. Nothing reads on a timer.
+        if (tab == "Health") { health.ShowDevices(); Run(health.EnsureLoadedAsync, "reading this PC's details"); }
         if (tab == "Terminal" && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
     }
 

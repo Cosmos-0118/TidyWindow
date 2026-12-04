@@ -3,6 +3,41 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
+/// <summary>One label and its value in a details card. Every row but the first has a hairline above it; codes (builds, addresses, versions) read in a monospace face.</summary>
+public sealed class HealthFactRow(string label, string value, bool code, bool first)
+{
+    public string Label => label;
+    public string Value => value;
+    public bool IsCode => code;
+    public Visibility CodeVisibility => code ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PlainVisibility => code ? Visibility.Collapsed : Visibility.Visible;
+    public Thickness Divider => first ? new Thickness(0) : new Thickness(0, 1, 0, 0);
+
+    public static IReadOnlyList<HealthFactRow> From(IEnumerable<HealthFact> facts) => facts.Select((x, i) => new HealthFactRow(x.Label, x.Value, x.IsCode, i == 0)).ToList();
+
+    /// <summary>The fact at a column, or null for an empty column.</summary>
+    public static HealthFactRow? At(IReadOnlyList<HealthFactRow> facts, int index) => index < facts.Count ? facts[index] : null;
+}
+
+/// <summary>A word in the PC header with a dot for its state: "UEFI", "Secure Boot", "TPM 2.0".</summary>
+public sealed class HealthChipRow(SecurityChip chip)
+{
+    public string Text => chip.Text;
+    public Visibility GoodVisibility => chip.Tone == HealthTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility WarnVisibility => chip.Tone == HealthTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MutedVisibility => chip.Tone == HealthTone.Neutral ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// <summary>One of the four headline numbers under the PC's name.</summary>
+public sealed class QuickSpecRow(QuickSpec spec)
+{
+    public string Label => spec.Label;
+    public string Value => spec.Value;
+    public string Note => spec.Note;
+    public Visibility NoteVisibility => spec.Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string AutomationName => $"{spec.Label}: {spec.Value}" + (spec.Note.Length > 0 ? $", {spec.Note}" : "");
+}
+
 /// <summary>One battery in the details view: the answer first, then the facts behind it.</summary>
 public sealed class BatteryDetailRow(BatteryReading reading, int number, int total) : ObservableState
 {
@@ -10,7 +45,8 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
 
     public string Title => total > 1 ? $"Battery {number} of {total}" : "Battery";
     public Visibility TitleVisibility => total > 1 ? Visibility.Visible : Visibility.Collapsed;
-    public string Headline => Reading.HealthPercent is { } percent ? $"{HealthViewModel.Whole(percent)}% · {HealthViewModel.GradeWord(Reading.Grade)}" : "Health unknown";
+    public string Headline => Reading.HealthPercent is { } percent ? $"{HealthViewModel.Whole(percent)}% of its original capacity" : "Health unknown";
+    public string StatusWord => HealthViewModel.GradeWord(Reading.Grade);
     public string Subline => Reading.Grade switch
     {
         BatteryGrade.Good => "This battery still holds most of the charge it had when it was new.",
@@ -20,27 +56,30 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
     };
     public Visibility GoodVisibility => Reading.Grade == BatteryGrade.Good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WarnVisibility => Reading.Grade is BatteryGrade.Fair or BatteryGrade.Worn ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility NeutralVisibility => Reading.Grade == BatteryGrade.Unknown ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MutedVisibility => Reading.Grade == BatteryGrade.Unknown ? Visibility.Visible : Visibility.Collapsed;
+    public bool IsWarn => Reading.Grade is BatteryGrade.Fair or BatteryGrade.Worn;
     public double Percent => Reading.HealthPercent ?? 0;
+    public string PercentLabel => Reading.HealthPercent is { } percent ? $"{HealthViewModel.Whole(percent)}%" : "";
+    public string BarLabel => $"Health compared with when it was new ({StatusWord})";
     public Visibility BarVisibility => Reading.HealthPercent is null ? Visibility.Collapsed : Visibility.Visible;
 
-    public IReadOnlyList<StartupFact> Facts { get; } = BuildFacts(reading);
+    public IReadOnlyList<HealthFactRow> Facts { get; } = BuildFacts(reading);
 
-    private static List<StartupFact> BuildFacts(BatteryReading r)
+    private static IReadOnlyList<HealthFactRow> BuildFacts(BatteryReading r)
     {
         string Capacity(long value) => value <= 0 ? "Not reported" : r.Relative ? $"{value:N0} (the battery's own units)" : $"{value:N0} mWh";
-        var facts = new List<StartupFact>
+        var facts = new List<HealthFact>
         {
-            new("Full charge", Capacity(r.FullChargeCapacity), false),
-            new("Design capacity", Capacity(r.DesignCapacity), false)
+            new("Full charge", Capacity(r.FullChargeCapacity)),
+            new("Design capacity", Capacity(r.DesignCapacity))
         };
         if (r is { HealthPercent: not null, WornCapacity: { } worn, WearPercent: { } wear })
-            facts.Add(new("Lost to wear", (r.Relative ? $"{worn:N0}" : $"{worn:N0} mWh") + $" · {wear:0.#}% of the original", false));
-        facts.Add(new("Cycle count", r.CycleCount is { } cycles ? $"{cycles:N0}" : "Not reported", false));
-        if (r.Chemistry.Length > 0) facts.Add(new("Chemistry", r.Chemistry, false));
-        if (r.Manufacturer.Length > 0) facts.Add(new("Manufacturer", r.Manufacturer, false));
-        if (r.Name.Length > 0) facts.Add(new("Name", r.Name, false));
-        return facts;
+            facts.Add(new("Lost to wear", (r.Relative ? $"{worn:N0}" : $"{worn:N0} mWh") + $" ({wear:0.#}%)"));
+        facts.Add(new("Cycle count", r.CycleCount is { } cycles ? $"{cycles:N0}" : "Not reported"));
+        if (r.Chemistry.Length > 0) facts.Add(new("Chemistry", r.Chemistry));
+        if (r.Manufacturer.Length > 0) facts.Add(new("Manufacturer", r.Manufacturer));
+        if (r.Name.Length > 0) facts.Add(new("Name", r.Name));
+        return HealthFactRow.From(facts);
     }
 }
 
@@ -56,7 +95,7 @@ public sealed class BatteryDeviceRow : ObservableState
     public BatteryDeviceRow(bool present) => this.present = present;
 
     public string Title => "Battery";
-    public string Glyph => "\uE83F";
+    public bool IsPresent => present;
     public bool HasReading => readings is { Count: > 0 };
 
     private BatteryGrade Grade => BatteryReading.GradeFor(Combined);
@@ -99,6 +138,45 @@ public sealed class BatteryDeviceRow : ObservableState
     public Visibility FooterVisibility => DetailsLinkVisibility;
     public string AutomationName => HasReading && Combined is { } p ? $"Battery health {HealthViewModel.Whole(p)} percent, {StatusWord}" : "Battery health";
 
+    // ---- The card ----
+
+    /// <summary>The big number on the card: the health percentage once checked, otherwise where things stand.</summary>
+    public string Metric => !present ? "No battery" : busy && !HasReading ? "Checking…" : HasReading && Combined is { } p ? $"{HealthViewModel.Whole(p)}%"
+        : failed ? "Could not read" : HasReading ? "Health unknown" : checkedAt is null ? "Not checked" : "None found";
+    /// <summary>A plain sentence for a card with no numbers yet: not checked, failed, or no battery at all.</summary>
+    public string MetricNote => !present ? "This PC runs on mains power." : failed ? failure : !HasReading ? Summary
+        : Combined is null ? "This battery does not say how much it held when it was new." : "";
+    public Visibility MetricNoteVisibility => MetricNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BarVisibility => ResultVisibility;
+    public bool IsWarn => HasReading && Grade is BatteryGrade.Fair or BatteryGrade.Worn;
+    /// <summary>The whole card opens the details once there is a reading to show.</summary>
+    public bool CanOpen => HasReading && !busy;
+    public string CardAutomationName => $"Battery, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "") + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}."));
+
+    /// <summary>The numbers behind the percentage, as label-and-value columns.</summary>
+    public IReadOnlyList<HealthFactRow> Stats
+    {
+        get
+        {
+            if (!HasReading || Combined is null || failed) return [];
+            var usable = readings!.Where(x => x.HealthPercent is not null && !x.Relative).ToList();
+            var stats = new List<HealthFact>();
+            if (usable.Count > 0)
+            {
+                stats.Add(new("Full charge", $"{usable.Sum(x => x.FullChargeCapacity):N0} mWh"));
+                stats.Add(new("Design", $"{usable.Sum(x => x.DesignCapacity):N0} mWh"));
+            }
+            if (readings!.Count == 1 && readings[0].CycleCount is { } cycles) stats.Add(new("Cycles", $"{cycles:N0}"));
+            else if (readings!.Count > 1) stats.Add(new("Batteries", $"{readings.Count}"));
+            if (stats.Count < 3 && checkedAt is { } at) stats.Add(new("Checked", $"{at:h:mm tt}"));
+            return HealthFactRow.From(stats.Take(3));
+        }
+    }
+    public HealthFactRow? Stat1 => HealthFactRow.At(Stats, 0);
+    public HealthFactRow? Stat2 => HealthFactRow.At(Stats, 1);
+    public HealthFactRow? Stat3 => HealthFactRow.At(Stats, 2);
+    public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     public void Begin() { busy = true; Refresh(); }
 
     public void Succeed(IReadOnlyList<BatteryReading> result, DateTime at)
@@ -116,9 +194,112 @@ public sealed class BatteryDeviceRow : ObservableState
         foreach (var name in new[]
         {
             nameof(HasReading), nameof(StatusWord), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(Summary), nameof(PercentText), nameof(Percent),
-            nameof(ResultVisibility), nameof(CanCheck), nameof(ButtonText), nameof(BusyVisibility), nameof(FailedVisibility), nameof(FailureText), nameof(DetailsLinkVisibility), nameof(FooterVisibility), nameof(AutomationName)
+            nameof(ResultVisibility), nameof(CanCheck), nameof(ButtonText), nameof(BusyVisibility), nameof(FailedVisibility), nameof(FailureText), nameof(DetailsLinkVisibility), nameof(FooterVisibility), nameof(AutomationName),
+            nameof(Metric), nameof(MetricNote), nameof(MetricNoteVisibility), nameof(BarVisibility), nameof(IsWarn), nameof(CanOpen), nameof(CardAutomationName),
+            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility)
         }) Changed(name);
     }
+}
+
+/// <summary>One block of facts in a card's details: an optional heading, an optional usage bar, and the label and value rows.</summary>
+public sealed class HealthGroupRow(HealthFactGroup group)
+{
+    public string Title => group.Title;
+    public Visibility TitleVisibility => group.Title.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<HealthFactRow> Facts { get; } = HealthFactRow.From(group.Facts);
+    public double Percent => group.BarPercent ?? 0;
+    public string BarLabel => group.BarLabel;
+    public Visibility BarVisibility => group.BarPercent is null ? Visibility.Collapsed : Visibility.Visible;
+    public string PercentLabel => group.BarPercent is { } percent ? $"{HealthViewModel.Whole(percent)}%" : "";
+    /// <summary>A volume or memory over nine tenths full draws its bar in the warning colour (the label still says the number).</summary>
+    public bool IsWarn => group.BarPercent >= 90;
+    public string AutomationName => group.Title.Length > 0 ? group.Title + " facts" : "Facts";
+}
+
+/// <summary>One hardware card on the Health page, and its details. The words come from <see cref="HealthSections"/>; this only says what shows.</summary>
+public sealed class HealthSectionRow(HealthSection first) : ObservableState
+{
+    private HealthSection section = first;
+
+    public HealthSectionId Id => section.Id;
+    public string Title => section.Title;
+    public string IconKind => section.Id.ToString();
+
+    /// <summary>The word beside the title. State is always said in words, never by colour alone.</summary>
+    public string StatusWord => section.Status;
+    public string Summary => section.Summary;
+    public Visibility GoodVisibility => section.Tone == HealthTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility WarnVisibility => section.Tone == HealthTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MutedVisibility => section.Tone == HealthTone.Neutral ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BarVisibility => section.BarPercent is null ? Visibility.Collapsed : Visibility.Visible;
+    public double Percent => section.BarPercent ?? 0;
+    public string BarLabel => section.BarLabel;
+    public Visibility BarLabelVisibility => section.BarLabel.Length > 0 && section.BarPercent is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FooterVisibility => section.HasDetails ? Visibility.Visible : Visibility.Collapsed;
+    public string AutomationName => $"{Title}, {StatusWord}. {Summary}";
+    public string DetailsAutomationName => $"View details about {Title}";
+
+    // ---- The card ----
+
+    public string Metric => section.Metric;
+    public string MetricNote => section.MetricNote;
+    public Visibility MetricNoteVisibility => section.MetricNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<HealthFactRow> Stats { get; private set; } = HealthFactRow.From(first.Stats);
+    public HealthFactRow? Stat1 => HealthFactRow.At(Stats, 0);
+    public HealthFactRow? Stat2 => HealthFactRow.At(Stats, 1);
+    public HealthFactRow? Stat3 => HealthFactRow.At(Stats, 2);
+    public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public bool IsWarn => section.Tone == HealthTone.Warn;
+    /// <summary>The whole card opens the details when there are any.</summary>
+    public bool CanOpen => section.HasDetails;
+    public string CardAutomationName => $"{Title}, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "")
+        + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}.")) + (section.HasDetails ? " Opens details." : "");
+
+    public string Headline => section.Headline;
+    public string Subline => section.Subline;
+    public string Note => section.Note;
+    public Visibility NoteVisibility => section.Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<HealthGroupRow> Groups { get; private set; } = first.Groups.Select(x => new HealthGroupRow(x)).ToList();
+
+    public void Update(HealthSection next)
+    {
+        section = next;
+        Groups = next.Groups.Select(x => new HealthGroupRow(x)).ToList();
+        Stats = HealthFactRow.From(next.Stats);
+        foreach (var name in new[]
+        {
+            nameof(Title), nameof(StatusWord), nameof(Summary), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(BarVisibility), nameof(Percent),
+            nameof(BarLabel), nameof(BarLabelVisibility), nameof(FooterVisibility), nameof(AutomationName), nameof(DetailsAutomationName), nameof(Headline), nameof(Subline), nameof(Note),
+            nameof(NoteVisibility), nameof(Groups), nameof(Metric), nameof(MetricNote), nameof(MetricNoteVisibility), nameof(IsWarn), nameof(CanOpen), nameof(CardAutomationName),
+            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility)
+        }) Changed(name);
+    }
+}
+
+/// <summary>The glanceable header: which PC this is, what it runs, how it is protected, and the numbers people ask about first.</summary>
+public sealed class PcSummaryRow(PcSummary summary, bool hasBattery)
+{
+    public string DeviceName => summary.DeviceName;
+    public string ComputerName => summary.ComputerName;
+    public Visibility ComputerNameVisibility => summary.ComputerName.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OsVisibility => summary.OsLine.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string OsLine => summary.OsLine;
+    public string UptimeText => summary.UptimeText;
+    public Visibility UptimeVisibility => summary.UptimeText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A laptop outline when the firmware says portable or the PC has a battery; a monitor otherwise.</summary>
+    public string DeviceIcon => summary.IsPortable || hasBattery ? "Laptop" : "Desktop";
+    public IReadOnlyList<HealthChipRow> Security { get; } = summary.Security.Select(x => new HealthChipRow(x)).ToList();
+    private readonly IReadOnlyList<HealthFactRow> about = HealthFactRow.From(summary.About);
+    public HealthFactRow? About1 => HealthFactRow.At(about, 0);
+    public HealthFactRow? About2 => HealthFactRow.At(about, 1);
+    public HealthFactRow? About3 => HealthFactRow.At(about, 2);
+    public HealthFactRow? About4 => HealthFactRow.At(about, 3);
+    public Visibility AboutVisibility => about.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public QuickSpecRow Processor { get; } = new(summary.Specs[0]);
+    public QuickSpecRow Memory { get; } = new(summary.Specs[1]);
+    public QuickSpecRow Graphics { get; } = new(summary.Specs[2]);
+    public QuickSpecRow Storage { get; } = new(summary.Specs[3]);
+    public string AutomationName => HealthFormat.Join(summary.DeviceName, summary.ComputerName, summary.OsLine, summary.UptimeText);
 }
 
 public sealed class HealthViewModel : ObservableState, IDisposable
@@ -126,17 +307,35 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     private readonly IBatteryReader reader;
     private readonly ActivityLog log;
     private readonly Func<DateTime> now;
-    private bool showingDetails, disposed;
+    private readonly HealthPageState page;
+    private readonly CancellationTokenSource cancel = new();
+    private readonly Dictionary<HealthSectionId, HealthSectionRow> rows;
+    private IReadOnlyList<BatteryReading>? batteries;
+    private readonly bool hasBattery;
+    private bool disposed;
 
-    public HealthViewModel(IBatteryReader reader, bool hasBattery, ActivityLog log, Func<DateTime>? now = null)
+    public HealthViewModel(IBatteryReader reader, bool hasBattery, ActivityLog log, Func<DateTime>? now = null, ISystemInfoReader? system = null)
     {
-        this.reader = reader; this.log = log; this.now = now ?? (() => DateTime.Now);
+        this.reader = reader; this.log = log; this.hasBattery = hasBattery; this.now = now ?? (() => DateTime.Now);
+        page = new(system ?? new WindowsSystemInfoReader(), this.now);
         Battery = new BatteryDeviceRow(hasBattery);
-        Devices = [Battery];
+        rows = page.Sections.ToDictionary(x => x.Id, x => new HealthSectionRow(x));
+        page.Changed += PageChanged;
+        // The battery's own check shares the Refresh button: while it is busy, so is the button.
+        Battery.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(BatteryDeviceRow.BusyVisibility)) Changed(nameof(CanRefresh));
+            if (e.PropertyName == nameof(BatteryDeviceRow.HasReading)) Changed(nameof(CanCopySection));
+        };
     }
 
-    /// <summary>The cards on the page. Battery is the only device for now; another device is one more row here.</summary>
-    public IReadOnlyList<BatteryDeviceRow> Devices { get; }
+    /// <summary>The cards, one per part. The battery has its own check, so it has its own kind of card.</summary>
+    public HealthSectionRow SystemRow => rows[HealthSectionId.System];
+    public HealthSectionRow ProcessorRow => rows[HealthSectionId.Processor];
+    public HealthSectionRow MemoryRow => rows[HealthSectionId.Memory];
+    public HealthSectionRow GraphicsRow => rows[HealthSectionId.Graphics];
+    public HealthSectionRow StorageRow => rows[HealthSectionId.Storage];
+    public HealthSectionRow NetworkRow => rows[HealthSectionId.Network];
     public BatteryDeviceRow Battery { get; }
     public BulkObservableCollection<BatteryDetailRow> Batteries { get; } = new();
 
@@ -144,18 +343,86 @@ public sealed class HealthViewModel : ObservableState, IDisposable
 
     public static string GradeWord(BatteryGrade grade) => grade switch { BatteryGrade.Good => "Good", BatteryGrade.Fair => "Fair", BatteryGrade.Worn => "Worn", _ => "Unknown" };
 
+    // ---- The PC at a glance ----
+
+    public PcSummaryRow? Summary { get; private set; }
+    public Visibility SummaryVisibility => Summary is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility LoadingVisibility => page.IsBusy && Summary is null ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The cards show once the first read is over, whatever it found; until then a skeleton holds their place.</summary>
+    public Visibility ContentVisibility => LoadingVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    public string CheckedText => page.IsBusy ? "Checking…" : page.Snapshot is { } snapshot ? $"Checked {snapshot.TakenAt:h:mm tt}" : "";
+    public Visibility CheckedVisibility => CheckedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BusyVisibility => page.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FailureVisibility => page.Failure is null ? Visibility.Collapsed : Visibility.Visible;
+    public string FailureText => page.Failure ?? "";
+
+    public bool CanRefresh => !page.IsBusy && Battery.BusyVisibility != Visibility.Visible;
+    public string RefreshText => page.IsBusy ? "Refreshing…" : "Refresh";
+    public bool CanCopy => page.Snapshot is not null;
+
     // ---- Which part of the page is showing ----
 
-    public bool ShowingDetails { get => showingDetails; private set { if (Set(ref showingDetails, value)) { Changed(nameof(ListVisibility)); Changed(nameof(DetailsVisibility)); } } }
-    public Visibility ListVisibility => showingDetails ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility DetailsVisibility => showingDetails ? Visibility.Visible : Visibility.Collapsed;
+    public bool ShowingDetails => page.Open is not null;
+    public Visibility ListVisibility => page.Open is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DetailsVisibility => page.Open is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility BatteryDetailsVisibility => page.Open == HealthSectionId.Battery ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SectionDetailsVisibility => page.Open is { } open && open != HealthSectionId.Battery ? Visibility.Visible : Visibility.Collapsed;
+    public string DetailsTitle => page.Open is { } open ? HealthSections.TitleOf(open) : "";
+    public string DetailsIcon => page.Open is { } open ? open.ToString() : "";
 
-    public void OpenDetails() { if (Battery.HasReading) ShowingDetails = true; }
+    /// <summary>The card whose details show, or null for the list or the battery (which has its own details).</summary>
+    public HealthSectionRow? Selected => page.Open is { } open && rows.TryGetValue(open, out var row) ? row : null;
 
-    /// <summary>Back to the list of devices. Also what opening Overview's Health tab does.</summary>
-    public void ShowDevices() => ShowingDetails = false;
+    public void OpenSection(HealthSectionId id) => page.OpenSection(id, id == HealthSectionId.Battery ? Battery.HasReading : rows[id].FooterVisibility == Visibility.Visible);
+
+    public void OpenBattery() => OpenSection(HealthSectionId.Battery);
+
+    /// <summary>Back to the list of cards. Also what opening Overview's Health tab does.</summary>
+    public void ShowDevices() => page.Back();
+
+    private void PageChanged()
+    {
+        if (disposed) return;
+        foreach (var section in page.Sections) rows[section.Id].Update(section);
+        Summary = page.Summary is { } summary ? new PcSummaryRow(summary, hasBattery) : null;
+        foreach (var name in new[]
+        {
+            nameof(Summary), nameof(SummaryVisibility), nameof(LoadingVisibility), nameof(ContentVisibility), nameof(CheckedText), nameof(CheckedVisibility), nameof(BusyVisibility), nameof(FailureVisibility),
+            nameof(FailureText), nameof(CanRefresh), nameof(RefreshText), nameof(CanCopy), nameof(CanCopySection), nameof(ShowingDetails), nameof(ListVisibility), nameof(DetailsVisibility),
+            nameof(BatteryDetailsVisibility), nameof(SectionDetailsVisibility), nameof(DetailsTitle), nameof(Selected)
+        }) Changed(name);
+    }
 
     // ---- Reading ----
+
+    /// <summary>The first read, when the Health tab opens. Later opens show what was read; Refresh reads again.</summary>
+    public Task EnsureLoadedAsync() => ReadAsync(() => page.EnsureLoadedAsync(cancel.Token));
+
+    /// <summary>Reads everything again, battery included when this PC has one. A second request while one runs is ignored.</summary>
+    public async Task RefreshAsync()
+    {
+        if (!CanRefresh) return;
+        await Task.WhenAll(ReadAsync(() => page.RefreshAsync(cancel.Token)), Battery.CanCheck ? CheckBatteryAsync() : Task.CompletedTask);
+    }
+
+    private async Task ReadAsync(Func<Task> read)
+    {
+        try { await read(); }
+        catch (OperationCanceledException) { return; }
+        if (!disposed && page.Failure is { } failure) log.Write(ActivityLevel.Warning, ActivityArea.App, "This PC's details could not be read", failure);
+    }
+
+    /// <summary>The text Copy specs puts on the clipboard. Null until something has been read.</summary>
+    public string? CopyText() => page.CopyText(batteries);
+
+    public bool CanCopySection => CopySectionText() is not null;
+    /// <summary>The open part on its own, for the details view's Copy button. Null when nothing with details is open.</summary>
+    public string? CopySectionText() => page.Open switch
+    {
+        HealthSectionId.Battery => batteries is { Count: > 0 } readings ? SystemSummaryFormatter.Section(HealthSections.Battery(readings)) : null,
+        { } open when page.Section(open) is { HasDetails: true } section => SystemSummaryFormatter.Section(section),
+        _ => null
+    };
 
     /// <summary>The check behind both the card's button and the details view's. A second request while one runs is ignored.</summary>
     public async Task CheckBatteryAsync()
@@ -166,10 +433,11 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         {
             var result = await Task.Run(reader.Read);
             if (disposed) return;
+            batteries = result;
             Batteries.Reset(result.Select((x, i) => new BatteryDetailRow(x, i + 1, result.Count)).ToList());
             Battery.Succeed(result, now());
-            // A reading that leaves the person on the details page with nothing to show would be a dead end.
-            if (result.Count == 0) ShowDevices();
+            // A reading that leaves the person on the battery's details with nothing to show would be a dead end.
+            if (result.Count == 0 && page.Open == HealthSectionId.Battery) ShowDevices();
         }
         // Anything at all: this runs from a click, so an unexpected failure must show on the card and in Logs instead of ending the process.
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -180,5 +448,11 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         }
     }
 
-    public void Dispose() => disposed = true;
+    public void Dispose()
+    {
+        disposed = true;
+        page.Changed -= PageChanged;
+        cancel.Cancel();
+        cancel.Dispose();
+    }
 }
