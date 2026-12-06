@@ -7,66 +7,98 @@
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /><ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
-   <!-- A small word with a hairline outline, used for the settings in force. -->
+   <!-- A small word with a hairline outline. -->
    <Style x:Key="Tag" TargetType="Border">
     <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="9,2" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
-   <!-- The square an icon sits in, at the left of a row. -->
+   <!-- The square an icon sits in, at the left of a row or card. -->
    <Style x:Key="IconTile" TargetType="Border">
     <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="8" /><Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
-   <!-- A line of small type above each part of the page, with what it is for. -->
-   <Style x:Key="PartNote" TargetType="TextBlock" BasedOn="{StaticResource Muted}"><Setter Property="FontSize" Value="12" /></Style>
+   <!-- A small (i) whose tooltip carries the longer explanation, so the page itself stays short. -->
+   <Style x:Key="InfoGlyph" TargetType="FontIcon">
+    <Setter Property="Glyph" Value="&#xE946;" /><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="VerticalAlignment" Value="Center" />
+   </Style>
 
-   <!-- One test: the number large, how it moved against the check being compared with, and where the rounds of both fell. -->
+   <!-- Small caps over a number. -->
+   <Style x:Key="NumberLabel" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="60" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" />
+   </Style>
+
+   <!-- One test as a row of the comparison table: before, now, and a bar from the centre line (right is better, left is worse) over the
+        shaded band of normal wobble, so whether it really moved reads at a glance. The eye opens where the rounds fell. -->
    <DataTemplate x:Key="MetricTemplate">
-    <Border Style="{StaticResource Card}" Padding="16,13" ToolTipService.ToolTip="{Binding What}">
-     <Grid RowSpacing="6">
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Grid ColumnSpacing="10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       <Grid Grid.Column="1" VerticalAlignment="Center">
-        <Border Visibility="{Binding BetterVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="10" Padding="9,3"><StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE74A;" FontSize="10" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding ChangeText}" Foreground="{ThemeResource GoodBrush}" FontSize="12" FontWeight="Medium" /></StackPanel></Border>
-        <Border Visibility="{Binding WorseVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="9,3"><StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE74B;" FontSize="10" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding ChangeText}" Foreground="{ThemeResource WarnBrush}" FontSize="12" FontWeight="Medium" /></StackPanel></Border>
-        <Border Visibility="{Binding SameVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="9,3"><TextBlock Text="{Binding ChangeText}" Foreground="{ThemeResource MutedBrush}" FontSize="12" /></Border>
-       </Grid>
+    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
+     <StackPanel Padding="20,14" Spacing="10">
+      <Grid ColumnSpacing="12" MinHeight="40">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="250" /><ColumnDefinition Width="100" /><ColumnDefinition Width="28" /><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /></Grid.ColumnDefinitions>
+       <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <Border Style="{StaticResource IconTile}"><FontIcon Glyph="{Binding Glyph}" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+        <StackPanel VerticalAlignment="Center" Spacing="1">
+         <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding What}">
+          <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+          <FontIcon Style="{StaticResource InfoGlyph}" />
+         </StackPanel>
+         <TextBlock Text="{Binding Direction}" Style="{StaticResource RowSub}" />
+        </StackPanel>
+       </StackPanel>
+       <TextBlock Grid.Column="1" Visibility="{Binding BeforeVisibility}" Text="{Binding BeforeNumber}" FontFamily="{StaticResource MonoFont}" FontSize="18" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+       <FontIcon Grid.Column="2" Visibility="{Binding BeforeVisibility}" Glyph="&#xE72A;" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Number}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="SemiBold" CharacterSpacing="-20" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Unit}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+       </StackPanel>
+       <local:DeltaBar Grid.Column="4" Visibility="{Binding ChangeVisibility}" Percent="{Binding Percent}" Range="{Binding Scale}" Noise="{Binding Noise}" Kind="{Binding Kind}" GoodBrush="{ThemeResource GoodBrush}" BadBrush="{ThemeResource WarnBrush}" NeutralBrush="{ThemeResource MutedBrush}" TrackBrush="{ThemeResource LineBrush}" VerticalAlignment="Center" Height="18" ToolTipService.ToolTip="{Binding Detail}" />
+       <StackPanel Grid.Column="5" Visibility="{Binding ChangeVisibility}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Grid VerticalAlignment="Center">
+         <FontIcon Visibility="{Binding BetterVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource GoodBrush}" />
+         <FontIcon Visibility="{Binding WorseVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource WarnBrush}" />
+         <FontIcon Visibility="{Binding SameVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
+        </Grid>
+        <Grid VerticalAlignment="Center">
+         <TextBlock Visibility="{Binding BetterVisibility}" Text="{Binding ChangeText}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" />
+         <TextBlock Visibility="{Binding WorseVisibility}" Text="{Binding ChangeText}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+         <TextBlock Visibility="{Binding SameVisibility}" Text="{Binding ChangeText}" FontSize="13" Foreground="{ThemeResource MutedBrush}" />
+        </Grid>
+       </StackPanel>
       </Grid>
-      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-       <TextBlock Text="{Binding Number}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="SemiBold" CharacterSpacing="-20" />
-       <TextBlock Text="{Binding Unit}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-      </StackPanel>
-      <local:RangeBar Grid.Row="2" Before="{Binding Before}" After="{Binding After}" Visibility="{Binding BarVisibility}" />
-      <StackPanel Grid.Row="3" Spacing="2" VerticalAlignment="Bottom">
-       <TextBlock Text="{Binding Was}" FontSize="12" Visibility="{Binding ChangeVisibility}" TextTrimming="CharacterEllipsis" />
-       <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" />
-      </StackPanel>
-     </Grid>
+      <Grid Visibility="{Binding DetailsVisibility}" ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="250" /><ColumnDefinition Width="100" /><ColumnDefinition Width="28" /><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /></Grid.ColumnDefinitions>
+       <StackPanel Grid.Column="1" Grid.ColumnSpan="5" Spacing="6">
+        <local:RangeBar Before="{Binding Before}" After="{Binding After}" Visibility="{Binding BarVisibility}" />
+        <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" />
+       </StackPanel>
+      </Grid>
+     </StackPanel>
     </Border>
    </DataTemplate>
 
+   <!-- A test under the running screen; the one running now is lit. -->
    <DataTemplate x:Key="ChipTemplate">
-    <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding}" FontSize="12" /></Border>
+    <Grid>
+     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource AccentSoftBrush}" CornerRadius="14" />
+     <StackPanel Orientation="Horizontal" Spacing="7" Padding="12,6" Opacity="{Binding Fade}">
+      <FontIcon Glyph="{Binding Glyph}" FontSize="13" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />
+     </StackPanel>
+    </Grid>
    </DataTemplate>
 
    <DataTemplate x:Key="NoticeTemplate">
-    <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="6" Padding="14,10" Margin="0,0,0,8">
-     <Grid ColumnSpacing="10">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-      <TextBlock Grid.Column="1" Text="{Binding}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
-     </Grid>
-    </Border>
+    <Grid ColumnSpacing="8" Margin="0,0,0,8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+     <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
+    </Grid>
    </DataTemplate>
 
    <!-- An earlier check. Newer-version checks can be picked as the one to compare with; older ones are only listed. -->
    <DataTemplate x:Key="HistoryTemplate">
     <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" MinHeight="44">
      <Grid>
-      <!-- The check being compared with is picked out, so the table says which one the answer above is about. -->
       <Border Visibility="{Binding BaselineVisibility}" Background="{ThemeResource RowHoverBrush}" />
       <Grid Padding="20,0" ColumnSpacing="12" Opacity="{Binding Fade}">
        <Grid.ColumnDefinitions>
@@ -98,16 +130,16 @@
       <StackPanel VerticalAlignment="Center" Spacing="2">
        <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" />
-        <Border Visibility="{Binding ChangedVisibility}" Style="{StaticResource Tag}" ToolTipService.ToolTip="TidyWindow changed this app. It goes back by itself when the app closes."><TextBlock Text="Changed" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+        <Border Visibility="{Binding ChangedVisibility}" Style="{StaticResource Tag}" ToolTipService.ToolTip="Changed by TidyWindow. Goes back when the app closes."><TextBlock Text="Changed" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
        </StackPanel>
        <TextBlock Text="{Binding Title}" Style="{StaticResource RowSub}" MaxLines="1" />
       </StackPanel>
       <TextBlock Grid.Column="1" Text="{Binding Memory}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
       <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
        <StackPanel Orientation="Horizontal" Spacing="2">
-        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsEase, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="EaseClick" Content="Ease" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Give other things the processor first" AutomationProperties.Name="Ease this app" />
-        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsNormal, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="NormalClick" Content="Normal" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="The way Windows starts it" AutomationProperties.Name="Normal priority for this app" />
-        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsBoost, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="BoostClick" Content="Boost" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Give this app the processor first" AutomationProperties.Name="Boost this app" />
+        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsEase, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="EaseClick" Content="Ease" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Others get the processor first" AutomationProperties.Name="Ease this app" />
+        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsNormal, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="NormalClick" Content="Normal" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="As Windows started it" AutomationProperties.Name="Normal priority for this app" />
+        <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsBoost, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="BoostClick" Content="Boost" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="This app gets the processor first" AutomationProperties.Name="Boost this app" />
        </StackPanel>
       </Border>
      </Grid>
@@ -116,211 +148,240 @@
   </ResourceDictionary>
  </UserControl.Resources>
 
- <Grid RowSpacing="16">
+ <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <local:PageHeader Title="Lab" InfoSummary="Measure what a change really does. Check, change one thing, check again." InfoNote="Only things with evidence behind them are here. Boot timer tweaks, pagefile presets, turning services off and pinning programs to certain cores are left out on purpose: they do not help, or help less than they cost. Nothing on this page changes the registry or needs administrator permission." />
+  <local:PageHeader Title="Lab" Margin="0,0,0,16" InfoSummary="Measure what a change really does: check, change one thing, check again." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="Only changes with evidence behind them are here. Nothing on this page needs administrator permission.">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton x:Name="CheckTab" GroupName="LabTabs" Tag="Check" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Check" AutomationProperties.Name="Check" />
+     <RadioButton x:Name="TweaksTab" GroupName="LabTabs" Tag="Tweaks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Tweaks" AutomationProperties.Name="Tweaks" ToolTipService.ToolTip="Things to change between checks" />
+     <RadioButton x:Name="AppsTab" GroupName="LabTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="App priority" ToolTipService.ToolTip="Who gets the processor first">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton x:Name="HistoryTab" GroupName="LabTabs" Tag="History" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="History" ToolTipService.ToolTip="Earlier checks">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="History" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HistoryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="8">
+    <!-- Reasons not to trust the numbers fully: a count up here, the list in a popup, so the page itself stays clean. -->
+    <Button Visibility="{Binding AlertsVisibility}" Padding="11,7" VerticalAlignment="Center" ToolTipService.ToolTip="Why these numbers may be off" AutomationProperties.Name="{Binding AlertsLabel}">
+     <StackPanel Orientation="Horizontal" Spacing="7">
+      <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding AlertsCount}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+     </StackPanel>
+     <Button.Flyout>
+      <Flyout Placement="BottomEdgeAlignedRight">
+       <StackPanel x:Name="AlertsPanel" Spacing="12" MaxWidth="380">
+        <TextBlock Text="Before you trust these numbers" Style="{StaticResource ItemTitle}" />
+        <ItemsControl ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource NoticeTemplate}" IsTabStop="False" />
+        <StackPanel Visibility="{Binding NudgeVisibility}" Orientation="Horizontal" Spacing="8">
+         <FontIcon Glyph="&#xE946;" FontSize="12" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+         <TextBlock Text="{Binding Nudge}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" MaxWidth="350" />
+        </StackPanel>
+       </StackPanel>
+      </Flyout>
+     </Button.Flyout>
+    </Button>
+    <Grid>
+     <Button Click="StopClick" Visibility="{Binding RunningVisibility}" Padding="14,7" MinWidth="110" AutomationProperties.Name="Stop the check">
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE71A;" FontSize="11" /><TextBlock Text="Stop" FontSize="12" /></StackPanel>
+     </Button>
+     <Button Click="RunClick" Visibility="{Binding IdleVisibility}" Style="{StaticResource PrimaryButton}" MinWidth="110" AutomationProperties.Name="Run the check">
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="11" /><TextBlock Text="{Binding RunText}" /></StackPanel>
+     </Button>
+    </Grid>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
-  <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
-   <StackPanel Spacing="32" Margin="0,0,0,12">
+  <!-- Check -->
+  <ScrollViewer Grid.Row="1" Visibility="{Binding CheckScrollVisibility}" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+   <Grid Margin="0,0,0,12">
 
-    <!-- 1. The check -->
-    <StackPanel Spacing="12">
-     <Grid ColumnSpacing="14">
+    <!-- Nothing yet -->
+    <StackPanel Visibility="{Binding NoResultVisibility}" HorizontalAlignment="Center" Spacing="20" Margin="0,40,0,0">
+     <local:PixelStage Width="380" Rows="7" ShowProgress="False" IsActive="False" HorizontalAlignment="Center" />
+     <TextBlock Text="How fast is this PC?" FontSize="22" FontWeight="SemiBold" CharacterSpacing="-10" HorizontalAlignment="Center" />
+     <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE9D9;" FontSize="13" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="4 tests" Style="{StaticResource Muted}" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE916;" FontSize="13" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="About 20 s" Style="{StaticResource Muted}" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE8BB;" FontSize="13" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="Close other apps" Style="{StaticResource Muted}" /></StackPanel>
+     </StackPanel>
+     <Button Click="RunClick" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Padding="22,10" FontSize="13" AutomationProperties.Name="Run the check">
+      <StackPanel Orientation="Horizontal" Spacing="9"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock Text="Run check" /></StackPanel>
+     </Button>
+    </StackPanel>
+
+
+    <!-- The result -->
+    <StackPanel Visibility="{Binding ResultVisibility}" Spacing="14">
+     <!-- Which two checks the table compares (Before is a picker), and the eye for the details -->
+     <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-       <TextBlock Text="Check this PC" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-       <local:PageInfoButton Margin="0,1,0,0" Heading="About the check" Summary="{Binding CheckIntro}" />
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+       <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+       <StackPanel Visibility="{Binding CompareVisibility}" Orientation="Horizontal" Spacing="10">
+        <ComboBox x:Name="BaselinePicker" ItemsSource="{Binding Baselines}" DisplayMemberPath="Label" SelectionChanged="BaselineChanged" FontSize="12" MinWidth="0" Padding="10,4,6,4" VerticalAlignment="Center" ToolTipService.ToolTip="Which earlier check is Before" AutomationProperties.Name="Which earlier check to compare with" />
+        <FontIcon Glyph="&#xE72A;" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+       </StackPanel>
+       <TextBlock Text="{Binding ContextNow}" FontSize="12" VerticalAlignment="Center" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-       <Button Click="StopClick" Visibility="{Binding RunningVisibility}" Padding="12,7" FontSize="12" Content="Stop" AutomationProperties.Name="Stop the check" />
-       <Button Click="RunClick" IsEnabled="{Binding CanRun}" Style="{StaticResource PrimaryButton}" MinWidth="120" AutomationProperties.Name="Run the check">
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="11" /><TextBlock Text="{Binding RunText}" /></StackPanel>
-       </Button>
-      </StackPanel>
+      <Button Grid.Column="1" Click="DetailsClick" Background="Transparent" BorderThickness="0" Padding="10,5" ToolTipService.ToolTip="Where each round fell" AutomationProperties.Name="{Binding DetailsLabel}">
+       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="{Binding DetailsGlyph}" FontSize="13" /><TextBlock Text="{Binding DetailsLabel}" FontSize="12" /></StackPanel>
+      </Button>
      </Grid>
 
-     <!-- While it runs -->
-     <Border Visibility="{Binding RunningVisibility}" Style="{StaticResource Card}" Padding="20">
-      <StackPanel Spacing="14">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <ProgressRing IsActive="True" Width="16" Height="16" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{Binding ProgressTitle}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="{Binding ProgressLeft}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       </Grid>
-       <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Background="{ThemeResource BadgeBrush}" />
-       <TextBlock Text="{Binding ProgressDetail}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-      </StackPanel>
-     </Border>
-
-     <!-- The result -->
-     <StackPanel Visibility="{Binding ResultVisibility}" Spacing="12">
-      <!-- A setting changed since this check -->
-      <Border Visibility="{Binding NudgeVisibility}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="6" Padding="14,10">
-       <Grid ColumnSpacing="10">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-        <TextBlock Grid.Column="1" Text="{Binding Nudge}" FontSize="13" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" />
-       </Grid>
-      </Border>
-
-      <!-- The answer, first -->
-      <Border Style="{StaticResource Card}" Padding="0">
-       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="4" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Grid>
-         <Border Visibility="{Binding VerdictBetterVisibility}" Background="{ThemeResource GoodBrush}" CornerRadius="8,0,0,8" />
-         <Border Visibility="{Binding VerdictWorseVisibility}" Background="{ThemeResource WarnBrush}" CornerRadius="8,0,0,8" />
-         <Border Visibility="{Binding VerdictNeutralVisibility}" Background="{ThemeResource LineBrush}" CornerRadius="8,0,0,8" />
-        </Grid>
-        <Grid Grid.Column="1" Padding="20,14" ColumnSpacing="28">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-         <StackPanel Spacing="6">
-          <TextBlock Text="{Binding Headline}" FontSize="18" FontWeight="SemiBold" CharacterSpacing="-10" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding Subline}" Style="{StaticResource Muted}" />
-          <ItemsControl Visibility="{Binding DifferencesVisibility}" ItemsSource="{Binding Differences}" ItemTemplate="{StaticResource ChipTemplate}" IsTabStop="False" Margin="0,4,0,0">
-           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          </ItemsControl>
-          <Border Visibility="{Binding SameSettingsVisibility}" Style="{StaticResource Tag}" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="Same settings both times" FontSize="12" /></Border>
-         </StackPanel>
-         <StackPanel Grid.Column="1" Spacing="6" MinWidth="280" VerticalAlignment="Top" Visibility="{Binding CompareVisibility}">
-          <TextBlock Text="Comparing with" Style="{StaticResource ColumnLabel}" />
-          <ComboBox ItemsSource="{Binding Baselines}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedBaseline, Mode=OneWay}" SelectionChanged="BaselineChanged" HorizontalAlignment="Stretch" FontSize="12" AutomationProperties.Name="Which earlier check to compare with" />
-         </StackPanel>
-        </Grid>
-       </Grid>
-      </Border>
-
-      <!-- Reasons not to trust it fully -->
-      <ItemsControl Visibility="{Binding NoticesVisibility}" ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource NoticeTemplate}" IsTabStop="False" />
-
-      <!-- The four tests -->
-      <ItemsRepeater ItemsSource="{Binding Metrics}" ItemTemplate="{StaticResource MetricTemplate}" AutomationProperties.Name="Check results">
-       <ItemsRepeater.Layout><!-- 430 wide at least: four across on a wide window, two by two on a narrow one. A smaller minimum makes room for a fifth column that stays empty. --><UniformGridLayout x:Name="MetricsLayout" MinItemWidth="430" MinItemHeight="168" MinRowSpacing="10" MinColumnSpacing="10" ItemsStretch="Fill" /></ItemsRepeater.Layout>
-      </ItemsRepeater>
-
-      <!-- What this check was made under -->
-      <StackPanel Orientation="Horizontal" Spacing="8">
-       <TextBlock Text="Newest check" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       <TextBlock Text="{Binding ContextWhen}" FontSize="12" VerticalAlignment="Center" />
-       <Border Style="{StaticResource Tag}"><TextBlock FontSize="11"><Run Text="Power plan " Foreground="{ThemeResource MutedBrush}" /><Run Text="{Binding ContextPlan}" /></TextBlock></Border>
-       <Border Style="{StaticResource Tag}"><TextBlock FontSize="11"><Run Text="Memory integrity " Foreground="{ThemeResource MutedBrush}" /><Run Text="{Binding ContextMemory}" /></TextBlock></Border>
-       <TextBlock Visibility="{Binding ContextBusyVisibility}" Text="{Binding ContextBusy}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-      </StackPanel>
-     </StackPanel>
-
-     <!-- Earlier checks -->
-     <!-- Earlier checks as a table with its columns named, open by default so nothing has to be clicked to read it. -->
-     <Border Visibility="{Binding HistoryVisibility}" Style="{StaticResource Card}" Padding="0">
-      <StackPanel>
-       <Grid Padding="8,6,16,6">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Button Click="HistoryToggleClick" Background="Transparent" BorderThickness="0" Padding="12,6" HorizontalAlignment="Left" AutomationProperties.Name="Show or hide earlier checks">
-         <StackPanel Orientation="Horizontal" Spacing="10">
-          <FontIcon Glyph="{Binding HistoryChevron}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
-          <TextBlock Text="{Binding HistoryTitle}" Style="{StaticResource ItemTitle}" />
-         </StackPanel>
-        </Button>
-        <HyperlinkButton Grid.Column="1" Click="ClearHistoryClick" Padding="4,0" Content="Clear all" FontSize="12" AutomationProperties.Name="Clear earlier checks" />
-       </Grid>
-       <StackPanel Visibility="{Binding HistoryBodyVisibility}">
-        <Grid Padding="20,8" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
-         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" />
-          <ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="110" />
-         </Grid.ColumnDefinitions>
-         <TextBlock Text="When" Style="{StaticResource ColumnLabel}" />
-         <TextBlock Grid.Column="1" Text="Power plan" Style="{StaticResource ColumnLabel}" />
-         <TextBlock Grid.Column="2" Text="Memory integrity" Style="{StaticResource ColumnLabel}" TextTrimming="CharacterEllipsis" />
-         <TextBlock Grid.Column="3" Text="Wake ms" Style="{StaticResource ColumnLabel}" TextAlignment="Right" ToolTipService.ToolTip="Wake-up speed, in milliseconds. Lower is better." />
-         <TextBlock Grid.Column="4" Text="Work M/s" Style="{StaticResource ColumnLabel}" TextAlignment="Right" ToolTipService.ToolTip="All-core work, in million steps a second. Higher is better." />
-         <TextBlock Grid.Column="5" Text="Copy GB/s" Style="{StaticResource ColumnLabel}" TextAlignment="Right" ToolTipService.ToolTip="Memory copy, in gigabytes a second. Higher is better." />
-         <TextBlock Grid.Column="6" Text="Access ns" Style="{StaticResource ColumnLabel}" TextAlignment="Right" ToolTipService.ToolTip="Random memory access, in nanoseconds. Lower is better." />
-        </Grid>
-        <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryTemplate}" IsTabStop="False" />
-       </StackPanel>
-      </StackPanel>
-     </Border>
-    </StackPanel>
-
-    <!-- 2. Things to try -->
-    <StackPanel Spacing="12">
-     <StackPanel Orientation="Horizontal" Spacing="2">
-      <TextBlock Text="Things to try" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-      <local:PageInfoButton Margin="0,1,0,0" Heading="About things to try" Summary="Change one, then run the check again. Nothing here needs administrator permission, and every change can be put back." />
-     </StackPanel>
+     <!-- The four tests, before and after, as one table -->
      <Border Style="{StaticResource Card}" Padding="0">
       <StackPanel>
-       <!-- Power plan -->
-       <Grid Padding="20,18" ColumnSpacing="14">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xE945;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-        <StackPanel Grid.Column="1" Spacing="6">
-         <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Text="Power plan" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-          <!-- State reads as a dot and a word, like the rest of the app (Unstick, Fixes), not as a boxed pill. -->
-          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding PowerName}">
-           <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerFastVisibility}" Fill="{ThemeResource GoodBrush}" />
-           <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerNormalVisibility}" Fill="{ThemeResource MutedBrush}" />
-           <TextBlock Text="{Binding PowerName}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-          </StackPanel>
-         </StackPanel>
-         <TextBlock Text="{Binding PowerText}" Style="{StaticResource PartNote}" />
-         <TextBlock Visibility="{Binding PowerWarningVisibility}" Text="{Binding PowerWarning}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
-        </StackPanel>
-        <Button Grid.Column="2" Click="PowerClick" IsEnabled="{Binding PowerCanClick}" Padding="14,7" MinWidth="170" VerticalAlignment="Top" AutomationProperties.Name="Change the power plan">
-         <TextBlock Text="{Binding PowerButton}" FontSize="12" HorizontalAlignment="Center" />
-        </Button>
+       <Grid Padding="20,10" ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="250" /><ColumnDefinition Width="100" /><ColumnDefinition Width="28" /><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /></Grid.ColumnDefinitions>
+        <TextBlock Text="TEST" Style="{StaticResource NumberLabel}" />
+        <TextBlock Grid.Column="1" Visibility="{Binding CompareVisibility}" Text="BEFORE" Style="{StaticResource NumberLabel}" TextAlignment="Right" />
+        <TextBlock Grid.Column="3" Text="NOW" Style="{StaticResource NumberLabel}" />
+        <Grid Grid.Column="4" Visibility="{Binding CompareVisibility}">
+         <TextBlock Text="&#x2190; WORSE" Style="{StaticResource NumberLabel}" HorizontalAlignment="Left" />
+         <TextBlock Text="BETTER &#x2192;" Style="{StaticResource NumberLabel}" HorizontalAlignment="Right" />
+        </Grid>
+        <TextBlock Grid.Column="5" Visibility="{Binding CompareVisibility}" Text="CHANGE" Style="{StaticResource NumberLabel}" TextAlignment="Right" />
        </Grid>
-
-       <Border Height="1" Background="{ThemeResource LineBrush}" />
-
-       <!-- Memory integrity: shown here because it matters for speed, changed in Tune where it can be undone -->
-       <Grid Padding="20,18" ColumnSpacing="14">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-        <StackPanel Grid.Column="1" Spacing="6">
-         <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Text="Memory integrity" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding MemoryIntegrityState}">
-           <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOnVisibility}" Fill="{ThemeResource GoodBrush}" />
-           <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOffVisibility}" Fill="{ThemeResource WarnBrush}" />
-           <TextBlock Text="{Binding MemoryIntegrityState}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-          </StackPanel>
-         </StackPanel>
-         <TextBlock Text="{Binding MemoryIntegrityText}" Style="{StaticResource PartNote}" />
-        </StackPanel>
-        <Button Grid.Column="2" Click="TuneClick" Padding="14,7" MinWidth="170" VerticalAlignment="Top" AutomationProperties.Name="Open Tune to change memory integrity">
-         <TextBlock Text="Open in Tune" FontSize="12" HorizontalAlignment="Center" />
-        </Button>
-       </Grid>
+       <ItemsControl ItemsSource="{Binding Metrics}" ItemTemplate="{StaticResource MetricTemplate}" IsTabStop="False" AutomationProperties.Name="Check results" />
       </StackPanel>
      </Border>
     </StackPanel>
-
-    <!-- 3. App priority -->
-    <StackPanel Spacing="12">
-     <Grid ColumnSpacing="14">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-       <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="App priority" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-        <local:PageInfoButton Margin="0,1,0,0" Heading="About app priority" Summary="{Binding AppsInfoNote}" />
-       </StackPanel>
-       <TextBlock Text="{Binding AppsCount}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-       <Button Click="PutBackClick" Visibility="{Binding PutBackVisibility}" Padding="12,7" FontSize="12" Content="Put all back" AutomationProperties.Name="Put every changed app back" />
-       <Button Click="RefreshClick" Padding="12,7" AutomationProperties.Name="Refresh the list of apps" ToolTipService.ToolTip="Refresh the list"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
-      </StackPanel>
-     </Grid>
-     <TextBlock Text="{Binding AppsNote}" Visibility="{Binding AppsNoteVisibility}" Style="{StaticResource PartNote}" />
-     <Border Style="{StaticResource Card}" Padding="0">
-      <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppTemplate}" IsTabStop="False" AutomationProperties.Name="Running apps" />
-     </Border>
-    </StackPanel>
-   </StackPanel>
+   </Grid>
   </ScrollViewer>
+
+  <!-- While it runs: the whole page is the pixel screen -->
+  <Grid Grid.Row="1" Visibility="{Binding RunningScreenVisibility}" RowSpacing="18" Margin="0,0,0,12">
+   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+   <Grid ColumnSpacing="16">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+    <StackPanel Spacing="4" VerticalAlignment="Bottom">
+     <TextBlock Text="{Binding CurrentTest}" FontSize="28" FontWeight="SemiBold" CharacterSpacing="-10" />
+     <TextBlock Text="{Binding ProgressLeft}" Style="{StaticResource Muted}" />
+    </StackPanel>
+    <TextBlock Grid.Column="1" Text="{Binding Percent}" FontFamily="{StaticResource MonoFont}" FontSize="48" FontWeight="SemiBold" CharacterSpacing="-40" VerticalAlignment="Bottom" />
+   </Grid>
+   <local:PixelStage Grid.Row="1" IsActive="{Binding Running}" Calm="{Binding Calm}" Scene="{Binding Scene}" Progress="{Binding Progress}" VerticalAlignment="Stretch" AutomationProperties.Name="Check in progress" />
+   <Grid Grid.Row="2" ColumnSpacing="12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+    <ItemsControl Grid.Column="1" ItemsSource="{Binding Chips}" ItemTemplate="{StaticResource ChipTemplate}" IsTabStop="False">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    </ItemsControl>
+    <Button Grid.Column="2" Click="CalmClick" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" Padding="10,5" AutomationProperties.Name="{Binding CalmLabel}">
+     <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="{Binding CalmGlyph}" FontSize="13" /><TextBlock Text="{Binding CalmLabel}" FontSize="12" /></StackPanel>
+    </Button>
+   </Grid>
+  </Grid>
+
+  <!-- Tweaks -->
+  <ScrollViewer Grid.Row="1" Visibility="{Binding TweaksTabVisibility}" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+   <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" Margin="0,0,0,12">
+    <StackPanel>
+     <!-- Power plan -->
+     <Grid Padding="20,16" ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xE7E8;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+       <StackPanel Orientation="Horizontal" Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding PowerText}">
+         <TextBlock Text="Power plan" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+         <FontIcon Style="{StaticResource InfoGlyph}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding PowerName}">
+         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerFastVisibility}" Fill="{ThemeResource GoodBrush}" />
+         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerNormalVisibility}" Fill="{ThemeResource MutedBrush}" />
+         <TextBlock Text="{Binding PowerName}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="{Binding PowerSub}" Style="{StaticResource RowSub}" />
+        <StackPanel Visibility="{Binding PowerWarningVisibility}" Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE83F;" FontSize="11" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding PowerWarning}" FontSize="12" Foreground="{ThemeResource WarnBrush}" /></StackPanel>
+       </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="2" Click="PowerClick" IsEnabled="{Binding PowerCanClick}" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Change the power plan">
+       <TextBlock Text="{Binding PowerButton}" FontSize="12" HorizontalAlignment="Center" />
+      </Button>
+     </Grid>
+
+     <Border Height="1" Background="{ThemeResource LineBrush}" />
+
+     <!-- Memory integrity: shown here because it matters for speed, changed in Tune where it can be undone -->
+     <Grid Padding="20,16" ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+       <StackPanel Orientation="Horizontal" Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding MemoryIntegrityText}">
+         <TextBlock Text="Memory integrity" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+         <FontIcon Style="{StaticResource InfoGlyph}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding MemoryIntegrityState}">
+         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOnVisibility}" Fill="{ThemeResource GoodBrush}" />
+         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOffVisibility}" Fill="{ThemeResource WarnBrush}" />
+         <TextBlock Text="{Binding MemoryIntegrityState}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+       </StackPanel>
+       <TextBlock Text="{Binding MemorySub}" Style="{StaticResource RowSub}" />
+      </StackPanel>
+      <Button Grid.Column="2" Click="TuneClick" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Open Tune to change memory integrity">
+       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><TextBlock Text="Open in Tune" FontSize="12" /><FontIcon Glyph="&#xE8A7;" FontSize="11" /></StackPanel>
+      </Button>
+     </Grid>
+    </StackPanel>
+   </Border>
+  </ScrollViewer>
+
+  <!-- Apps -->
+  <Grid Grid.Row="1" Visibility="{Binding AppsTabVisibility}" RowSpacing="12">
+   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+    <Button Click="PutBackClick" Visibility="{Binding PutBackVisibility}" Padding="12,7" AutomationProperties.Name="Put every changed app back">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put all back" FontSize="12" /></StackPanel>
+    </Button>
+    <Button Click="RefreshClick" Padding="12,7" AutomationProperties.Name="Refresh the list of apps">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
+    </Button>
+   </StackPanel>
+   <TextBlock Grid.Row="1" Visibility="{Binding AppsEmptyVisibility}" Text="No apps with a window." Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,40,0,0" />
+   <ScrollViewer Grid.Row="1" Visibility="{Binding AppsListVisibility}" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+    <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" Margin="0,0,0,12">
+     <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppTemplate}" IsTabStop="False" AutomationProperties.Name="Running apps" />
+    </Border>
+   </ScrollViewer>
+  </Grid>
+
+  <!-- History -->
+  <Grid Grid.Row="1" Visibility="{Binding HistoryTabVisibility}" RowSpacing="12">
+   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+   <Button Visibility="{Binding HistoryListVisibility}" Click="ClearHistoryClick" Padding="12,7" HorizontalAlignment="Right" AutomationProperties.Name="Clear earlier checks">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Clear all" FontSize="12" /></StackPanel>
+   </Button>
+   <TextBlock Grid.Row="1" Visibility="{Binding HistoryEmptyVisibility}" Text="No earlier checks yet." Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,40,0,0" />
+   <ScrollViewer Grid.Row="1" Visibility="{Binding HistoryListVisibility}" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" IsTabStop="False">
+    <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" Margin="0,0,0,12">
+     <StackPanel>
+      <Grid Padding="20,10" ColumnSpacing="12">
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" />
+        <ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="76" /><ColumnDefinition Width="110" />
+       </Grid.ColumnDefinitions>
+       <TextBlock Text="When" Style="{StaticResource ColumnLabel}" />
+       <TextBlock Grid.Column="1" Text="Power plan" Style="{StaticResource ColumnLabel}" />
+       <TextBlock Grid.Column="2" Text="Memory integrity" Style="{StaticResource ColumnLabel}" TextTrimming="CharacterEllipsis" />
+       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" Background="Transparent" ToolTipService.ToolTip="Wake-up speed, ms. Lower is better."><FontIcon Glyph="&#xE945;" FontSize="11" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="ms" Style="{StaticResource ColumnLabel}" /></StackPanel>
+       <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" Background="Transparent" ToolTipService.ToolTip="All-core work, million steps/s. Higher is better."><FontIcon Glyph="&#xE9F5;" FontSize="11" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="M/s" Style="{StaticResource ColumnLabel}" /></StackPanel>
+       <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" Background="Transparent" ToolTipService.ToolTip="Memory copy, GB/s. Higher is better."><FontIcon Glyph="&#xE8C8;" FontSize="11" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="GB/s" Style="{StaticResource ColumnLabel}" /></StackPanel>
+       <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" Background="Transparent" ToolTipService.ToolTip="Random memory access, ns. Lower is better."><FontIcon Glyph="&#xE8B1;" FontSize="11" Foreground="{ThemeResource MutedBrush}" /><TextBlock Text="ns" Style="{StaticResource ColumnLabel}" /></StackPanel>
+      </Grid>
+      <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryTemplate}" IsTabStop="False" />
+     </StackPanel>
+    </Border>
+   </ScrollViewer>
+  </Grid>
  </Grid>
 </UserControl>

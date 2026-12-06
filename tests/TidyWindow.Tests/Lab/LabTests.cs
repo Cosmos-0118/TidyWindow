@@ -615,6 +615,26 @@ public sealed class LabStoreTests : IDisposable
         store.ClearRuns();
         Assert.Empty(store.Runs()); Assert.NotNull(store.GetPower());
     }
+
+    [Fact]
+    public void TheFlashWarningIsAskedOnceAndTheChoiceIsKept()
+    {
+        Assert.Equal(new LabPrefs(), new LabStore(folder).GetPrefs());
+        new LabStore(folder).SetPrefs(new LabPrefs(FlashWarned: true, Calm: true));
+        Assert.Equal(new LabPrefs(true, true), new LabStore(folder).GetPrefs());
+
+        // Clearing the checks is about results, not about the person's choice.
+        new LabStore(folder).ClearRuns();
+        Assert.True(new LabStore(folder).GetPrefs().FlashWarned);
+    }
+
+    [Fact]
+    public void ADamagedPrefsFileMeansAskAgain()
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "prefs.json"), "{ not json");
+        Assert.False(new LabStore(folder).GetPrefs().FlashWarned);
+    }
 }
 
 /// <summary>Reads this PC without changing anything: real powercfg listing and the real list of running apps.</summary>

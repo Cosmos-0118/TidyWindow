@@ -16,7 +16,13 @@ public sealed record ProbeMetric(string Id, double Value, double Spread, IReadOn
 /// </summary>
 public sealed record ProbeRun(DateTimeOffset When, string Plan, string MemoryIntegrity, IReadOnlyList<ProbeMetric> Metrics, int Method = 0, double? Busy = null, bool? OnBattery = null);
 
-/// <summary>What the Lab remembers: the power plan to go back to, and the newest checks.</summary>
+/// <summary>
+/// How the Lab shows a running check. <paramref name="FlashWarned"/> is whether the person has been told the animation flashes (asked once, before the
+/// first check), and <paramref name="Calm"/> whether they chose a still screen instead.
+/// </summary>
+public sealed record LabPrefs(bool FlashWarned = false, bool Calm = false);
+
+/// <summary>What the Lab remembers: the power plan to go back to, the newest checks, and how to show a running check.</summary>
 public sealed class LabStore(string folder)
 {
     private const int KeepRuns = 30;
@@ -24,6 +30,10 @@ public sealed class LabStore(string folder)
     private readonly object gate = new();
     private string PowerPath => Path.Combine(folder, "power.json");
     private string RunsPath => Path.Combine(folder, "checks.json");
+    private string PrefsPath => Path.Combine(folder, "prefs.json");
+
+    public LabPrefs GetPrefs() { lock (gate) return Read<LabPrefs>(PrefsPath) ?? new(); }
+    public void SetPrefs(LabPrefs prefs) { lock (gate) Write(PrefsPath, prefs); }
 
     public PowerNote? GetPower() { lock (gate) return Read<PowerNote>(PowerPath) is { PreviousId: not null, PreviousName: not null, SwitchedToId: not null, SwitchedToName: not null } note ? note : null; }
     public void SetPower(PowerNote note) { lock (gate) Write(PowerPath, note); }
