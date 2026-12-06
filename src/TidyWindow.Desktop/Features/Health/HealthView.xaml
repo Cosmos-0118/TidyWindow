@@ -19,7 +19,7 @@
    <!-- The outlined square a part's icon sits in -->
    <Style x:Key="IconTile" TargetType="Border">
     <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="8" /><Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Background" Value="{ThemeResource CanvasBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
    </Style>
    <Style x:Key="TileGlyph" TargetType="Viewbox">
     <Setter Property="Width" Value="18" /><Setter Property="Height" Value="18" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
@@ -33,7 +33,7 @@
 
    <!-- ===== Meter: the same thin bar everywhere; warning colour only when the number is a problem ===== -->
    <Style x:Key="Meter" TargetType="local:HealthMeter">
-    <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="Fill" Value="{ThemeResource TextFillColorPrimaryBrush}" /><Setter Property="WarnFill" Value="{ThemeResource WarnBrush}" />
+    <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="Fill" Value="{ThemeResource AccentBrush}" /><Setter Property="WarnFill" Value="{ThemeResource WarnBrush}" />
    </Style>
 
    <!-- ===== One part, one row: its icon, its name and a line of what it is, its state, and a chevron. The whole row is the button; hover tints it, keyboard focus gets the system ring. ===== -->

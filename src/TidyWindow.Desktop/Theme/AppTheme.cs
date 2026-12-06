@@ -1,0 +1,157 @@
+namespace TidyWindow.Next.Desktop;
+
+internal enum ThemeGroup { Dark, Light, Originals }
+
+/// <summary>
+/// Every colour the window wears, for one theme. Built from the few colours a theme author chooses (see <see cref="ThemeCatalog"/>); the rest are
+/// derived here so each theme gets the same rules: cards stand clearly off the canvas, body text and muted text stay legible, and a status
+/// colour is readable as text on every surface it can land on.
+/// </summary>
+internal sealed record AppTheme
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required string Tagline { get; init; }
+    public required bool IsLight { get; init; }
+    public required ThemeGroup Group { get; init; }
+    public bool IsOriginal => Group == ThemeGroup.Originals;
+
+    // Surfaces
+    public required ThemeColor TitleBar { get; init; }
+    public required ThemeColor Sidebar { get; init; }
+    public required ThemeColor Canvas { get; init; }
+    /// <summary>Cards and groups: always a visible step off <see cref="Canvas"/>.</summary>
+    public required ThemeColor Panel { get; init; }
+    /// <summary>Icon tiles, toasts and flyouts: a second, stronger step off <see cref="Canvas"/>.</summary>
+    public required ThemeColor Elevated { get; init; }
+    public required ThemeColor Input { get; init; }
+    public required ThemeColor Hover { get; init; }
+    public required ThemeColor Active { get; init; }
+    public required ThemeColor Badge { get; init; }
+    public required ThemeColor Border { get; init; }
+    public required ThemeColor BorderStrong { get; init; }
+
+    // Text
+    public required ThemeColor TextPrimary { get; init; }
+    public required ThemeColor TextMuted { get; init; }
+    public required ThemeColor TextDim { get; init; }
+
+    // Accent
+    public required ThemeColor Accent { get; init; }
+    public required ThemeColor AccentHover { get; init; }
+    public required ThemeColor AccentFg { get; init; }
+    /// <summary>The accent as text on the canvas or a card: the accent itself, nudged only as far as legibility needs.</summary>
+    public required ThemeColor AccentText { get; init; }
+    public required ThemeColor AccentSoft { get; init; }
+
+    // Status
+    public required ThemeColor Good { get; init; }
+    public required ThemeColor GoodSoft { get; init; }
+    public required ThemeColor Warn { get; init; }
+    public required ThemeColor WarnSoft { get; init; }
+    public required ThemeColor Error { get; init; }
+    public required ThemeColor ErrorSoft { get; init; }
+    public required ThemeColor Info { get; init; }
+    public required ThemeColor InfoSoft { get; init; }
+    public required ThemeColor Violet { get; init; }
+    public required ThemeColor VioletSoft { get; init; }
+
+    // Scrollbars and the loading screen
+    public required ThemeColor ScrollThumb { get; init; }
+    public required ThemeColor ScrollThumbHover { get; init; }
+    public required ThemeColor LoadingAccentStart { get; init; }
+    public required ThemeColor LoadingAccentEnd { get; init; }
+    public required ThemeColor LoadingGold { get; init; }
+    public required ThemeColor LoadingQuiet { get; init; }
+
+    // The four dots of a theme's preview swatch
+    public required ThemeColor SwatchCanvas { get; init; }
+    public required ThemeColor SwatchPrimary { get; init; }
+    public required ThemeColor SwatchGood { get; init; }
+    public required ThemeColor SwatchAccent { get; init; }
+
+    /// <summary>What the loading screen's glass is tinted with, and the solid colour it falls back to when the glass is unavailable.</summary>
+    public ThemeColor LoadingTint => Canvas;
+    public ThemeColor LoadingFallback => Canvas.WithAlpha(0xE6);
+
+    /// <summary>The colours that must read as text on both <see cref="Canvas"/> and <see cref="Panel"/>.</summary>
+    internal const double TextContrast = 4.5;
+
+    /// <summary>
+    /// The source colours of one theme, in the order Vireo's theme files list them, turned into a full theme. Nothing here depends on WinUI.
+    /// </summary>
+    public static AppTheme Build(
+        string id, string name, string tagline, bool light, ThemeGroup group,
+        string titleBar, string sidebar, string canvas, string panel, string elevated, string hover, string active, string input, string border,
+        string text, string muted, string dim, string accent, string accentHover, string accentFg,
+        string good, string warn, string error, string info, string violet, string keyword, string stringColor)
+    {
+        var canvasColor = ThemeColor.Parse(canvas);
+        var hoverColor = ThemeColor.Parse(hover);
+        var textColor = ThemeColor.Parse(text);
+        var accentColor = ThemeColor.Parse(accent);
+        var pole = light ? ThemeColor.FromRgb(0x000000) : ThemeColor.FromRgb(0xFFFFFF);
+
+        // Cards sit on the canvas, so the card surface has to be visibly different from it. Dark themes lift it a little toward the elevated
+        // surface; light themes dim it toward the panel colour. Where a theme's own colours are too close, borrow the hover colour instead.
+        var panelColor = light ? ThemeColor.Parse(panel) : canvasColor.Mix(ThemeColor.Parse(elevated), 0.6);
+        if (ThemeColor.Contrast(panelColor, canvasColor) < 1.05) panelColor = canvasColor.Mix(hoverColor, 0.55);
+        var elevatedColor = ThemeColor.Parse(elevated);
+        if (ThemeColor.Contrast(elevatedColor, canvasColor) < 1.08) elevatedColor = canvasColor.Mix(hoverColor, 0.85);
+
+        var mutedColor = Reach(ThemeColor.Parse(muted), TextContrast, textColor, canvasColor, panelColor, elevatedColor);
+
+        // Dark text on a light accent, light text on a dark one; the theme's own choice wins whenever it already reads.
+        var accentFgColor = ThemeColor.Parse(accentFg);
+        if (ThemeColor.Contrast(accentFgColor, accentColor) < TextContrast)
+        {
+            var white = ThemeColor.FromRgb(0xFFFFFF);
+            var black = ThemeColor.FromRgb(0x000000);
+            accentFgColor = ThemeColor.Contrast(white, accentColor) >= ThemeColor.Contrast(black, accentColor) ? white : black;
+        }
+        // The hovered accent has to carry the same text, so it moves back toward the accent only if it drifted too far the other way.
+        var hoverAccent = Reach(ThemeColor.Parse(accentHover), TextContrast, accentColor, accentFgColor);
+
+        // Status colours are used as text on cards and on their own tinted fills, so they get headroom over the minimum.
+        const double statusContrast = 5.0;
+        var goodColor = Reach(ThemeColor.Parse(good), statusContrast, pole, canvasColor, panelColor);
+        var warnColor = Reach(ThemeColor.Parse(warn), statusContrast, pole, canvasColor, panelColor);
+        var errorColor = Reach(ThemeColor.Parse(error), statusContrast, pole, canvasColor, panelColor);
+        var infoColor = Reach(ThemeColor.Parse(info), statusContrast, pole, canvasColor, panelColor);
+        var violetColor = Reach(ThemeColor.Parse(violet), statusContrast, pole, canvasColor, panelColor);
+        var accentTextColor = Reach(accentColor, TextContrast, pole, canvasColor, panelColor);
+
+        var tint = light ? 0.12 : 0.16;
+        ThemeColor Soft(ThemeColor color) => canvasColor.Mix(color, tint);
+
+        return new AppTheme
+        {
+            Id = id, Name = name, Tagline = tagline, IsLight = light, Group = group,
+            TitleBar = ThemeColor.Parse(titleBar), Sidebar = ThemeColor.Parse(sidebar), Canvas = canvasColor, Panel = panelColor, Elevated = elevatedColor,
+            Input = ThemeColor.Parse(input), Hover = hoverColor, Active = ThemeColor.Parse(active), Badge = hoverColor,
+            Border = ThemeColor.Parse(border), BorderStrong = ThemeColor.Parse(border).Mix(mutedColor, 0.4),
+            TextPrimary = textColor, TextMuted = mutedColor, TextDim = ThemeColor.Parse(dim),
+            Accent = accentColor, AccentHover = hoverAccent, AccentFg = accentFgColor, AccentText = accentTextColor,
+            AccentSoft = accentColor.WithAlpha((byte)(light ? 0x1F : 0x29)),
+            Good = goodColor, GoodSoft = Soft(goodColor), Warn = warnColor, WarnSoft = Soft(warnColor), Error = errorColor, ErrorSoft = Soft(errorColor),
+            Info = infoColor, InfoSoft = Soft(infoColor), Violet = violetColor, VioletSoft = Soft(violetColor),
+            ScrollThumb = mutedColor.WithAlpha(0x70), ScrollThumbHover = mutedColor.WithAlpha(0xB8),
+            LoadingAccentStart = accentColor, LoadingAccentEnd = violetColor, LoadingGold = warnColor, LoadingQuiet = violetColor.Mix(textColor, 0.35),
+            SwatchCanvas = canvasColor, SwatchPrimary = ThemeColor.Parse(keyword), SwatchGood = ThemeColor.Parse(stringColor), SwatchAccent = accentColor
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="color"/>, moved toward <paramref name="toward"/> in small steps until it reaches <paramref name="target"/> contrast on every
+    /// surface in <paramref name="surfaces"/>. A colour that already reads is returned untouched, so a theme only changes where it has to.
+    /// </summary>
+    private static ThemeColor Reach(ThemeColor color, double target, ThemeColor toward, params ThemeColor[] surfaces)
+    {
+        for (var step = 0; step <= 25; step++)
+        {
+            var candidate = color.Mix(toward, step * 0.04);
+            if (surfaces.All(s => ThemeColor.Contrast(candidate, s) >= target)) return candidate;
+        }
+        return toward;
+    }
+}

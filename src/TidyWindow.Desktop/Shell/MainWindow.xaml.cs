@@ -56,7 +56,9 @@ public sealed partial class MainWindow : Window
     private InterruptedOperation? previousRun;
     private Page page;
     private readonly AppearanceSettings appearanceSettings = new(AppearanceSettings.DefaultPath);
-    private Appearance appearance;
+    private readonly ThemeChooser themes = new();
+    private ThemePreference preference = ThemePreference.Default;
+    private AppTheme activeTheme = ThemeCatalog.DefaultDark;
     public MainWindow(ActivityLog log)
     {
         this.log = log;
@@ -192,10 +194,15 @@ public sealed partial class MainWindow : Window
         ApplyBranding();
         PreparePages();
         AppWindow.Resize(new(1100, 740));
-        appearance = appearanceSettings.Load();
-        Root.ActualThemeChanged += (_, _) => UpdateThemeChrome();
+        preference = appearanceSettings.Load();
+        ThemePicker.DataContext = themes;
+        themes.Picked += ThemePicked;
+        themes.FollowRequested += FollowSystemChanged;
+        ThemeEngine.Changed += ThemeApplied;
+        // While the engine flips the root's kind to refresh stock controls, the window is updated once, from ThemeApplied.
+        Root.ActualThemeChanged += (_, _) => { if (!ThemeEngine.Applying) UpdateThemeChrome(); };
         if (!SystemUi.Watch(SystemColorsChanged)) log.Write(ActivityLevel.Warning, ActivityArea.App, "Windows did not report its colour settings", "The theme and accent colour stay as they were when TidyWindow opened.");
-        ApplyAppearance();
+        ApplyAppearance(force: true);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = 480;
@@ -207,7 +214,7 @@ public sealed partial class MainWindow : Window
         PrepareSidebar();
         ShowPage(Page.Overview);
         Root.SizeChanged += (_, _) => ApplyResponsiveLayout();
-        // The sidebar stays open while the theme menu it launched is showing.
+        // The sidebar stays open while the theme menu it launched is showing, so several themes can be tried in a row.
         AppearanceMenu.Opened += (_, _) => { sidebarMenu = true; UpdateSidebar(); };
         AppearanceMenu.Closed += (_, _) => { sidebarMenu = false; UpdateSidebar(); };
         Root.Loaded += (_, _) => Run(async () =>
@@ -568,18 +575,29 @@ public sealed partial class MainWindow : Window
 
     private void SystemColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args) => Post(() =>
     {
-        if (appearance == Appearance.System) ApplyAppearance();
+        // Windows changes its colours for many reasons (an accent change, high contrast); only a different theme than the one showing is worth applying.
+        if (preference.FollowSystem) ApplyAppearance();
         OutputPalette.Refresh();
+        UpdateThemeChrome();
     });
-    private void ApplyAppearance()
+
+    /// <summary>Wears the theme the saved choice gives now. Nothing happens when that is the theme already showing, unless <paramref name="force"/> is set.</summary>
+    private void ApplyAppearance(bool force = false)
     {
-        Root.RequestedTheme = AppearanceSettings.ThemeFor(appearance, SystemUi.Settings);
-        SystemThemeItem.IsChecked = appearance == Appearance.System;
-        LightThemeItem.IsChecked = appearance == Appearance.Light;
-        DarkThemeItem.IsChecked = appearance == Appearance.Dark;
+        var theme = AppearanceSettings.Resolve(preference, SystemUi.Settings);
+        if (!force && ReferenceEquals(theme, activeTheme)) { themes.Refresh(preference, theme); return; }
+        ThemeEngine.Apply(theme, Root);
+    }
+
+    // Raised by the engine once the colours are in: everything drawn from code (nav, caption buttons, log and queue rows) follows.
+    private void ThemeApplied(AppTheme theme)
+    {
+        activeTheme = theme;
+        themes.Refresh(preference, theme);
         UpdateThemeChrome();
     }
-    private ElementTheme chromeTheme = ElementTheme.Default;
+
+    private string chromeKey = "";
     private Brush navSelected = BrushCache.Transparent, navPrimary = BrushCache.Transparent, navMuted = BrushCache.Transparent, navAccent = BrushCache.Transparent;
     private void UpdateNavSelection()
     {
@@ -591,38 +609,56 @@ public sealed partial class MainWindow : Window
             button.Foreground = active ? navPrimary : navMuted;
         }
     }
-    // Theme-dependent work touches every log and queue row and the window frame, so it runs only when the theme really changes, never on a page switch.
+    // Theme-dependent work touches every log and queue row and the window frame, so it runs only when the theme (or its light/dark kind, or high contrast) really changes, never on a page switch.
+    // Two dark themes, or two light ones, still count as a change: the key carries the theme's id as well as the kind Windows reports.
     private void UpdateThemeChrome()
     {
-        var theme = Root.ActualTheme;
-        if (theme == chromeTheme) return;
-        chromeTheme = theme;
-        var light = theme == ElementTheme.Light;
-        IconService.SetDark(!light);
-        navSelected = BrushCache.Rgb(light ? 0xEBEBEB : 0x1F1F1F);
-        navPrimary = BrushCache.Rgb(light ? 0x171717 : 0xFFFFFF);
-        navMuted = BrushCache.Rgb(light ? 0x626262 : 0xA9A9A9);
-        // Windows' own default accent stands in on an installation that will not say what its accent is.
-        var usualAccent = light ? ColorHelper.FromArgb(255, 0x00, 0x78, 0xD4) : ColorHelper.FromArgb(255, 0x4C, 0xC2, 0xFF);
-        navAccent = new SolidColorBrush(SystemUi.Color(light ? Windows.UI.ViewManagement.UIColorType.Accent : Windows.UI.ViewManagement.UIColorType.AccentLight2, usualAccent));
+        var key = $"{activeTheme.Id}|{Root.ActualTheme}|{SystemUi.HighContrast}";
+        if (key == chromeKey) return;
+        chromeKey = key;
+        var theme = ThemeEngine.Effective;
+        IconService.SetDark(!theme.IsLight);
+        if (SystemUi.HighContrast)
+        {
+            // The person's own colours: no fill behind the open page, and the page marker in the text colour.
+            navSelected = BrushCache.Transparent;
+            navPrimary = navMuted = navAccent = BrushCache.Of(theme.TextPrimary);
+        }
+        else
+        {
+            // The open page is a soft accent pill with an accent marker and primary text; the rest are muted until pointed at.
+            navSelected = BrushCache.Of(theme.AccentSoft);
+            navPrimary = BrushCache.Of(theme.TextPrimary);
+            navMuted = BrushCache.Of(theme.TextMuted);
+            navAccent = BrushCache.Of(theme.Accent);
+        }
         UpdateNavSelection();
-        AppWindow.TitleBar.ButtonBackgroundColor = AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        AppWindow.TitleBar.ButtonForegroundColor = ColorHelper.FromArgb(255, (byte)(light ? 0x17 : 0xFF), (byte)(light ? 0x17 : 0xFF), (byte)(light ? 0x17 : 0xFF));
-        AppWindow.TitleBar.ButtonInactiveForegroundColor = ColorHelper.FromArgb(255, (byte)(light ? 0x62 : 0xA9), (byte)(light ? 0x62 : 0xA9), (byte)(light ? 0x62 : 0xA9));
-        foreach (var manager in model.Managers) manager.SetLightTheme(light);
-        logs.SetLightTheme(light);
-        crashes.SetLightTheme(light);
-        operationQueue.SetLightTheme(light);
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        bar.ButtonForegroundColor = ThemeEngine.ToColor(theme.TextPrimary);
+        bar.ButtonInactiveForegroundColor = ThemeEngine.ToColor(theme.TextMuted);
+        bar.ButtonHoverBackgroundColor = ThemeEngine.ToColor(theme.Hover);
+        bar.ButtonHoverForegroundColor = ThemeEngine.ToColor(theme.TextPrimary);
+        bar.ButtonPressedBackgroundColor = ThemeEngine.ToColor(theme.Active);
+        bar.ButtonPressedForegroundColor = ThemeEngine.ToColor(theme.TextPrimary);
+        foreach (var manager in model.Managers) manager.SetTheme(theme);
+        logs.SetTheme(theme);
+        crashes.SetTheme(theme);
+        operationQueue.SetTheme(theme);
     }
-    private void ThemeClick(object sender, RoutedEventArgs e)
+
+    private void ThemePicked(AppTheme theme) => ChoosePreference(preference.Pick(theme));
+    private void FollowSystemChanged(bool follow) => ChoosePreference(preference.WithFollowSystem(follow, activeTheme));
+
+    // Applies a new choice at once, then saves it. A save that fails leaves the theme on for this session and says so, without blocking.
+    private void ChoosePreference(ThemePreference next)
     {
-        if (sender is not RadioMenuFlyoutItem item || !Enum.TryParse<Appearance>(item.Tag?.ToString(), out var choice)) return;
-        appearance = choice;
-        ApplyAppearance();
-        try { appearanceSettings.Save(choice); }
+        preference = next;
+        ApplyAppearance(force: true);
+        try { appearanceSettings.Save(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ToolTipService.SetToolTip(item, "Appearance changed, but the preference could not be saved: " + ex.Message);
+            ToolTipService.SetToolTip(AppearanceNav, "Appearance changed, but the preference could not be saved: " + ex.Message);
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Appearance preference could not be saved", ex.Message);
         }
     }
@@ -1330,7 +1366,7 @@ public sealed partial class MainWindow : Window
     {
         if (released) return;
         released = true;
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

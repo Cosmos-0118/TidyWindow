@@ -5,12 +5,13 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
-public sealed class LogRow(ActivityEntry entry, bool lightTheme) : ObservableState
+public sealed class LogRow : ObservableState
 {
-    private bool light = lightTheme;
+    private AppTheme theme;
     private bool expanded;
     private bool copied;
-    public ActivityEntry Entry { get; private set; } = entry;
+    internal LogRow(ActivityEntry entry, AppTheme theme) { Entry = entry; this.theme = theme; }
+    public ActivityEntry Entry { get; private set; }
     public string Message => Entry.Message;
     public string Detail => Entry.Detail ?? "";
     public bool HasDetail => Entry.Detail is not null;
@@ -28,11 +29,12 @@ public sealed class LogRow(ActivityEntry entry, bool lightTheme) : ObservableSta
     public Visibility CountVisibility => Entry.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     // Info / CompletedSolid / Warning / ErrorBadge in Segoe Fluent Icons.
     public string BadgeGlyph => Entry.Level switch { ActivityLevel.Success => "\uE930", ActivityLevel.Warning => "\uE7BA", ActivityLevel.Error => "\uEA39", _ => "\uE946" };
-    public Brush CardBrush => Tone(light ? (0xF7F7F8, 0xF2FAF5, 0xFDF6E9, 0xFDF2F1) : (0x1E1E21, 0x1A2620, 0x2A2216, 0x2B1B1A));
-    public Brush CardBorder => Tone(light ? (0xE4E4E7, 0xC9E6D4, 0xEED9AE, 0xF3CBC8) : (0x2F2F34, 0x2B4A38, 0x57431F, 0x5C2C29));
-    public Brush IconBrush => Tone(light ? (0xE9E9EC, 0xD9EFE2, 0xF9E6BE, 0xFBDAD7) : (0x2E2E33, 0x25402F, 0x473618, 0x4A2321));
-    public Brush ChipBrush => Tone(light ? (0xEDEDF0, 0xE3F2E9, 0xF8EBCF, 0xFAE3E1) : (0x2A2A2E, 0x22362B, 0x3A2E19, 0x3A2220));
-    public Brush OutputBrush => BrushCache.Rgb(light ? 0xFFFFFF : 0x161616);
+    // The card is the theme's own card colour for plain entries and the level's tinted fill for the rest, so it sits on the page the same way in every theme.
+    public Brush CardBrush => Tone(theme.Panel, theme.GoodSoft, theme.WarnSoft, theme.ErrorSoft);
+    public Brush CardBorder => Tone(theme.Border, Tint(theme.Good, 0.40), Tint(theme.Warn, 0.40), Tint(theme.Error, 0.40));
+    public Brush IconBrush => Tone(theme.Elevated, Tint(theme.Good, 0.30), Tint(theme.Warn, 0.30), Tint(theme.Error, 0.30));
+    public Brush ChipBrush => Tone(theme.Badge, Tint(theme.Good, 0.24), Tint(theme.Warn, 0.24), Tint(theme.Error, 0.24));
+    public Brush OutputBrush => BrushCache.Of(theme.Input);
 
     // The first line of an update or install failure is "Manager · package id", then "Exit code: n", then the reason and the manager's output.
     public string Source => Lines().FirstOrDefault(x => x.Contains(" · ") && !x.StartsWith("Exit code", StringComparison.OrdinalIgnoreCase)) ?? "";
@@ -43,18 +45,19 @@ public sealed class LogRow(ActivityEntry entry, bool lightTheme) : ObservableSta
     public Visibility OutputVisibility => Output.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private IEnumerable<string> Lines() => Detail.Split('\n').Select(x => x.TrimEnd()).Where(x => x.Length > 0);
-    private SolidColorBrush Tone((int Info, int Success, int Warning, int Error) c) => BrushCache.Rgb(Entry.Level switch { ActivityLevel.Success => c.Success, ActivityLevel.Warning => c.Warning, ActivityLevel.Error => c.Error, _ => c.Info });
-    public Brush DotBrush => BrushCache.Rgb(Entry.Level switch
+    private ThemeColor Tint(ThemeColor colour, double amount) => theme.Canvas.Mix(colour, amount);
+    private SolidColorBrush Tone(ThemeColor info, ThemeColor success, ThemeColor warning, ThemeColor error) => BrushCache.Of(Entry.Level switch { ActivityLevel.Success => success, ActivityLevel.Warning => warning, ActivityLevel.Error => error, _ => info });
+    public Brush DotBrush => BrushCache.Of(Entry.Level switch
     {
-        ActivityLevel.Success => light ? 0x1C703F : 0xA4E8C1,
-        ActivityLevel.Warning => light ? 0x865500 : 0xF4BF6E,
-        ActivityLevel.Error => light ? 0xB3261E : 0xF2A59E,
-        _ => light ? 0x626262 : 0xA4A4AD
+        ActivityLevel.Success => theme.Good,
+        ActivityLevel.Warning => theme.Warn,
+        ActivityLevel.Error => theme.Error,
+        _ => theme.TextMuted
     });
 
     public void Toggle() { if (!HasDetail) return; expanded = !expanded; Changed(nameof(DetailVisibility)); Changed(nameof(Chevron)); }
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
-    public void SetLightTheme(bool value) { light = value; foreach (var name in new[] { nameof(DotBrush), nameof(CardBrush), nameof(CardBorder), nameof(IconBrush), nameof(ChipBrush), nameof(OutputBrush) }) Changed(name); }
+    internal void SetTheme(AppTheme value) { theme = value; foreach (var name in new[] { nameof(DotBrush), nameof(CardBrush), nameof(CardBorder), nameof(IconBrush), nameof(ChipBrush), nameof(OutputBrush) }) Changed(name); }
     public void Update(ActivityEntry value)
     {
         Entry = value;
@@ -81,7 +84,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
     private Dictionary<string, LogRow> byId = [];
     private ActivityFilter filter = new();
     private CancellationTokenSource? typing;
-    private bool light;
+    private AppTheme theme = ThemeCatalog.DefaultDark;
     /// <summary>Newest first. Swapped as a whole when the filter changes, so the list control hears one change rather than one per row.</summary>
     public BulkObservableCollection<LogRow> Rows { get; } = [];
 
@@ -117,7 +120,8 @@ public sealed class LogsViewModel : ObservableState, IDisposable
         _ = Task.Delay(settle, wait.Token).ContinueWith(_ => post(() => { if (ReferenceEquals(typing, wait)) { typing = null; Reload(); } }), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
-    public void SetLightTheme(bool value) { if (light == value) return; light = value; foreach (var row in Rows) row.SetLightTheme(value); }
+    /// <summary>Recolours every entry for a theme. Called again for a different theme of the same kind, which the old light/dark flag could not tell apart.</summary>
+    internal void SetTheme(AppTheme value) { if (ReferenceEquals(theme, value)) return; theme = value; foreach (var row in Rows) row.SetTheme(value); }
 
     private static string Plural(int count) => count == 1 ? "1 entry" : $"{count} entries";
     private void OnWritten(ActivityEntry entry) => post(() => Apply(entry));
@@ -131,7 +135,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
         foreach (var entry in log.Snapshot().Reverse().Where(filter.Matches))
         {
             if (byId.TryGetValue(entry.Id, out var row)) { if (!ReferenceEquals(row.Entry, entry)) row.Update(entry); }
-            else row = new LogRow(entry, light);
+            else row = new LogRow(entry, theme);
             kept[entry.Id] = row; rows.Add(row);
         }
         byId = kept;
@@ -149,7 +153,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
         }
         else if (row is null)
         {
-            row = new LogRow(entry, light);
+            row = new LogRow(entry, theme);
             byId[entry.Id] = row; Rows.Insert(0, row);
         }
         else

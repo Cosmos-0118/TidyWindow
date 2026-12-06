@@ -30,7 +30,7 @@ public sealed class StartupRow(StartupEntry entry) : ObservableState
     public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); } } }
     public bool CanRemove => current.CanRemove && !busy;
     // Items that are off stay in the list, but step back so the ones that still start are easy to spot.
-    public double Dim => current.Enabled ? 1 : 0.55;
+    public double Dim => current.Enabled ? 1 : 0.7;
 
     public string Kind => current.Kind switch
     {

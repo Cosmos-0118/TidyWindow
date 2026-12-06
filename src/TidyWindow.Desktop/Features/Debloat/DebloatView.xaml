@@ -132,7 +132,7 @@
       <Grid>
        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" IsTabStop="False" AutomationProperties.Name="Apps" />
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-        <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" HorizontalAlignment="Center">
+        <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
          <FontIcon Glyph="{Binding EmptyGlyph}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
         </Border>
         <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -178,7 +178,7 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <StackPanel Grid.Row="1" Visibility="{Binding NoRemovedVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-       <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" HorizontalAlignment="Center">
+       <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
         <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
        </Border>
        <TextBlock Text="Nothing removed yet" Style="{StaticResource EmptyTitle}" />

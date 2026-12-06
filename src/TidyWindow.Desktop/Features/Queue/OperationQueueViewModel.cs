@@ -10,7 +10,8 @@ public sealed class QueueRow(QueueEntry entry) : ObservableState
     private bool expanded;
     private bool light;
     private IReadOnlyList<FormattedOutputLine>? formatted;
-    public void SetLightTheme(bool value) { light = value; Changed(nameof(StatusBrush)); Changed(nameof(NoticeBrush)); }
+    // The brushes come from OutputPalette, which reads the theme in use; this only says the colours changed. High contrast keeps the person's own text colour, light or dark.
+    internal void SetTheme(AppTheme value) { light = value.IsLight; Changed(nameof(StatusBrush)); Changed(nameof(NoticeBrush)); }
     private OutputTone StatusTone => Entry.State == QueueItemState.Running ? OutputTone.Progress : Entry.Result?.Outcome switch { ActionOutcome.Completed => OutputTone.Success, ActionOutcome.Failed => OutputTone.Error, ActionOutcome.RestartRequired or ActionOutcome.Unverified => OutputTone.Warning, _ => OutputTone.Normal };
     public Microsoft.UI.Xaml.Media.Brush StatusBrush => OutputPalette.Brush(StatusTone, light);
     public Microsoft.UI.Xaml.Media.Brush NoticeBrush => OutputPalette.Brush(Entry.State == QueueItemState.Running ? OutputTone.Information : StatusTone, light);
@@ -91,8 +92,8 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
     private volatile bool disposed;
     private double outputHeight = 240;
     private bool showInstallerOptions;
-    private bool light;
-    public void SetLightTheme(bool value) { if (light == value) return; light = value; foreach (var row in Rows) row.SetLightTheme(value); }
+    private AppTheme theme = ThemeCatalog.DefaultDark;
+    internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Rows) row.SetTheme(value); }
     public bool ShowInstallerOptions { get => showInstallerOptions; set => Set(ref showInstallerOptions, value); }
     public QueueSnapshot Snapshot { get; private set; } = new(-1, []);
     public ObservableCollection<QueueRow> Rows { get; } = [];
@@ -112,7 +113,7 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
         queue.Changed += QueueChanged; queue.Finished += QueueFinished; queue.Settled += QueueSettled;
         Apply();
     }
-    private void RefreshColors() { foreach (var row in Rows) row.SetLightTheme(light); }
+    private void RefreshColors() { foreach (var row in Rows) row.SetTheme(theme); }
     public void Enqueue(IEnumerable<PackageOperation> operations)
     {
         queue.Enqueue(operations.Select(x => x with { Interactive = x.Interactive || ShowInstallerOptions && x.Fix is null && x.Manager == ManagerKind.Winget && x.Kind != PackageOperationKind.Uninstall }));
@@ -166,7 +167,7 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
         {
             var entry = ordered[i];
             if (!byId.TryGetValue(entry.Id, out var row))
-            { row = new(entry); row.SetOutputHeight(outputHeight); row.SetLightTheme(light); byId[entry.Id] = row; Rows.Insert(i, row); }
+            { row = new(entry); row.SetOutputHeight(outputHeight); row.SetTheme(theme); byId[entry.Id] = row; Rows.Insert(i, row); }
             else { row.Update(entry); var index = Rows.IndexOf(row); if (index != i) Rows.Move(index, i); }
         }
         if (stateChanged)

@@ -36,6 +36,8 @@ public partial class App : Application
     {
         try
         {
+            // The chosen theme goes into the app's resources before any window exists, so the first frame is already in it.
+            ThemeEngine.Apply(AppearanceSettings.Resolve(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), SystemUi.Settings), null);
             // The splash has been up since the process began. The window opens underneath it, already in its final place.
             window = new MainWindow(log);
             interfaceQueue = window.DispatcherQueue;

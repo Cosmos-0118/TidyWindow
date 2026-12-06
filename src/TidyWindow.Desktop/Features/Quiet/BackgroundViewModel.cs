@@ -24,7 +24,7 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     /// <summary>The page started or finished a change; the switch follows.</summary>
     public void PageBusyChanged() => Changed(nameof(CanToggle));
     // Items that are off stay in the list, but step back so the ones still active are easy to spot.
-    public double Dim => current.On ? 1 : 0.55;
+    public double Dim => current.On ? 1 : 0.7;
 
     public string Glyph => GlyphFor(current.Item);
 

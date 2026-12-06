@@ -59,8 +59,9 @@ public sealed partial class LoadingOverlay : UserControl
         timer.IsRepeating = false;
         timer.Tick += (_, _) => Tick();
         ActualThemeChanged += (_, _) => Rebuild();
-        Loaded += (_, _) => { OutputPalette.Changed += Rebuild; Resume(); };
-        Unloaded += (_, _) => { timer.Stop(); StopAnimation(); OutputPalette.Changed -= Rebuild; };
+        // A new theme recolours the glass, the gradient panes and the console lines at once, with no restart.
+        Loaded += (_, _) => { OutputPalette.Changed += Rebuild; ThemeEngine.Changed -= Themed; ThemeEngine.Changed += Themed; Resume(); };
+        Unloaded += (_, _) => { timer.Stop(); StopAnimation(); OutputPalette.Changed -= Rebuild; ThemeEngine.Changed -= Themed; };
     }
 
     // Unloaded stopped the timer and the animation. Back in the tree, whatever was pending or showing carries on from where it was,
@@ -70,6 +71,8 @@ public sealed partial class LoadingOverlay : UserControl
         if (visible && animate) { (snap ??= BuildSnap()).Begin(); Spinner.IsActive = true; }
         ActiveChanged();
     }
+
+    private void Themed(AppTheme theme) => Rebuild();
 
     private const int MaxLogLines = 300;
     private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");

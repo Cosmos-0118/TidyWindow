@@ -198,7 +198,7 @@
                   </Grid>
                   <TextBlock Grid.Column="3" Text="{Binding FilesText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" />
                   <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" MinWidth="64" />
-                  <FontIcon Grid.Column="5" Glyph="&#xE8A7;" Visibility="{Binding OpenVisibility}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.45" VerticalAlignment="Center">
+                  <FontIcon Grid.Column="5" Glyph="&#xE8A7;" Visibility="{Binding OpenVisibility}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.6" VerticalAlignment="Center">
                    <FontIcon.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></FontIcon.OpacityTransition>
                    <FontIcon.TranslationTransition><Vector3Transition Duration="0:0:0.14" /></FontIcon.TranslationTransition>
                   </FontIcon>

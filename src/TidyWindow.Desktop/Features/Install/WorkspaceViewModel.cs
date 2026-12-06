@@ -55,15 +55,15 @@ public sealed class ManagerRow(ManagerDefinition definition) : ObservableState
         _ => "Portable apps that install without administrator rights"
     };
     public Visibility VersionVisibility => Version.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    private bool lightTheme;
-    public void SetLightTheme(bool value) { lightTheme = value; Changed(nameof(StatusBrush)); }
+    private AppTheme theme = ThemeCatalog.DefaultDark;
+    internal void SetTheme(AppTheme value) { theme = value; Changed(nameof(StatusBrush)); }
     /// <summary>A healthy manager is shown by its dot alone; anything else, or a manager mid-setup, also says what is going on.</summary>
     public Visibility StatusTextVisibility => Status?.Health == ManagerHealth.Ready && !Busy ? Visibility.Collapsed : Visibility.Visible;
-    public Brush StatusBrush => BrushCache.Rgb(Status?.Health switch
+    public Brush StatusBrush => BrushCache.Of(Status?.Health switch
     {
-        ManagerHealth.Ready => lightTheme ? 0x1C703F : 0xA4E8C1,
-        ManagerHealth.Unavailable or ManagerHealth.Restricted or ManagerHealth.ConnectionIssue => lightTheme ? 0x865500 : 0xF4BF6E,
-        _ => lightTheme ? 0x626262 : 0xA4A4AD
+        ManagerHealth.Ready => theme.Good,
+        ManagerHealth.Unavailable or ManagerHealth.Restricted or ManagerHealth.ConnectionIssue => theme.Warn,
+        _ => theme.TextMuted
     });
     public void Update(ManagerStatus status)
     { Status = status; foreach (var name in new[] { nameof(Version), nameof(VersionVisibility), nameof(StatusText), nameof(Detail), nameof(SetupVisibility), nameof(SetupAction), nameof(StatusBrush), nameof(StatusTextVisibility), nameof(BucketsToggleVisibility), nameof(BucketsVisibility), nameof(AvailableVersion), nameof(UpdateVisibility), nameof(UpdateAction), nameof(UpdateName) }) Changed(name); }

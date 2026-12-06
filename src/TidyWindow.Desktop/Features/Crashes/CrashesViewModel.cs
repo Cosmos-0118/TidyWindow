@@ -42,12 +42,14 @@ public static class CrashTime
     }
 }
 
-public sealed class CrashEventRow(CrashEvent entry, bool lightTheme) : ObservableState
+public sealed class CrashEventRow : ObservableState
 {
-    private bool light = lightTheme, expanded, copied, technical;
+    private AppTheme theme;
+    private bool expanded, copied, technical;
     private IReadOnlyList<CrashFact>? facts, technicalFacts;
 
-    public CrashEvent Event { get; } = entry;
+    internal CrashEventRow(CrashEvent entry, AppTheme theme) { Event = entry; this.theme = theme; }
+    public CrashEvent Event { get; }
     public string Id => Event.Id;
     public string Headline => Event.Headline;
     public string Sub => string.Join(" · ", new[] { Event.Kind.Label(), CrashTime.Stamp(Event.Time), Event.Repeats > 1 ? $"{Event.Repeats} times" : "" }.Where(x => x.Length > 0));
@@ -59,10 +61,10 @@ public sealed class CrashEventRow(CrashEvent entry, bool lightTheme) : Observabl
     public Visibility ReportVisibility => Event.ReportFolder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ProgramVisibility => Event.Kind.IsApp() && Event.AppPath.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DumpVisibility => Event.DumpFile.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Brush DotBrush => BrushCache.Rgb(Event.Kind switch
+    public Brush DotBrush => BrushCache.Of(Event.Kind switch
     {
-        CrashKind.AppCrash or CrashKind.BlueScreen or CrashKind.HardwareError or CrashKind.StorageError => light ? 0xB3261E : 0xF2A59E,
-        _ => light ? 0x865500 : 0xF4BF6E
+        CrashKind.AppCrash or CrashKind.BlueScreen or CrashKind.HardwareError or CrashKind.StorageError => theme.Error,
+        _ => theme.Warn
     });
 
     public bool Expanded => expanded;
@@ -72,7 +74,7 @@ public sealed class CrashEventRow(CrashEvent entry, bool lightTheme) : Observabl
     public string DetailsName => $"Details: {Headline}";
     public void Toggle() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
-    public void SetLightTheme(bool value) { if (light == value) return; light = value; Changed(nameof(DotBrush)); }
+    internal void SetTheme(AppTheme value) { if (ReferenceEquals(theme, value)) return; theme = value; Changed(nameof(DotBrush)); }
     // A screen reader announces a list item by its string form.
     public override string ToString() => $"{Headline}. {Sub}";
 
@@ -108,12 +110,14 @@ public sealed class CrashEventRow(CrashEvent entry, bool lightTheme) : Observabl
     }
 }
 
-public sealed class CrashAppRow(CrashApp app, int max, bool lightTheme) : ObservableState
+public sealed class CrashAppRow : ObservableState
 {
     private const int FirstEvents = 8;
-    private CrashApp current = app;
-    private int biggest = max;
-    private bool expanded, showAll, copied, light = lightTheme;
+    private CrashApp current;
+    private int biggest;
+    private AppTheme theme;
+    private bool expanded, showAll, copied;
+    internal CrashAppRow(CrashApp app, int max, AppTheme theme) { current = app; biggest = max; this.theme = theme; }
     private DateTimeOffset now = DateTimeOffset.Now;
     private Microsoft.UI.Xaml.Media.ImageSource? icon;
 
@@ -163,7 +167,7 @@ public sealed class CrashAppRow(CrashApp app, int max, bool lightTheme) : Observ
     public string CopyGlyph => copied ? "" : "";
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
-    public void SetLightTheme(bool value) { light = value; foreach (var row in Events) row.SetLightTheme(value); }
+    internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Events) row.SetTheme(value); }
     public void Toggle() { expanded = !expanded; LoadEvents(); Notify(nameof(Expanded), nameof(DetailsVisibility), nameof(Chevron), nameof(MoreVisibility)); }
     public void ShowAll() { showAll = true; LoadEvents(); Notify(nameof(MoreVisibility)); }
 
@@ -180,7 +184,7 @@ public sealed class CrashAppRow(CrashApp app, int max, bool lightTheme) : Observ
     {
         if (!expanded) { Events.Reset([]); return; }
         var known = Events.ToDictionary(x => x.Id);
-        Events.Sync(current.Events.Take(showAll ? 500 : FirstEvents).Select(x => known.TryGetValue(x.Id, out var row) ? row : new CrashEventRow(x, light)), x => x.Id);
+        Events.Sync(current.Events.Take(showAll ? 500 : FirstEvents).Select(x => known.TryGetValue(x.Id, out var row) ? row : new CrashEventRow(x, theme)), x => x.Id);
     }
 
     private void Notify(params string[] names) { foreach (var name in names) Changed(name); }
@@ -205,7 +209,8 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     private IReadOnlyList<CrashEvent> merged = [];
     private CancellationTokenSource? pending;
     private Task? loading;
-    private bool scanning, loaded, light, listening;
+    private bool scanning, loaded, listening;
+    private AppTheme theme = ThemeCatalog.DefaultDark;
     private string query = "", status = "", problem = "";
     private DateTimeOffset lastScan = DateTimeOffset.MinValue;
     private CrashTab tab = CrashTab.Apps;
@@ -273,12 +278,12 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     private int ActiveCount => tab switch { CrashTab.Apps => Apps.Count, CrashTab.Windows => WindowsEvents.Count, _ => Timeline.Count };
     private DateTimeOffset RangeStart => now() - range switch { CrashRange.Day => TimeSpan.FromDays(1), CrashRange.Week => TimeSpan.FromDays(7), CrashRange.Quarter => TimeSpan.FromDays(90), _ => TimeSpan.FromDays(30) };
 
-    public void SetLightTheme(bool value)
+    internal void SetTheme(AppTheme value)
     {
-        if (light == value) return;
-        light = value;
-        foreach (var row in eventRows.Values) row.SetLightTheme(value);
-        foreach (var row in appRows.Values) row.SetLightTheme(value);
+        if (ReferenceEquals(theme, value)) return;
+        theme = value;
+        foreach (var row in eventRows.Values) row.SetTheme(value);
+        foreach (var row in appRows.Values) row.SetTheme(value);
     }
 
     /// <summary>Called when the page is shown: opens the saved history at once, reads anything new unless that was done a moment ago, and marks everything seen.</summary>
@@ -448,7 +453,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     private CrashAppRow Reuse(CrashApp app, int max, DateTimeOffset clock)
     {
         if (appRows.TryGetValue(app.Key, out var row)) { row.Update(app, max, clock); return row; }
-        row = new CrashAppRow(app, max, light);
+        row = new CrashAppRow(app, max, theme);
         if (icons.TryGet(row.IconQuery, out var cached) && cached is not null) row.SetIcon(cached);
         appRows[app.Key] = row;
         return row;
@@ -456,7 +461,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
 
     private CrashEventRow EventRow(CrashEvent e)
     {
-        if (!eventRows.TryGetValue(e.Id, out var row)) eventRows[e.Id] = row = new CrashEventRow(e, light);
+        if (!eventRows.TryGetValue(e.Id, out var row)) eventRows[e.Id] = row = new CrashEventRow(e, theme);
         return row;
     }
 

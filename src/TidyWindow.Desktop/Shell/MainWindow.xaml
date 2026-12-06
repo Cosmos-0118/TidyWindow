@@ -11,7 +11,7 @@
   </Grid.Resources>
   <Grid.KeyboardAccelerators><KeyboardAccelerator Key="K" Modifiers="Control" Invoked="SearchShortcut" /></Grid.KeyboardAccelerators>
   <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-  <Grid x:Name="TitleBar" Padding="20,0,140,0">
+  <Grid x:Name="TitleBar" Padding="20,0,140,0" Background="{ThemeResource TitleBarBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
     <Image x:Name="TitleLogo" Width="18" Height="18" AutomationProperties.AccessibilityView="Raw" />
     <TextBlock Text="TidyWindow" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -21,7 +21,7 @@
    <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <!-- Rests as an icon rail. On a wide window it opens over the page; on a narrower one the page moves aside so the titles stay visible. -->
    <!-- The border is the 1px SidebarEdge below instead of a BorderThickness, so the compositor can slide it along with the reveal. -->
-   <Border x:Name="Sidebar" Grid.ColumnSpan="2" Canvas.ZIndex="1" Width="56" HorizontalAlignment="Left" Background="{ThemeResource CanvasBrush}"
+   <Border x:Name="Sidebar" Grid.ColumnSpan="2" Canvas.ZIndex="1" Width="56" HorizontalAlignment="Left" Background="{ThemeResource SidebarBrush}"
      PointerEntered="SidebarPointerEntered" PointerExited="SidebarPointerExited" GotFocus="SidebarGotFocus" LostFocus="SidebarLostFocus">
     <Grid Margin="10,20,10,12">
      <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -95,11 +95,16 @@
      <StackPanel Grid.Row="1" Spacing="4">
      <Button Style="{StaticResource NavButton}" x:Name="AppearanceNav" AutomationProperties.Name="Appearance">
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE790;" FontSize="15" /><TextBlock x:Name="AppearanceLabel" Text="Appearance" FontSize="13" /></StackPanel>
-      <Button.Flyout><MenuFlyout x:Name="AppearanceMenu">
-       <RadioMenuFlyoutItem x:Name="SystemThemeItem" Text="Use Windows theme" GroupName="Theme" Tag="System" Click="ThemeClick" />
-       <RadioMenuFlyoutItem x:Name="LightThemeItem" Text="Light" GroupName="Theme" Tag="Light" Click="ThemeClick" />
-       <RadioMenuFlyoutItem x:Name="DarkThemeItem" Text="Dark" GroupName="Theme" Tag="Dark" Click="ThemeClick" />
-      </MenuFlyout></Button.Flyout>
+      <!-- Themes with a swatch of their colours, in groups; the person can stay in the menu and try several. The sidebar stays open while it shows. -->
+      <Button.Flyout><Flyout x:Name="AppearanceMenu" Placement="RightEdgeAlignedBottom">
+       <Flyout.FlyoutPresenterStyle>
+        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+         <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="348" /><Setter Property="MaxHeight" Value="520" />
+         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        </Style>
+       </Flyout.FlyoutPresenterStyle>
+       <local:ThemeMenu x:Name="ThemePicker" />
+      </Flyout></Button.Flyout>
      </Button>
      <Button x:Name="SettingsNav" Style="{StaticResource NavButton}" Click="SettingsClick" AutomationProperties.Name="Settings">
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="15" /><TextBlock x:Name="SettingsLabel" Text="Settings" FontSize="13" /></StackPanel>
@@ -252,7 +257,7 @@
           <ItemsControl.ItemTemplate><DataTemplate>
            <Grid Padding="20,16" ColumnSpacing="16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Border Width="40" Height="40" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" VerticalAlignment="Center">
+            <Border Width="40" Height="40" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center">
              <FontIcon Glyph="{Binding Glyph}" FontSize="16" AutomationProperties.AccessibilityView="Raw" />
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
