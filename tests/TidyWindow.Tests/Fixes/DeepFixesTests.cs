@@ -504,6 +504,24 @@ public sealed class DeepFixesTests
         Assert.Equal(FixScope.User, item.Scope);
     }
 
+    // A connected adapter can have no IP interface (a virtual or half-configured NIC, common on CI runners). Get-NetIPConfiguration
+    // then errors, and under ErrorActionPreference Stop that would abort a read-only diagnosis with exit 2.
+    [Fact]
+    public void NoScriptAbortsWhenAnAdapterHasNoIpConfiguration()
+    {
+        var scripts = FixCatalog.Load().SelectMany(x => x.Steps).Where(x => x.File == "powershell.exe" && x.Args.Length > 0).Select(Script)
+            .Where(x => x.Contains("Get-NetIPConfiguration", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(scripts);
+        foreach (var script in scripts)
+        {
+            foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(script, @"Get-NetIPConfiguration[^\n]*"))
+            {
+                Assert.Contains("-ErrorAction SilentlyContinue", call.Value);
+                Assert.Contains("try {", script[Math.Max(0, call.Index - 40)..call.Index]);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- live, read only
 
     [Fact]
