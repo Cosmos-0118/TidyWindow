@@ -372,7 +372,7 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Border x:Name="InstalledHeader" Visibility="{Binding TableHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
        <Grid ColumnSpacing="16">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="2.5*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="156" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="2.5*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="196" /></Grid.ColumnDefinitions>
         <TextBlock Grid.Column="1" Text="App" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
         <TextBlock Grid.Column="2" Text="Source" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
         <TextBlock Grid.Column="3" Text="Installed" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
@@ -384,7 +384,7 @@
        <ListView.ItemTemplate><DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,12" MinHeight="68">
          <Grid ColumnSpacing="{Binding ColumnGap}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="{Binding NameWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="156" /></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="{Binding NameWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="{Binding MetadataWidth}" /><ColumnDefinition Width="196" /></Grid.ColumnDefinitions>
           <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanAct}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
           <Grid Grid.Column="1" ColumnSpacing="12" VerticalAlignment="Center">
            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -410,9 +410,10 @@
             </Border>
            </ControlTemplate></Button.Template>
           </Button>
-          <Grid Grid.Column="5" ColumnSpacing="8" VerticalAlignment="Center">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-           <Button Content="Update" Visibility="{Binding UpdateVisibility}" IsEnabled="{Binding CanUpdate}" Click="UpdateInstalledClick" FontSize="12" Padding="10,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding UpdateName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
+          <Grid Grid.Column="5" ColumnSpacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="104" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
+           <Button Content="Open in Store" Visibility="{Binding StoreVisibility}" Click="OpenInStoreClick" FontSize="12" Padding="10,6" HorizontalAlignment="Right" AutomationProperties.Name="{Binding StoreName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
+           <Button Content="Update" Visibility="{Binding UpdateVisibility}" IsEnabled="{Binding CanUpdate}" Click="UpdateInstalledClick" FontSize="12" Padding="10,6" MinWidth="72" HorizontalAlignment="Right" AutomationProperties.Name="{Binding UpdateName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
            <Button Grid.Column="1" Content="Uninstall" IsEnabled="{Binding CanAct}" Click="UninstallInstalledClick" FontSize="12" Padding="10,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding UninstallName}" />
           </Grid>
          </Grid>

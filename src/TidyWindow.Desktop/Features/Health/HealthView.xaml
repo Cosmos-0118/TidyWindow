@@ -29,9 +29,6 @@
    </Style>
 
    <!-- ===== Type ===== -->
-   <Style x:Key="CardTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
-   <Style x:Key="Metric" TargetType="TextBlock"><Setter Property="FontSize" Value="22" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="-20" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="MaxLines" Value="1" /></Style>
-   <Style x:Key="StatLabel" TargetType="TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
    <Style x:Key="PartNote" TargetType="TextBlock" BasedOn="{StaticResource Muted}"><Setter Property="FontSize" Value="12" /></Style>
 
    <!-- ===== Meter: the same thin bar everywhere; warning colour only when the number is a problem ===== -->
@@ -39,60 +36,29 @@
     <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="Fill" Value="{ThemeResource TextFillColorPrimaryBrush}" /><Setter Property="WarnFill" Value="{ThemeResource WarnBrush}" />
    </Style>
 
-   <!-- ===== Skeleton bones: soft bars that hold the layout's place while the first read runs ===== -->
-   <Style x:Key="Bone" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Height" Value="10" /><Setter Property="HorizontalAlignment" Value="Left" />
-   </Style>
-
-   <!-- ===== A whole card that is one button: hover lifts the surface, outlines it and nudges the chevron; keyboard focus gets the system ring ===== -->
-   <Style x:Key="HealthCard" TargetType="Button">
-    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Stretch" />
-    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" /><Setter Property="CornerRadius" Value="12" />
-    <Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="FocusVisualMargin" Value="-3" /><Setter Property="Padding" Value="20,18,18,20" />
+   <!-- ===== One part, one row: its icon, its name and a line of what it is, its state, and a chevron. The whole row is the button; hover tints it, keyboard focus gets the system ring. ===== -->
+   <Style x:Key="HealthRow" TargetType="Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" /><Setter Property="Padding" Value="16,12" /><Setter Property="MinHeight" Value="64" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="Button">
-       <Grid x:Name="Root" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}">
-        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" Margin="-1" />
-        <Border x:Name="Ring" BorderBrush="{ThemeResource ButtonBorderBrushPointerOver}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" Margin="-1" />
-        <!-- The way in is a chevron beside the state, level with the title, so a card ends where its content ends. -->
+       <Grid x:Name="Root" Background="Transparent" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
+        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="6" Margin="4,3" Opacity="0" />
         <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="10">
          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-         <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}"
-          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
-         <Viewbox x:Name="Arrow" Grid.Column="1" Width="12" Height="12" VerticalAlignment="Top" Margin="0,12,0,0">
-          <Path x:Name="Chevron" Style="{StaticResource IconStroke}" StrokeThickness="2.4" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="ChevronRight">
-           <Path.RenderTransform><TranslateTransform x:Name="Nudge" /></Path.RenderTransform>
-          </Path>
+         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+         <Viewbox x:Name="Arrow" Grid.Column="1" Width="12" Height="12" VerticalAlignment="Center">
+          <Path Style="{StaticResource IconStroke}" StrokeThickness="2.4" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="ChevronRight" />
          </Viewbox>
         </Grid>
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal">
-           <Storyboard>
-            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
-            <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
-            <DoubleAnimation Storyboard.TargetName="Nudge" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.18"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction></DoubleAnimation>
-           </Storyboard>
-          </VisualState>
-          <VisualState x:Name="PointerOver">
-           <Storyboard>
-            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
-            <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
-            <DoubleAnimation Storyboard.TargetName="Nudge" Storyboard.TargetProperty="X" To="3" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction></DoubleAnimation>
-           </Storyboard>
-           <VisualState.Setters><Setter Target="Chevron.Stroke" Value="{ThemeResource TextFillColorPrimaryBrush}" /></VisualState.Setters>
-          </VisualState>
-          <VisualState x:Name="Pressed">
-           <Storyboard>
-            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.05" />
-            <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.05" />
-            <DoubleAnimation Storyboard.TargetName="Nudge" Storyboard.TargetProperty="X" To="1" Duration="0:0:0.05" />
-           </Storyboard>
-           <VisualState.Setters><Setter Target="Content.Opacity" Value="0.85" /><Setter Target="Chevron.Stroke" Value="{ThemeResource TextFillColorPrimaryBrush}" /></VisualState.Setters>
-          </VisualState>
-          <!-- A card with nothing more to show is not a button at all: no hover, no way in. -->
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <!-- A part with nothing more to show is not a button at all: no hover, no way in. -->
           <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Arrow.Opacity" Value="0" /></VisualState.Setters></VisualState>
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
@@ -116,42 +82,6 @@
      <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding WarnVisibility}" Fill="{ThemeResource WarnBrush}" />
      <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MutedVisibility}" Fill="{ThemeResource MutedBrush}" />
      <TextBlock Text="{Binding StatusWord}" FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
-    </StackPanel>
-   </DataTemplate>
-
-   <!-- A security feature in the PC header: its dot and its name. -->
-   <DataTemplate x:Key="SecurityItem">
-    <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,0">
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding GoodVisibility}" Fill="{ThemeResource GoodBrush}" />
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding WarnVisibility}" Fill="{ThemeResource WarnBrush}" />
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MutedVisibility}" Fill="{ThemeResource MutedBrush}" />
-     <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-    </StackPanel>
-   </DataTemplate>
-
-   <!-- One small column: the label above, the value under it. Codes (addresses, builds) in the monospace face. -->
-   <DataTemplate x:Key="StatCell">
-    <StackPanel Spacing="3">
-     <TextBlock Text="{Binding Label}" Style="{StaticResource StatLabel}" />
-     <TextBlock Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="13" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-     <TextBlock Text="{Binding Value}" Visibility="{Binding CodeVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Margin="0,1,0,0" />
-    </StackPanel>
-   </DataTemplate>
-
-   <!-- The answer on a card: the big number, its bar where one means something, then up to three columns of what is behind it. -->
-   <DataTemplate x:Key="MetricBody">
-    <StackPanel Spacing="14">
-     <StackPanel Spacing="10">
-      <TextBlock Text="{Binding Metric}" Style="{StaticResource Metric}" />
-      <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding Percent}" Warn="{Binding IsWarn}" Visibility="{Binding BarVisibility}" />
-      <TextBlock Text="{Binding MetricNote}" Visibility="{Binding MetricNoteVisibility}" Style="{StaticResource PartNote}" MaxLines="2" TextTrimming="CharacterEllipsis" />
-     </StackPanel>
-     <Grid Visibility="{Binding StatsVisibility}" ColumnSpacing="16">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <ContentControl Content="{Binding Stat1}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      <ContentControl Grid.Column="1" Content="{Binding Stat2}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      <ContentControl Grid.Column="2" Content="{Binding Stat3}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-     </Grid>
     </StackPanel>
    </DataTemplate>
 
@@ -210,6 +140,20 @@
     </Border>
    </DataTemplate>
 
+   <!-- One part in the list -->
+   <DataTemplate x:Key="PartRow">
+    <Button Style="{StaticResource HealthRow}" IsEnabled="{Binding RowEnabled}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
+     <Grid ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="{Binding IconKind}" /></Viewbox></Border>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+       <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+       <TextBlock Text="{Binding Line}" Style="{StaticResource RowSub}" />
+      </StackPanel>
+      <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
+     </Grid>
+    </Button>
+   </DataTemplate>
    <!-- One battery in the details: its health as a bar on top of the facts card, then the facts. -->
    <DataTemplate x:Key="BatteryTemplate">
     <StackPanel Spacing="10">
@@ -231,14 +175,11 @@
  <Grid RowSpacing="18">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <!-- ===== The overview's bar: what this is and when it was read, then Refresh and Copy specs ===== -->
+  <!-- ===== The overview's bar: when it was read sits beside Refresh and Copy specs, on the right ===== -->
   <Grid x:Name="ListHeader" Visibility="{Binding ListVisibility}" ColumnSpacing="12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="3" VerticalAlignment="Center">
-    <TextBlock Text="This PC's hardware, health, and configuration at a glance." Style="{StaticResource Muted}" />
-    <TextBlock Text="{Binding CheckedText}" Visibility="{Binding CheckedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
-   </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+    <TextBlock Text="{Binding CheckedText}" Visibility="{Binding CheckedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.LiveSetting="Polite" />
     <Button Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Refresh system information" ToolTipService.ToolTip="Read this PC again">
      <StackPanel Orientation="Horizontal" Spacing="8">
       <Viewbox x:Name="RefreshGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Refresh" /></Viewbox>
@@ -293,7 +234,7 @@
 
   <!-- ===== Overview ===== -->
   <ScrollViewer x:Name="ListScroll" Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False" Visibility="{Binding ListVisibility}">
-   <StackPanel x:Name="ListContent" Spacing="16" Margin="0,0,0,16" SizeChanged="ListSizeChanged">
+   <StackPanel x:Name="ListContent" Spacing="16" Margin="0,0,0,16">
     <!-- The read failed as a whole -->
     <Border Visibility="{Binding FailureVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
      <Grid ColumnSpacing="12">
@@ -303,233 +244,15 @@
      </Grid>
     </Border>
 
-    <!-- The first read: a skeleton in the page's own shape, so nothing jumps when the answers arrive -->
-    <StackPanel x:Name="Skeleton" Visibility="{Binding LoadingVisibility}" Spacing="16" AutomationProperties.Name="Reading this PC">
-     <Border Style="{StaticResource Card}" CornerRadius="12" Padding="0">
-      <StackPanel local:HealthMotion.Pulse="True">
-       <Grid ColumnSpacing="16" Padding="24,22">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Bone}" Width="48" Height="48" CornerRadius="10" />
-        <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
-         <Border Style="{StaticResource Bone}" Width="240" Height="18" />
-         <Border Style="{StaticResource Bone}" Width="110" />
-        </StackPanel>
-       </Grid>
-       <Border Height="1" Background="{ThemeResource LineBrush}" />
-       <Grid ColumnSpacing="16" Padding="24,18">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <StackPanel Spacing="8"><Border Style="{StaticResource Bone}" Width="56" Height="8" /><Border Style="{StaticResource Bone}" Width="110" /></StackPanel>
-        <StackPanel Grid.Column="1" Spacing="8"><Border Style="{StaticResource Bone}" Width="48" Height="8" /><Border Style="{StaticResource Bone}" Width="60" /></StackPanel>
-        <StackPanel Grid.Column="2" Spacing="8"><Border Style="{StaticResource Bone}" Width="40" Height="8" /><Border Style="{StaticResource Bone}" Width="90" /></StackPanel>
-        <StackPanel Grid.Column="3" Spacing="8"><Border Style="{StaticResource Bone}" Width="50" Height="8" /><Border Style="{StaticResource Bone}" Width="100" /></StackPanel>
-       </Grid>
-       <Border Height="1" Background="{ThemeResource LineBrush}" />
-       <Grid ColumnSpacing="16" Padding="24,18,24,20">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <StackPanel Spacing="8"><Border Style="{StaticResource Bone}" Width="64" Height="8" /><Border Style="{StaticResource Bone}" Width="130" Height="14" /><Border Style="{StaticResource Bone}" Width="90" /></StackPanel>
-        <StackPanel Grid.Column="1" Spacing="8"><Border Style="{StaticResource Bone}" Width="54" Height="8" /><Border Style="{StaticResource Bone}" Width="110" Height="14" /><Border Style="{StaticResource Bone}" Width="70" /></StackPanel>
-        <StackPanel Grid.Column="2" Spacing="8"><Border Style="{StaticResource Bone}" Width="60" Height="8" /><Border Style="{StaticResource Bone}" Width="140" Height="14" /><Border Style="{StaticResource Bone}" Width="70" /></StackPanel>
-        <StackPanel Grid.Column="3" Spacing="8"><Border Style="{StaticResource Bone}" Width="56" Height="8" /><Border Style="{StaticResource Bone}" Width="60" Height="14" /><Border Style="{StaticResource Bone}" Width="80" /></StackPanel>
-       </Grid>
-      </StackPanel>
-     </Border>
-     <Grid ColumnSpacing="16" RowSpacing="16">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-      <Border Style="{StaticResource Card}" CornerRadius="12" Padding="20,18">
-       <StackPanel Spacing="14" local:HealthMotion.Pulse="True">
-        <StackPanel Orientation="Horizontal" Spacing="12"><Border Style="{StaticResource Bone}" Width="36" Height="36" CornerRadius="8" /><Border Style="{StaticResource Bone}" Width="90" VerticalAlignment="Center" /></StackPanel>
-        <Border Style="{StaticResource Bone}" Width="200" Height="20" />
-        <StackPanel Orientation="Horizontal" Spacing="40"><Border Style="{StaticResource Bone}" Width="60" /><Border Style="{StaticResource Bone}" Width="50" /><Border Style="{StaticResource Bone}" Width="70" /></StackPanel>
-       </StackPanel>
-      </Border>
-      <Border Grid.Column="1" Style="{StaticResource Card}" CornerRadius="12" Padding="20,18">
-       <StackPanel Spacing="14" local:HealthMotion.Pulse="True">
-        <StackPanel Orientation="Horizontal" Spacing="12"><Border Style="{StaticResource Bone}" Width="36" Height="36" CornerRadius="8" /><Border Style="{StaticResource Bone}" Width="70" VerticalAlignment="Center" /></StackPanel>
-        <Border Style="{StaticResource Bone}" Width="130" Height="20" /><Border Style="{StaticResource Bone}" HorizontalAlignment="Stretch" Height="6" CornerRadius="3" />
-        <StackPanel Orientation="Horizontal" Spacing="40"><Border Style="{StaticResource Bone}" Width="70" /><Border Style="{StaticResource Bone}" Width="60" /><Border Style="{StaticResource Bone}" Width="40" /></StackPanel>
-       </StackPanel>
-      </Border>
-      <Border Grid.Row="1" Style="{StaticResource Card}" CornerRadius="12" Padding="20,18">
-       <StackPanel Spacing="14" local:HealthMotion.Pulse="True">
-        <StackPanel Orientation="Horizontal" Spacing="12"><Border Style="{StaticResource Bone}" Width="36" Height="36" CornerRadius="8" /><Border Style="{StaticResource Bone}" Width="120" VerticalAlignment="Center" /></StackPanel>
-        <Border Style="{StaticResource Bone}" Width="220" Height="20" />
-        <StackPanel Orientation="Horizontal" Spacing="40"><Border Style="{StaticResource Bone}" Width="50" /><Border Style="{StaticResource Bone}" Width="70" /><Border Style="{StaticResource Bone}" Width="60" /></StackPanel>
-       </StackPanel>
-      </Border>
-      <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" CornerRadius="12" Padding="20,18">
-       <StackPanel Spacing="14" local:HealthMotion.Pulse="True">
-        <StackPanel Orientation="Horizontal" Spacing="12"><Border Style="{StaticResource Bone}" Width="36" Height="36" CornerRadius="8" /><Border Style="{StaticResource Bone}" Width="110" VerticalAlignment="Center" /></StackPanel>
-        <Border Style="{StaticResource Bone}" Width="150" Height="20" /><Border Style="{StaticResource Bone}" HorizontalAlignment="Stretch" Height="6" CornerRadius="3" />
-        <StackPanel Orientation="Horizontal" Spacing="40"><Border Style="{StaticResource Bone}" Width="60" /><Border Style="{StaticResource Bone}" Width="50" /><Border Style="{StaticResource Bone}" Width="50" /></StackPanel>
-       </StackPanel>
-      </Border>
-     </Grid>
-    </StackPanel>
+    <TextBlock Text="Reading this PC…" Visibility="{Binding LoadingVisibility}" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite" />
 
-    <!-- ===== This PC: who it is and how it is protected, what it runs, and the four numbers people ask about. Sections are divided by full-width hairlines. ===== -->
-    <Border x:Name="HeroCard" Visibility="{Binding SummaryVisibility}" Style="{StaticResource Card}" CornerRadius="12" Padding="0">
-     <StackPanel DataContext="{Binding Summary}">
-      <Grid x:Name="HeroTop" ColumnSpacing="16" RowSpacing="14" Padding="24,22">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-       <Border Style="{StaticResource IconTile}" Width="48" Height="48" CornerRadius="10">
-        <Viewbox Width="24" Height="24"><Path Style="{StaticResource IconStroke}" StrokeThickness="1.8" local:HealthIcon.Kind="{Binding DeviceIcon}" /></Viewbox>
-       </Border>
-       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}">
-        <TextBlock Text="{Binding DeviceName}" FontSize="20" FontWeight="SemiBold" CharacterSpacing="-15" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding ComputerName}" Visibility="{Binding ComputerNameVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" IsTextSelectionEnabled="True" />
-       </StackPanel>
-       <ItemsControl x:Name="HeroChips" Grid.Column="2" ItemsSource="{Binding Security}" ItemTemplate="{StaticResource SecurityItem}" IsTabStop="False" VerticalAlignment="Center" AutomationProperties.Name="Security features">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-       </ItemsControl>
-      </Grid>
-
-      <!-- What it runs -->
-      <StackPanel Visibility="{Binding AboutVisibility}">
-       <Border Height="1" Background="{ThemeResource LineBrush}" />
-       <Grid x:Name="AboutStrip" ColumnSpacing="16" Padding="24,16,24,16">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <ContentControl x:Name="AboutA" Content="{Binding About1}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-        <ContentControl x:Name="AboutB" Grid.Column="1" Content="{Binding About2}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-        <ContentControl x:Name="AboutC" Grid.Column="2" Content="{Binding About3}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-        <ContentControl x:Name="AboutD" Grid.Column="3" Content="{Binding About4}" ContentTemplate="{StaticResource StatCell}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-       </Grid>
-      </StackPanel>
-
-      <!-- The four numbers: four equal columns, two by two when the window is narrow -->
-      <Border Height="1" Background="{ThemeResource LineBrush}" />
-      <Grid x:Name="SpecStrip" ColumnSpacing="16" Padding="24,16,24,18">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-       <StackPanel x:Name="SpecProcessor" DataContext="{Binding Processor}" Spacing="3" AutomationProperties.Name="{Binding AutomationName}">
-        <TextBlock Text="{Binding Label}" Style="{StaticResource StatLabel}" />
-        <TextBlock Text="{Binding Value}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource StatLabel}" />
-       </StackPanel>
-       <StackPanel x:Name="SpecMemory" Grid.Column="1" DataContext="{Binding Memory}" Spacing="3" AutomationProperties.Name="{Binding AutomationName}">
-        <TextBlock Text="{Binding Label}" Style="{StaticResource StatLabel}" />
-        <TextBlock Text="{Binding Value}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource StatLabel}" />
-       </StackPanel>
-       <StackPanel x:Name="SpecGraphics" Grid.Column="2" DataContext="{Binding Graphics}" Spacing="3" AutomationProperties.Name="{Binding AutomationName}">
-        <TextBlock Text="{Binding Label}" Style="{StaticResource StatLabel}" />
-        <TextBlock Text="{Binding Value}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource StatLabel}" />
-       </StackPanel>
-       <StackPanel x:Name="SpecStorage" Grid.Column="3" DataContext="{Binding Storage}" Spacing="3" AutomationProperties.Name="{Binding AutomationName}">
-        <TextBlock Text="{Binding Label}" Style="{StaticResource StatLabel}" />
-        <TextBlock Text="{Binding Value}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource StatLabel}" />
-       </StackPanel>
-      </Grid>
-     </StackPanel>
+    <!-- The parts, one row each. Open one to see everything about it. -->
+    <Border Visibility="{Binding ContentVisibility}" Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
+     <!-- The last row's hairline sits under the card's own border instead of beside it. -->
+     <ItemsControl ItemsSource="{Binding Parts}" ItemTemplate="{StaticResource PartRow}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Parts of this PC" />
     </Border>
 
-    <!-- ===== The parts: two columns of cards, one when the window is narrow. Each whole card opens its details. ===== -->
-    <Grid x:Name="Bento" Visibility="{Binding ContentVisibility}" ColumnSpacing="16" RowSpacing="16" Margin="0,4,0,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-
-     <Button x:Name="ProcessorCard" Style="{StaticResource HealthCard}" DataContext="{Binding ProcessorRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Processor" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-
-     <Button x:Name="MemoryCard" Grid.Column="1" Style="{StaticResource HealthCard}" DataContext="{Binding MemoryRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Memory" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-
-     <Button x:Name="GraphicsCard" Grid.Row="1" Style="{StaticResource HealthCard}" DataContext="{Binding GraphicsRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Graphics" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-
-     <Button x:Name="StorageCard" Grid.Row="1" Grid.Column="1" Style="{StaticResource HealthCard}" DataContext="{Binding StorageRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Storage" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-
-     <!-- The battery has its own check, so its button sits over the card's bottom edge instead of inside it (a button inside a button is a trap for keyboards and screen readers). -->
-     <Grid x:Name="BatteryCard" Grid.Row="2" DataContext="{Binding Battery}">
-      <Button Style="{StaticResource HealthCard}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-       <StackPanel Spacing="18">
-        <Grid ColumnSpacing="12">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-         <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Battery" /></Viewbox></Border>
-         <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-         <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-        </Grid>
-        <StackPanel Spacing="10">
-         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-         <!-- Room for the check button below, so the words never run under it -->
-         <Border Height="24" Visibility="{Binding ButtonVisibility}" />
-        </StackPanel>
-       </StackPanel>
-      </Button>
-      <Button Click="CheckClick" IsEnabled="{Binding CanCheck}" Visibility="{Binding ButtonVisibility}" Padding="11,5" FontSize="12" CornerRadius="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,18" AutomationProperties.Name="{Binding ButtonText}">
-       <StackPanel Orientation="Horizontal" Spacing="7">
-        <Viewbox Style="{StaticResource ButtonGlyph}" Width="12" Height="12"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Pulse" /></Viewbox>
-        <TextBlock Text="{Binding ButtonText}" FontSize="12" />
-       </StackPanel>
-      </Button>
-     </Grid>
-
-     <Button x:Name="NetworkCard" Grid.Row="2" Grid.Column="1" Style="{StaticResource HealthCard}" DataContext="{Binding NetworkRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Network" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-
-     <Button x:Name="SystemCard" Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource HealthCard}" DataContext="{Binding SystemRow}" IsEnabled="{Binding CanOpen}" Click="CardClick" AutomationProperties.Name="{Binding CardAutomationName}">
-      <StackPanel Spacing="18">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource IconTile}"><Viewbox Style="{StaticResource TileGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="System" /></Viewbox></Border>
-        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource CardTitle}" />
-        <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource StatusText}" IsTabStop="False" VerticalAlignment="Center" />
-       </Grid>
-       <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MetricBody}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-      </StackPanel>
-     </Button>
-    </Grid>
-
-    <Grid ColumnSpacing="8" Margin="4,4,4,0" Visibility="{Binding ContentVisibility}">
+    <Grid ColumnSpacing="8" Margin="4,0,4,0" Visibility="{Binding ContentVisibility}">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
      <Viewbox Width="13" Height="13" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
      <TextBlock Grid.Column="1" Text="Reading only looks: nothing here changes a setting or needs administrator permission." Style="{StaticResource PartNote}" />

@@ -920,6 +920,12 @@ public sealed partial class MainWindow : Window
     }
     private void UpdateInstalledClick(object sender, RoutedEventArgs e)
     { if (sender is FrameworkElement { DataContext: InstalledRow row }) installations.QueueAction(row, PackageAction.Update); }
+    private async void OpenInStoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: InstalledRow row } || !Uri.TryCreate(row.StoreLink, UriKind.Absolute, out var uri)) return;
+        try { await Launcher.LaunchUriAsync(uri); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* The Store is not available on this PC; there is nothing to add. */ }
+    }
     private void SelectAllInstalledClick(object sender, RoutedEventArgs e) => installations.SelectAll(installations.AllSelected != true);
     private void ClearInstalledSelectionClick(object sender, RoutedEventArgs e) => installations.ClearSelection();
     private void UpdateSelectedClick(object sender, RoutedEventArgs e) => installations.QueueSelected(PackageAction.Update);

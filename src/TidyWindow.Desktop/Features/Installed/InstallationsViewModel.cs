@@ -56,8 +56,8 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string UpdateDetail => Package.Held ? "Pinned in package manager" : Package.AvailableVersion is { Length: > 0 } latest ? $"Update to {latest}"
         : Package.HasStoreUpdate ? $"The Microsoft Store has version {Package.StoreVersion}. {Package.ManagerName} can’t apply Store updates: update it in the Microsoft Store or in the app itself." : Package.Note;
     private string queueStatus = "";
-    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? $"{Package.StoreVersion} · Store" : Package.Note.Length > 0 ? "Needs attention" : "—");
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion} (Store)" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
+    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed { get; private set; }
     public Visibility FailedVisibility => Failed ? Visibility.Visible : Visibility.Collapsed;
@@ -72,6 +72,12 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     }
     private bool isSelected;
     public bool IsSelected { get => isSelected; set => Set(ref isSelected, value); }
+    public Visibility StoreVisibility => Package.HasStoreUpdate ? Visibility.Visible : Visibility.Collapsed;
+    public string StoreName => $"Open {Name} in the Microsoft Store";
+    /// <summary>Where the Store can update this app: its own page when the family name is known (a Store app's id carries it), else a search for its name.</summary>
+    public string StoreLink => Package.Origin == AppOrigin.StoreApp && Package.Id[5..].Split('_') is { Length: >= 5 } parts
+        ? $"ms-windows-store://pdp/?PFN={Uri.EscapeDataString(parts[0] + "_" + parts[4])}"
+        : $"ms-windows-store://search/?query={Uri.EscapeDataString(Name)}";
     public string UpdateName => $"Update {Name} using {Package.ManagerName}";
     public string UninstallName => Package.Origin == AppOrigin.Package ? $"Uninstall {Name} using {Package.ManagerName}" : $"Uninstall {Name}";
     public Visibility UpdateVisibility => Package.AvailableVersion is not null && !Package.Held ? Visibility.Visible : Visibility.Collapsed;
