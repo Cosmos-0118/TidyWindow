@@ -99,7 +99,7 @@
       <Button.Flyout><Flyout x:Name="AppearanceMenu" Placement="RightEdgeAlignedBottom">
        <Flyout.FlyoutPresenterStyle>
         <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-         <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="270" /><Setter Property="MaxHeight" Value="460" />
+         <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="348" /><Setter Property="MaxHeight" Value="520" />
          <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
         </Style>
        </Flyout.FlyoutPresenterStyle>
