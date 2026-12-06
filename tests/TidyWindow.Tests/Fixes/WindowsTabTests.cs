@@ -225,7 +225,8 @@ public sealed class WindowsTabTests
         var scripts = FixCatalog.Load().SelectMany(x => x.Steps.Select(s => (Name: $"{x.Id}: {s.Title}", Script: s.File == "powershell.exe" ? s.Args[^1] : null)))
             .Where(x => x.Script is not null).Select(x => (x.Name, Script: x.Script!))
             .Append((Name: "start a service", Script: FixSupport.ServiceStep(context).Step.Args[^1]))
-            .Append((Name: "stop a service", Script: FixSupport.ServiceStep(context with { Step = new FixStep { Title = "t", Kind = FixStepKind.StopService, Service = "bits" } }).Step.Args[^1])).ToList();
+            .Append((Name: "stop a service", Script: FixSupport.ServiceStep(context with { Step = new FixStep { Title = "t", Kind = FixStepKind.StopService, Service = "bits" } }).Step.Args[^1]))
+            .Append((Name: "turn a service on", Script: FixSupport.EnableServiceStep(context with { Step = new FixStep { Title = "t", Kind = FixStepKind.EnableService, Service = "bits" } }).Step.Args[^1])).ToList();
         var folder = Directory.CreateTempSubdirectory("tidywindow-parse-");
         try
         {

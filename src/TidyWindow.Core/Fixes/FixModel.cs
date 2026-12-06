@@ -9,7 +9,7 @@ public enum FixGroup { Windows, Network, Devices, Apps }
 public enum FixScope { User, Machine }
 public enum FixRisk { Safe, Careful }
 public enum FixRestart { Never, Maybe, Always }
-public enum FixStepKind { Run, DeleteFiles, RenameFolder, StopExplorer, StartExplorer, RestartExplorer, StartService, StopService, SetRegistry, DeleteRegistry }
+public enum FixStepKind { Run, DeleteFiles, RenameFolder, StopExplorer, StartExplorer, RestartExplorer, StartService, StopService, SetRegistry, DeleteRegistry, EnableService, InspectAudio, UnmuteAudio }
 /// <summary>How a program writes its text. Most Windows tools use the console's OEM code page; sfc writes UTF-16.</summary>
 public enum FixEncoding { Oem, Utf16, Utf8 }
 
@@ -41,7 +41,7 @@ public sealed class FixStep
     public bool Optional { get; init; }
     /// <summary>A step that runs even after an earlier step failed, to put things back (for example starting a service that was stopped).</summary>
     public bool Always { get; init; }
-    /// <summary>An option id that must be on for this step to run, or "!id" when it must be off.</summary>
+    /// <summary>An option id that must be on for this step to run, or "!id" when it must be off. Several, joined with "+" ("enable+bluetooth"), must all hold.</summary>
     public string When { get; init; } = "";
     /// <summary>
     /// A step that must run to the end once started, because ending it half way does more harm than waiting: DISM, SFC, the WMI salvage, setting
@@ -54,7 +54,7 @@ public sealed class FixStep
     public string Path { get; init; } = "";
     /// <summary>DeleteFiles: the file name patterns inside the folder.</summary>
     public string[] Patterns { get; init; } = [];
-    /// <summary>StartService and StopService: the service's name. It must be on the guard's list of services a fix may restart.</summary>
+    /// <summary>StartService, StopService and EnableService: the service's name. It must be on the guard's list of services a fix may restart (EnableService: of services it may turn on).</summary>
     public string Service { get; init; } = "";
     /// <summary>SetRegistry and DeleteRegistry: the name of the value inside the key named by <see cref="Path"/>.</summary>
     public string Name { get; init; } = "";
@@ -136,7 +136,22 @@ public static partial class FixGuard
         "FontCache", "FontCache3.0.0.0", "FrameServer", "fdPHost", "FDResPub", "SSDPSRV", "upnphost", "WlanSvc", "NlaSvc",
         "BTAGService", "BthAvctpSvc", "FrameServerMonitor", "stisvc", "ShellHWDetection", "GameInputSvc", "hidserv",
         // What the Microsoft Store needs, and the Xbox and Gaming services. These are only ever started: a service that is turned off is reported, never turned on.
-        "InstallService", "ClipSVC", "AppXSvc", "GamingServices", "GamingServicesNet", "XblAuthManager", "XblGameSave", "XboxNetApiSvc"
+        "InstallService", "ClipSVC", "AppXSvc", "GamingServices", "GamingServicesNet", "XblAuthManager", "XblGameSave", "XboxNetApiSvc",
+        // The network and sound services the others depend on. These are only ever started or turned on (see NeverStopped).
+        "Dhcp", "Wcmsvc", "MMCSS"
+    };
+
+    // Services that are started or turned on but never stopped: DHCP Client is needed by Tailscale, WLAN AutoConfig and others, Windows Connection
+    // Manager by WLAN AutoConfig, and the Multimedia Class Scheduler by every audio app.
+    private static readonly HashSet<string> NeverStopped = new(StringComparer.OrdinalIgnoreCase) { "Dhcp", "Wcmsvc", "MMCSS" };
+
+    // The services a fix may turn back on when something set them to Disabled, and the startup type Windows ships each one with.
+    private static readonly Dictionary<string, string> TurnOn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["audiosrv"] = "Automatic", ["AudioEndpointBuilder"] = "Automatic", ["MMCSS"] = "Automatic", ["spooler"] = "Automatic", ["WlanSvc"] = "Automatic", ["Dhcp"] = "Automatic", ["Wcmsvc"] = "Automatic",
+        ["cryptsvc"] = "Automatic", ["ShellHWDetection"] = "Automatic", ["UsoSvc"] = "Automatic",
+        ["bthserv"] = "Manual", ["BthAvctpSvc"] = "Manual", ["BTAGService"] = "Manual", ["fdPHost"] = "Manual", ["FDResPub"] = "Manual", ["SSDPSRV"] = "Manual", ["upnphost"] = "Manual",
+        ["NlaSvc"] = "Manual", ["FrameServer"] = "Manual", ["FrameServerMonitor"] = "Manual", ["wuauserv"] = "Manual", ["bits"] = "Manual", ["stisvc"] = "Manual", ["GameInputSvc"] = "Manual", ["hidserv"] = "Manual"
     };
 
     private static readonly string[][] AllowedNetsh =
@@ -166,10 +181,15 @@ public static partial class FixGuard
         ["/query", "SCHEME_CURRENT", UsbSubgroup, UsbSelectiveSuspend],
         ["/setacvalueindex", "SCHEME_CURRENT", UsbSubgroup, UsbSelectiveSuspend, "0"],
         ["/setdcvalueindex", "SCHEME_CURRENT", UsbSubgroup, UsbSelectiveSuspend, "0"],
+        // Wireless adapter power saving mode (Wireless Adapter Settings > Power Saving Mode) of the plan in use: read it, set Maximum Performance (0) only.
+        ["/query", "SCHEME_CURRENT", WifiSubgroup, WifiPowerSaving],
+        ["/setacvalueindex", "SCHEME_CURRENT", WifiSubgroup, WifiPowerSaving, "0"],
+        ["/setdcvalueindex", "SCHEME_CURRENT", WifiSubgroup, WifiPowerSaving, "0"],
         ["/setactive", "SCHEME_CURRENT"]
     ];
 
     private const string UsbSubgroup = "2a737441-1930-4402-8d77-b2bebba308a3", UsbSelectiveSuspend = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226";
+    private const string WifiSubgroup = "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", WifiPowerSaving = "12bbebe6-58d6-4636-95bb-3217ef867c1a";
 
     // Clearing the NetBIOS name cache is the only thing nbtstat may do. -RR, which sends release packets to a WINS server, is not.
     private static readonly string[][] AllowedNbtstat = [["-R"]];
@@ -231,7 +251,7 @@ public static partial class FixGuard
     {
         "Microsoft.PowerShell.Core", "Microsoft.PowerShell.Management", "Microsoft.PowerShell.Utility",
         "Microsoft.PowerShell.Diagnostics", "Appx", "Storage", "Defender", "DeliveryOptimization", "NetAdapter", "PnpDevice", "CimCmdlets",
-        "NetTCPIP", "NetConnection", "NetSecurity", "SmbShare"
+        "NetTCPIP", "NetConnection", "NetSecurity", "SmbShare", "DnsClient"
     };
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
@@ -268,6 +288,19 @@ public static partial class FixGuard
 
     public static bool AllowsService(string service) => Services.Contains(service);
 
+    /// <summary>A service a fix may stop: one it may restart, and not one that is only ever started.</summary>
+    public static bool AllowsStop(string service) => Services.Contains(service) && !NeverStopped.Contains(service);
+
+    /// <summary>The startup type Windows ships a service with, when a fix may turn that service back on; otherwise null.</summary>
+    public static string? DefaultStartupType(string service) => TurnOn.GetValueOrDefault(service);
+
+    /// <summary>A step that changes something the person did not ask about may only run behind an option that starts off, so nothing happens by surprise.</summary>
+    private static bool IsOptIn(FixItem item, FixStep step) =>
+        Conditions(step.When).Any(x => x[0] != '!' && item.Options.FirstOrDefault(o => o.Id.Equals(x, StringComparison.OrdinalIgnoreCase)) is { Default: false });
+
+    /// <summary>The option conditions of a step's When, each an option id or "!id". The step runs only when every one holds.</summary>
+    public static string[] Conditions(string when) => when.Length == 0 ? [] : when.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     public static bool AllowsRegistry(FixScope scope, string key, string name, int data) =>
         Settable.Any(x => x.Scope == scope && x.Data == data && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -297,7 +330,7 @@ public static partial class FixGuard
                 if (string.IsNullOrWhiteSpace(step.Title)) problems.Add($"{who} has a step without a title.");
                 if (step.Minutes is < 1 or > 180) problems.Add($"{at} must time out between 1 and 180 minutes.");
                 if (step.Ok.Length == 0) problems.Add($"{at} needs at least one exit code that counts as success.");
-                if (step.When.Length > 0 && !options.Contains(step.When.TrimStart('!'))) problems.Add($"{at} depends on an option that does not exist.");
+                if (step.When.Length > 0 && (Conditions(step.When).Length == 0 || Conditions(step.When).Any(x => !options.Contains(x.TrimStart('!'))))) problems.Add($"{at} depends on an option that does not exist.");
                 switch (step.Kind)
                 {
                     case FixStepKind.Run: ValidateRun(item, step, at, problems); break;
@@ -312,7 +345,19 @@ public static partial class FixGuard
                     case FixStepKind.StartService:
                     case FixStepKind.StopService:
                         if (!AllowsService(step.Service)) problems.Add($"{at}: {step.Service} is not a service this page restarts.");
+                        else if (step.Kind == FixStepKind.StopService && !AllowsStop(step.Service)) problems.Add($"{at}: {step.Service} is only ever started, never stopped, because other services depend on it.");
                         if (item.Scope != FixScope.Machine) problems.Add($"{at}: only a fix for the whole PC may control services.");
+                        break;
+                    case FixStepKind.EnableService:
+                        if (DefaultStartupType(step.Service) is null) problems.Add($"{at}: {step.Service} is not a service this page turns back on.");
+                        if (item.Scope != FixScope.Machine) problems.Add($"{at}: only a fix for the whole PC may change how a service starts.");
+                        if (!IsOptIn(item, step)) problems.Add($"{at}: turning a service on must wait for an option that starts off, so no fix changes a startup type by surprise.");
+                        break;
+                    case FixStepKind.InspectAudio:
+                        break;
+                    case FixStepKind.UnmuteAudio:
+                        if (item.Scope != FixScope.User) problems.Add($"{at}: only a fix for the current user may change the volume, because the sound devices belong to the signed-in user.");
+                        if (!IsOptIn(item, step)) problems.Add($"{at}: unmuting must wait for an option that starts off.");
                         break;
                     case FixStepKind.SetRegistry:
                         if (!AllowsRegistry(item.Scope, step.Path, step.Name, step.Data)) problems.Add($"{at}: setting {step.Name} in {step.Path} to {step.Data} is not allowed here.");
@@ -345,7 +390,7 @@ public static partial class FixGuard
             case "net.exe":
                 var stop = step.Args.Length == 3 && step.Args[0].Equals("stop", StringComparison.OrdinalIgnoreCase) && step.Args[2].Equals("/y", StringComparison.OrdinalIgnoreCase);
                 var start = step.Args.Length == 2 && step.Args[0].Equals("start", StringComparison.OrdinalIgnoreCase);
-                if (!(stop || start) || !Services.Contains(step.Args[1])) problems.Add($"{at}: net may only stop or start one of the services this page restarts.");
+                if (!(stop || start) || !Services.Contains(step.Args[1]) || (stop && NeverStopped.Contains(step.Args[1]))) problems.Add($"{at}: net may only stop or start one of the services this page restarts.");
                 break;
             case "netsh.exe": if (!Is(AllowedNetsh)) problems.Add($"{at}: that netsh command is not allowed."); break;
             case "ipconfig.exe": if (step.Args.Length != 1 || !AllowedIpconfig.Contains(step.Args[0])) problems.Add($"{at}: that ipconfig command is not allowed."); break;
@@ -411,7 +456,7 @@ public static class FixPlan
     public static IReadOnlyList<FixStep> Build(FixItem item, IEnumerable<string> options)
     {
         var on = options.Where(x => item.Options.Any(o => o.Id.Equals(x, StringComparison.OrdinalIgnoreCase))).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return item.Steps.Where(step => step.When.Length == 0 || (step.When[0] == '!' ? !on.Contains(step.When[1..]) : on.Contains(step.When))).ToList();
+        return item.Steps.Where(step => FixGuard.Conditions(step.When).All(x => x[0] == '!' ? !on.Contains(x[1..]) : on.Contains(x))).ToList();
     }
 
     /// <summary>What a step runs, written the way a person would read it, so the page can show the exact commands before anything starts.</summary>
@@ -424,6 +469,9 @@ public static class FixPlan
         FixStepKind.RenameFolder => $"Rename {step.Path} to {System.IO.Path.GetFileName(step.Path)}.bak",
         FixStepKind.StartService => $"Start the {step.Service} service (reported as a failure if it is turned off or does not start)",
         FixStepKind.StopService => $"Stop the {step.Service} service and the services that depend on it",
+        FixStepKind.EnableService => $"Turn on the {step.Service} service if it is disabled (set to {FixGuard.DefaultStartupType(step.Service) ?? "its default"})",
+        FixStepKind.InspectAudio => "Read the default sound devices, whether they are muted or at 0%, and which sound devices are active, unplugged or switched off (read only)",
+        FixStepKind.UnmuteAudio => "Unmute the default sound device if it is muted, and raise it to 35% if it is at 0%",
         FixStepKind.SetRegistry => $"Set {step.Path}\\{step.Name} to {step.Data}",
         FixStepKind.DeleteRegistry => $"Remove {step.Path}\\{step.Name}",
         FixStepKind.StopExplorer => "Close File Explorer",

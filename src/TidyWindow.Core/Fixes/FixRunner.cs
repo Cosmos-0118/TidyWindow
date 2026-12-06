@@ -388,7 +388,7 @@ public static class FixSupport
           if (-not $service) { '__NAME__ is not on this PC, so there is nothing to start.'; exit __MISSING__ }
           if ($service.Status -eq 'Running') { "$($service.DisplayName) is already running." }
           else {
-            if ($service.StartType -eq 'Disabled') { "$($service.DisplayName) is turned off (its startup type is Disabled), so Windows cannot start it. Something else on this PC turned it off. Set its startup type to Manual or Automatic in Services, then run this fix again."; exit __DISABLED__ }
+            if ($service.StartType -eq 'Disabled') { "$($service.DisplayName) is turned off (its startup type is Disabled), so Windows cannot start it. Something else on this PC turned it off. If this fix has an option to turn disabled services back on, tick it and run the fix again; otherwise set the startup type to Manual or Automatic in Services (services.msc)."; exit __DISABLED__ }
             $limit = [DateTime]::UtcNow.AddSeconds(75); $tries = 0; $problem = ''; $denied = $false
             do {
               if ($service.Status -eq 'Stopped' -and $tries -lt 3) {
@@ -431,6 +431,31 @@ public static class FixSupport
         } catch { 'Could not stop __NAME__: ' + $_.Exception.Message; exit 1 }
         """;
 
+    // Turning a disabled service back on: only a service that is Disabled is changed, and only to the startup type Windows ships it with.
+    private const string EnableScript = """
+        $ErrorActionPreference = 'Stop'
+        try {
+          $service = Microsoft.PowerShell.Management\Get-Service -Name '__NAME__' -ErrorAction SilentlyContinue
+          if (-not $service) { '__NAME__ is not on this PC, so there is nothing to turn on.'; exit __MISSING__ }
+          if ($service.StartType -ne 'Disabled') { "$($service.DisplayName) is already turned on (startup type $($service.StartType)), so nothing was changed."; exit 0 }
+          Microsoft.PowerShell.Management\Set-Service -Name '__NAME__' -StartupType __TYPE__
+          "$($service.DisplayName) was turned off (Disabled). It is now set to __TYPE__, which is how Windows ships it."
+        } catch { 'Could not turn on __NAME__: ' + $_.Exception.Message; exit 1 }
+        """;
+
+    /// <summary>
+    /// Turning a service back on as a program run. The name must be on the guard's list and its startup type is the one Windows ships it with; nothing else is written in.
+    /// </summary>
+    public static FixStepContext EnableServiceStep(FixStepContext context)
+    {
+        var step = context.Step;
+        var type = FixGuard.DefaultStartupType(step.Service) ?? throw new InvalidOperationException("That service cannot be turned on here.");
+        if (!FixGuard.AllowsService(step.Service)) throw new InvalidOperationException("That service cannot be controlled here.");
+        var script = EnableScript.Replace("__NAME__", step.Service).Replace("__TYPE__", type).Replace("__MISSING__", ServiceMissing.ToString(CultureInfo.InvariantCulture));
+        var run = new FixStep { Title = step.Title, File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", script], Encoding = FixEncoding.Utf8, Minutes = step.Minutes, Ok = step.Ok, Warn = step.Warn };
+        return context with { Step = run };
+    }
+
     /// <summary>
     /// Starting or stopping a service as a program run, so its output, time limit and stop handling are the same as any other step. The name is checked
     /// against the guard's list and only then written into the command, between quotes.
@@ -441,6 +466,7 @@ public static class FixSupport
     {
         var step = context.Step;
         if (!FixGuard.AllowsService(step.Service)) throw new InvalidOperationException("That service cannot be controlled here.");
+        if (step.Kind == FixStepKind.StopService && !FixGuard.AllowsStop(step.Service)) throw new InvalidOperationException("That service is only ever started, never stopped.");
         var template = step.Kind == FixStepKind.StartService ? StartScript : StopScript;
         var script = template.Replace("__NAME__", step.Service).Replace("__DISABLED__", ServiceDisabled.ToString(CultureInfo.InvariantCulture)).Replace("__MISSING__", ServiceMissing.ToString(CultureInfo.InvariantCulture));
         var run = new FixStep { Title = step.Title, File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", script], Encoding = FixEncoding.Utf8, Minutes = step.Minutes, Ok = step.Ok, Warn = step.Warn };
@@ -489,6 +515,11 @@ public sealed class FixStepExecutor(TimeSpan? pipeGrace = null) : IFixStepExecut
             case FixStepKind.RenameFolder: return await Task.Run(() => RenameFolder(context, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
             case FixStepKind.StartService:
             case FixStepKind.StopService: return await RunProgramAsync(FixSupport.ServiceStep(context), progress, cancellationToken).ConfigureAwait(false);
+            case FixStepKind.EnableService: return await RunProgramAsync(FixSupport.EnableServiceStep(context), progress, cancellationToken).ConfigureAwait(false);
+            case FixStepKind.InspectAudio: return await Task.Run(() => AudioProbe.Inspect(progress), cancellationToken).ConfigureAwait(false);
+            case FixStepKind.UnmuteAudio:
+                if (context.Item.Scope != FixScope.User) throw new InvalidOperationException("That step cannot be run here.");
+                return await Task.Run(() => AudioProbe.Unmute(progress), cancellationToken).ConfigureAwait(false);
             case FixStepKind.SetRegistry: return await Task.Run(() => SetRegistry(context, progress), cancellationToken).ConfigureAwait(false);
             case FixStepKind.DeleteRegistry: return await Task.Run(() => DeleteRegistry(context, progress), cancellationToken).ConfigureAwait(false);
             case FixStepKind.StopExplorer:
