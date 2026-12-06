@@ -7,27 +7,27 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" />
    </Style>
 
-   <!-- The big number tabs along the top: pick one and the list below becomes that group. -->
-   <Style x:Key="StatTabStyle" TargetType="RadioButton">
-    <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="HorizontalContentAlignment" Value="Left" />
-    <Setter Property="Padding" Value="12,10" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+   <!-- The page tabs in the header: a quiet pill switcher. It sits in a rounded track (the PageHeader draws that); the open tab is accented inside it. -->
+   <Style x:Key="HeaderTabStyle" TargetType="RadioButton">
+    <Setter Property="Padding" Value="16,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="32" /><Setter Property="FontSize" Value="12.5" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="RadioButton">
-       <Grid Background="Transparent">
-        <Border x:Name="Hover" Margin="0,3,0,5" CornerRadius="6" Background="{ThemeResource RowHoverBrush}" Opacity="0" />
-        <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" Foreground="{ThemeResource MutedBrush}" AutomationProperties.AccessibilityView="Raw" />
-        <Border x:Name="Indicator" Height="2" Margin="12,0,12,-1" VerticalAlignment="Bottom" CornerRadius="1" Background="{ThemeResource AccentBrush}" Opacity="0" />
+       <Grid Background="Transparent" CornerRadius="6" MinHeight="{TemplateBinding MinHeight}" VerticalAlignment="Center">
+        <Border x:Name="Hover" CornerRadius="6" Background="{ThemeResource RowHoverBrush}" Opacity="0" />
+        <Border x:Name="Fill" CornerRadius="6" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1" Opacity="0" />
+        <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
           <VisualState x:Name="Normal" />
           <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
-          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /><Setter Target="Content.Opacity" Value="0.8" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /><Setter Target="Content.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
           <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Content.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
          </VisualStateGroup>
          <VisualStateGroup x:Name="CheckStates">
           <VisualState x:Name="Unchecked" />
-          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Indicator.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Hover.Opacity" Value="0" /><Setter Target="Content.Foreground" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Content.FontWeight" Value="SemiBold" /></VisualState.Setters></VisualState>
           <VisualState x:Name="Indeterminate" />
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
@@ -35,6 +35,13 @@
       </ControlTemplate>
      </Setter.Value>
     </Setter>
+   </Style>
+   <!-- The small count beside a tab's name. -->
+   <Style x:Key="HeaderCountPill" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="6,0" /><Setter Property="MinWidth" Value="18" /><Setter Property="VerticalAlignment" Value="Center" />
+   </Style>
+   <Style x:Key="HeaderCountText" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Normal" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="HorizontalAlignment" Value="Center" />
    </Style>
 
    <!-- The small All / On / Off switcher. -->

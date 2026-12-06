@@ -110,72 +110,74 @@
    <local:ArchiveTemplateSelector x:Key="QuarantineRows" Header="{StaticResource ArchiveHeaderTemplate}" Quarantined="{StaticResource QuarantineRowTemplate}" />
   </ResourceDictionary>
  </UserControl.Resources>
- <Grid RowSpacing="16">
-  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+<Grid RowSpacing="16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <Grid ColumnSpacing="10">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Repair" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="Fix installs and uninstalls that fail because an earlier one was cancelled or crashed." Style="{StaticResource Muted}" TextWrapping="Wrap" />
-   </StackPanel>
-   <Button Grid.Column="1" Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
-   </Button>
-   <Button Grid.Column="2" Click="FixClick" IsEnabled="{Binding CanFix}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="Fix the selected issues">
-    <TextBlock Text="{Binding FixLabel}" FontSize="12" />
-   </Button>
-  </Grid>
-
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,0">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton x:Name="ProblemsItem" GroupName="RepairTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Problems"><TextBlock Text="Problems" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-    <RadioButton x:Name="ProgramsItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="All programs"><TextBlock Text="All programs" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-    <RadioButton x:Name="UndoItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="{Binding UndoTabTitle}"><TextBlock Text="{Binding UndoTabTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-    <RadioButton x:Name="QuarantineItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="{Binding QuarantineTabTitle}"><TextBlock Text="{Binding QuarantineTabTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-   </StackPanel>
-  </Grid>
-
-  <Grid Grid.Row="2">
-   <!-- Tab 1: what the scan found -->
-   <Grid x:Name="ProblemsTab">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-     <StackPanel Spacing="18" Padding="0,8,0,12">
-      <!-- Two settings, each a row: what it does in plain words, then a switch. Nothing here is a surprise; both can be turned off. -->
-      <StackPanel Spacing="8">
-       <Grid Background="Transparent" Tapped="OptionsTapped" ColumnSpacing="12" MinHeight="32" AutomationProperties.Name="{Binding OptionsToggleName}" ToolTipService.ToolTip="{Binding OptionsToggleName}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <TextBlock Text="Repair options" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{Binding OptionsSummary}" Visibility="{Binding OptionsSummaryVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <FontIcon Grid.Column="2" Glyph="{Binding OptionsChevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="8,0" />
-       </Grid>
-       <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding OptionsVisibility}">
-        <StackPanel>
-         <Grid Padding="18,16" ColumnSpacing="24">
+  <local:PageHeader x:Name="RepairHeader" Title="Repair" InfoSummary="Fix installs and uninstalls that fail because an earlier one was cancelled or crashed.">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton x:Name="ProblemsItem" GroupName="RepairTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Problems" AutomationProperties.Name="Problems" />
+     <RadioButton x:Name="ProgramsItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="All programs" AutomationProperties.Name="All programs" />
+     <RadioButton x:Name="UndoItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" />
+     <RadioButton x:Name="QuarantineItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding QuarantineTabTitle}" AutomationProperties.Name="{Binding QuarantineTabTitle}" />
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+     <Button Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Repair options" ToolTipService.ToolTip="Repair options">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE713;" FontSize="12" /><TextBlock Text="Options" FontSize="12" /></StackPanel>
+      <Button.Flyout>
+       <Flyout Placement="BottomEdgeAlignedRight">
+        <Flyout.FlyoutPresenterStyle>
+         <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+          <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="0" /><Setter Property="MaxWidth" Value="480" />
+          <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+         </Style>
+        </Flyout.FlyoutPresenterStyle>
+        <!-- Two settings, each a row: what it does in plain words, then a switch. Nothing here is a surprise; both can be turned off. -->
+        <StackPanel Width="440">
+         <TextBlock Text="Repair options" Style="{StaticResource GroupLabel}" Margin="20,16,20,2" />
+         <Grid Padding="20,14" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
-           <TextBlock Text="Download missing installers" Style="{StaticResource ItemTitle}" />
-           <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="When a program's own installer copy is gone, get the original from WinGet to repair it. Each file is checked against the program before it is used." />
-           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+           <TextBlock Text="Download missing installers" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Text="When a program's own installer copy is gone, get the original from WinGet to repair it. Each file is checked against the program before it is used." />
+           <StackPanel Spacing="8" Margin="0,6,0,0">
             <Button Click="LocateClick" Visibility="{Binding LocateVisibility}" Padding="10,5" FontSize="12" Content="Choose an installer folder…" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Point at a folder that holds the program's installer, such as Downloads. Every file there is checked against the program before it is used." />
             <Button Click="ClearFoldersClick" Visibility="{Binding ClearFoldersVisibility}" Padding="10,5" FontSize="12" Content="Forget folders" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Forget the folders chosen for the installer." />
-            <TextBlock Text="{Binding InstallerFolderText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
+            <TextBlock Text="{Binding InstallerFolderText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
            </StackPanel>
           </StackPanel>
           <ToggleSwitch Grid.Column="1" IsOn="{Binding AllowDownload, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Download missing installers" />
          </Grid>
          <Border Height="1" Background="{ThemeResource LineBrush}" />
-         <Grid Padding="18,16" ColumnSpacing="24">
+         <Grid Padding="20,14,20,16" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
-           <TextBlock Text="Move a removed program's folder to Quarantine" Style="{StaticResource ItemTitle}" />
-           <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="When you remove a program's entry, also move its own folder under Program Files to the Quarantine tab. Nothing is deleted at once: you can put it back, and it is deleted by itself after 30 days. Shared folders such as Common Files and WindowsApps are never touched." />
+           <TextBlock Text="Move a removed program's folder to Quarantine" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Text="When you remove a program's entry, also move its own folder under Program Files to the Quarantine tab. Nothing is deleted at once: you can put it back, and it is deleted by itself after 30 days. Shared folders such as Common Files and WindowsApps are never touched." />
           </StackPanel>
           <ToggleSwitch Grid.Column="1" IsOn="{Binding RemoveProgramFolders, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Move a removed program's folder to Quarantine" />
          </Grid>
         </StackPanel>
-       </Border>
-      </StackPanel>
+       </Flyout>
+      </Button.Flyout>
+     </Button>
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
+     </Button>
+     <Button Click="FixClick" IsEnabled="{Binding CanFix}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="Fix the selected issues">
+      <TextBlock Text="{Binding FixLabel}" FontSize="12" />
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
+
+  <Grid Grid.Row="1">
+   <!-- Tab 1: what the scan found -->
+   <Grid x:Name="ProblemsTab">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Spacing="18" Padding="0,8,0,12">
       <StackPanel Spacing="8" Visibility="{Binding ResultsVisibility}">
        <TextBlock Text="Last repair" Style="{StaticResource GroupLabel}" />
        <Border Style="{StaticResource Card}" Padding="0">
@@ -314,7 +316,6 @@
    <Grid x:Name="UndoTab" Visibility="Collapsed" RowSpacing="12">
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <StackPanel Spacing="12" Margin="0,8,0,0">
-     <TextBlock Text="Every repair is saved with a full copy of what it removed, so you can put it back whenever you like, even after closing TidyWindow." Style="{StaticResource Muted}" TextWrapping="Wrap" />
      <local:ArchiveToolbar DataContext="{Binding UndoState}" />
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
@@ -341,7 +342,6 @@
    <Grid x:Name="QuarantineTab" Visibility="Collapsed" RowSpacing="12">
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <StackPanel Spacing="12" Margin="0,8,0,0">
-     <TextBlock Text="Folders and shortcuts that repairs removed are kept here, not deleted. Put one back where it was, or remove it for good. A folder is deleted by itself 30 days after it was set aside." Style="{StaticResource Muted}" TextWrapping="Wrap" />
      <local:ArchiveToolbar DataContext="{Binding QuarantineState}" />
      <!-- Choosing several: the tick selects everything that is shown, and the bar offers what can be done to the chosen ones. -->
      <local:SelectionBar Visibility="{Binding SelectionRowVisibility}" SelectAllLabel="Select all shown" ShowSelectAll="{Binding CanSelectShown}" IsAllSelected="{Binding AllShownSelected}" SelectAllClick="SelectAllShownClick" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" ClearClick="ClearSelectionClick">
@@ -377,6 +377,6 @@
   </Grid>
 
   <!-- While a repair or undo runs: the whole page is blurred, and it says which item, what is happening now and what already finished. -->
-  <local:LoadingOverlay Grid.RowSpan="3" Margin="-8" IsActive="{Binding FixOverlay}" Heading="{Binding ProgressHeading}" Counter="{Binding ProgressCounter}" Text="{Binding ProgressText}" Steps="{Binding ProgressSteps}" />
+  <local:LoadingOverlay Grid.RowSpan="2" Margin="-8" IsActive="{Binding FixOverlay}" Heading="{Binding ProgressHeading}" Counter="{Binding ProgressCounter}" Text="{Binding ProgressText}" Steps="{Binding ProgressSteps}" />
  </Grid>
 </UserControl>

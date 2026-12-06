@@ -69,38 +69,33 @@
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <!-- Title -->
-  <Grid ColumnSpacing="12" Margin="0,0,0,16">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Tune" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="A short list of Windows settings that make a noticeable difference. Every change can be put back." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-    <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-    <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
-    </Button>
-   </StackPanel>
-  </Grid>
-
-  <!-- Three groups and the list of changes as slim tabs, each with its count -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,16">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Speed" ToolTipService.ToolTip="Things you wait for">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Speed" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding SpeedCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="TuneTabs" Tag="Cleaner" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Cleaner" ToolTipService.ToolTip="Stop Windows suggesting and recording things you did not ask for">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Cleaner" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding CleanerCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="TuneTabs" Tag="Comfort" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Comfort" ToolTipService.ToolTip="Small annoyances fixed">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Comfort" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ComfortCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="TuneTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Changed" ToolTipService.ToolTip="Everything TidyWindow has changed, ready to put back">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Changed" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ChangesCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
+  <!-- Title, the three groups and the list of changes as tabs with their counts, and the scan -->
+  <local:PageHeader Title="Tune" Margin="0,0,0,16" InfoSummary="A short list of Windows settings that make a noticeable difference. Every change can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Speed" ToolTipService.ToolTip="Things you wait for">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Speed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding SpeedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="TuneTabs" Tag="Cleaner" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Cleaner" ToolTipService.ToolTip="Stop Windows suggesting and recording things you did not ask for">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Cleaner" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding CleanerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="TuneTabs" Tag="Comfort" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Comfort" ToolTipService.ToolTip="Small annoyances fixed">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Comfort" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComfortCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="TuneTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Changed" ToolTipService.ToolTip="Everything TidyWindow has changed, ready to put back">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Changed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+     <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <!-- Search and the On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
@@ -147,11 +142,7 @@
        </Button>
       </Grid>
      </Border>
-     <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBlock Text="{Binding TabNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-     </Grid>
+     <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" TextWrapping="NoWrap" />
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
       <Grid>
        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TuneRowTemplate}" IsTabStop="False" AutomationProperties.Name="Tweaks" />
@@ -164,11 +155,6 @@
        </StackPanel>
       </Grid>
      </Border>
-     <Grid ColumnSpacing="10" Margin="2,2,2,0">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-      <TextBlock Grid.Column="1" Text="{Binding FooterNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-     </Grid>
     </StackPanel>
 
     <!-- Changed -->
@@ -177,7 +163,6 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <TextBlock Text="Everything TidyWindow has changed is kept here, even after you close the app. Putting a tweak back restores the value it had before." Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
        <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Put everything back">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put everything back" FontSize="12" /></StackPanel>
        </Button>

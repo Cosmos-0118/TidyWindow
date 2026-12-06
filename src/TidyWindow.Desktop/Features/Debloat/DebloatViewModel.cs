@@ -184,7 +184,19 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         DebloatTab.Ai => "Copilot and Recall. Removing them stops them being offered or switched on again.",
         DebloatTab.Manufacturer => "Extras the PC maker added. Some manage drivers, updates or fan settings, so these ask before they go.",
         DebloatTab.Components => "Parts of Windows with their own uninstallers. TidyWindow refuses when removing one would leave you stuck.",
+        DebloatTab.Removed => "Everything TidyWindow has removed is kept here, even after you close the app. Putting an item back lets Windows have it again and installs it from the Microsoft Store or WinGet where that is possible.",
         _ => ""
+    };
+
+    /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
+    public string TabTitle => tab switch
+    {
+        DebloatTab.Microsoft => "Microsoft",
+        DebloatTab.Promoted => "Promoted",
+        DebloatTab.Ai => "Copilot & Recall",
+        DebloatTab.Manufacturer => "PC maker",
+        DebloatTab.Components => "Components",
+        _ => "Removed"
     };
 
     public Visibility ListVisibility => tab == DebloatTab.Removed ? Visibility.Collapsed : Visibility.Visible;
@@ -262,7 +274,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(MicrosoftCount), nameof(PromotedCount), nameof(AiCount), nameof(ManufacturerCount), nameof(ComponentsCount), nameof(TabNote), nameof(Summary),
+            nameof(MicrosoftCount), nameof(PromotedCount), nameof(AiCount), nameof(ManufacturerCount), nameof(ComponentsCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
             nameof(ListVisibility), nameof(RemovedVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText)
         }) Changed(name);
     }

@@ -246,6 +246,15 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     public string WindowsTab => loaded ? windowsCount.ToString("N0") : "–";
     public string TimelineTab => loaded ? timelineCount.ToString("N0") : "–";
 
+    /// <summary>The open tab's heading and description, for the page's (i) note.</summary>
+    public string TabTitle => tab switch { CrashTab.Apps => "By app", CrashTab.Windows => "Windows", _ => "Timeline" };
+    public string TabNote => tab switch
+    {
+        CrashTab.Apps => "Which programs crash or freeze the most.",
+        CrashTab.Windows => "Blue screens, unexpected shutdowns, failing services, drivers, disks and hardware.",
+        _ => "Everything, newest first."
+    };
+
     public Visibility AppsVisibility => tab == CrashTab.Apps ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WindowsVisibility => tab == CrashTab.Windows ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TimelineVisibility => tab == CrashTab.Timeline ? Visibility.Visible : Visibility.Collapsed;
@@ -443,7 +452,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
 
         foreach (var name in new[]
         {
-            nameof(AppsTab), nameof(WindowsTab), nameof(TimelineTab),
+            nameof(AppsTab), nameof(WindowsTab), nameof(TimelineTab), nameof(TabTitle), nameof(TabNote),
             nameof(AppsVisibility), nameof(WindowsVisibility), nameof(TimelineVisibility), nameof(FilterVisibility), nameof(SortVisibility), nameof(InsightsVisibility),
             nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText), nameof(MoreRowsNote), nameof(MoreRowsVisibility), nameof(Understood), nameof(UnderstoodVisibility), nameof(Overlay)
         }) Changed(name);

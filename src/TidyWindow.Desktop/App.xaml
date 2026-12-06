@@ -538,7 +538,7 @@
         the primary text colour is for what you read first, MutedBrush for what explains it. Item titles are tightened a touch so the lines below them read as secondary. -->
    <Style x:Key="PageTitle" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
-    <Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="-20" />
+    <Setter Property="FontSize" Value="22" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="-20" />
    </Style>
    <Style x:Key="SectionTitle" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{ThemeResource InkBrush}" />

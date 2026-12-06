@@ -7,7 +7,23 @@ namespace TidyWindow.Next.Desktop;
 
 public sealed partial class PathDoctorView : UserControl
 {
-    public PathDoctorView() => InitializeComponent();
+    public PathDoctorView()
+    {
+        InitializeComponent();
+        ShowTabInfo(ProgramsItem);
+    }
+
+    /// <summary>What the (i) beside the title says about the open tab. The note about programs that are already open applies wherever the PATH can change.</summary>
+    private void ShowTabInfo(object tab)
+    {
+        if (PathHeader is null) return;
+        const string reopen = "Programs that are already open keep the old PATH until you reopen them.";
+        (PathHeader.InfoSectionTitle, PathHeader.InfoSectionNote, PathHeader.InfoNote) =
+            ReferenceEquals(tab, FoldersItem) ? ("Your PATH folders", "The folders Windows searches, top to bottom, when you type a command. Folders higher up win. Changes only affect your account, and every change can be undone.", reopen)
+            : ReferenceEquals(tab, MachineItem) ? ("Windows-wide folders", "Shared by every user on this PC and searched before your own folders. Changing them needs administrator permission, and every change can be undone.", reopen)
+            : ReferenceEquals(tab, ToolsItem) ? ("Add tools to PATH", "Installed developer tools whose folder is missing from your PATH, so their command is not recognized in a terminal. Add them here, or pick another folder that holds programs.", reopen)
+            : ("Which program runs", "Windows runs the first copy it finds, checking the folders in order. Open a row to choose a different one to run instead.", reopen);
+    }
 
     private PathDoctorViewModel? Model => DataContext as PathDoctorViewModel;
 
@@ -50,6 +66,7 @@ public sealed partial class PathDoctorView : UserControl
     private void TabChecked(object sender, RoutedEventArgs e)
     {
         if (ToolsTab is null) return;
+        ShowTabInfo(sender);
         ProgramsTab.Visibility = ReferenceEquals(sender, ProgramsItem) ? Visibility.Visible : Visibility.Collapsed;
         FoldersTab.Visibility = ReferenceEquals(sender, FoldersItem) ? Visibility.Visible : Visibility.Collapsed;
         MachineTab.Visibility = ReferenceEquals(sender, MachineItem) ? Visibility.Visible : Visibility.Collapsed;

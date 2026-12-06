@@ -171,7 +171,16 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         TuneTab.Speed => "Things you wait for: big folders, shutdown, menus, and Edge running when you are not using it.",
         TuneTab.Cleaner => "Stop Windows suggesting, installing and recording things you did not ask for.",
         TuneTab.Comfort => "Small annoyances fixed, so Windows behaves the way you expect.",
-        _ => ""
+        _ => "Everything TidyWindow has changed is kept here, even after you close the app. Putting a tweak back restores the value it had before."
+    };
+
+    /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
+    public string TabTitle => tab switch
+    {
+        TuneTab.Speed => "Speed",
+        TuneTab.Cleaner => "Cleaner",
+        TuneTab.Comfort => "Comfort",
+        _ => "Changed"
     };
 
     public Visibility ListVisibility => tab == TuneTab.Changes ? Visibility.Collapsed : Visibility.Visible;
@@ -274,7 +283,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(SpeedCount), nameof(CleanerCount), nameof(ComfortCount), nameof(TabNote), nameof(Summary),
+            nameof(SpeedCount), nameof(CleanerCount), nameof(ComfortCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText)
         }) Changed(name);
     }

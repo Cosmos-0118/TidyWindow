@@ -177,7 +177,16 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         BackgroundTab.Telemetry => "Diagnostic and usage data sent to Microsoft. Nothing you use depends on it, so this is the safest group.",
         BackgroundTab.Ai => "Features that watch your screen or run AI on this PC. Turning one off does not uninstall it.",
         BackgroundTab.Optional => "Features many people never use. Each one says what you would lose, and Windows can still start the ones set to “when needed”.",
-        _ => ""
+        _ => "Everything TidyWindow has turned off is kept here, even after you close the app. Turning an item back on puts it exactly as it was before."
+    };
+
+    /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
+    public string TabTitle => tab switch
+    {
+        BackgroundTab.Telemetry => "Telemetry",
+        BackgroundTab.Ai => "Windows AI",
+        BackgroundTab.Optional => "Optional",
+        _ => "Turned off"
     };
 
     public Visibility ListVisibility => tab == BackgroundTab.Changes ? Visibility.Collapsed : Visibility.Visible;
@@ -287,7 +296,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(TelemetryCount), nameof(AiCount), nameof(OptionalCount), nameof(TabNote), nameof(Summary),
+            nameof(TelemetryCount), nameof(AiCount), nameof(OptionalCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);

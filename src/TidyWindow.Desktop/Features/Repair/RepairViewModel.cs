@@ -94,7 +94,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     private IReadOnlyList<ProgramRow> allPrograms = [], everyProgram = [];
     private bool showHidden;
     private IReadOnlyList<MsiProduct> scanProducts = [];
-    private bool restartNeeded, allowDownload = true, removeProgramFolders, optionsOpen;
+    private bool restartNeeded, allowDownload = true, removeProgramFolders;
     private readonly List<string> installerFolders = [];
     private bool scanning, fixing, scanned, listening;
     private int selectedCount;
@@ -126,17 +126,10 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     }
     public BulkObservableCollection<ResultRow> Results { get; } = new();
     /// <summary>Whether a program's original installer may be fetched from WinGet when its own copy is gone.</summary>
-    public bool AllowDownload { get => allowDownload; set { if (Set(ref allowDownload, value)) Changed(nameof(OptionsSummary)); } }
+    public bool AllowDownload { get => allowDownload; set => Set(ref allowDownload, value); }
     /// <summary>When a program's record is removed, also set aside the program's own folder under Program Files. Off by default: the folder may hold the person's own files. It goes to the Quarantine tab, not the bin.</summary>
-    public bool RemoveProgramFolders { get => removeProgramFolders; set { if (Set(ref removeProgramFolders, value)) Changed(nameof(OptionsSummary)); } }
+    public bool RemoveProgramFolders { get => removeProgramFolders; set => Set(ref removeProgramFolders, value); }
 
-    /// <summary>Whether the options card is open. Folded away it leaves one line saying how the two switches are set.</summary>
-    public bool OptionsOpen { get => optionsOpen; set { if (Set(ref optionsOpen, value)) { Changed(nameof(OptionsVisibility)); Changed(nameof(OptionsSummaryVisibility)); Changed(nameof(OptionsChevron)); Changed(nameof(OptionsToggleName)); } } }
-    public Visibility OptionsVisibility => optionsOpen ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility OptionsSummaryVisibility => optionsOpen ? Visibility.Collapsed : Visibility.Visible;
-    public string OptionsChevron => optionsOpen ? DetailLine.Up : DetailLine.Down;
-    public string OptionsToggleName => optionsOpen ? "Hide repair options" : "Show repair options";
-    public string OptionsSummary => $"Download installers {(allowDownload ? "on" : "off")}  ·  Move program folders to Quarantine {(removeProgramFolders ? "on" : "off")}";
     /// <summary>Also list the packages other programs install for themselves, which Windows hides: one of them can block an install with "another version is already installed".</summary>
     public bool ShowHidden { get => showHidden; set { if (Set(ref showHidden, value)) Relist(); } }
     public Visibility ClearFoldersVisibility => installerFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -204,6 +204,23 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         StartupFilter.Off => "Everything in this list still starts with Windows.",
         _ => tab == StartupTab.Background ? "No scheduled tasks or services from other companies start with Windows." : "No apps start with Windows."
     };
+    public string TabNote => tab switch
+    {
+        StartupTab.Apps => "Programs that open when you sign in to Windows. Switching one off keeps it installed; it just stops starting with Windows.",
+        StartupTab.Background => "Scheduled tasks and services from other companies. Switching one off stops it starting; nothing is deleted.",
+        StartupTab.Protected => "Windows and security software. Shown so nothing is hidden, but never changed here.",
+        _ => "Everything TidyWindow has turned off or removed is kept here, even after you close the app. Turning an item back on puts it exactly as it was."
+    };
+
+    /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
+    public string TabTitle => tab switch
+    {
+        StartupTab.Apps => "Apps",
+        StartupTab.Background => "Background",
+        StartupTab.Protected => "Protected",
+        _ => "Turned off"
+    };
+
     public string HiddenNote => $"These belong to Windows or to security software, so they cannot be changed here. Also left out: {hiddenTasks:N0} Windows tasks and {hiddenServices:N0} Windows services.";
 
     public string Query { get => query; set { if (Set(ref query, value)) ApplyFilter(); } }
@@ -271,7 +288,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount),
+            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText)
         }) Changed(name);
     }

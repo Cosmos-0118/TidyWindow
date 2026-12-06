@@ -78,33 +78,30 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Page header -->
-  <Grid ColumnSpacing="10">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel VerticalAlignment="Center" Spacing="4">
-    <TextBlock Text="Path Doctor" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="See which program runs when you type a command, and fix the folder list that decides it." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <Button Grid.Column="1" Click="UndoClick" Visibility="{Binding UndoVisibility}" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding UndoText}">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo last change" FontSize="12" /></StackPanel>
-   </Button>
-   <Button Grid.Column="2" Click="RefreshClick" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Check again" FontSize="12" /></StackPanel>
-   </Button>
-  </Grid>
+  <local:PageHeader x:Name="PathHeader" Title="Path Doctor" InfoSummary="See which program runs when you type a command, and fix the folder list that decides it.">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton x:Name="ProgramsItem" GroupName="PathTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Programs" AutomationProperties.Name="Programs" />
+     <RadioButton x:Name="FoldersItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Your folders" AutomationProperties.Name="Your folders" />
+     <RadioButton x:Name="MachineItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Windows-wide" AutomationProperties.Name="Windows-wide" />
+     <RadioButton x:Name="ToolsItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding ToolsTabTitle}" AutomationProperties.Name="{Binding ToolsTabTitle}" />
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="10">
+     <Button Click="UndoClick" Visibility="{Binding UndoVisibility}" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding UndoText}">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo last change" FontSize="12" /></StackPanel>
+     </Button>
+     <Button Click="RefreshClick" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Check again" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <Grid Grid.Row="1">
    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="24" Padding="0,0,0,28">
-
-     <!-- Tabs -->
-     <Grid BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,-8">
-      <StackPanel Orientation="Horizontal">
-       <RadioButton x:Name="ProgramsItem" GroupName="PathTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Programs"><TextBlock Text="Programs" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-       <RadioButton x:Name="FoldersItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Your folders"><TextBlock Text="Your folders" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-       <RadioButton x:Name="MachineItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Windows-wide"><TextBlock Text="Windows-wide" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-       <RadioButton x:Name="ToolsItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="{Binding ToolsTabTitle}"><TextBlock Text="{Binding ToolsTabTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /></RadioButton>
-      </StackPanel>
-     </Grid>
 
      <!-- Tab 1: which program runs -->
      <StackPanel x:Name="ProgramsTab" Spacing="14">
@@ -122,15 +119,7 @@
         </Button>
        </Grid>
       </Border>
-      <Grid ColumnSpacing="16">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Which program runs" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="Windows runs the first copy it finds. Open a row to choose a different one." Style="{StaticResource Muted}" />
-       </StackPanel>
-       <TextBox Grid.Column="1" Width="280" Text="{Binding LookupText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Look up a command, e.g. ffmpeg" KeyDown="LookupKeyDown" VerticalAlignment="Center" AutomationProperties.Name="Look up a command" />
-
-      </Grid>
+      <TextBox Width="280" HorizontalAlignment="Left" Text="{Binding LookupText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Look up a command, e.g. ffmpeg" KeyDown="LookupKeyDown" AutomationProperties.Name="Look up a command" />
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="0">
        <StackPanel>
         <Border Background="{ThemeResource PanelBrush}" CornerRadius="8,8,0,0" Padding="24,10">
@@ -172,7 +161,6 @@
             <!-- Every copy Windows can see, so the person can pick the one that runs. -->
             <Border Visibility="{Binding ChoicesVisibility}" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16,24,18">
              <StackPanel Spacing="12">
-              <TextBlock Text="Windows checks these in order and runs the first one. Choose another to run it instead." Style="{StaticResource Muted}" />
               <ItemsControl ItemsSource="{Binding Candidates}">
                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                <ItemsControl.ItemTemplate><DataTemplate>
@@ -217,16 +205,9 @@
 
      <!-- Tab 2: PATH folders -->
      <StackPanel x:Name="FoldersTab" Spacing="14" Visibility="Collapsed">
-      <Grid ColumnSpacing="16">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Your PATH folders" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="The folders Windows searches, top to bottom, when you type a command. Folders higher up win." Style="{StaticResource Muted}" />
-       </StackPanel>
-       <Button Grid.Column="1" Click="AddClick" IsEnabled="{Binding CanChange}" Padding="14,8" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add a folder" FontSize="13" /></StackPanel>
-       </Button>
-      </Grid>
+      <Button Click="AddClick" IsEnabled="{Binding CanChange}" Padding="14,8" HorizontalAlignment="Right">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add a folder" FontSize="13" /></StackPanel>
+      </Button>
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="0">
        <StackPanel>
         <Border Background="{ThemeResource PanelBrush}" CornerRadius="8,8,0,0" Padding="24,10">
@@ -238,22 +219,14 @@
          </Grid>
         </Border>
         <ItemsControl ItemsSource="{Binding UserFolders}" ItemTemplate="{StaticResource FolderRow}" AutomationProperties.Name="Your PATH folders in search order" />
-        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource PanelBrush}" CornerRadius="0,0,8,8" Padding="24,11">
-         <TextBlock Text="Changes only affect your account, and every change can be undone. Programs that are already open keep the old PATH until you reopen them." Style="{StaticResource Muted}" FontSize="12" />
-        </Border>
        </StackPanel>
       </Border>
      </StackPanel>
 
      <!-- Tab 3: Windows-wide folders, editable after administrator permission -->
      <StackPanel x:Name="MachineTab" Spacing="14" Visibility="Collapsed">
-      <Grid ColumnSpacing="10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Windows-wide folders" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="Shared by every user on this PC and searched before your own folders." Style="{StaticResource Muted}" />
-       </StackPanel>
-       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Visibility="{Binding MachineUnlockedVisibility}" VerticalAlignment="Center">
+      <Grid ColumnSpacing="10" Visibility="{Binding MachineUnlockedVisibility}">
+       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button Click="MachineUndoClick" Visibility="{Binding MachineUndoVisibility}" IsEnabled="{Binding CanChange}" Padding="12,8" ToolTipService.ToolTip="{Binding MachineUndoText}">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo last change" FontSize="13" /></StackPanel>
         </Button>
@@ -270,7 +243,7 @@
         <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource WarnSoftBrush}" VerticalAlignment="Top"><FontIcon Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource WarnBrush}" /></Border>
         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
          <TextBlock Text="Changing these folders needs administrator permission" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
-         <TextBlock Text="Windows will ask for your OK. TidyWindow then starts a small helper that can only change the Windows-wide PATH, and it closes when you lock editing or leave it idle. Every change can be undone." Style="{StaticResource Muted}" />
+         <TextBlock Text="Windows will ask for your OK. A small helper then changes only the Windows-wide PATH, and closes when you lock editing or leave it idle." Style="{StaticResource Muted}" />
         </StackPanel>
         <Button Grid.Column="2" Click="UnlockClick" IsEnabled="{Binding CanChange}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" VerticalAlignment="Center">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="13" /><TextBlock Text="Unlock editing" FontSize="13" FontWeight="SemiBold" /></StackPanel>
@@ -304,21 +277,15 @@
          </Grid>
         </Border>
         <ItemsControl ItemsSource="{Binding MachineFolders}" ItemTemplate="{StaticResource FolderRow}" AutomationProperties.Name="Windows-wide PATH folders in search order" />
-        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource PanelBrush}" CornerRadius="0,0,8,8" Padding="24,11">
-         <TextBlock Text="Programs that are already open keep the old PATH until you reopen them." Style="{StaticResource Muted}" FontSize="12" />
-        </Border>
        </StackPanel>
       </Border>
      </StackPanel>
 
      <!-- Tab 4: add tools that are installed but missing from PATH -->
      <StackPanel x:Name="ToolsTab" Spacing="14" Visibility="Collapsed">
-      <Grid ColumnSpacing="16">
+      <Grid ColumnSpacing="12">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Add tools to PATH" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="{Binding ToolsIntro}" Style="{StaticResource Muted}" />
-       </StackPanel>
+       <TextBlock Text="{Binding ToolsIntro}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
        <Button Grid.Column="1" Click="AddAllClick" Visibility="{Binding AddAllVisibility}" IsEnabled="{Binding CanChange}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" VerticalAlignment="Center">
         <TextBlock Text="{Binding AddAllLabel}" FontSize="13" FontWeight="SemiBold" />
        </Button>

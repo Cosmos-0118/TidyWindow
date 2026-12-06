@@ -153,18 +153,27 @@
 
  <Grid RowSpacing="16">
   <Grid.RowDefinitions>
-   <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+   <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
   </Grid.RowDefinitions>
 
   <!-- Title, then any warning or observation. They share a row, so when there are none the tabs follow the title as closely as on the other pages. -->
   <StackPanel Spacing="14">
-  <Grid ColumnSpacing="12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Crashes" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="Apps that crashed or froze, and problems Windows hit, read from Windows’ own records. Nothing runs in the background." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+  <local:PageHeader Title="Crashes" InfoSummary="Apps that crashed or froze, and problems Windows hit, read from Windows’ own records." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="Nothing runs in the background.">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="By app" ToolTipService.ToolTip="Which programs crash or freeze the most">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="By app" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="Blue screens, unexpected shutdowns, failing services, drivers, disks and hardware">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Timeline" ToolTipService.ToolTip="Everything, newest first">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Timeline" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
     <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="260" />
     <Button Click="RefreshClick" IsEnabled="{Binding CanScan}" Padding="12,7" AutomationProperties.Name="Check again" ToolTipService.ToolTip="Read anything new from Windows">
      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
@@ -184,7 +193,8 @@
      </Button.Flyout>
     </Button>
    </StackPanel>
-  </Grid>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <!-- Warnings: a log Windows would not let us read, or history that cannot be saved -->
    <Border Style="{StaticResource Card}" Background="{ThemeResource WarnSoftBrush}" Padding="14,10" Visibility="{Binding ProblemVisibility}">
@@ -200,23 +210,8 @@
    <ItemsControl ItemsSource="{Binding Insights}" ItemTemplate="{StaticResource InsightTemplate}" Visibility="{Binding InsightsVisibility}" IsTabStop="False" Margin="0,0,0,-6" />
   </StackPanel>
 
-  <!-- Three views of the same records -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,0">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="By app" ToolTipService.ToolTip="Which programs crash or freeze the most">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="By app" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding AppsTab}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="Blue screens, unexpected shutdowns, failing services, drivers, disks and hardware">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Windows" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding WindowsTab}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Timeline" ToolTipService.ToolTip="Everything, newest first">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Timeline" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding TimelineTab}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
-
   <!-- Search, time range, kind and order -->
-  <StackPanel Grid.Row="2" Spacing="8">
+  <StackPanel Grid.Row="1" Spacing="8">
    <Grid ColumnSpacing="10">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="560" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <TextBox x:Name="SearchBox" PlaceholderText="Search: an app, an error, or app:chrome kind:hang since:7d" MaxLength="200" TextChanged="QueryChanged" AutomationProperties.Name="Search crashes" VerticalAlignment="Center" />
@@ -263,7 +258,7 @@
   </StackPanel>
 
   <!-- The lists -->
-  <Grid Grid.Row="3">
+  <Grid Grid.Row="2">
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}">
     <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Apps that crashed or froze" />
    </Border>

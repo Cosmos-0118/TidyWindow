@@ -240,7 +240,11 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     // ---- Apps ----
 
-    public string AppsNote => Apps.Count == 0 ? "No apps with a window were found." : "Decide who gets the processor first when it is busy. Windows already favours the window you are using, so this rarely matters. It lasts until the app closes.";
+    /// <summary>Shown in the (i) beside "App priority": what the setting does. Empty when there are no apps to set.</summary>
+    public string AppsInfoNote => Apps.Count == 0 ? "" : "Decide who gets the processor first when it is busy. Windows already favours the window you are using, so this rarely matters. It lasts until the app closes.";
+    /// <summary>Shown on the page itself, only when the list is empty.</summary>
+    public string AppsNote => Apps.Count == 0 ? "No apps with a window were found." : "";
+    public Visibility AppsNoteVisibility => Apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string AppsCount => Apps.Count == 1 ? "1 app" : $"{Apps.Count} apps";
     public Visibility PutBackVisibility => Apps.Any(x => x.ChangedVisibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -476,7 +480,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     {
         var apps = await Task.Run(boost.List);
         ShowApps(apps);
-        Changed(nameof(AppsNote)); Changed(nameof(AppsCount)); Changed(nameof(PutBackVisibility));
+        Changed(nameof(AppsNote)); Changed(nameof(AppsInfoNote)); Changed(nameof(AppsNoteVisibility)); Changed(nameof(AppsCount)); Changed(nameof(PutBackVisibility));
     }
 
     public async Task SetAppAsync(AppRow row, BoostLevel level)
