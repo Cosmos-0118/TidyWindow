@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -29,6 +30,25 @@ public sealed partial class CleanupView : UserControl
         row.ToggleDetails();
     }
 
+    // Hover feedback: the row's first child is a backdrop painted with RowHoverBrush, so every theme (including high contrast) follows for free.
+    private static void SetHover(object sender, double opacity) { if (sender is Grid { Children.Count: > 0 } row && row.Children[0] is Border backdrop) backdrop.Opacity = opacity; }
+    private void RowPointerEntered(object sender, PointerRoutedEventArgs e) => SetHover(sender, 1);
+    private void RowPointerExited(object sender, PointerRoutedEventArgs e) => SetHover(sender, 0);
+
+    // Interactive folder-tree lines highlight softly and nudge the open-in-Explorer glyph so it is clear what clicking does.
+    private static void SetTreeHover(object sender, bool hovered)
+    {
+        if (sender is not Grid { DataContext: CleanupTreeNode node, Children.Count: >= 2 } line) return;
+        if (hovered && !node.IsMore && node.Kind == TreeKind.Info) return;
+        if (line.Children[0] is Border backdrop) backdrop.Opacity = hovered ? 1 : 0;
+        if (line.Children[1] is Grid { Children.Count: > 0 } content && content.Children[^1] is FontIcon openIcon)
+        {
+            openIcon.Opacity = hovered ? 1 : 0.45;
+            openIcon.Translation = hovered ? new Vector3(2, -1, 0) : Vector3.Zero;
+        }
+    }
+    private void TreeNodePointerEntered(object sender, PointerRoutedEventArgs e) => SetTreeHover(sender, true);
+    private void TreeNodePointerExited(object sender, PointerRoutedEventArgs e) => SetTreeHover(sender, false);
     // A folder line opens that folder in File Explorer; its arrow only opens or closes what is inside it.
     private void TreeNodeTapped(object sender, TappedRoutedEventArgs e)
     {

@@ -67,8 +67,8 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
         {
             var text = SizeText;
             if (text == "Needs permission") return CleanupTone.Warn;
-            if (text is "Tick to measure" or "Size shown after" or "Measuring…") return CleanupTone.Info;
-            if (text == "Empty") return CleanupTone.Muted;
+            if (text is "Tick to measure" or "Measuring…") return CleanupTone.Info;
+            if (text is "Empty" or "Size shown after") return CleanupTone.Muted;
             if (selected && Bytes > 0) return CleanupTone.Good;
             return !selected && Bytes >= LargeBytes ? CleanupTone.Warn : CleanupTone.Primary;
         }
@@ -106,10 +106,16 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     public bool NeedsAdmin => Finding.NeedsAdmin || Finding.Rule.IsSystemAction;
     public Visibility AdminVisibility => NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReviewVisibility => Finding.Rule.Level == CleanupLevel.Review ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SafeVisibility => Finding.Rule.Level == CleanupLevel.Recommended && !NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SafeVisibility => Finding.Rule.Level == CleanupLevel.Recommended ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoableVisibility => Finding.Rule.Quarantine ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AppOpenVisibility => Finding.AppRunning ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Name}, {SizeText}";
+    private bool first, last;
+    /// <summary>The first and last rows of a group card round their hover backdrop to nest inside the card's 8px corners, and the last row drops its bottom divider.</summary>
+    public bool IsFirst { get => first; set { if (Set(ref first, value)) Changed(nameof(HoverCornerRadius)); } }
+    public bool IsLast { get => last; set { if (Set(ref last, value)) { Changed(nameof(DividerThickness)); Changed(nameof(HoverCornerRadius)); } } }
+    public Thickness DividerThickness => last ? new Thickness(0) : new Thickness(0, 0, 0, 1);
+    public CornerRadius HoverCornerRadius => new(first ? 7 : 0, first ? 7 : 0, last && !expanded ? 7 : 0, last && !expanded ? 7 : 0);
     private string stateText = "";
     /// <summary>What is happening to this row during a clean: Waiting, Working…, Cleaned. Empty otherwise.</summary>
     public string StateText { get => stateText; set { if (Set(ref stateText, value)) { Changed(nameof(StateInfo)); Changed(nameof(StateGood)); Changed(nameof(StateWarn)); Changed(nameof(StateMuted)); } } }
@@ -134,7 +140,7 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
             treeRoots = entries.Select(x => new CleanupTreeNode(x, 0, Reflatten)).ToList();
             Reflatten();
         }
-        Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron));
+        Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); Changed(nameof(HoverCornerRadius));
     }
     private void Reflatten() { if (treeRoots is not null) Tree.Reset(treeRoots.SelectMany(x => x.Visible())); }
 }
@@ -146,7 +152,11 @@ public sealed class CleanupGroup(string name) : ObservableState
     /// <summary>What every item in this group would free, kept up to date as administrator sizes arrive.</summary>
     public string TotalText => Rows.Sum(x => x.Bytes) is var total and > 0 ? ByteSize.Format(total) : "";
     public string CountText => Rows.Count == 1 ? "1 item" : $"{Rows.Count} items";
-    public void Refresh() { Changed(nameof(TotalText)); Changed(nameof(CountText)); }
+    public void Refresh()
+    {
+        for (var i = 0; i < Rows.Count; i++) { Rows[i].IsFirst = i == 0; Rows[i].IsLast = i == Rows.Count - 1; }
+        Changed(nameof(TotalText)); Changed(nameof(CountText));
+    }
     public CleanupTone Tone => Name switch { "Windows" or "Browsers" => CleanupTone.Info, "Apps" => CleanupTone.Violet, "Games" => CleanupTone.Good, "Developer" => CleanupTone.Warn, _ => CleanupTone.Muted };
     public string Glyph => Name switch { "Windows" => "", "Browsers" => "", "Apps" => "", "Games" => "", "Developer" => "", _ => "" };
     public Visibility InfoTile => Tone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
