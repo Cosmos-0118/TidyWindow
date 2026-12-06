@@ -49,6 +49,7 @@
      <SolidColorBrush x:Key="VioletSoftBrush" Color="#EFEAFA" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#7057606A" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B857606A" />
+     <SolidColorBrush x:Key="HeaderCountBrush" Color="#14000000" />
      <Color x:Key="LoadingTintColor">#FFFFFF</Color>
      <Color x:Key="LoadingFallbackColor">#E6FFFFFF</Color>
      <Color x:Key="LoadingAccentStart">#0969DA</Color>
@@ -291,6 +292,7 @@
      <SolidColorBrush x:Key="VioletSoftBrush" Color="#342F47" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#709AA5CE" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B89AA5CE" />
+     <SolidColorBrush x:Key="HeaderCountBrush" Color="#1FFFFFFF" />
      <Color x:Key="LoadingTintColor">#1A1B26</Color>
      <Color x:Key="LoadingFallbackColor">#E61A1B26</Color>
      <Color x:Key="LoadingAccentStart">#7AA2F7</Color>
@@ -517,6 +519,7 @@
      <SolidColorBrush x:Key="VioletBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="VioletSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
      <SolidColorBrush x:Key="NavHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" /><SolidColorBrush x:Key="NavHoverForeground" Color="{ThemeResource SystemColorButtonTextColor}" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+     <SolidColorBrush x:Key="HeaderCountBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
      <!-- Switches use the system highlight colours. -->
      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
      <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
