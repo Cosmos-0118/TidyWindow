@@ -60,7 +60,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     }
 
     public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
+    public string Chevron => expanded ? "" : "";
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
 
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();

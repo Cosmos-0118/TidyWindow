@@ -26,14 +26,11 @@
        </StackPanel>
 
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{Binding RunningVisibility}">
-         <Ellipse Width="6" Height="6" Fill="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
-         <TextBlock Text="Running" FontSize="12" Foreground="{ThemeResource GoodBrush}" />
-        </StackPanel>
-        <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Turning this off can affect a feature. You will be asked first."><TextBlock Text="Careful" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
-        <Border Visibility="{Binding MissingVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="The program this points to is no longer on this PC."><TextBlock Text="File missing" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding ProtectedVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center"><TextBlock Text="Protected" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <FontIcon Glyph="&#xE7EF;" FontSize="13" Visibility="{Binding AdminVisibility}" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="Changing this asks for administrator permission" />
+        <local:RunningBolt Visibility="{Binding RunningVisibility}" />
+        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: turning this off can affect a feature. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Visibility="{Binding MissingVisibility}" Background="Transparent" ToolTipService.ToolTip="File missing: the program this points to is no longer on this PC." AutomationProperties.Name="File missing"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="FileMissing" /></Viewbox></Grid>
+        <Grid Visibility="{Binding ProtectedVisibility}" Background="Transparent" ToolTipService.ToolTip="Protected: shown so nothing is hidden, but never changed here." AutomationProperties.Name="Protected"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
+        <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: changing this asks for administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
        </StackPanel>
 
        <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
@@ -110,7 +107,7 @@
 
   <!-- Search and the On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search by name, publisher or command" TextChanged="QueryChanged" AutomationProperties.Name="Search startup items" VerticalAlignment="Center" />
    <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">

@@ -23,18 +23,12 @@
        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding When}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-        <StackPanel Orientation="Horizontal" Spacing="7" Visibility="{Binding ResultVisibility}" Margin="0,3,0,0">
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding GoodVisibility}" Fill="{ThemeResource GoodBrush}" />
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding WarnVisibility}" Fill="{ThemeResource WarnBrush}" />
-         <TextBlock Text="{Binding Took}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-         <TextBlock Text="{Binding Result}" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
-        </StackPanel>
        </StackPanel>
 
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <!-- Only while searching: which tab this result comes from. -->
         <Border Visibility="{Binding GroupVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,1" VerticalAlignment="Center" ToolTipService.ToolTip="The tab this action is on"><TextBlock Text="{Binding GroupText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding AdminVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="7,1" VerticalAlignment="Center" ToolTipService.ToolTip="Asks for administrator permission the first time"><TextBlock Text="Admin" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+        <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: asks for administrator permission the first time" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
         <Border Visibility="{Binding HintVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Whether the programs this closes are running right now">
          <TextBlock Text="{Binding Hint}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
         </Border>
@@ -107,7 +101,7 @@
 
   <!-- Search looks in every tab, whichever one is open. -->
   <Grid Grid.Row="1" ColumnSpacing="12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: taskbar, copy paste, no sound, dns…" TextChanged="QueryChanged" AutomationProperties.Name="Search actions in all tabs" VerticalAlignment="Center" />
   </Grid>
 

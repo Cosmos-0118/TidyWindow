@@ -28,10 +28,10 @@
        </StackPanel>
 
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Border Visibility="{Binding PartlyVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Some of its settings are on and some are not. Turn it on to set all of them."><TextBlock Text="Partly on" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding TakesVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="When the change shows up"><TextBlock Text="{Binding TakesText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="This has a trade-off. You will be asked first."><TextBlock Text="Careful" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
-        <Border Visibility="{Binding AdminVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="7,1" VerticalAlignment="Center" ToolTipService.ToolTip="Changing this asks for administrator permission"><TextBlock Text="Admin" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+        <Grid Visibility="{Binding PartlyVisibility}" Background="Transparent" ToolTipService.ToolTip="Partly on: some of its settings are on and some are not. Turn it on to set all of them." AutomationProperties.Name="Partly on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
+        <Grid Visibility="{Binding TakesVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
+        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: this has a trade-off. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: changing this asks for administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
        </StackPanel>
 
        <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
@@ -99,7 +99,7 @@
 
   <!-- Search and the On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search tweaks" TextChanged="QueryChanged" AutomationProperties.Name="Search tweaks" VerticalAlignment="Center" />
    <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">

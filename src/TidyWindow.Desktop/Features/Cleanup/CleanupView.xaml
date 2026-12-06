@@ -5,6 +5,7 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
    <!-- The status banner is drawn once; each tone puts it on its own tinted card and sets the Foreground that the icon and text inherit. -->
    <DataTemplate x:Key="StatusContent">
     <Grid ColumnSpacing="12">
@@ -121,33 +122,15 @@
                 <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
                </StackPanel>
                <!-- Metadata rails grouped tightly so notices, safety and permission align down the page without wide gaps. -->
-               <Grid Grid.Column="2" ColumnSpacing="8" VerticalAlignment="Center">
+               <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
-                 <ColumnDefinition Width="Auto" /><ColumnDefinition Width="56" /><ColumnDefinition Width="68" />
+                 <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
-                 <Border Visibility="{Binding AppOpenVisibility}" Height="22" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,0" VerticalAlignment="Center" ToolTipService.ToolTip="The app is open, so files it is using will be skipped.">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,-1,0,0"><FontIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" Margin="0,0,0,1" /><TextBlock Text="App open" FontSize="11" FontWeight="Medium" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" /></StackPanel>
-                 </Border>
-                 <Border Visibility="{Binding UndoableVisibility}" Height="22" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,0" VerticalAlignment="Center" ToolTipService.ToolTip="Files are held for 14 days, so you can put them back.">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,-1,0,0"><FontIcon Glyph="&#xE7A7;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" /><TextBlock Text="Undoable" FontSize="11" FontWeight="Medium" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" /></StackPanel>
-                 </Border>
-                </StackPanel>
-                <Grid Grid.Column="1" VerticalAlignment="Center">
-                 <StackPanel Visibility="{Binding SafeVisibility}" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ToolTipService.ToolTip="Plain caches and temporary files that apps and Windows make again.">
-                  <Ellipse Width="6" Height="6" Fill="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
-                  <TextBlock Text="Safe" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="0,-1,0,0" />
-                 </StackPanel>
-                 <StackPanel Visibility="{Binding ReviewVisibility}" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ToolTipService.ToolTip="Look at what it is before you tick it.">
-                  <Ellipse Width="6" Height="6" Fill="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
-                  <TextBlock Text="Review" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" Margin="0,-1,0,0" />
-                 </StackPanel>
-                </Grid>
-                <Grid Grid.Column="2" VerticalAlignment="Center">
-                 <Border Visibility="{Binding AdminVisibility}" Height="22" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,0" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTipService.ToolTip="Cleaning this asks for administrator permission.">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,-1,0,0"><FontIcon Glyph="&#xE83D;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" /><TextBlock Text="Admin" FontSize="11" FontWeight="Medium" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" /></StackPanel>
-                 </Border>
-                </Grid>
+                <local:RunningBolt HorizontalAlignment="Center" Visibility="{Binding AppOpenVisibility}" ToolTipService.ToolTip="App open: files it is using will be skipped." AutomationProperties.Name="App open" />
+                <Grid Grid.Column="1" Visibility="{Binding UndoableVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Undoable: files are held for 14 days, so you can put them back." AutomationProperties.Name="Undoable"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox></Grid>
+                <Grid Grid.Column="2" Visibility="{Binding SafeVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Safe: plain caches and temporary files that apps and Windows make again." AutomationProperties.Name="Safe"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="ShieldCheck" /></Viewbox></Grid>
+                <Grid Grid.Column="2" Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Review: look at what it is before you tick it." AutomationProperties.Name="Review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
+                <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: cleaning this asks for administrator permission." AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
                </Grid>
                <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2">
                 <Grid>

@@ -30,8 +30,8 @@
        </StackPanel>
 
        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Border Visibility="{Binding SuggestedVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Almost nobody uses this. It is ticked by Select suggested."><TextBlock Text="Suggested" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="This has a trade-off. You will be told what it is before anything is removed."><TextBlock Text="Careful" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
+        <Grid Visibility="{Binding SuggestedVisibility}" Background="Transparent" ToolTipService.ToolTip="Suggested: almost nobody uses this. It is ticked by Select suggested." AutomationProperties.Name="Suggested"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Bulb" /></Viewbox></Grid>
+        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: this has a trade-off. You will be told what it is before anything is removed." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
        </StackPanel>
 
        <Button Grid.Column="4" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
