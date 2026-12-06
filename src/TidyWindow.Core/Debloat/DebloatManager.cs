@@ -10,23 +10,62 @@ namespace TidyWindow.Next.Core;
 /// <summary>What happened to each item when several were put back at once. <paramref name="Declined"/> is set when the person said no to the administrator prompt.</summary>
 public sealed record DebloatRestoreBatch(IReadOnlyList<(DebloatItem Item, DebloatOutcome Outcome)> Results, bool Declined);
 
-/// <summary>Brings an app back after it was removed: WinGet installs it again from the Store. Items with no Store id are only allowed back for new accounts.</summary>
-public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator locator)
+/// <summary>Stops programs by name so Windows starts them again fresh. Best effort: one that is not running, already gone or not ours to stop is skipped.</summary>
+public static class DebloatProcesses
 {
+    private static readonly int Session = Process.GetCurrentProcess().SessionId;
+
+    public static void Stop(IReadOnlyList<string> names)
+    {
+        foreach (var name in names.Where(DebloatGuard.IsToken))
+        {
+            Process[] running;
+            try { running = Process.GetProcessesByName(name); }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or PlatformNotSupportedException) { continue; }
+            foreach (var process in running)
+            {
+                using (process)
+                {
+                    try { if (process.SessionId == Session) process.Kill(); }
+                    catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
+                }
+            }
+        }
+    }
+}
+/// <summary>Brings an app back after it was removed: WinGet installs it again from the Store. Items with no Store id are only allowed back for new accounts.</summary>
+public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator locator, Action<IReadOnlyList<string>>? stopProcesses = null)
+{
+    /// <summary>WinGet says the package is already there and up to date (UPDATE_NOT_APPLICABLE) or already installed. Both mean it is installed, which is what putting back asks for.</summary>
+    private const uint NoUpdateNeeded = 0x8A15002B, AlreadyInstalled = 0x8A150061;
+
     /// <summary>A Store product id (9P1J8S7CCWWT or XP8BT8DW290MPQ) as opposed to a WinGet id (Microsoft.Edge). See <see cref="DebloatGuard.IsStoreProduct"/>.</summary>
     public static bool IsStoreProduct(string id) => DebloatGuard.IsStoreProduct(id);
 
     /// <summary>Installs the item again. An item with no Store id, or a PC without WinGet, is reported as allowed back but not installed, never as installed.</summary>
     public async Task<DebloatOutcome> InstallAsync(DebloatItem item, CancellationToken cancellationToken = default)
     {
-        if (item.StoreId.Length == 0 || !DebloatGuard.IsToken(item.StoreId)) return new(true, null, "Windows may install it again, but it was not installed: open the Microsoft Store to install it.", AllowedOnly: true);
+        var ids = item.RestoreIds;
+        if (ids.Count == 0 || ids.Any(x => !DebloatGuard.IsToken(x))) return new(true, null, "Windows may install it again, but it was not installed: open the Microsoft Store to install it.", AllowedOnly: true);
         if (locator.Find(ManagerKind.Winget) is not { } winget) return new(true, null, "WinGet is not available, so it was not installed. Install WinGet from the Microsoft Store, then put it back again.", AllowedOnly: true);
-        var arguments = new List<string> { "install", "--id", item.StoreId, "--exact", "--source", IsStoreProduct(item.StoreId) ? "msstore" : "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" };
-        CommandResult result;
-        try { result = await runner.RunAsync(new CommandSpec(winget, arguments, TimeSpan.FromMinutes(10)), cancellationToken).ConfigureAwait(false); }
-        catch (TimeoutException) { return new(false, $"WinGet took too long to install {item.Name}. Open the Microsoft Store to install it."); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException) { return new(false, $"WinGet could not be started to install {item.Name}: {ex.Message}"); }
-        return result.ExitCode == 0 ? new(true) : new(false, $"WinGet could not install {item.Name}. Open the Microsoft Store to install it.");
+        var restart = false;
+        // In the order the catalog lists them. One that is already installed is fine, so a put back that stopped half way can simply be run again.
+        foreach (var id in ids)
+        {
+            var arguments = new List<string> { "install", "--id", id, "--exact", "--source", IsStoreProduct(id) ? "msstore" : "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" };
+            CommandResult result;
+            try { result = await runner.RunAsync(new CommandSpec(winget, arguments, TimeSpan.FromMinutes(10)), cancellationToken).ConfigureAwait(false); }
+            catch (TimeoutException) { return new(false, $"WinGet took too long to install {item.Name}. Open the Microsoft Store to install it."); }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException) { return new(false, $"WinGet could not be started to install {item.Name}: {ex.Message}"); }
+            var code = unchecked((uint)result.ExitCode);
+            if (result.ExitCode is 1641 or 3010 || InstallFailure.NotAFailure(result.ExitCode) == ActionOutcome.RestartRequired) { restart = true; continue; }
+            if (result.ExitCode == 0 || code is NoUpdateNeeded or AlreadyInstalled || InstallFailure.NotAFailure(result.ExitCode) is not null) continue;
+            var why = InstallFailure.Explain(result);
+            return new(false, $"WinGet could not install {item.Name}{(ids.Count > 1 ? $" ({id})" : "")}. {(why is null ? "" : why + " ")}Open the Microsoft Store to install it.");
+        }
+        // What was running while the item was missing keeps what it found then, so it is stopped and Windows starts it again with everything in place.
+        if (item.RestartProcesses.Length > 0) stopProcesses?.Invoke(item.RestartProcesses);
+        return restart ? new(true, null, "Installed, but Windows needs a restart to finish.") : new(true);
     }
 }
 

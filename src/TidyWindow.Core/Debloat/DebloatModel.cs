@@ -29,6 +29,12 @@ public sealed class DebloatItem
     public string[] Except { get; init; } = [];
     /// <summary>How to get it back: a Store product id (such as 9P1J8S7CCWWT) or a WinGet id (such as Microsoft.OneDrive). Empty when it can only be found in the Store.</summary>
     public string StoreId { get; init; } = "";
+    /// <summary>Several ids to install, in this order, when one id is not enough (Widgets needs three Store packages). Used together with <see cref="StoreId"/>, which comes first.</summary>
+    public string[] StoreIds { get; init; } = [];
+    /// <summary>Programs to stop once the item is installed again, so they load what was just installed instead of what they cached while it was missing. Names without .exe.</summary>
+    public string[] RestartProcesses { get; init; } = [];
+    /// <summary>Every id to install to put this item back: <see cref="StoreId"/> then <see cref="StoreIds"/>, without repeats. Empty entries are left out here and reported by <see cref="DebloatGuard.Validate"/>.</summary>
+    public IReadOnlyList<string> RestoreIds => (StoreId.Length > 0 ? new[] { StoreId } : []).Concat(StoreIds.Where(x => !string.IsNullOrWhiteSpace(x))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public string[] Sources { get; init; } = [];
 }
 
@@ -190,7 +196,10 @@ public static partial class DebloatGuard
             if (item.Kind != DebloatKind.Appx && (item.Packages.Length > 0 || item.Except.Length > 0)) problems.Add($"{who} is a component and cannot list packages.");
             if (item.Recommended && item.Risk != DebloatRisk.Safe) problems.Add($"{who} is recommended but not safe.");
             // An id that WinGet would not recognise could never put the item back, and the Store ids now come in two lengths.
-            if (item.StoreId.Length > 0 && !IsStoreProduct(item.StoreId) && !IsWinGetId(item.StoreId)) problems.Add($"{who}: “{item.StoreId}” is neither a Store product id nor a WinGet id.");
+            foreach (var id in (item.StoreId.Length > 0 ? new[] { item.StoreId } : []).Concat(item.StoreIds))
+                if (string.IsNullOrWhiteSpace(id) || !IsToken(id) || (!IsStoreProduct(id) && !IsWinGetId(id))) problems.Add($"{who}: “{id}” is neither a Store product id nor a WinGet id.");
+            foreach (var name in item.RestartProcesses)
+                if (!IsToken(name)) problems.Add($"{who}: “{name}” is not a process name.");
             foreach (var pattern in item.Packages)
             {
                 var literal = pattern.TrimEnd('*');

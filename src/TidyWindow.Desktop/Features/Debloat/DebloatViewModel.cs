@@ -90,7 +90,7 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
             DebloatKind.Edge => "With Edge's own uninstaller, with the updater told not to install it again. Web components that apps need are kept.",
             _ => ""
         });
-        Add("Can be put back", item.StoreId.Length > 0 ? "Yes. It is installed again from the Microsoft Store or WinGet." : item.Kind == DebloatKind.Recall ? "Yes, from the Removed tab." : "Windows may install it again. You can also find it in the Microsoft Store.");
+        Add("Can be put back", item.RestoreIds.Count > 0 ? "Yes. It is installed again from the Microsoft Store or WinGet." : item.Kind == DebloatKind.Recall ? "Yes, from the Removed tab." : "Windows may install it again. You can also find it in the Microsoft Store.");
         Add("Packages", string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
         Add("Source", string.Join(", ", item.Sources));
         if (current.Lock is { } rule) Add("Why it is locked", rule);

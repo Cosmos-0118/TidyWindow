@@ -37,6 +37,7 @@ internal sealed class FakeDebloatPc : IDebloatSystem, IAppxStore, IAppxOps
     public bool HasDeprovisioned(string family) => Deprovisioned.Contains(family);
     public void CreateDeprovisioned(string family) { Log.Add("deprov+ " + family); Deprovisioned.Add(family); }
     public void DeleteDeprovisioned(string family) { Log.Add("deprov- " + family); Deprovisioned.Remove(family); }
+    IReadOnlyList<string> IAppxStore.Deprovisioned() => Deprovisioned.ToList();
 
     public string? ClearNonRemovable(string family) { Log.Add("unlock " + family); return null; }
     public string? RestoreNonRemovable(string family) { Log.Add("lock " + family); return null; }
@@ -202,8 +203,9 @@ public sealed class DebloatGuardTests
     {
         var item = DebloatCatalog.Load().Single(x => x.Id == "widgets-experiences");
         Assert.Equal(["MicrosoftWindows.Client.WebExperience", "Microsoft.StartExperiencesApp", "Microsoft.WidgetsPlatformRuntime"], item.Packages);
-        Assert.Equal("9MSSGKG348SP", item.StoreId);
-        Assert.True(DebloatReinstaller.IsStoreProduct(item.StoreId));
+        // Reverse of the removal order, so the runtime and the MSN widget provider are registered before the board starts.
+        Assert.Equal(["9N3RK8ZV2ZR8", "9PC1H9VN18CM", "9MSSGKG348SP"], item.RestoreIds);
+        Assert.All(item.RestoreIds, id => Assert.True(DebloatReinstaller.IsStoreProduct(id)));
         Assert.Equal(0, DebloatGuard.CatalogOrder(item, "MicrosoftWindows.Client.WebExperience"));
         Assert.Equal(2, DebloatGuard.CatalogOrder(item, "Microsoft.WidgetsPlatformRuntime"));
     }
@@ -220,8 +222,8 @@ public sealed class DebloatGuardTests
     [Fact]
     public void EveryStoreIdInTheCatalogCanBeUsedToInstallItAgain()
     {
-        foreach (var item in DebloatCatalog.Load().Where(x => x.StoreId.Length > 0))
-            Assert.True(DebloatGuard.IsToken(item.StoreId), item.Id);
+        foreach (var item in DebloatCatalog.Load().Where(x => x.RestoreIds.Count > 0))
+            Assert.All(item.RestoreIds, id => Assert.True(DebloatGuard.IsToken(id) && (DebloatGuard.IsStoreProduct(id) || DebloatGuard.IsWinGetId(id)), item.Id));
     }
 
     [Fact]
