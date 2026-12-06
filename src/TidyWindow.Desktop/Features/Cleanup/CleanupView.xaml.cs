@@ -23,6 +23,16 @@ public sealed partial class CleanupView : UserControl
 
     private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is CleanupRow row) row.ToggleDetails(); }
 
+    // The eye opens the whole description in a popup; rows only show its opening sentence.
+    private async void AboutClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CleanupRow row) return;
+        var dialog = new CleanupDetailsDialog(row);
+        dialog.Prepare(XamlRoot);
+        await dialog.ShowGatedAsync();
+        if (dialog.ShowFoldersRequested) row.ShowDetails();
+    }
+
     // Clicking anywhere on a row opens its folders, except on the controls that do their own thing.
     private void RowTapped(object sender, TappedRoutedEventArgs e)
     {
