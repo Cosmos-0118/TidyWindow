@@ -660,8 +660,8 @@
       </StackPanel>
      </Grid>
     </Grid>
-    <!-- Toasts: every page reports here, so messages never push the page around -->
-    <ScrollViewer x:Name="ToastScroll" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <!-- Toasts: every page reports here, so messages never push the page around. Pages built later are added after this in the same grid and would draw over it, so it is pinned above them. -->
+    <ScrollViewer x:Name="ToastScroll" Canvas.ZIndex="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
      <local:ToastList x:Name="ToastStack" IsTabStop="False" AutomationProperties.Name="Notifications">
       <!-- Only moving the others when one goes. Coming and going is played by each card itself, so nothing waits for anything else. -->
       <local:ToastList.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"><StackPanel.ChildrenTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel></ItemsPanelTemplate></local:ToastList.ItemsPanel>

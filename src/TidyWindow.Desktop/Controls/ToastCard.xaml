@@ -9,7 +9,7 @@
   <Grid>
    <!-- A tight hanging indent: the status mark has a narrow lane of its own, and the title, the detail and the buttons all start on one line to its right,
         so a title that wraps never leaves a word under the mark. The first row is one 20px line, so the mark, the title and the close button stay level on it. -->
-   <Grid Padding="14,12,8,14" ColumnSpacing="8">
+   <Grid Padding="18,12,8,14" ColumnSpacing="8">
     <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <!-- A solid status glyph; which one and its colour are set in code from the kind. -->
@@ -39,6 +39,8 @@
      <Button x:Name="MoreButton" Content="Show more" Visibility="Collapsed" Click="MoreClick" Background="Transparent" BorderThickness="0" CornerRadius="6" FontSize="12" Foreground="{ThemeResource MutedBrush}" Padding="8,4" MinHeight="0" VerticalAlignment="Center" />
     </StackPanel>
    </Grid>
+   <!-- A coloured edge, set in code from the kind, so a toast is told apart from the cards it lands on at a glance. -->
+   <Border x:Name="Stripe" Width="4" HorizontalAlignment="Left" CornerRadius="8,0,0,8" IsHitTestVisible="False" />
    <!-- A hairline that runs down to nothing so the person can see the toast is about to go. It stops while the toast is being read. -->
    <Border x:Name="BarTrack" Height="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Visibility="{Binding TimerVisibility}" CornerRadius="0,0,8,8">
     <Border x:Name="BarFill" Background="{ThemeResource MutedBrush}" Opacity="0.35" HorizontalAlignment="Stretch" />

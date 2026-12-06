@@ -76,6 +76,20 @@ public sealed partial class ToastCard : UserControl
         };
         Mark.Glyph = glyph;
         Mark.Foreground = BrushCache.Of(colour);
+
+        // A toast lands on top of pages that wear the same surface colours, so it gets its own: the elevated surface washed with the status colour,
+        // an outline and edge in that colour. Opaque, so the page never shows through. Under High Contrast the person's own colours stay as they are.
+        if (SystemUi.HighContrast)
+        {
+            Card.BorderThickness = new Thickness(2);
+            Stripe.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Card.BorderThickness = new Thickness(1);
+        Card.Background = BrushCache.Of(theme.Elevated.Mix(colour, theme.IsLight ? 0.12 : 0.18) with { A = 255 });
+        Card.BorderBrush = BrushCache.Of(theme.Border.Mix(colour, 0.65) with { A = 255 });
+        Stripe.Background = BrushCache.Of(colour);
+        Stripe.Visibility = Visibility.Visible;
     }
 
     // ----- Coming and going -----
