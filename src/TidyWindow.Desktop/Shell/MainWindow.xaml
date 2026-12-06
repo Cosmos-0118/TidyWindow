@@ -571,8 +571,8 @@
            <StackPanel Spacing="10">
             <TextBlock Text="{Binding Notice}" Visibility="{Binding NoticeVisibility}" Foreground="{Binding NoticeBrush}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True" />
             <TextBlock Text="{Binding OutputTitle}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-            <ScrollViewer MaxHeight="{Binding OutputHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="QueueOutputViewChanged">
-             <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="Consolas" FontSize="12" SizeChanged="QueueOutputSizeChanged" />
+            <ScrollViewer MaxHeight="{Binding OutputHeight}" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="QueueOutputViewChanged">
+             <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="Cascadia Mono, Consolas" FontSize="12" SizeChanged="QueueOutputSizeChanged" />
             </ScrollViewer>
            </StackPanel>
           </Border>
@@ -655,9 +655,9 @@
              <Border Visibility="{Binding SourceVisibility}" Background="{Binding ChipBrush}" CornerRadius="999" Padding="10,3"><TextBlock Text="{Binding Source}" FontSize="11" IsTextSelectionEnabled="True" /></Border>
              <Border Visibility="{Binding ExitCodeVisibility}" Background="{Binding ChipBrush}" CornerRadius="999" Padding="10,3"><TextBlock Text="{Binding ExitCode}" FontSize="11" FontFamily="Consolas" Foreground="{Binding DotBrush}" IsTextSelectionEnabled="True" /></Border>
             </StackPanel>
-            <Border Visibility="{Binding OutputVisibility}" Background="{Binding OutputBrush}" BorderBrush="{Binding CardBorder}" BorderThickness="1" CornerRadius="6" Padding="12,10">
-             <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <TextBlock Text="{Binding Output}" FontFamily="Consolas" FontSize="12" LineHeight="18" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            <Border Visibility="{Binding OutputVisibility}" Background="{Binding OutputBrush}" BorderBrush="{Binding CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12,2,12">
+             <ScrollViewer MaxHeight="320" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
              </ScrollViewer>
             </Border>
            </StackPanel>

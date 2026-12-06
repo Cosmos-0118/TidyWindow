@@ -53,7 +53,7 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
                 }
                 if (stopped && !step.Always) { if (!announced) summary.Add($"NOT RUN  {step.Title} (stopped)\n         would have run: {Command(step)}"); continue; }
                 progress.Report(new($"Step {i + 1} of {plan.Count}: {step.Title}\n", CommandOutputKind.Progress));
-                progress.Report(new($"Running: {Command(step)}\n", CommandOutputKind.Information));
+                progress.Report(new($"Running: {Command(step)}\n", CommandOutputKind.Command));
                 var clock = Stopwatch.StartNew();
                 // The Logs page keeps the summary, not the live output, so a step that goes wrong also records the last thing it said.
                 var tail = new LastLine(progress);

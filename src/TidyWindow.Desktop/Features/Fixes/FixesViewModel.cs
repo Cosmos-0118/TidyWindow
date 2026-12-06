@@ -13,21 +13,22 @@ public sealed class FixOptionRow(FixOption option, Action changed) : ObservableS
     public string Id => option.Id;
     public string Label => option.Label;
     public string Detail => option.Detail;
+    public string ShortDetail => FixText.FirstSentence(option.Detail);
     public Visibility DetailVisibility => option.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsOn { get => on; set { if (Set(ref on, value)) changed(); } }
 }
-
 public sealed class FixRow : ObservableState
 {
-    private bool expanded;
     private QueueEntry? entry;
     private FixRunNote? note;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<FixStepView>? steps;
+    private IReadOnlyList<FormattedOutputLine>? formatted;
+    private QueueEntry? formattedFor;
 
     public FixRow(FixItem item)
     {
         Item = item;
-        Options = item.Options.Select(x => new FixOptionRow(x, RebuildFacts)).ToList();
+        Options = item.Options.Select(x => new FixOptionRow(x, OptionsChanged)).ToList();
     }
 
     public FixItem Item { get; }
@@ -49,30 +50,81 @@ public sealed class FixRow : ObservableState
     public string Id => Item.Id;
     public string Name => Item.Name;
     public string Summary => Item.Summary;
-    public IReadOnlyList<FixOptionRow> Options { get; }
-    public Visibility OptionsVisibility => Options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public IReadOnlyList<string> SelectedOptions => Options.Where(x => x.IsOn).Select(x => x.Id).ToList();
-
+    public string ShortSummary => FixText.ShortSummary(Item.Summary);
+    public string Effect => Item.Effect;
+    public string ShortEffect => FixText.FirstSentence(Item.Effect);
+    public bool HasExtraNotes => !string.Equals(ShortEffect, Effect.Trim(), StringComparison.Ordinal) || !IsCareful && Effect.Length > 0 || Item.Sources.Length > 0;
+    public Visibility ExtraNotesVisibility => HasExtraNotes ? Visibility.Visible : Visibility.Collapsed;
     public string Glyph => char.ConvertFromUtf32(int.TryParse(Item.Icon, System.Globalization.NumberStyles.HexNumber, null, out var code) ? code : 0xE90F);
 
+    // ---- What it is: risk, permission, restart, time ----
+
+    public bool IsCareful => Item.Risk == FixRisk.Careful;
     public Visibility AdminVisibility => Item.Scope == FixScope.Machine ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility CarefulVisibility => Item.Risk == FixRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CarefulVisibility => IsCareful ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NotCarefulVisibility => IsCareful ? Visibility.Collapsed : Visibility.Visible;
     public Visibility RestartVisibility => Item.Restart != FixRestart.Never ? Visibility.Visible : Visibility.Collapsed;
     public string RestartText => Item.Restart == FixRestart.Always ? "Restart" : "May restart";
-    public string RestartTip => Item.Restart == FixRestart.Always ? "Windows needs a restart to finish this fix" : "Windows may ask for a restart when this finishes";
+    public string RestartTip => Item.Restart == FixRestart.Always ? "Needs a restart to finish" : "May ask for a restart when finished";
+    public string PermissionText => Item.Scope == FixScope.Machine ? "Admin required" : "No admin needed";
+    public string PermissionNote => Item.Scope == FixScope.Machine
+        ? "Asks for administrator permission once when it starts."
+        : "Runs as your user account, without administrator permission.";
+    public string DurationText => Item.Duration;
+    public Visibility DurationVisibility => Item.Duration.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string ShortDuration => FixText.ShortDuration(Item.Duration);
+    /// <summary>The quiet line in a card's footer: about how long it takes and how many steps it has.</summary>
+    public string MetaText => ShortDuration.Length > 0 ? $"{ShortDuration} · {FixText.StepCount(ActiveStepCount)}" : FixText.StepCount(ActiveStepCount);
+    public string MetaTip => Item.Duration.Length > 0 ? $"Usually takes: {Item.Duration}\n{FixText.StepCount(ActiveStepCount)} with the current options" : $"{FixText.StepCount(ActiveStepCount)} with the current options";
+    public string SourceLine => "Source: " + string.Join(", ", Item.Sources);
+    /// <summary>Compact header subtitle in the popup: tab and short duration.</summary>
+    public string DialogMeta => string.Join(" · ", new[] { GroupText, ShortDuration.Length > 0 ? ShortDuration : Item.Duration }.Where(x => x.Length > 0));
+    public Visibility SourceVisibility => Item.Sources.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- Options and the steps they switch on ----
+
+    public IReadOnlyList<FixOptionRow> Options { get; }
+    public Visibility OptionsVisibility => Options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility HasOptionsVisibility => OptionsVisibility;
+    public IReadOnlyList<string> SelectedOptions => Options.Where(x => x.IsOn).Select(x => x.Id).ToList();
+    public string OptionsBadgeText => FixText.OptionsBadge(Item.Options, SelectedOptions.ToList());
+    public string OptionsCountShort => Options.Count == 0 ? "" : Options.Any(x => x.IsOn != Item.Options.First(o => o.Id == x.Id).Default) ? $"{Options.Count(x => x.IsOn)}/{Options.Count}" : $"{Options.Count}";
+    public string OptionsName => $"Options for {Name}: {OptionsBadgeText}";
+    public string OptionsTip => $"{OptionsBadgeText} — click to configure";
+    public string OptionsNote => Options.Count == 0 ? "" : $"{Options.Count(x => x.IsOn)}/{Options.Count} options on";
+
+    /// <summary>Only the steps the ticked options switch on, exactly as the runner will take them.</summary>
+    public IReadOnlyList<FixStepView> ActiveSteps => steps ??= FixText.BuildSteps(Item, SelectedOptions);
+    public int ActiveStepCount => ActiveSteps.Count;
+    public string CommandsTabLabel => $"Commands ({ActiveStepCount})";
+    public string StepsHeading => $"Steps ({ActiveStepCount})";
+    public string CommandsHint => FixText.StepCount(ActiveStepCount);
+    public string AllCommandsText => FixText.CopyAll(Name, ActiveSteps);
+    private void OptionsChanged()
+    {
+        steps = null;
+        foreach (var name in new[] { nameof(ActiveSteps), nameof(ActiveStepCount), nameof(CommandsTabLabel), nameof(StepsHeading), nameof(CommandsHint), nameof(AllCommandsText), nameof(MetaText), nameof(MetaTip), nameof(OptionsBadgeText), nameof(OptionsCountShort), nameof(OptionsName), nameof(OptionsTip), nameof(OptionsNote) })
+            Changed(name);
+    }
+    // ---- Queue state ----
 
     private static DateTimeOffset BootTime => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
     /// <summary>The last run needed a restart and Windows has not been restarted since.</summary>
     public bool NeedsRestart => note is { Outcome: nameof(ActionOutcome.RestartRequired) } && note.When > BootTime;
     public Visibility RestartNowVisibility => NeedsRestart && !Busy ? Visibility.Visible : Visibility.Collapsed;
 
+    internal Guid? EntryId => entry?.Id;
     public bool Queued => entry?.State == QueueItemState.Waiting;
     public bool Running => entry?.State == QueueItemState.Running;
     public bool Busy => Queued || Running;
     public bool CanRun => !Busy;
     public string ButtonText => Running ? "Running…" : Queued ? "Queued" : "Run";
+    public string DialogRunText => Running ? "Running…" : Queued ? "Queued" : "Run fix";
+    public string BusyStatusText => Queued ? "Queued · waiting…" : Progress is { } p ? $"Working · {p.Text}" : "Working…";
     public string AutomationName => $"Run {Name}";
     public string DetailsName => $"Details for {Name}";
+    public string CommandsName => $"Commands for {Name}";
+    public string WatchName => $"Watch output for {Name}";
 
     /// <summary>One line about what is happening now, or how the last run went.</summary>
     public string Live
@@ -90,23 +142,102 @@ public sealed class FixRow : ObservableState
         }
     }
 
-    public Visibility LiveVisibility => Live.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public bool Working => Busy;
+    public Visibility BusyVisibility => Busy ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility IdleVisibility => Busy ? Visibility.Collapsed : Visibility.Visible;
+    private bool SessionDone => entry is { State: QueueItemState.Finished, Result: not null };
+    private bool ShowSession => !Busy && !NeedsRestart && SessionDone;
+    private bool ShowLast => !Busy && !NeedsRestart && !SessionDone && note is not null;
+    public Visibility ResultVisibility => ShowSession || ShowLast ? Visibility.Visible : Visibility.Collapsed;
+    public string ResultText => ShowSession ? entry!.Result!.Message : ShowLast ? FixText.ShortLast(note!.Outcome, note.When.ToLocalTime(), DateTimeOffset.Now) : "";
+    public string ResultTip => ShowSession ? entry!.Result!.Message : ShowLast ? FixText.LastTip(note!.Outcome, note.When.ToLocalTime(), note.Message) : "";
+    private bool ResultGood => ShowSession ? entry!.Result!.Outcome is ActionOutcome.Completed or ActionOutcome.RestartRequired : note is not null && FixText.WentWell(note.Outcome);
+    public Visibility ResultGoodVisibility => ResultGood ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ResultWarnVisibility => ResultGood ? Visibility.Collapsed : Visibility.Visible;
 
-    public string LastText => note is null || entry is { State: QueueItemState.Finished } ? "" : $"Last run: {Words(note.Outcome)} · {note.When.ToLocalTime():d MMM, h:mm tt}";
-    public Visibility LastVisibility => LastText.Length > 0 && !Busy ? Visibility.Visible : Visibility.Collapsed;
-    private bool LastWentWell => note?.Outcome is nameof(ActionOutcome.Completed) or nameof(ActionOutcome.RestartRequired);
-    /// <summary>The dot beside the last run: green when it worked, amber when it did not, so the state shows without reading.</summary>
-    public Visibility LastGoodVisibility => LastWentWell ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LastWarnVisibility => LastWentWell ? Visibility.Collapsed : Visibility.Visible;
+    // ---- Last recorded run, for the dialog ----
 
-    private static string Words(string outcome) => outcome switch
+    public bool HasNote => note is not null;
+    public Visibility LastRunVisibility => note is not null && !Busy ? Visibility.Visible : Visibility.Collapsed;
+    public string LastRunTitle => note is null ? "" : FixText.OutcomeWords(note.Outcome);
+    public string LastRunTime => note is null ? "" : FixText.FullTime(note.When.ToLocalTime());
+    public string LastRunDetail => note is null ? "" : note.Detail.Length > 0 ? note.Detail : note.Message;
+    private IReadOnlyList<FormattedOutputLine>? lastRunDocument;
+    private FixRunNote? lastRunDocumentFor;
+    public IReadOnlyList<FormattedOutputLine> LastRunDocument
     {
-        nameof(ActionOutcome.Completed) => "finished",
-        nameof(ActionOutcome.RestartRequired) => "finished, restart needed",
-        nameof(ActionOutcome.Unverified) => "finished with warnings",
-        _ => "did not finish"
+        get
+        {
+            if (note is null) return [];
+            if (lastRunDocument is null || !ReferenceEquals(lastRunDocumentFor, note)) { lastRunDocument = CommandOutputFormatter.Format([new CommandOutput(LastRunDetail)]); lastRunDocumentFor = note; }
+            return lastRunDocument;
+        }
+    }
+    public Visibility LastRunGoodVisibility => note is not null && FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LastRunWarnVisibility => note is not null && !FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- Live output for the dialog's Output tab, from this session's queue entry ----
+
+    public bool HasLiveSessionEntry => entry is not null;
+    public Visibility SessionOutputVisibility => entry is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoteOutputVisibility => entry is null && note is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoOutputVisibility => entry is null && note is null ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<FormattedOutputLine> OutputDocument
+    {
+        get
+        {
+            if (entry is null) return [];
+            if (formatted is null || !ReferenceEquals(formattedFor, entry))
+            {
+                formatted = CommandOutputFormatter.Format(entry.OutputSegments is { Count: > 0 } segments ? segments : [new CommandOutput(OutputText)]);
+                formattedFor = entry;
+            }
+            return formatted;
+        }
+    }
+    public string OutputText
+    {
+        get
+        {
+            if (entry is null) return note is null ? "" : $"{FixText.OutcomeWords(note.Outcome)} · {FixText.FullTime(note.When.ToLocalTime())}\n{LastRunDetail}";
+            var text = entry.Output.Length > 0 ? entry.Output : entry.State == QueueItemState.Finished ? entry.Result?.Detail ?? "" : entry.State == QueueItemState.Waiting ? "Output will appear when this fix starts." : "";
+            return string.Concat(PackageOutputParser.Clean(text).Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !char.IsControl(c) || c is '\n' or '\t'));
+        }
+    }
+    public bool HasOutput => OutputText.Length > 0;
+    public Visibility CopyOutputVisibility => HasOutput ? Visibility.Visible : Visibility.Collapsed;
+    private CommandProgress? Progress => Running ? entry!.Progress ?? CommandProgressReader.Latest(entry.Output) : null;
+    public double ProgressValue => Progress?.Percent ?? 0;
+    public Visibility ProgressVisibility => Progress is null ? Visibility.Collapsed : Visibility.Visible;
+    public string StatusLabel => entry switch
+    {
+        { State: QueueItemState.Running } => Progress is { } progress ? $"Running… {progress.Percent}%" : "Running…",
+        { State: QueueItemState.Waiting } => "Queued",
+        { State: QueueItemState.Cancelled } => "Removed from the queue",
+        { Result: { } result } => result.Outcome switch { ActionOutcome.Completed => "Completed", ActionOutcome.RestartRequired => "Completed, restart needed", ActionOutcome.Unverified => "Finished with warnings", _ => "Failed" },
+        _ => note is null ? "Not run yet" : FixText.OutcomeWords(note.Outcome)
     };
+    public string StatusMessage => entry switch
+    {
+        { State: QueueItemState.Running } => entry.Notice,
+        { Result: { } result } => result.Message,
+        null when note is not null => note.Message,
+        _ => ""
+    };
+    public Visibility StatusMessageVisibility => StatusMessage.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    private bool StatusGood => entry is { Result: { } result } ? result.Outcome is ActionOutcome.Completed or ActionOutcome.RestartRequired : entry is null && note is not null && FixText.WentWell(note.Outcome);
+    public Visibility StatusGoodVisibility => !Busy && StatusGood ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusWarnVisibility => !Busy && !StatusGood && (entry is not null || note is not null) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusIdleVisibility => entry is null && note is null ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanStop => Running && !entry!.StopRequested;
+    public bool CanStopWaiting => Running && entry!.StopRequested;
+    public bool CanCancelQueued => Queued;
+    public Visibility StopVisibility => CanStop ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StopWaitingVisibility => CanStopWaiting ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CancelQueuedVisibility => CanCancelQueued ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The dot on the Output tab: lit while the fix is queued or running.</summary>
+    public Visibility OutputLiveDotVisibility => BusyVisibility;
+    /// <summary>A quieter dot when there is output or a recorded run to look at.</summary>
+    public Visibility OutputDotVisibility => !Busy && (entry is not null || note is not null) ? Visibility.Visible : Visibility.Collapsed;
 
     private static string LastLine(string output)
     {
@@ -116,46 +247,32 @@ public sealed class FixRow : ObservableState
         return lines.Length == 0 ? "" : lines[^1];
     }
 
-    public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
-
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
-
-    private void RebuildFacts() { facts = null; Changed(nameof(Facts)); }
-
-    private List<StartupFact> BuildFacts()
-    {
-        var list = new List<StartupFact>();
-        void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
-        Add("What to know", Item.Effect);
-        Add("How long", Item.Duration);
-        Add("Needs", Item.Scope == FixScope.Machine ? "Administrator permission. The output still shows here." : "Nothing special. Runs as you.");
-        // Only the steps the ticked options switch on, exactly as the runner will take them.
-        var plan = FixPlan.Build(Item, SelectedOptions);
-        Add("Steps", string.Join("\n", plan.Select((step, i) => $"{i + 1}. {step.Title}")), true);
-        Add("Commands", string.Join("\n", plan.Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")), true);
-        if (note is { Detail.Length: > 0 }) Add("Last run", $"{Words(note.Outcome)} · {note.When.ToLocalTime():d MMM, h:mm tt}\n{note.Detail}", true);
-        Add("Source", string.Join(", ", Item.Sources));
-        return list;
-    }
-
+    private static readonly string[] EntryProperties =
+    [
+        nameof(RestartNowVisibility), nameof(Queued), nameof(Running), nameof(Busy), nameof(CanRun), nameof(ButtonText), nameof(DialogRunText), nameof(BusyStatusText), nameof(Live),
+        nameof(BusyVisibility), nameof(IdleVisibility), nameof(ResultVisibility), nameof(ResultText), nameof(ResultTip), nameof(ResultGoodVisibility), nameof(ResultWarnVisibility),
+        nameof(HasLiveSessionEntry), nameof(SessionOutputVisibility), nameof(NoteOutputVisibility), nameof(NoOutputVisibility), nameof(OutputDocument), nameof(OutputText), nameof(HasOutput),
+        nameof(CopyOutputVisibility), nameof(ProgressValue), nameof(ProgressVisibility), nameof(StatusLabel), nameof(StatusMessage), nameof(StatusMessageVisibility),
+        nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatusIdleVisibility), nameof(CanStop), nameof(CanStopWaiting), nameof(CanCancelQueued),
+        nameof(StopVisibility), nameof(StopWaitingVisibility), nameof(CancelQueuedVisibility), nameof(OutputLiveDotVisibility), nameof(OutputDotVisibility)
+    ];
+    private static readonly string[] NoteProperties =
+    [
+        nameof(NeedsRestart), nameof(HasNote), nameof(LastRunVisibility), nameof(LastRunTitle), nameof(LastRunTime), nameof(LastRunDetail), nameof(LastRunDocument), nameof(LastRunGoodVisibility), nameof(LastRunWarnVisibility)
+    ];
     public void Update(QueueEntry? latest, FixRunNote? last)
     {
         // Every row is asked on every tick of the queue's output; a row whose entry and note are the ones it already shows has nothing to say.
         var entryChanged = !Equals(entry, latest);
-        // The last run's details are part of the facts, so they are rebuilt when a new run is recorded.
         var noteChanged = !Equals(note, last);
         if (!entryChanged && !noteChanged) return;
         entry = latest;
         note = last;
-        if (noteChanged) RebuildFacts();
-        foreach (var name in new[]
-        {
-            nameof(RestartNowVisibility), nameof(Queued), nameof(Running), nameof(Busy), nameof(CanRun), nameof(ButtonText), nameof(Live), nameof(LiveVisibility), nameof(Working), nameof(LastText), nameof(LastVisibility), nameof(LastGoodVisibility), nameof(LastWarnVisibility)
-        }) Changed(name);
+        foreach (var name in EntryProperties) Changed(name);
+        if (noteChanged) foreach (var name in NoteProperties) Changed(name);
     }
+
+    public override string ToString() => $"{Name}. {Summary}";
 }
 
 public sealed class FixesViewModel : ObservableState, IDisposable
@@ -166,6 +283,8 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     private readonly ToastCenter toasts;
     private readonly Action openQueue;
     private FixesTab tab = FixesTab.Windows;
+    private FixFilter filter = FixFilter.All;
+    private FixLayoutMode layout = FixLayoutMode.Cards;
     private string query = "";
     private long seenCompletions = -1;
     private IReadOnlyList<FixRunNote> notes = [];
@@ -181,19 +300,26 @@ public sealed class FixesViewModel : ObservableState, IDisposable
 
     public BulkObservableCollection<FixRow> Rows { get; } = new();
 
-    // While searching, each tab's number is how many of its fixes match, so the tabs show where the answers are.
+    // While searching, each tab's number is how many of its fixes match, so the tabs show where the answers are. The risk filter counts too.
     private IReadOnlyList<FixRow> matches = [];
     private bool Searching => !SmartSearch.IsEmpty(query);
     public string WindowsCount => Count(FixGroup.Windows);
     public string NetworkCount => Count(FixGroup.Network);
     public string DevicesCount => Count(FixGroup.Devices);
     public string AppsCount => Count(FixGroup.Apps);
-    private string Count(FixGroup group) => (Searching ? matches : all).Count(x => x.Item.Group == group).ToString("N0");
+    private IEnumerable<FixRow> Pool => (Searching ? matches : all).Where(x => FixText.Matches(x.Item, filter));
+    private string Count(FixGroup group) => Pool.Count(x => x.Item.Group == group).ToString("N0");
 
-    /// <summary>Shown only while searching: how many fixes match, since a search covers every tab.</summary>
-    public string SearchSummary => Searching && matches.Count > 0
-        ? $"{matches.Count:N0} {(matches.Count == 1 ? "fix matches" : "fixes match")} “{query.Trim()}” across all tabs, best match first. The numbers on the tabs count the matches in each."
-        : "";
+    /// <summary>Shown only while searching: concise match count across all tabs.</summary>
+    public string SearchSummary
+    {
+        get
+        {
+            if (!Searching || Rows.Count == 0) return "";
+            var kind = filter switch { FixFilter.Safe => " safe", FixFilter.Careful => " careful", _ => "" };
+            return $"{Rows.Count:N0}{kind} {(Rows.Count == 1 ? "match" : "matches")} across all tabs";
+        }
+    }
     public Visibility SearchSummaryVisibility => SearchSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
@@ -201,14 +327,13 @@ public sealed class FixesViewModel : ObservableState, IDisposable
 
     public string TabNote => tab switch
     {
-        FixesTab.Windows => "Repairs for Windows itself: system files, updates, the drive, the clock, search, fonts and WMI.",
-        FixesTab.Network => "When the internet or a network connection will not work properly, or other PCs do not show up.",
-        FixesTab.Devices => "Printers, sound, cameras and hardware that Windows does not see or use properly.",
-        _ => "Windows apps and parts of the desktop that misbehave: Store, Start menu, icons, OneDrive, Windows Security and WinGet."
+        FixesTab.Windows => "System files, updates, drives, clock, search, fonts and WMI.",
+        FixesTab.Network => "Internet, DNS, Wi-Fi, proxy and network discovery.",
+        FixesTab.Devices => "Printers, sound, Bluetooth, cameras, USB and controllers.",
+        _ => "Store, Start menu, icons, OneDrive, Security, WinGet and Xbox."
     };
 
-    public string FooterNote => "Fixes run one at a time in the Queue, where you can watch each step as it happens. Each one is a short list of standard Windows commands with a plain description; nothing runs that is not on this page. Anything that needs administrator permission asks once, and its output still shows live.";
-
+    public string FooterNote => "Click any fix to configure options, inspect its exact commands, or watch live output.";
     public string RunningText
     {
         get
@@ -219,11 +344,22 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     }
 
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyTitle => "No matches";
-    public string EmptyText => "Every tab was searched. Try a different word, such as printer, internet, sound or update; small typos are forgiven.";
+    public string EmptyTitle => Searching ? "No matches" : filter == FixFilter.Careful ? "No careful fixes here" : "No fixes here";
+    public string EmptyText => Searching
+        ? filter == FixFilter.All ? "Every tab was searched. Try a different word, such as printer, internet, sound or update; small typos are forgiven." : "Every tab was searched. Try a different word, or show all fixes instead of only the " + (filter == FixFilter.Safe ? "safe" : "careful") + " ones."
+        : "Nothing on this tab matches the filter. Pick All to see every fix.";
 
     public string Query { get => query; set { if (Set(ref query, value)) ApplyFilter(); } }
     public FixesTab Tab { get => tab; set { if (Set(ref tab, value)) ApplyFilter(); } }
+    public FixFilter Filter { get => filter; set { if (Set(ref filter, value)) ApplyFilter(); } }
+
+    public FixLayoutMode Layout
+    {
+        get => layout;
+        set { if (Set(ref layout, value)) { Changed(nameof(CardsVisibility)); Changed(nameof(ListVisibility)); } }
+    }
+    public Visibility CardsVisibility => layout == FixLayoutMode.Cards ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ListVisibility => layout == FixLayoutMode.List ? Visibility.Visible : Visibility.Collapsed;
 
     private void ApplyFilter()
     {
@@ -231,9 +367,9 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         var searching = Searching;
         // While searching, every tab is searched and the best matches come first, so a word finds its fix whatever tab is open.
         matches = searching ? SmartSearch.Rank(all, query, x => x.SearchFields) : [];
-        Rows.Reset(searching ? matches : all.Where(x => x.Item.Group == group).ToList());
+        Rows.Reset(searching ? Pool.ToList() : Pool.Where(x => x.Item.Group == group).ToList());
         foreach (var row in all) row.ShowGroup(searching);
-        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
+        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
     }
 
     /// <summary>Brings every row up to date with the queue: what is waiting, what is running and its latest line of output.</summary>
@@ -269,6 +405,19 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     }
 
     public void OpenQueue() => openQueue();
+
+    /// <summary>What stopping a running fix means, said before it is stopped.</summary>
+    public const string StopNote = "The fix stops after the step it is on, and the steps that put back what it changed still run. Some steps (DISM, SFC) are not ended half way, because that could leave Windows damaged, so this can take a few minutes. If it does not end, you can then stop waiting for it.";
+    public const string StopWaitingNote = "The queue moves on, but the fix is not ended: it keeps running in the background, because ending DISM or SFC half way could leave Windows damaged. When it ends it puts back what it changed, and the result goes to Logs. Do this only if it is not making progress.";
+
+    /// <summary>Asks the running fix to stop after its current step. False when it is not the one running.</summary>
+    public bool Stop(FixRow row) => row.CanStop && row.EntryId is { } id && queue.Stop(id);
+
+    /// <summary>Lets the queue move on from a fix that was asked to stop and is still finishing.</summary>
+    public bool StopWaiting(FixRow row) => row.CanStopWaiting && row.EntryId is { } id && queue.StopWaiting(id);
+
+    /// <summary>Takes a fix that has not started yet out of the queue.</summary>
+    public bool CancelQueued(FixRow row) => row.CanCancelQueued && row.EntryId is { } id && queue.Cancel(id);
 
     /// <summary>Restarts Windows after a 30 second countdown, which the toast can cancel.</summary>
     public void RestartWindows()

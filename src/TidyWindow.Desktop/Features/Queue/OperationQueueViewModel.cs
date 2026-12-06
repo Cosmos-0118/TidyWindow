@@ -124,6 +124,10 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
     public void Stop(QueueRow row) { queue.StopRunning(row.Entry.Id); Apply(); }
     /// <summary>Lets the queue move on from a fix that was asked to stop and is still finishing. The fix is not ended; it carries on in the background.</summary>
     public void StopWaiting(QueueRow row) { queue.StopWaitingForFix(row.Entry.Id); Apply(); }
+    // The same three by queue entry id, for pages that show an operation without holding its queue row (Fixes).
+    public bool Cancel(Guid id) { var done = queue.Cancel(id); Apply(); return done; }
+    public bool Stop(Guid id) { var done = queue.StopRunning(id); Apply(); return done; }
+    public bool StopWaiting(Guid id) { var done = queue.StopWaitingForFix(id); Apply(); return done; }
     /// <summary>Fixes the queue stopped waiting for that are still running.</summary>
     public IReadOnlyList<string> Lingering => queue.Lingering;
     /// <summary>For closing the app: drops everything waiting and ends the running operation. Completes once the queue is idle.</summary>

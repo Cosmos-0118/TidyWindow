@@ -126,6 +126,10 @@ public sealed class OutputFormattingTests
         => Assert.Equal(expected, CommandOutputFormatter.Classify(text));
 
     [Fact]
+    public void AnEchoedCommandIsNotJudgedByItsWords()
+        => Assert.Equal(OutputTone.Information, CommandOutputFormatter.Classify("Running: powershell.exe -Command try { x } catch { $_.Exception.Message; exit 1 }", CommandOutputKind.Command));
+
+    [Fact]
     public void FormattingPreservesSplitLinesAndDoesNotMislabelSerializedInformationAsErrors()
     {
         var lines = CommandOutputFormatter.Format([
@@ -135,6 +139,57 @@ public sealed class OutputFormattingTests
         Assert.Equal(["STEP", "OK", "WARN", "ERROR"], lines.Select(x => x.Label));
         Assert.Equal("Downloading file", lines[0].Text);
         Assert.DoesNotContain(lines, x => x.Text.Contains('\r'));
+    }
+
+    [Fact]
+    public void AFixRecordIsLaidOutAsStepsWithTheirCommandResultAndOutput()
+    {
+        var record = "Stopped at “Stop Windows Update”.\n"
+            + "OK       Clear the cache\n         ran: powershell.exe -Command Clear\n         exit code 0, took under 1 s\n         “Successfully deleted cache”\n"
+            + "FAILED   Stop Windows Update (exit code 5)\n         ran: Stop the wuauserv service\n         exit code 5, took 2 s\n         “Error: access denied.”\n"
+            + "NOT RUN  Rename the folder (an earlier step failed)\n         would have run: Rename Download\n"
+            + "Took 3 s.";
+        var lines = CommandOutputFormatter.Format([new(record)]);
+        Assert.Equal(
+            [OutputRole.Summary, OutputRole.Heading, OutputRole.Command, OutputRole.Meta, OutputRole.Quote, OutputRole.Heading, OutputRole.Command, OutputRole.Meta, OutputRole.Quote, OutputRole.Heading, OutputRole.Command, OutputRole.Summary],
+            lines.Select(x => x.Role));
+        Assert.Equal(OutputTone.Error, lines[0].Tone);
+        Assert.Equal(("OK", OutputTone.Success, "Clear the cache"), (lines[1].Label, lines[1].Tone, lines[1].Text));
+        Assert.Equal("powershell.exe -Command Clear", lines[2].Text);
+        Assert.Equal(OutputTone.Muted, lines[3].Tone);
+        Assert.Equal(("Successfully deleted cache", OutputTone.Normal), (lines[4].Text, lines[4].Tone));
+        Assert.Equal(("FAILED", OutputTone.Error), (lines[5].Label, lines[5].Tone));
+        Assert.Equal(OutputTone.Error, lines[7].Tone);
+        Assert.Equal(OutputTone.Error, lines[8].Tone);
+        Assert.Equal(("NOT RUN", OutputTone.Muted), (lines[9].Label, lines[9].Tone));
+        Assert.Equal(OutputTone.Muted, lines[10].Tone);
+        Assert.Equal(OutputTone.Muted, lines[11].Tone);
+        Assert.All(lines.Where(x => x.Role is OutputRole.Command or OutputRole.Meta or OutputRole.Quote), x => Assert.True(x.Nested));
+    }
+
+    [Fact]
+    public void LiveFixOutputGroupsEachStepsOutputUnderIt()
+    {
+        var lines = CommandOutputFormatter.Format([
+            new("Step 1 of 2: Stop Windows Update\n", CommandOutputKind.Progress), new("Running: net stop wuauserv\n", CommandOutputKind.Command),
+            new("The service was stopped successfully.\n"), new("Done in 1.2 s.\n", CommandOutputKind.Success),
+            new("Step 2 of 2: Start it again\n", CommandOutputKind.Progress), new("Failed with exit code 5. Only the steps that put things back will still run.\n", CommandOutputKind.Error),
+            new("Reset Windows Update finished, but one step gave a warning.\n", CommandOutputKind.Warning)]);
+        Assert.Equal([OutputRole.Heading, OutputRole.Command, OutputRole.Line, OutputRole.Meta, OutputRole.Heading, OutputRole.Meta, OutputRole.Summary], lines.Select(x => x.Role));
+        Assert.Equal(("1/2", "Stop Windows Update"), (lines[0].Label, lines[0].Text));
+        Assert.Equal("net stop wuauserv", lines[1].Text);
+        Assert.True(lines[2].Nested);
+        Assert.Equal(OutputTone.Success, lines[3].Tone);
+        Assert.Equal(OutputTone.Error, lines[5].Tone);
+        Assert.False(lines[6].Nested);
+    }
+
+    [Fact]
+    public void OrdinaryOutputThatLooksLikeARecordBodyIsNotIndentedOutsideAStep()
+    {
+        var lines = CommandOutputFormatter.Format([new("         ran: something\nOK done\n")]);
+        Assert.All(lines, x => Assert.Equal(OutputRole.Line, x.Role));
+        Assert.All(lines, x => Assert.False(x.Nested));
     }
 
     [Fact]

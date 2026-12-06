@@ -30,7 +30,7 @@ public sealed record Package(ManagerKind Manager, string Id, string Name, string
 }
 public sealed record SearchResult(ManagerKind Manager, IReadOnlyList<Package> Packages, string? Error = null);
 /// <summary>Transfer carries how far a download has got ("Downloading 42%", or empty once it is over). It is shown beside the operation and never added to its output.</summary>
-public enum CommandOutputKind { Output, Error, Notice, Information, Warning, Progress, Success, Transfer }
+public enum CommandOutputKind { Output, Error, Notice, Information, Warning, Progress, Success, Transfer, Command }
 public sealed record CommandOutput(string Text, CommandOutputKind Kind = CommandOutputKind.Output);
 public sealed record CommandSpec(string FileName, IReadOnlyList<string> Arguments, TimeSpan Timeout, bool Elevate = false)
 {
