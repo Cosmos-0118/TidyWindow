@@ -80,38 +80,33 @@
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <!-- Title -->
-  <Grid ColumnSpacing="12" Margin="0,0,0,16">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Startup" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="Choose what opens with Windows. Nothing here is ever deleted." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-    <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-    <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
-    </Button>
-   </StackPanel>
-  </Grid>
-
-  <!-- Four groups as slim tabs, each with its count -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,16">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="StartupTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Programs that open when you sign in to Windows">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Apps" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding AppsCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="StartupTabs" Tag="Background" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Background" ToolTipService.ToolTip="Scheduled tasks and services from other companies">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Background" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding BackgroundCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="StartupTabs" Tag="Protected" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Protected" ToolTipService.ToolTip="Windows and security software. Shown so nothing is hidden, but never changed here">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Protected" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ProtectedCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="StartupTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Turned off" ToolTipService.ToolTip="Everything TidyWindow has turned off, ready to turn back on">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Turned off" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ChangesCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
+  <!-- Title, the four groups as tabs with their counts, and the scan -->
+  <local:PageHeader Title="Startup" Margin="0,0,0,16" InfoSummary="Choose what opens with Windows. Nothing here is ever deleted." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="StartupTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Programs that open when you sign in to Windows">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="StartupTabs" Tag="Background" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Background" ToolTipService.ToolTip="Scheduled tasks and services from other companies">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Background" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding BackgroundCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="StartupTabs" Tag="Protected" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Protected" ToolTipService.ToolTip="Windows and security software. Shown so nothing is hidden, but never changed here">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Protected" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ProtectedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="StartupTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Turned off" ToolTipService.ToolTip="Everything TidyWindow has turned off, ready to turn back on">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Turned off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+     <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <!-- Search and the On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
@@ -153,7 +148,6 @@
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBlock Text="Everything TidyWindow has turned off or removed is kept here, even after you close the app. Turning an item back on puts it exactly as it was." Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn everything back on">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Turn everything back on" FontSize="12" /></StackPanel>
       </Button>

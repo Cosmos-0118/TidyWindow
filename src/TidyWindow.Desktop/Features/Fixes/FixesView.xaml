@@ -87,50 +87,45 @@
  </UserControl.Resources>
 
  <Grid RowSpacing="16">
-  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <!-- Title -->
-  <Grid ColumnSpacing="12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Fixes" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="Repairs for common Windows problems. Pick the one that matches what is wrong and watch it work." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-    <TextBlock Text="{Binding RunningText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-    <Button Click="QueueClick" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Open the queue to watch output">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8FD;" FontSize="12" /><TextBlock Text="Watch output" FontSize="12" /></StackPanel>
-    </Button>
-   </StackPanel>
-  </Grid>
-
-  <!-- Four groups as slim tabs, each with its count -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,0">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="FixTabs" Tag="Windows" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="System files, updates, the drive, the clock, search, fonts and WMI">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Windows" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding WindowsCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="FixTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Network" ToolTipService.ToolTip="Internet and network connection problems">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Network" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding NetworkCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="FixTabs" Tag="Devices" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Devices" ToolTipService.ToolTip="Printers, sound, cameras and hardware">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Devices" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding DevicesCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="FixTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Store, Start menu, icons, OneDrive, Windows Security and WinGet">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Apps" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding AppsCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
+  <!-- Title, the four groups as tabs with their counts, and what is running -->
+  <local:PageHeader Title="Fixes" InfoSummary="Repairs for common Windows problems. Pick the one that matches what is wrong and watch it work." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="FixTabs" Tag="Windows" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="System files, updates, the drive, the clock, search, fonts and WMI">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="FixTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Network" ToolTipService.ToolTip="Internet and network connection problems">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Network" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="FixTabs" Tag="Devices" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Devices" ToolTipService.ToolTip="Printers, sound, cameras and hardware">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Devices" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DevicesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="FixTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Store, Start menu, icons, OneDrive, Windows Security and WinGet">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+     <TextBlock Text="{Binding RunningText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+     <Button Click="QueueClick" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Open the queue to watch output">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8FD;" FontSize="12" /><TextBlock Text="Watch output" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <!-- Search -->
-  <Grid Grid.Row="2" ColumnSpacing="12">
+  <Grid Grid.Row="1" ColumnSpacing="12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: printer, wifi, no sound, slow update…" TextChanged="QueryChanged" AutomationProperties.Name="Search fixes in all tabs" VerticalAlignment="Center" />
   </Grid>
 
-  <ScrollViewer Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+  <ScrollViewer Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Spacing="10" Margin="0,0,0,12">
-    <TextBlock Text="{Binding TabNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding SearchSummary}" Visibility="{Binding SearchSummaryVisibility}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
     <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
      <Grid>
       <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FixRowTemplate}" IsTabStop="False" AutomationProperties.Name="Fixes" />
@@ -143,11 +138,6 @@
       </StackPanel>
      </Grid>
     </Border>
-    <Grid ColumnSpacing="10" Margin="2,2,2,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-     <TextBlock Grid.Column="1" Text="{Binding FooterNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-    </Grid>
    </StackPanel>
   </ScrollViewer>
  </Grid>

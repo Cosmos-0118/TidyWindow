@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
         pathFinder = new PathFinder(Environment.ExpandEnvironmentVariables, SafeFolders, SafeFiles);
         paths = new(pathDoctor, machineDoctor, machineSession, new CommandResolver(File.Exists, IsStoreAlias, CommandResolver.DefaultExtensions()), new PathSetup(Environment.ExpandEnvironmentVariables, Directory.Exists, File.Exists, SafeSubdirectories), log, Post, toasts, ChooseFolderAsync, OpenAliasSettings);
         InitializeComponent();
+        ShowOverviewInfo("Managers");
         ToastStack.ItemsSource = toasts.Items;
         // A card is read from a file in the install folder when a toast appears. If that folder was changed under the open window, a plain card is shown instead.
         ToastStack.CardFailed = ex => log.Write(ActivityLevel.Warning, ActivityArea.App, "A message was shown in plain form", "Its card could not be loaded, usually because TidyWindow was updated or removed while it was open. Restart it to get the normal look back.\n" + ex.Message);
@@ -731,11 +732,24 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Crash records could not be checked at startup", ex.Message); }
     }
 
+    /// <summary>What the (i) beside the Overview title says about the open tab.</summary>
+    private void ShowOverviewInfo(string tab)
+    {
+        if (OverviewHeader is null) return;
+        (OverviewHeader.InfoSectionTitle, OverviewHeader.InfoSectionNote) = tab switch
+        {
+            "Terminal" => ("Terminal", "Optional. Give PowerShell 7 and Windows Terminal a themed prompt, fuzzy search and handy shortcuts. Your current files are backed up first, and Restore previous puts them back."),
+            "Health" => ("System info", "Reading only looks: nothing here changes a setting or needs administrator permission."),
+            _ => ("Package managers", "Install, update and manage WinGet, Chocolatey and Scoop.")
+        };
+    }
+
     private void OverviewTabChecked(object sender, RoutedEventArgs e)
     {
         // The initially checked tab can fire while InitializeComponent is still building the content.
-        if (ManagersSection is null || TerminalScroll is null || HealthPage is null || OverviewRefresh is null) return;
+        if (ManagersSection is null || TerminalScroll is null || HealthPage is null || OverviewRefresh is null || OverviewHeader is null) return;
         if (sender is not RadioButton { Tag: string tab }) return;
+        ShowOverviewInfo(tab);
         ManagersSection.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
         TerminalScroll.Visibility = tab == "Terminal" ? Visibility.Visible : Visibility.Collapsed;
         HealthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;

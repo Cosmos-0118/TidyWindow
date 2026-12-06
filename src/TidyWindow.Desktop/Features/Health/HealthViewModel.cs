@@ -381,6 +381,13 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     public string DetailsTitle => page.Open is { } open ? HealthSections.TitleOf(open) : "";
     public string DetailsIcon => page.Open is { } open ? open.ToString() : "";
 
+    // What the (i) beside the details title says: the open part's own note, or for the battery what its numbers mean.
+    private bool BatteryOpen => page.Open == HealthSectionId.Battery;
+    public string DetailsInfoHeading => BatteryOpen ? "About battery health" : "";
+    public string DetailsInfoSummary => BatteryOpen ? "Health is what the battery holds now when full, divided by what it held when it was new. It is the battery's own estimate, and it moves a little with temperature and with how recently it was fully charged and run down." : "";
+    public string DetailsInfoSectionNote => BatteryOpen ? "About 80% is where makers usually call a battery worn. Some loss is normal, and it comes on slowly. A cycle is one full charge's worth of use, spread over any number of top-ups. Not every battery reports one." : "";
+    public string DetailsInfoNote => BatteryOpen ? "Checking only reads from the battery. Nothing changes, and no administrator permission is needed." : Selected?.Note ?? "";
+
     /// <summary>The card whose details show, or null for the list or the battery (which has its own details).</summary>
     public HealthSectionRow? Selected => page.Open is { } open && rows.TryGetValue(open, out var row) ? row : null;
 
@@ -400,7 +407,8 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         {
             nameof(Summary), nameof(SummaryVisibility), nameof(LoadingVisibility), nameof(ContentVisibility), nameof(CheckedText), nameof(CheckedVisibility), nameof(BusyVisibility), nameof(FailureVisibility),
             nameof(FailureText), nameof(CanRefresh), nameof(RefreshText), nameof(CanCopy), nameof(CanCopySection), nameof(ShowingDetails), nameof(ListVisibility), nameof(DetailsVisibility),
-            nameof(BatteryDetailsVisibility), nameof(SectionDetailsVisibility), nameof(DetailsTitle), nameof(Selected)
+            nameof(BatteryDetailsVisibility), nameof(SectionDetailsVisibility), nameof(DetailsTitle), nameof(Selected),
+            nameof(DetailsInfoHeading), nameof(DetailsInfoSummary), nameof(DetailsInfoSectionNote), nameof(DetailsInfoNote)
         }) Changed(name);
     }
 

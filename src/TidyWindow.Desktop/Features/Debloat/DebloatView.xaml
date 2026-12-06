@@ -64,44 +64,39 @@
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <!-- Title -->
-  <Grid ColumnSpacing="12" Margin="0,0,0,16">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <StackPanel Spacing="4" VerticalAlignment="Center">
-    <TextBlock Text="Debloat" Style="{StaticResource PageTitle}" />
-    <TextBlock Text="Remove the apps Windows and your PC's maker install, for every account, so they stay removed. Everything can be put back." Style="{StaticResource Muted}" />
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-    <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-    <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
-    </Button>
-   </StackPanel>
-  </Grid>
-
-  <!-- Five groups and the list of removed items as slim tabs, each with its count -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,16">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="DebloatTabs" Tag="Microsoft" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Microsoft apps" ToolTipService.ToolTip="Apps Microsoft installs for you">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Microsoft" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding MicrosoftCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="DebloatTabs" Tag="Promoted" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Promoted apps" ToolTipService.ToolTip="Games and apps installed as advertising">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Promoted" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding PromotedCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="DebloatTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Copilot and Recall" ToolTipService.ToolTip="Copilot and Recall">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Copilot and Recall" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding AiCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="PC maker apps" ToolTipService.ToolTip="Extras added by HP, Dell, Lenovo, ASUS and others">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="PC maker" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ManufacturerCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Windows components" ToolTipService.ToolTip="OneDrive and Edge">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Components" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding ComponentsCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Removed" ToolTipService.ToolTip="Everything TidyWindow has removed, ready to put back">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Removed" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding RemovedCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
+  <!-- Title, the groups and the list of removed items as tabs with their counts, and the scan -->
+  <local:PageHeader Title="Debloat" Margin="0,0,0,16" InfoSummary="Remove the apps Windows and your PC's maker install, for every account, so they stay removed. Everything can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="DebloatTabs" Tag="Microsoft" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Microsoft apps" ToolTipService.ToolTip="Apps Microsoft installs for you">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Microsoft" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding MicrosoftCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="DebloatTabs" Tag="Promoted" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Promoted apps" ToolTipService.ToolTip="Games and apps installed as advertising">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Promoted" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding PromotedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="DebloatTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Copilot and Recall" ToolTipService.ToolTip="Copilot and Recall">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Copilot &amp; Recall" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="PC maker apps" ToolTipService.ToolTip="Extras added by HP, Dell, Lenovo, ASUS and others">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="PC maker" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows components" ToolTipService.ToolTip="OneDrive and Edge">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Components" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Removed" ToolTipService.ToolTip="Everything TidyWindow has removed, ready to put back">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Removed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding RemovedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+     <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
 
   <!-- Search on top; below it the selection bar with the actions for the ticked apps -->
   <StackPanel Grid.Row="2" Spacing="10" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
@@ -127,7 +122,6 @@
   <ScrollViewer Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
     <StackPanel Visibility="{Binding ListVisibility}" Spacing="10" Margin="0,0,0,12">
-     <TextBlock Text="{Binding TabNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
       <Grid>
        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" IsTabStop="False" AutomationProperties.Name="Apps" />
@@ -140,11 +134,6 @@
        </StackPanel>
       </Grid>
      </Border>
-     <Grid ColumnSpacing="10" Margin="2,2,2,0">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-      <TextBlock Grid.Column="1" Text="{Binding FooterNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-     </Grid>
     </StackPanel>
 
     <!-- Removed -->
@@ -153,7 +142,6 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <TextBlock Text="Everything TidyWindow has removed is kept here, even after you close the app. Putting an item back lets Windows have it again and installs it from the Microsoft Store or WinGet where that is possible." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
        <Button Grid.Column="1" Click="PutAllBackClick" IsEnabled="{Binding CanPutAllBack}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Put everything back" ToolTipService.ToolTip="Put back every item in this list, asking for permission once">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put everything back" FontSize="12" /></StackPanel>
        </Button>

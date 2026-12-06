@@ -70,7 +70,7 @@
 
    <DataTemplate x:Key="SectionTemplate">
     <StackPanel Spacing="8" Margin="0,0,0,14">
-     <StackPanel Spacing="2">
+     <StackPanel Spacing="2" Visibility="{Binding HeaderVisibility}">
       <TextBlock Text="{Binding Title}" Style="{StaticResource GroupLabel}" />
       <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
      </StackPanel>
@@ -83,38 +83,35 @@
  </UserControl.Resources>
 
  <Grid RowSpacing="16">
-  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <StackPanel Spacing="4">
-   <TextBlock Text="Unstick" Style="{StaticResource PageTitle}" />
-   <TextBlock Text="One-press kicks for things that get stuck. Each runs at once, in a few seconds, with no restart and no queue." Style="{StaticResource Muted}" />
-  </StackPanel>
-
-  <!-- Four groups as slim tabs, each with its count. While searching the count is the number of matches in that tab. -->
-  <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,0">
-   <StackPanel Orientation="Horizontal">
-    <RadioButton GroupName="UnstickTabs" Tag="Desktop" IsChecked="True" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Desktop" ToolTipService.ToolTip="The taskbar, Start, search and the screen">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Desktop" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding DesktopCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="UnstickTabs" Tag="Input" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Typing" ToolTipService.ToolTip="Keys, clipboard, screenshots, notifications and sign-in prompts">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Typing" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding InputCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="UnstickTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Network" ToolTipService.ToolTip="DNS and the Linux subsystem">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Network" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding NetworkCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-    <RadioButton GroupName="UnstickTabs" Tag="Hardware" Checked="TabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Hardware" ToolTipService.ToolTip="Sound, Bluetooth, camera, printing and devices. Asks for administrator permission.">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Hardware" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" /><Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center"><TextBlock Text="{Binding HardwareCount}" FontSize="11" /></Border></StackPanel>
-    </RadioButton>
-   </StackPanel>
-  </Grid>
+  <!-- Title and the four groups as tabs with their counts. While searching the count is the number of matches in that tab. -->
+  <local:PageHeader Title="Unstick" InfoSummary="One-press kicks for things that get stuck. Each runs at once, in a few seconds, with no restart and no queue." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="UnstickTabs" Tag="Desktop" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Desktop" ToolTipService.ToolTip="The taskbar, Start, search and the screen">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Desktop" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DesktopCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="UnstickTabs" Tag="Input" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Typing" ToolTipService.ToolTip="Keys, clipboard, screenshots, notifications and sign-in prompts">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Typing" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding InputCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="UnstickTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Network" ToolTipService.ToolTip="DNS and the Linux subsystem">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Network" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="UnstickTabs" Tag="Hardware" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Hardware" ToolTipService.ToolTip="Sound, Bluetooth, camera, printing and devices. Asks for administrator permission.">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Hardware" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HardwareCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+  </local:PageHeader>
 
   <!-- Search looks in every tab, whichever one is open. -->
-  <Grid Grid.Row="2" ColumnSpacing="12">
+  <Grid Grid.Row="1" ColumnSpacing="12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: taskbar, copy paste, no sound, dns…" TextChanged="QueryChanged" AutomationProperties.Name="Search actions in all tabs" VerticalAlignment="Center" />
   </Grid>
 
-  <ScrollViewer Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+  <ScrollViewer Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Margin="0,0,0,12">
     <ItemsControl ItemsSource="{Binding Shown}" ItemTemplate="{StaticResource SectionTemplate}" IsTabStop="False" />
     <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,40" Spacing="10">
@@ -124,11 +121,6 @@
      <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
     </StackPanel>
-    <Grid ColumnSpacing="10" Margin="2,2,2,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-     <TextBlock Grid.Column="1" Text="{Binding FooterNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-    </Grid>
    </StackPanel>
   </ScrollViewer>
  </Grid>

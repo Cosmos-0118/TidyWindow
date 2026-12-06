@@ -116,30 +116,20 @@
    <Grid x:Name="ContentArea" Grid.Column="1" Padding="36,24,36,28">
     <Grid x:Name="OverviewPage" HorizontalAlignment="Stretch">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-       <Grid ColumnSpacing="12" Margin="0,0,0,16">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <StackPanel Spacing="4" VerticalAlignment="Center">
-         <TextBlock Text="Overview" Style="{StaticResource PageTitle}" />
-         <TextBlock Text="Manage your apps, personalize your terminal and check hardware health." Style="{StaticResource Muted}" />
-        </StackPanel>
-        <Button x:Name="OverviewRefresh" Grid.Column="1" Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Refresh package managers">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
-        </Button>
-       </Grid>
-     <!-- The same slim tabs as Quiet; only the selected content scrolls. -->
-     <Grid Grid.Row="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,-4,0,16">
-      <StackPanel Orientation="Horizontal">
-       <RadioButton x:Name="ManagersTab" GroupName="OverviewTabs" Tag="Managers" IsChecked="True" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Package managers">
-        <TextBlock Text="Package managers" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-       </RadioButton>
-       <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="Configure your terminal">
-        <TextBlock Text="Configure your terminal" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-       </RadioButton>
-       <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource StatTabStyle}" AutomationProperties.Name="System info">
-        <TextBlock Text="System info" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-       </RadioButton>
-      </StackPanel>
-     </Grid>
+       <local:PageHeader x:Name="OverviewHeader" Title="Overview" InfoSummary="Manage your apps, personalize your terminal and check hardware health." Margin="0,0,0,16">
+        <local:PageHeader.Tabs>
+         <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton x:Name="ManagersTab" GroupName="OverviewTabs" Tag="Managers" IsChecked="True" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Package managers" AutomationProperties.Name="Package managers" />
+          <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Terminal" AutomationProperties.Name="Configure your terminal" />
+          <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="System info" AutomationProperties.Name="System info" />
+         </StackPanel>
+        </local:PageHeader.Tabs>
+        <local:PageHeader.Actions>
+         <Button x:Name="OverviewRefresh" Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Refresh package managers">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
+         </Button>
+        </local:PageHeader.Actions>
+       </local:PageHeader>
      <ScrollViewer x:Name="ManagersSection" Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
       <StackPanel Spacing="24" Padding="0,0,0,12">
        <Grid>
@@ -189,9 +179,9 @@
             <Border Visibility="{Binding BucketsVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,20,20,22">
              <!-- The panel's own bindings read the buckets model; the visibility above must still read the manager row, so the context changes here, not on the border. -->
              <StackPanel Spacing="24" DataContext="{Binding Buckets}">
-              <StackPanel Spacing="4">
-               <TextBlock Text="Scoop buckets" Style="{StaticResource SectionTitle}" />
-               <TextBlock Text="Buckets are lists of apps Scoop can install. Searching Install apps only covers the buckets you have added." Style="{StaticResource Muted}" FontSize="12" />
+              <StackPanel Orientation="Horizontal" Spacing="2">
+               <TextBlock Text="Scoop buckets" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+               <local:PageInfoButton Margin="0,1,0,0" Heading="About Scoop buckets" Summary="Buckets are lists of apps Scoop can install. Searching Install apps only covers the buckets you have added." Note="Community buckets are run by volunteers, not by Scoop. Apps installed from a bucket follow that bucket's instructions, so add only ones you trust." />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding LoadingVisibility}"><ProgressRing Width="14" Height="14" IsActive="True" /><TextBlock Text="Reading your buckets…" FontSize="12" Style="{StaticResource Muted}" /></StackPanel>
               <StackPanel Spacing="10" Visibility="{Binding AddedVisibility}">
@@ -228,7 +218,6 @@
                  </DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
                </Border>
-               <TextBlock Text="Community buckets are run by volunteers, not by Scoop. Apps installed from a bucket follow that bucket's instructions, so add only ones you trust." FontSize="12" Style="{StaticResource Muted}" />
               </StackPanel>
               <InfoBar IsOpen="True" IsClosable="False" Severity="{Binding MessageSeverity}" Message="{Binding Message}" Visibility="{Binding MessageVisibility}" />
               <Expander Header="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
@@ -249,9 +238,6 @@
      <ScrollViewer x:Name="TerminalScroll" Grid.Row="2" Visibility="Collapsed" Style="{StaticResource PageScrollViewerStyle}" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
        <!-- Terminal setup keeps its own view model and scroll position. -->
        <StackPanel x:Name="TerminalSection" Spacing="16" Padding="0,0,0,12">
-        <StackPanel Spacing="4">
-         <TextBlock Text="Optional. Give PowerShell 7 and Windows Terminal a themed prompt, fuzzy search and handy shortcuts. Your current files are backed up first, and Restore previous puts them back." Style="{StaticResource Muted}" TextWrapping="Wrap" />
-        </StackPanel>
         <Border Style="{StaticResource Card}" Padding="0">
          <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Terminal setup steps">
           <ItemsControl.ItemTemplate><DataTemplate>
@@ -285,10 +271,7 @@
     </Grid>
     <Grid x:Name="InstallPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <StackPanel Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="Install apps" Style="{StaticResource PageTitle}" />
-        <TextBlock Text="Search WinGet, Chocolatey and Scoop, then install in one step." Style="{StaticResource Muted}" />
-       </StackPanel>
+     <local:PageHeader Title="Install apps" InfoSummary="Search WinGet, Chocolatey and Scoop, then install in one step." />
      <Grid x:Name="SearchControls" Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="FilterColumn" Width="150" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -341,16 +324,13 @@
     </Grid>
     <Grid x:Name="InstalledPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="Installed apps" Style="{StaticResource PageTitle}" />
-        <TextBlock Text="Apps from your package managers, and which have updates." Style="{StaticResource Muted}" />
-       </StackPanel>
-      <Button Grid.Column="1" Click="InstalledRefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" ToolTipService.ToolTip="Refresh apps and check for updates. Scoop uses your current local buckets." AutomationProperties.Name="Refresh installed apps">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
-      </Button>
-     </Grid>
+     <local:PageHeader Title="Installed apps" InfoSummary="Apps from your package managers, and which have updates." InfoNote="Scoop checks against your current local buckets.">
+      <local:PageHeader.Actions>
+       <Button Click="InstalledRefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" ToolTipService.ToolTip="Refresh apps and check for updates. Scoop uses your current local buckets." AutomationProperties.Name="Refresh installed apps">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
+       </Button>
+      </local:PageHeader.Actions>
+     </local:PageHeader>
      <Grid Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="InstalledFilterColumn" Width="Auto" /></Grid.ColumnDefinitions>
@@ -434,15 +414,14 @@
     </Grid>
     <Grid x:Name="ScoutPage" Visibility="Collapsed" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <Grid ColumnSpacing="10">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="Scout" Style="{StaticResource PageTitle}" />
-        <TextBlock Text="Look up any file or folder on this PC." Style="{StaticResource Muted}" />
+     <local:PageHeader Title="Scout" InfoSummary="Look up any file or folder on this PC.">
+      <local:PageHeader.Actions>
+       <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button Content="{Binding SetupLabel}" Click="ScoutSetupClick" Visibility="{Binding SetupVisibility}" IsEnabled="{Binding CanSetup}" FontSize="12" Padding="10,7" />
+        <Button Click="ScoutRefreshClick" Padding="10,7" AutomationProperties.Name="Refresh search index" ToolTipService.ToolTip="Refresh search index"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
        </StackPanel>
-        <Button Grid.Column="1" Content="{Binding SetupLabel}" Click="ScoutSetupClick" Visibility="{Binding SetupVisibility}" IsEnabled="{Binding CanSetup}" FontSize="12" Padding="10,7" />
-      <Button Grid.Column="2" Click="ScoutRefreshClick" Padding="10,7" AutomationProperties.Name="Refresh search index" ToolTipService.ToolTip="Refresh search index"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
-     </Grid>
+      </local:PageHeader.Actions>
+     </local:PageHeader>
      <Grid Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="ScoutLocationColumn" Width="180" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
@@ -551,17 +530,14 @@
     <local:CrashesView x:Name="CrashesPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
     <Grid x:Name="QueuePage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="Queue" Style="{StaticResource PageTitle}" />
-        <TextBlock Text="Installs and updates you have added, with their output." Style="{StaticResource Muted}" />
+     <local:PageHeader Title="Queue" InfoSummary="Installs and updates you have added, with their output.">
+      <local:PageHeader.Actions>
+       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Clear waiting" Click="ClearWaitingClick" IsEnabled="{Binding CanClear}" FontSize="12" Padding="10,7" />
+        <Button Content="Clear finished" Click="ClearFinishedQueueClick" IsEnabled="{Binding CanClearFinished}" FontSize="12" Padding="10,7" />
        </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-       <Button Content="Clear waiting" Click="ClearWaitingClick" IsEnabled="{Binding CanClear}" FontSize="12" Padding="10,7" />
-       <Button Content="Clear finished" Click="ClearFinishedQueueClick" IsEnabled="{Binding CanClearFinished}" FontSize="12" Padding="10,7" />
-      </StackPanel>
-     </Grid>
+      </local:PageHeader.Actions>
+     </local:PageHeader>
      <CheckBox Grid.Row="1" IsChecked="{Binding ShowInstallerOptions, Mode=TwoWay}" FontSize="12" ToolTipService.ToolTip="Applies to new WinGet installs and updates. Opens installer options when the package supports them. Chocolatey and Scoop always install silently with the package's own settings.">
       <TextBlock Text="Show installer options for new operations" TextWrapping="Wrap" />
      </CheckBox>
@@ -612,11 +588,8 @@
     </Grid>
     <Grid x:Name="LogsPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <Grid>
-      <StackPanel Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="Logs" Style="{StaticResource PageTitle}" />
-        <TextBlock Text="A record of what TidyWindow has done." Style="{StaticResource Muted}" />
-       </StackPanel>
+     <local:PageHeader Title="Logs" InfoSummary="A record of what TidyWindow has done.">
+      <local:PageHeader.Actions>
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
        <Button x:Name="CopyLogsButton" Click="CopyLogsClick" Padding="12,7" ToolTipService.ToolTip="Copy the entries shown" AutomationProperties.Name="Copy entries">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyLogsLabel" Text="Copy" FontSize="12" /></StackPanel>
@@ -628,7 +601,8 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock x:Name="ClearLogsLabel" Text="Clear" FontSize="12" /></StackPanel>
        </Button>
       </StackPanel>
-     </Grid>
+      </local:PageHeader.Actions>
+     </local:PageHeader>
      <Grid x:Name="LogFilters" Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="LogSelectColumn" Width="320" /></Grid.ColumnDefinitions>

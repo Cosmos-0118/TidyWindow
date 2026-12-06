@@ -190,9 +190,16 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     public string AppsCount => Count(FixGroup.Apps);
     private string Count(FixGroup group) => (Searching ? matches : all).Count(x => x.Item.Group == group).ToString("N0");
 
-    public string TabNote => Searching
-        ? matches.Count == 0 ? "" : $"{matches.Count:N0} {(matches.Count == 1 ? "fix matches" : "fixes match")} “{query.Trim()}” across all tabs, best match first. The numbers on the tabs count the matches in each."
-        : tab switch
+    /// <summary>Shown only while searching: how many fixes match, since a search covers every tab.</summary>
+    public string SearchSummary => Searching && matches.Count > 0
+        ? $"{matches.Count:N0} {(matches.Count == 1 ? "fix matches" : "fixes match")} “{query.Trim()}” across all tabs, best match first. The numbers on the tabs count the matches in each."
+        : "";
+    public Visibility SearchSummaryVisibility => SearchSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
+    public string TabTitle => tab switch { FixesTab.Windows => "Windows", FixesTab.Network => "Network", FixesTab.Devices => "Devices", _ => "Apps" };
+
+    public string TabNote => tab switch
     {
         FixesTab.Windows => "Repairs for Windows itself: system files, updates, the drive, the clock, search, fonts and WMI.",
         FixesTab.Network => "When the internet or a network connection will not work properly, or other PCs do not show up.",
@@ -226,7 +233,7 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         matches = searching ? SmartSearch.Rank(all, query, x => x.SearchFields) : [];
         Rows.Reset(searching ? matches : all.Where(x => x.Item.Group == group).ToList());
         foreach (var row in all) row.ShowGroup(searching);
-        foreach (var name in new[] { nameof(TabNote), nameof(EmptyVisibility), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
+        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
     }
 
     /// <summary>Brings every row up to date with the queue: what is waiting, what is running and its latest line of output.</summary>

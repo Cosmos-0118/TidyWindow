@@ -83,7 +83,11 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     }
 }
 
-public sealed record UnstickSection(string Title, string Note, IReadOnlyList<UnstickRow> Rows);
+/// <summary>A titled list of actions. The heading and note only show for the search results; for a tab they are in the page's (i) note instead.</summary>
+public sealed record UnstickSection(string Title, string Note, IReadOnlyList<UnstickRow> Rows, bool ShowHeader = false)
+{
+    public Visibility HeaderVisibility => ShowHeader ? Visibility.Visible : Visibility.Collapsed;
+}
 
 public sealed class UnstickViewModel : ObservableState, IDisposable
 {
@@ -129,6 +133,10 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         _ => "These restart a Windows service, so Windows asks for administrator permission the first time. They still run at once, outside the queue."
     };
 
+    /// <summary>The open tab's heading and description, for the page's (i) note.</summary>
+    public string TabTitle => SectionTitle(tab);
+    public string TabNote => SectionNote(tab);
+
     /// <summary>Every group with something in it, whatever tab is open. The close guard looks here for an action still running.</summary>
     public IReadOnlyList<UnstickSection> Sections { get; }
 
@@ -156,10 +164,10 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         matches = searching ? SmartSearch.Rank(rows, query, x => x.SearchFields) : [];
         foreach (var row in rows) row.ShowGroup(searching);
         if (searching)
-            Shown = matches.Count == 0 ? [] : [new UnstickSection("Matches in every tab", $"{matches.Count:N0} {(matches.Count == 1 ? "action matches" : "actions match")} “{query.Trim()}”, best match first. The numbers on the tabs count the matches in each.", matches)];
+            Shown = matches.Count == 0 ? [] : [new UnstickSection("Matches in every tab", $"{matches.Count:N0} {(matches.Count == 1 ? "action matches" : "actions match")} “{query.Trim()}”, best match first. The numbers on the tabs count the matches in each.", matches, ShowHeader: true)];
         else
             Shown = Sections.Where(s => s.Rows.Count > 0 && s.Rows[0].Action.Group == tab).ToList();
-        foreach (var name in new[] { nameof(DesktopCount), nameof(InputCount), nameof(NetworkCount), nameof(HardwareCount), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(DesktopCount), nameof(InputCount), nameof(NetworkCount), nameof(HardwareCount), nameof(EmptyVisibility), nameof(TabTitle), nameof(TabNote) }) Changed(name);
     }
 
     public string FooterNote => "These run the moment you press them and finish in a few seconds. Nothing is queued, deleted or reset. Only the Hardware tab asks for administrator permission, once. Every press is written to Logs: what it was about to do, each thing it did to Windows, and how it came out. For slower repairs such as rebuilding the icon cache or the search index, use Fixes.";

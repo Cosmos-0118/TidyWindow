@@ -1,0 +1,44 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.PageInfoButton"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ IsTabStop="False" VerticalAlignment="Center">
+ <!-- A small (i) beside a title. It opens a short note instead of leaving explanation text on the page. Nothing here is bound: the properties are pushed into the
+      named elements from code, so the page's own data context keeps working for the bindings that feed this control. -->
+ <Button x:Name="InfoButton" Width="24" Height="24" Padding="0" CornerRadius="12" Background="Transparent" BorderThickness="0" UseSystemFocusVisuals="True" VerticalAlignment="Center" AutomationProperties.Name="Page info" ToolTipService.ToolTip="Page info">
+  <Button.Template>
+   <ControlTemplate TargetType="Button">
+    <Grid Background="Transparent" CornerRadius="12">
+     <Border x:Name="Hover" CornerRadius="12" Background="{ThemeResource RowHoverBrush}" Opacity="0" />
+     <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{ThemeResource MutedBrush}" Opacity="0.75" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+     <VisualStateManager.VisualStateGroups>
+      <VisualStateGroup x:Name="CommonStates">
+       <VisualState x:Name="Normal" />
+       <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /><Setter Target="Content.Opacity" Value="1" /></VisualState.Setters></VisualState>
+       <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /><Setter Target="Content.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+       <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Content.Opacity" Value="0.35" /></VisualState.Setters></VisualState>
+      </VisualStateGroup>
+     </VisualStateManager.VisualStateGroups>
+    </Grid>
+   </ControlTemplate>
+  </Button.Template>
+  <FontIcon Glyph="&#xE946;" FontSize="14" Margin="0,1,0,0" />
+  <Button.Flyout>
+   <Flyout x:Name="InfoFlyout" Placement="BottomEdgeAlignedLeft" Opening="FlyoutOpening">
+    <StackPanel MaxWidth="360" Spacing="10">
+     <TextBlock x:Name="HeadingBlock" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+     <TextBlock x:Name="SummaryBlock" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
+     <StackPanel x:Name="SectionBlock" Spacing="4">
+      <TextBlock x:Name="SectionTitleBlock" Style="{StaticResource GroupLabel}" />
+      <TextBlock x:Name="SectionNoteBlock" Style="{StaticResource Muted}" />
+     </StackPanel>
+     <ContentPresenter x:Name="ExtraHost" />
+     <StackPanel x:Name="NoteBlock" Spacing="8">
+      <Border x:Name="NoteDivider" Height="1" Background="{ThemeResource LineBrush}" />
+      <TextBlock Text="Good to know" Style="{StaticResource GroupLabel}" />
+      <TextBlock x:Name="NoteText" Style="{StaticResource Muted}" />
+     </StackPanel>
+    </StackPanel>
+   </Flyout>
+  </Button.Flyout>
+ </Button>
+</UserControl>

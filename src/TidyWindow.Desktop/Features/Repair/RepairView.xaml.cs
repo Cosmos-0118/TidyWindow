@@ -5,7 +5,22 @@ namespace TidyWindow.Next.Desktop;
 
 public sealed partial class RepairView : UserControl
 {
-    public RepairView() => InitializeComponent();
+    public RepairView()
+    {
+        InitializeComponent();
+        ShowTabInfo(ProblemsItem);
+    }
+
+    /// <summary>What the (i) beside the title says about the open tab.</summary>
+    private void ShowTabInfo(object tab)
+    {
+        if (RepairHeader is null) return;
+        (RepairHeader.InfoSectionTitle, RepairHeader.InfoSectionNote) =
+            ReferenceEquals(tab, ProgramsItem) ? ("All programs", "Every program installed on this PC, so you can repair one on its own even when the scan did not flag it.")
+            : ReferenceEquals(tab, UndoItem) ? ("Undo", "Every repair is saved with a full copy of what it removed, so you can put it back whenever you like, even after closing TidyWindow.")
+            : ReferenceEquals(tab, QuarantineItem) ? ("Quarantine", "Folders and shortcuts that repairs removed are kept here, not deleted. Put one back where it was, or remove it for good. A folder is deleted by itself 30 days after it was set aside.")
+            : ("Problems", "What the scan found. The recommended items come ticked: look them over, then press Fix. Every repair can be undone from the Undo tab.");
+    }
 
     private RepairViewModel? Model => DataContext as RepairViewModel;
 
@@ -50,6 +65,7 @@ public sealed partial class RepairView : UserControl
     private void TabChecked(object sender, RoutedEventArgs e)
     {
         if (UndoTab is null || QuarantineTab is null) return;
+        ShowTabInfo(sender);
         ProblemsTab.Visibility = ReferenceEquals(sender, ProblemsItem) ? Visibility.Visible : Visibility.Collapsed;
         ProgramsTab.Visibility = ReferenceEquals(sender, ProgramsItem) ? Visibility.Visible : Visibility.Collapsed;
         UndoTab.Visibility = ReferenceEquals(sender, UndoItem) ? Visibility.Visible : Visibility.Collapsed;
@@ -83,7 +99,6 @@ public sealed partial class RepairView : UserControl
 
     private void UndoRowTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) { if (!OnControl(e) && (sender as FrameworkElement)?.DataContext is HistoryRow row) row.IsOpen = !row.IsOpen; }
     private void QuarantineRowTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) { if (!OnControl(e) && (sender as FrameworkElement)?.DataContext is QuarantineRow row) row.IsOpen = !row.IsOpen; }
-    private void OptionsTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) { if (!OnControl(e) && Model is { } model) model.OptionsOpen = !model.OptionsOpen; }
 
     private async Task<bool> Confirm(string title, string text)
     {

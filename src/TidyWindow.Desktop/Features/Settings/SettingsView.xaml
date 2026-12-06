@@ -1,6 +1,7 @@
 <UserControl x:Class="TidyWindow.Next.Desktop.SettingsView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
@@ -24,10 +25,7 @@
    <RowDefinition Height="*" />
   </Grid.RowDefinitions>
 
-  <StackPanel Spacing="4">
-   <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
-   <TextBlock Text="Updates, release notes, logs and project links." Style="{StaticResource Muted}" />
-  </StackPanel>
+  <local:PageHeader Title="Settings" InfoSummary="Updates, release notes, logs and project links." />
 
   <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
    <StackPanel Spacing="16" Margin="0,0,0,12">
@@ -44,7 +42,6 @@
        </Border>
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="Updates" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="This PC, and the latest release on GitHub." Style="{StaticResource Muted}" FontSize="12" />
        </StackPanel>
        <Grid Grid.Column="2" VerticalAlignment="Center">
         <Button Click="CheckClick" Visibility="{Binding CheckVisibility}" Padding="14,7" FontSize="12" Content="Check for updates" AutomationProperties.Name="Check for updates" />
@@ -179,7 +176,6 @@
          </Border>
          <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
           <TextBlock Text="Release notes" Style="{StaticResource SectionTitle}" TextAlignment="Left" />
-          <TextBlock Text="Changes and fixes from recent GitHub releases." Style="{StaticResource Muted}" FontSize="12" TextAlignment="Left" />
          </StackPanel>
          <FontIcon Grid.Column="2" Glyph="{Binding ReleasesChevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
         </Grid>

@@ -119,10 +119,7 @@
  <Grid RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <StackPanel Spacing="4">
-   <TextBlock Text="Lab" Style="{StaticResource PageTitle}" />
-   <TextBlock Text="Measure what a change really does. Check, change one thing, check again." Style="{StaticResource Muted}" />
-  </StackPanel>
+  <local:PageHeader Title="Lab" InfoSummary="Measure what a change really does. Check, change one thing, check again." InfoNote="Only things with evidence behind them are here. Boot timer tweaks, pagefile presets, turning services off and pinning programs to certain cores are left out on purpose: they do not help, or help less than they cost. Nothing on this page changes the registry or needs administrator permission." />
 
   <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Spacing="32" Margin="0,0,0,12">
@@ -131,9 +128,9 @@
     <StackPanel Spacing="12">
      <Grid ColumnSpacing="14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Spacing="3" VerticalAlignment="Center">
-       <TextBlock Text="Check this PC" Style="{StaticResource SectionTitle}" />
-       <TextBlock Text="{Binding CheckIntro}" Style="{StaticResource PartNote}" />
+      <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+       <TextBlock Text="Check this PC" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+       <local:PageInfoButton Margin="0,1,0,0" Heading="About the check" Summary="{Binding CheckIntro}" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
        <Button Click="StopClick" Visibility="{Binding RunningVisibility}" Padding="12,7" FontSize="12" Content="Stop" AutomationProperties.Name="Stop the check" />
@@ -249,9 +246,9 @@
 
     <!-- 2. Things to try -->
     <StackPanel Spacing="12">
-     <StackPanel Spacing="3">
-      <TextBlock Text="Things to try" Style="{StaticResource SectionTitle}" />
-      <TextBlock Text="Change one, then run the check again. Nothing here needs administrator permission, and every change can be put back." Style="{StaticResource PartNote}" />
+     <StackPanel Orientation="Horizontal" Spacing="2">
+      <TextBlock Text="Things to try" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+      <local:PageInfoButton Margin="0,1,0,0" Heading="About things to try" Summary="Change one, then run the check again. Nothing here needs administrator permission, and every change can be put back." />
      </StackPanel>
      <Border Style="{StaticResource Card}" Padding="0">
       <StackPanel>
@@ -306,28 +303,23 @@
     <StackPanel Spacing="12">
      <Grid ColumnSpacing="14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Spacing="3" VerticalAlignment="Center">
-       <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Text="App priority" Style="{StaticResource SectionTitle}" />
-        <TextBlock Text="{Binding AppsCount}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+       <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="App priority" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+        <local:PageInfoButton Margin="0,1,0,0" Heading="About app priority" Summary="{Binding AppsInfoNote}" />
        </StackPanel>
-       <TextBlock Text="{Binding AppsNote}" Style="{StaticResource PartNote}" />
+       <TextBlock Text="{Binding AppsCount}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
        <Button Click="PutBackClick" Visibility="{Binding PutBackVisibility}" Padding="12,7" FontSize="12" Content="Put all back" AutomationProperties.Name="Put every changed app back" />
        <Button Click="RefreshClick" Padding="12,7" AutomationProperties.Name="Refresh the list of apps" ToolTipService.ToolTip="Refresh the list"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
       </StackPanel>
      </Grid>
+     <TextBlock Text="{Binding AppsNote}" Visibility="{Binding AppsNoteVisibility}" Style="{StaticResource PartNote}" />
      <Border Style="{StaticResource Card}" Padding="0">
       <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppTemplate}" IsTabStop="False" AutomationProperties.Name="Running apps" />
      </Border>
     </StackPanel>
-
-    <Grid ColumnSpacing="10" Margin="2,0,2,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-     <TextBlock Grid.Column="1" Text="Only things with evidence behind them are here. Boot timer tweaks, pagefile presets, turning services off and pinning programs to certain cores are left out on purpose: they do not help, or help less than they cost. Nothing on this page changes the registry or needs administrator permission." Style="{StaticResource PartNote}" />
-    </Grid>
    </StackPanel>
   </ScrollViewer>
  </Grid>

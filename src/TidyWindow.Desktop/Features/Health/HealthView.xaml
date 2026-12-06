@@ -205,7 +205,10 @@
     <Button Click="BackClick" Style="{StaticResource BackSquare}" AutomationProperties.Name="Back to System info" ToolTipService.ToolTip="Back to System info">
      <Viewbox Width="14" Height="14"><Path Style="{StaticResource IconStroke}" StrokeThickness="2.2" local:HealthIcon.Kind="ArrowLeft" /></Viewbox>
     </Button>
-    <TextBlock Grid.Column="1" Text="{Binding DetailsTitle}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+     <TextBlock Text="{Binding DetailsTitle}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <local:PageInfoButton Margin="0,2,0,0" Heading="{Binding DetailsInfoHeading}" Summary="{Binding DetailsInfoSummary}" SectionNote="{Binding DetailsInfoSectionNote}" Note="{Binding DetailsInfoNote}" />
+    </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
      <Button Click="CopySectionClick" IsEnabled="{Binding CanCopySection}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Copy this section" ToolTipService.ToolTip="Copy this part's specs as plain text">
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -252,11 +255,6 @@
      <ItemsControl ItemsSource="{Binding Parts}" ItemTemplate="{StaticResource PartRow}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Parts of this PC" />
     </Border>
 
-    <Grid ColumnSpacing="8" Margin="4,0,4,0" Visibility="{Binding ContentVisibility}">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <Viewbox Width="13" Height="13" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
-     <TextBlock Grid.Column="1" Text="Reading only looks: nothing here changes a setting or needs administrator permission." Style="{StaticResource PartNote}" />
-    </Grid>
    </StackPanel>
   </ScrollViewer>
 
@@ -269,13 +267,6 @@
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     </ItemsControl>
 
-    <Border Visibility="{Binding NoteVisibility}" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,13">
-     <Grid ColumnSpacing="10">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Width="14" Height="14" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
-      <TextBlock Grid.Column="1" Text="{Binding Note}" Style="{StaticResource PartNote}" />
-     </Grid>
-    </Border>
    </StackPanel>
   </ScrollViewer>
 
@@ -294,18 +285,6 @@
     <ItemsControl ItemsSource="{Binding Batteries}" ItemTemplate="{StaticResource BatteryTemplate}" IsTabStop="False" AutomationProperties.Name="Batteries">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="28" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     </ItemsControl>
-
-    <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,13">
-     <Grid ColumnSpacing="10">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Width="14" Height="14" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
-      <StackPanel Grid.Column="1" Spacing="6">
-       <TextBlock Text="Health is what the battery holds now when full, divided by what it held when it was new. It is the battery's own estimate, and it moves a little with temperature and with how recently it was fully charged and run down." Style="{StaticResource PartNote}" />
-       <TextBlock Text="About 80% is where makers usually call a battery worn. Some loss is normal, and it comes on slowly. A cycle is one full charge's worth of use, spread over any number of top-ups. Not every battery reports one." Style="{StaticResource PartNote}" />
-       <TextBlock Text="Checking only reads from the battery. Nothing changes, and no administrator permission is needed." Style="{StaticResource PartNote}" />
-      </StackPanel>
-     </Grid>
-    </Border>
    </StackPanel>
   </ScrollViewer>
  </Grid>
