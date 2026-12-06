@@ -14,6 +14,8 @@ public interface IAppxStore
     /// <summary>Tells Windows not to install this app for new accounts again.</summary>
     void CreateDeprovisioned(string family);
     void DeleteDeprovisioned(string family);
+    /// <summary>Every app family that has the "do not install again" mark.</summary>
+    IReadOnlyList<string> Deprovisioned();
 }
 
 /// <summary>The commands that remove packages. Each returns what went wrong, or null; the caller reads the PC again to see whether it worked.</summary>
@@ -162,14 +164,13 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
     /// <summary>Lets Windows install the app for new accounts again. The app itself comes back from the Store.</summary>
     public DebloatOutcome Allow(DebloatItem item, IReadOnlyList<string> families)
     {
-        var done = new List<string>();
+        // What the caller named is checked first and all of it, so one foreign family refuses the whole request before anything is changed.
         foreach (var family in families)
-        {
             if (!DebloatGuard.IsToken(family) || !DebloatGuard.Covers(item, DebloatGuard.NameOf(family), false)) return new(false, "That app does not belong to this item.");
-            store.DeleteDeprovisioned(family);
-            done.Add(family);
-        }
-        return new(true, null, null, done);
+        // Marks that an incomplete or older record of the removal did not list: any this item covers goes, so none of its packages stays blocked.
+        var all = families.Concat(store.Deprovisioned().Where(x => DebloatGuard.IsToken(x) && DebloatGuard.Covers(item, DebloatGuard.NameOf(x), false))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var family in all) store.DeleteDeprovisioned(family);
+        return new(true, null, null, all);
     }
 }
 

@@ -531,6 +531,13 @@ public sealed class WindowsAppxStore : IAppxStore
         using var key = hklm.CreateSubKey($@"{Root}\Deprovisioned\{family}");
     }
 
+    public IReadOnlyList<string> Deprovisioned()
+    {
+        using var hklm = Machine();
+        using var key = hklm.OpenSubKey($@"{Root}\Deprovisioned");
+        return key?.GetSubKeyNames().Where(DebloatGuard.IsToken).ToList() ?? [];
+    }
+
     public void DeleteDeprovisioned(string family)
     {
         Require(family);
