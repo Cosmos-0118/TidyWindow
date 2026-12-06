@@ -161,6 +161,17 @@ public sealed class FixRow : ObservableState
     public string LastRunTitle => note is null ? "" : FixText.OutcomeWords(note.Outcome);
     public string LastRunTime => note is null ? "" : FixText.FullTime(note.When.ToLocalTime());
     public string LastRunDetail => note is null ? "" : note.Detail.Length > 0 ? note.Detail : note.Message;
+    private IReadOnlyList<FormattedOutputLine>? lastRunDocument;
+    private FixRunNote? lastRunDocumentFor;
+    public IReadOnlyList<FormattedOutputLine> LastRunDocument
+    {
+        get
+        {
+            if (note is null) return [];
+            if (lastRunDocument is null || !ReferenceEquals(lastRunDocumentFor, note)) { lastRunDocument = CommandOutputFormatter.Format([new CommandOutput(LastRunDetail)]); lastRunDocumentFor = note; }
+            return lastRunDocument;
+        }
+    }
     public Visibility LastRunGoodVisibility => note is not null && FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LastRunWarnVisibility => note is not null && !FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -247,7 +258,7 @@ public sealed class FixRow : ObservableState
     ];
     private static readonly string[] NoteProperties =
     [
-        nameof(NeedsRestart), nameof(HasNote), nameof(LastRunVisibility), nameof(LastRunTitle), nameof(LastRunTime), nameof(LastRunDetail), nameof(LastRunGoodVisibility), nameof(LastRunWarnVisibility)
+        nameof(NeedsRestart), nameof(HasNote), nameof(LastRunVisibility), nameof(LastRunTitle), nameof(LastRunTime), nameof(LastRunDetail), nameof(LastRunDocument), nameof(LastRunGoodVisibility), nameof(LastRunWarnVisibility)
     ];
     public void Update(QueueEntry? latest, FixRunNote? last)
     {

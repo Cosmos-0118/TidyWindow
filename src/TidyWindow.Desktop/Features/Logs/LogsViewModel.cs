@@ -43,6 +43,9 @@ public sealed class LogRow : ObservableState
     public Visibility ExitCodeVisibility => ExitCode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Output => string.Join("\n", Lines().Where(x => x != Source && !x.StartsWith("Exit code:", StringComparison.OrdinalIgnoreCase)));
     public Visibility OutputVisibility => Output.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    // Laid out like the live output: step badges, the command that ran, quoted output and coloured results. Built only while the card is open.
+    private IReadOnlyList<FormattedOutputLine>? document;
+    public IReadOnlyList<FormattedOutputLine> OutputDocument => !expanded ? [] : document ??= CommandOutputFormatter.Format([new CommandOutput(Output)]);
 
     private IEnumerable<string> Lines() => Detail.Split('\n').Select(x => x.TrimEnd()).Where(x => x.Length > 0);
     private ThemeColor Tint(ThemeColor colour, double amount) => theme.Canvas.Mix(colour, amount);
@@ -55,13 +58,13 @@ public sealed class LogRow : ObservableState
         _ => theme.TextMuted
     });
 
-    public void Toggle() { if (!HasDetail) return; expanded = !expanded; Changed(nameof(DetailVisibility)); Changed(nameof(Chevron)); }
+    public void Toggle() { if (!HasDetail) return; expanded = !expanded; Changed(nameof(DetailVisibility)); Changed(nameof(Chevron)); Changed(nameof(OutputDocument)); }
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
     internal void SetTheme(AppTheme value) { theme = value; foreach (var name in new[] { nameof(DotBrush), nameof(CardBrush), nameof(CardBorder), nameof(IconBrush), nameof(ChipBrush), nameof(OutputBrush) }) Changed(name); }
     public void Update(ActivityEntry value)
     {
-        Entry = value;
-        foreach (var name in new[] { nameof(Message), nameof(Detail), nameof(HasDetail), nameof(DetailVisibility), nameof(ChevronVisibility), nameof(Chevron), nameof(Exact), nameof(Meta), nameof(DotBrush), nameof(CountText), nameof(CountVisibility), nameof(Source), nameof(ExitCode), nameof(SourceVisibility), nameof(ExitCodeVisibility), nameof(Output), nameof(OutputVisibility) }) Changed(name);
+        Entry = value; document = null;
+        foreach (var name in new[] { nameof(Message), nameof(Detail), nameof(HasDetail), nameof(DetailVisibility), nameof(ChevronVisibility), nameof(Chevron), nameof(Exact), nameof(Meta), nameof(DotBrush), nameof(CountText), nameof(CountVisibility), nameof(Source), nameof(ExitCode), nameof(SourceVisibility), nameof(ExitCodeVisibility), nameof(Output), nameof(OutputVisibility), nameof(OutputDocument) }) Changed(name);
     }
     // Screen readers announce a list item by its string form.
     public override string ToString() => $"{Entry.Level}: {Message}. {Meta}";

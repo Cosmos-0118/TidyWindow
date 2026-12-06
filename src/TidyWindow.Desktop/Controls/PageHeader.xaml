@@ -17,7 +17,7 @@
   <Border x:Name="TabsDivider" Grid.Column="1" Width="1" Height="18" CornerRadius="1" Margin="14,0,14,0" Background="{ThemeResource LineStrongBrush}" Opacity="0.6" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
 
   <ScrollViewer x:Name="TabsScroll" Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="Collapsed">
-   <Border x:Name="TabsTrack" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="3" VerticalAlignment="Center">
+   <Border x:Name="TabsTrack" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="3" VerticalAlignment="Center">
     <ContentPresenter x:Name="TabsHost" />
    </Border>
   </ScrollViewer>

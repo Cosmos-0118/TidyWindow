@@ -43,6 +43,7 @@ public sealed partial class SmokeApp : Application
                     OutputPalette.Refresh();
                 }
                 await CheckScoutSetupBinding(root);
+                if (Environment.GetEnvironmentVariable("TIDY_OUTPUT_SNAPSHOT") is { Length: > 0 } snapshot) await SnapshotOutput(root, snapshot);
                 var live = Environment.GetCommandLineArgs().Skip(2).FirstOrDefault() is { } host ? await CheckLiveScout(host) : "";
                 Finish("PASS: output control loaded/unloaded 12 times; both themes, live document replacement and shared color notifications passed. Scout setup button passed missing/indexing/ready/unavailable binding transitions. " + live + " No package commands executed.", 0);
             }
@@ -79,6 +80,42 @@ public sealed partial class SmokeApp : Application
             root.Children.Remove(button);
         }
         finally { File.Delete(fakeHost); }
+    }
+    // Renders a fix record and live fix output to a PNG, so the output layout can be looked at without running a fix.
+    private static async Task SnapshotOutput(StackPanel root, string path)
+    {
+        const string record = "Stopped at “Stop Windows Update”.\n"
+            + "OK       Clear the Delivery Optimization cache\n         ran: powershell.exe -Command $ErrorActionPreference = 'Stop'; DeliveryOptimization\\Delete-DeliveryOptimizationCache -Force; 'Delivery Optimization cache cleared.'\n         exit code 0, took under 1 s\n         “Deleting...”\n         “Successfully deleted Delivery Optimization cache”\n"
+            + "WARNING  Stop Background Intelligent Transfer (exit code 2)\n         ran: Stop the bits service and the services that depend on it\n         exit code 2, took under 1 s\n         “WARNING: the service is already stopped.”\n"
+            + "FAILED   Stop Windows Update (exit code 5)\n         ran: Stop the wuauserv service and the services that depend on it\n         exit code 5, took 2 s\n         “Error: access denied.”\n"
+            + "NOT RUN  Rename the download folder (an earlier step failed)\n         would have run: Rename %SystemRoot%\\SoftwareDistribution\\Download to Download.bak\n"
+            + "Took 3 s.";
+        var host = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Width = 1480 };
+        foreach (var theme in new[] { ElementTheme.Dark, ElementTheme.Light })
+        {
+            var column = new StackPanel { Spacing = 16, Width = 720, RequestedTheme = theme, Padding = new Thickness(16), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(theme == ElementTheme.Dark ? Microsoft.UI.ColorHelper.FromArgb(255, 30, 30, 36) : Microsoft.UI.Colors.White) };
+            column.Children.Add(new CommandOutputView { FontFamily = new("Cascadia Mono, Consolas"), FontSize = 12, Document = CommandOutputFormatter.Format([new(record)]) });
+            column.Children.Add(new CommandOutputView { FontFamily = new("Cascadia Mono, Consolas"), FontSize = 12, Document = CommandOutputFormatter.Format([
+                new("Step 1 of 2: Stop Windows Update\n", CommandOutputKind.Progress), new("Running: net stop wuauserv\n", CommandOutputKind.Command),
+                new("The Windows Update service was stopped successfully.\n"), new("Done in 1.2 s.\n", CommandOutputKind.Success),
+                new("Step 2 of 2: Start it again\n", CommandOutputKind.Progress), new("Running: net start wuauserv\n", CommandOutputKind.Command),
+                new("Failed with exit code 5. Only the steps that put things back will still run.\n", CommandOutputKind.Error),
+                new("Reset Windows Update finished, but one step gave a warning.\n", CommandOutputKind.Warning),
+                new("Downloading 50%\nInstalled successfully\nplain package manager output line\nWARNING: Sample warning\nERROR: Sample error\n")]) });
+            host.Children.Add(column);
+        }
+        root.Children.Add(host);
+        await Task.Delay(800);
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(host);
+        var pixels = await bitmap.GetPixelsAsync();
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied, (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(pixels));
+        await encoder.FlushAsync();
+        using var file = File.Create(path);
+        await System.IO.WindowsRuntimeStreamExtensions.AsStreamForRead(stream.GetInputStreamAt(0)).CopyToAsync(file);
+        root.Children.Remove(host);
     }
     private static async Task<string> CheckLiveScout(string host)
     {

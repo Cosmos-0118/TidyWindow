@@ -271,16 +271,20 @@
     </Border>
 
     <Border Grid.Row="2" Visibility="{Binding SessionOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
-     <ScrollViewer x:Name="OutputScroll" Padding="12,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OutputViewChanged" AutomationProperties.Name="Command output">
-      <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="Consolas" FontSize="12" SizeChanged="OutputSizeChanged" />
+     <ScrollViewer x:Name="OutputScroll" Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OutputViewChanged" AutomationProperties.Name="Command output">
+      <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" SizeChanged="OutputSizeChanged" />
      </ScrollViewer>
     </Border>
 
     <Border Grid.Row="2" Visibility="{Binding NoteOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
-     <ScrollViewer Padding="12,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="8">
-       <TextBlock FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap"><Run Text="Last run · " /><Run Text="{Binding LastRunTime}" /></TextBlock>
-       <TextBlock Text="{Binding LastRunDetail}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource InkBrush}" />
+     <ScrollViewer Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Output of the last run">
+      <StackPanel Spacing="12">
+       <Grid ColumnSpacing="8" Padding="0,0,0,10" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <FontIcon Glyph="&#xE81C;" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center"><Run Text="Last run" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding LastRunTitle}" /><Run Text="  ·  " /><Run Text="{Binding LastRunTime}" /></TextBlock>
+       </Grid>
+       <local:CommandOutputView Document="{Binding LastRunDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
       </StackPanel>
      </ScrollViewer>
     </Border>
