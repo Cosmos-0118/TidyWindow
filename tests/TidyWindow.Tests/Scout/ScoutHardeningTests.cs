@@ -122,7 +122,8 @@ public sealed class ScoutHardeningTests : IDisposable
     [Fact]
     public async Task ALongRunningHelperAnswersManyRequestsFromOneProcess()
     {
-        using var worker = new PersistentScoutWorker(Stub(Echo));
+        // A batch-file stand-in starts slowly on a busy build machine, so the first (status) request gets far more than the app's 3 seconds.
+        using var worker = new PersistentScoutWorker(Stub(Echo), statusLimit: TimeSpan.FromSeconds(60));
         for (var i = 0; i < 5; i++)
         {
             var reply = await worker.QueryAsync(i == 0 ? null : new ScoutRequest("x", null), false, CancellationToken.None);

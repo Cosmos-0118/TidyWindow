@@ -94,7 +94,10 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
     private bool showInstallerOptions;
     private AppTheme theme = ThemeCatalog.DefaultDark;
     internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Rows) row.SetTheme(value); }
-    public bool ShowInstallerOptions { get => showInstallerOptions; set => Set(ref showInstallerOptions, value); }
+    public bool ShowInstallerOptions { get => showInstallerOptions; set { if (Set(ref showInstallerOptions, value)) { Changed(nameof(InstallerOptionsGlyph)); Changed(nameof(InstallerOptionsLabel)); Changed(nameof(InstallerOptionsName)); } } }
+    public string InstallerOptionsGlyph => ShowInstallerOptions ? "" : "";
+    public string InstallerOptionsLabel => ShowInstallerOptions ? "Installer options: On" : "Installer options: Off";
+    public string InstallerOptionsName => ShowInstallerOptions ? "Installer options are on. Press to turn off." : "Installer options are off. Press to turn on.";
     public QueueSnapshot Snapshot { get; private set; } = new(-1, []);
     public ObservableCollection<QueueRow> Rows { get; } = [];
     public bool HasWork => Snapshot.HasWork;
