@@ -126,6 +126,10 @@ public sealed class OutputFormattingTests
         => Assert.Equal(expected, CommandOutputFormatter.Classify(text));
 
     [Fact]
+    public void AnEchoedCommandIsNotJudgedByItsWords()
+        => Assert.Equal(OutputTone.Information, CommandOutputFormatter.Classify("Running: powershell.exe -Command try { x } catch { $_.Exception.Message; exit 1 }", CommandOutputKind.Command));
+
+    [Fact]
     public void FormattingPreservesSplitLinesAndDoesNotMislabelSerializedInformationAsErrors()
     {
         var lines = CommandOutputFormatter.Format([

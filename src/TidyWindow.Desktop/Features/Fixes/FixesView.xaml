@@ -2,86 +2,174 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
- HorizontalContentAlignment="Stretch">
+ HorizontalContentAlignment="Stretch" UseLayoutRounding="True">
  <UserControl.Resources>
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /><ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
-   <!-- One row for each fix. It says what the fix is for and has the Run button; the options and the steps open underneath. -->
-   <DataTemplate x:Key="FixRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,12" MinHeight="72" ColumnSpacing="14" Background="Transparent" Tapped="RowTapped">
-       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-       </Grid.ColumnDefinitions>
+   <!-- Quiet icon buttons on a card or row: Commands, Details and Watch output. -->
+   <Style x:Key="FixIconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="Padding" Value="8,7" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="ToolTipService.Placement" Value="Bottom" />
+   </Style>
+   <!-- Pixel-snapped 24-unit Lucide vector strokes matching HealthView. -->
+   <Style x:Key="CueStroke" TargetType="Path">
+    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="2" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+   </Style>
+   <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
+   </Style>
+   <Style x:Key="AccentStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource AccentBrush}" />
+   </Style>
+   <Style x:Key="InkStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource InkBrush}" />
+   </Style>
+   <Style x:Key="CueBox" TargetType="Viewbox">
+    <Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
+   </Style>
+   <Style x:Key="ActionBox" TargetType="Viewbox">
+    <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
+   </Style>
 
-       <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Top" Margin="0,2,0,0">
+   <!-- One fix as a spacious, scannable card matching sibling page typography and tile sizing. -->
+   <DataTemplate x:Key="FixCardTemplate">
+    <Grid Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" UseLayoutRounding="True" Tapped="CardTapped" PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
+     <Border Opacity="0" IsHitTestVisible="False" Background="{ThemeResource RowHoverBrush}" CornerRadius="7">
+      <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+     </Border>
+     <Grid Padding="16,14,14,12" RowSpacing="10">
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+
+      <!-- Header: 36x36 icon tile, RowTitle, and crisp pixel-snapped status icons (hover for details) -->
+      <Grid ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}">
         <FontIcon Glyph="{Binding Glyph}" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
        </Border>
-
-       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding Summary}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-        <!-- The newest line the fix has printed, so progress shows here as well as in the Queue. -->
-        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding LiveVisibility}" Margin="0,2,0,0">
-         <ProgressRing IsActive="{Binding Working}" Width="12" Height="12" VerticalAlignment="Center" />
-         <TextBlock Text="{Binding Live}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
-        </StackPanel>
-        <HyperlinkButton Content="Restart now" Click="RestartClick" Visibility="{Binding RestartNowVisibility}" Padding="0" Margin="0,2,0,0" FontSize="12" AutomationProperties.Name="Restart Windows to finish this fix" />
-        <StackPanel Orientation="Horizontal" Spacing="7" Visibility="{Binding LastVisibility}" Margin="0,3,0,0">
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding LastGoodVisibility}" Fill="{ThemeResource GoodBrush}" />
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding LastWarnVisibility}" Fill="{ThemeResource WarnBrush}" />
-         <TextBlock Text="{Binding LastText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        </StackPanel>
-       </StackPanel>
-
+       <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource RowTitle}" MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <!-- Only while searching: which tab this result comes from. -->
-        <Border Visibility="{Binding GroupVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,1" VerticalAlignment="Center" ToolTipService.ToolTip="The tab this fix is on"><TextBlock Text="{Binding GroupText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding RestartVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding RestartTip}"><TextBlock Text="{Binding RestartText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-        <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="This has a trade-off. You will be asked first."><TextBlock Text="Careful" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
-        <Border Visibility="{Binding AdminVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="7,1" VerticalAlignment="Center" ToolTipService.ToolTip="Asks for administrator permission when it starts"><TextBlock Text="Admin" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+        <TextBlock Visibility="{Binding GroupVisibility}" Text="{Binding GroupText}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="Tab this fix belongs to" />
+        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful — has a trade-off; asks before running" AutomationProperties.Name="Careful fix">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+        </Grid>
+        <Grid Visibility="{Binding RestartVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
+        </Grid>
+        <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Requires administrator permission" AutomationProperties.Name="Requires administrator permission">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
+        </Grid>
        </StackPanel>
-
-       <Button Grid.Column="3" Click="RunClick" IsEnabled="{Binding CanRun}" Padding="14,7" MinWidth="86" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}">
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock Text="{Binding ButtonText}" FontSize="12" /></StackPanel>
-       </Button>
-
-       <Button Grid.Column="4" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details and options">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
 
-      <!-- Opened with the arrow or by clicking the row. -->
-      <Border Visibility="{Binding DetailsVisibility}" Margin="66,0,16,14" Padding="14,12,14,6" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
-       <StackPanel Spacing="6">
-        <ItemsControl ItemsSource="{Binding Options}" Visibility="{Binding OptionsVisibility}" IsTabStop="False" Margin="0,0,0,6">
-         <ItemsControl.ItemTemplate>
-          <DataTemplate>
-           <StackPanel Margin="0,0,0,6">
-            <CheckBox IsChecked="{Binding IsOn, Mode=TwoWay}" Content="{Binding Label}" MinWidth="0" FontSize="13" />
-            <TextBlock Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" Margin="32,-4,0,0" />
-           </StackPanel>
-          </DataTemplate>
-         </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <ItemsControl ItemsSource="{Binding Facts}" IsTabStop="False">
-         <ItemsControl.ItemTemplate>
-          <DataTemplate>
-           <Grid ColumnSpacing="14" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="90" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-            <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding MonoVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-           </Grid>
-          </DataTemplate>
-         </ItemsControl.ItemTemplate>
-        </ItemsControl>
+      <!-- Body: one crisp sentence; while running, show the calm pixel activity animation instead of raw commands -->
+      <StackPanel Grid.Row="1" Spacing="8">
+       <TextBlock Text="{Binding ShortSummary}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" ToolTipService.ToolTip="{Binding Summary}" />
+       <Button Visibility="{Binding BusyVisibility}" Click="WatchClick" Padding="0,2" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding WatchName}" ToolTipService.ToolTip="Click to watch live output">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+         <local:PixelRunBar IsActive="{Binding Busy}" IsQueued="{Binding Queued}" />
+         <TextBlock Text="{Binding BusyStatusText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+       </Button>
+       <StackPanel Orientation="Horizontal" Spacing="7" Visibility="{Binding RestartNowVisibility}">
+        <Ellipse Style="{StaticResource StateDot}" Fill="{ThemeResource WarnBrush}" />
+        <TextBlock Text="Restart needed" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        <HyperlinkButton Content="Restart now" Click="RestartClick" Padding="0" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Restart Windows to finish this fix" />
        </StackPanel>
+      </StackPanel>
+
+      <!-- Footer: time & step count + crisp options icon on the left, actions on the right -->
+      <Grid Grid.Row="2" ColumnSpacing="8">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="{Binding MetaText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTipService.ToolTip="{Binding MetaTip}" />
+        <Button Visibility="{Binding HasOptionsVisibility}" Click="OptionsClick" Padding="6,4" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding OptionsName}" ToolTipService.ToolTip="{Binding OptionsTip}">
+         <StackPanel Orientation="Horizontal" Spacing="5">
+          <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sliders" /></Viewbox>
+          <TextBlock Text="{Binding OptionsCountShort}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+         </StackPanel>
+        </Button>
+       </StackPanel>
+       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+        <Button Click="CommandsClick" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding CommandsName}" ToolTipService.ToolTip="View commands">
+         <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Terminal" /></Viewbox>
+        </Button>
+        <Button Click="DetailsClick" Visibility="{Binding IdleVisibility}" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details &amp; options">
+         <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+        </Button>
+        <Button Click="WatchClick" Visibility="{Binding BusyVisibility}" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding WatchName}" ToolTipService.ToolTip="Watch live output">
+         <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="Output" /></Viewbox>
+        </Button>
+        <Button Click="RunClick" IsEnabled="{Binding CanRun}" Padding="13,6" MinWidth="78" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}">
+         <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+          <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource InkStroke}" local:FixIcon.Kind="Play" /></Viewbox>
+          <TextBlock Text="{Binding ButtonText}" FontSize="12" VerticalAlignment="Center" />
+         </StackPanel>
+        </Button>
+       </StackPanel>
+      </Grid>
+     </Grid>
+    </Grid>
+   </DataTemplate>
+
+   <!-- List view: identical proportions to Tune, Startup, Background, Debloat and Unstick (64px min height, 36x36 icon, RowTitle). -->
+   <DataTemplate x:Key="FixListTemplate">
+    <Grid Background="Transparent" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" UseLayoutRounding="True" Tapped="CardTapped" PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
+     <Border Opacity="0" IsHitTestVisible="False" Background="{ThemeResource RowHoverBrush}">
+      <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+     </Border>
+     <Grid Padding="16,12" MinHeight="64" ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center">
+       <FontIcon Glyph="{Binding Glyph}" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
-     </StackPanel>
-    </Border>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+       <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" MaxLines="1" TextWrapping="NoWrap" local:TrimTip.Enabled="True" />
+       <TextBlock Text="{Binding ShortSummary}" Visibility="{Binding IdleVisibility}" Style="{StaticResource RowSub}" MaxLines="1" ToolTipService.ToolTip="{Binding Summary}" />
+       <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding BusyVisibility}" Margin="0,2,0,0">
+        <local:PixelRunBar IsActive="{Binding Busy}" IsQueued="{Binding Queued}" />
+        <TextBlock Text="{Binding BusyStatusText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+       </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+       <TextBlock Visibility="{Binding GroupVisibility}" Text="{Binding GroupText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="Tab this fix belongs to" />
+       <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful — has a trade-off; asks before running" AutomationProperties.Name="Careful fix">
+        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+       </Grid>
+       <Grid Visibility="{Binding RestartVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
+        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
+       </Grid>
+       <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Requires administrator permission" AutomationProperties.Name="Requires administrator permission">
+        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
+       </Grid>
+       <Button Visibility="{Binding HasOptionsVisibility}" Click="OptionsClick" Padding="6,4" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding OptionsName}" ToolTipService.ToolTip="{Binding OptionsTip}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+         <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sliders" /></Viewbox>
+         <TextBlock Text="{Binding OptionsCountShort}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+       </Button>
+       <Grid Visibility="{Binding RestartNowVisibility}" Width="7" ToolTipService.ToolTip="Restart needed to finish the last run"><Ellipse Style="{StaticResource StateDot}" Fill="{ThemeResource WarnBrush}" /></Grid>
+      </StackPanel>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+       <Button Click="CommandsClick" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding CommandsName}" ToolTipService.ToolTip="View commands">
+        <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Terminal" /></Viewbox>
+       </Button>
+       <Button Click="DetailsClick" Visibility="{Binding IdleVisibility}" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details &amp; options">
+        <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+       </Button>
+       <Button Click="WatchClick" Visibility="{Binding BusyVisibility}" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding WatchName}" ToolTipService.ToolTip="Watch live output">
+        <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="Output" /></Viewbox>
+       </Button>
+       <Button Click="RunClick" IsEnabled="{Binding CanRun}" Padding="14,7" MinWidth="84" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+         <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource InkStroke}" local:FixIcon.Kind="Play" /></Viewbox>
+         <TextBlock Text="{Binding ButtonText}" FontSize="12" VerticalAlignment="Center" />
+        </StackPanel>
+       </Button>
+      </StackPanel>
+     </Grid>
+    </Grid>
    </DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -90,7 +178,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Title, the four groups as tabs with their counts, and what is running -->
-  <local:PageHeader Title="Fixes" InfoSummary="Repairs for common Windows problems. Pick the one that matches what is wrong and watch it work." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+  <local:PageHeader Title="Fixes" InfoSummary="Repairs for common Windows problems. Pick the one that matches what is wrong, check its steps and commands, and watch it work." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="FixTabs" Tag="Windows" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="System files, updates, the drive, the clock, search, fonts and WMI">
@@ -117,27 +205,48 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
 
-  <!-- Search -->
-  <Grid Grid.Row="1" ColumnSpacing="12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+  <!-- Search, the risk filter and the layout switch -->
+  <Grid Grid.Row="1" ColumnSpacing="10">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: printer, wifi, no sound, slow update…" TextChanged="QueryChanged" AutomationProperties.Name="Search fixes in all tabs" VerticalAlignment="Center" />
+   <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="FixRisk" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show all fixes" />
+     <RadioButton GroupName="FixRisk" Tag="Safe" Checked="FilterChecked" Content="Safe" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show only safe fixes" ToolTipService.ToolTip="Only fixes without a trade-off" />
+     <RadioButton GroupName="FixRisk" Tag="Careful" Checked="FilterChecked" Content="Careful" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show only careful fixes" ToolTipService.ToolTip="Only fixes with a trade-off, which ask before they run" />
+    </StackPanel>
+   </Border>
+   <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="FixLayout" Tag="Cards" IsChecked="True" Checked="LayoutChecked" Style="{StaticResource SegmentStyle}" Padding="9,6" AutomationProperties.Name="Compact cards" ToolTipService.ToolTip="Cards">
+      <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cards" /></Viewbox>
+     </RadioButton>
+     <RadioButton GroupName="FixLayout" Tag="List" Checked="LayoutChecked" Style="{StaticResource SegmentStyle}" Padding="9,6" AutomationProperties.Name="List view" ToolTipService.ToolTip="List">
+      <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="List" /></Viewbox>
+     </RadioButton>
+    </StackPanel>
+   </Border>
   </Grid>
 
   <ScrollViewer Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Spacing="10" Margin="0,0,0,12">
     <TextBlock Text="{Binding SearchSummary}" Visibility="{Binding SearchSummaryVisibility}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-    <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
-     <Grid>
-      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FixRowTemplate}" IsTabStop="False" AutomationProperties.Name="Fixes" />
-      <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-       <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-        <FontIcon Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-       </Border>
-       <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
-      </StackPanel>
-     </Grid>
+
+    <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FixCardTemplate}" Visibility="{Binding CardsVisibility}" AutomationProperties.Name="Fixes">
+     <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="360" MinItemHeight="160" MaximumRowsOrColumns="3" MinColumnSpacing="12" MinRowSpacing="12" ItemsStretch="Fill" /></ItemsRepeater.Layout>
+    </ItemsRepeater>
+
+    <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" Visibility="{Binding ListVisibility}">
+     <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FixListTemplate}" IsTabStop="False" AutomationProperties.Name="Fixes" />
     </Border>
+
+    <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
+     <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
+      <FontIcon Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
+     </Border>
+     <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
+     <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
+    </StackPanel>
    </StackPanel>
   </ScrollViewer>
  </Grid>

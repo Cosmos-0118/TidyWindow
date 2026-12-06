@@ -38,6 +38,8 @@ public static partial class CommandOutputFormatter
         if (kind == CommandOutputKind.Warning) return OutputTone.Warning;
         if (kind == CommandOutputKind.Progress) return OutputTone.Progress;
         if (kind == CommandOutputKind.Success) return OutputTone.Success;
+        // An echoed command is shown as written: its text (for example "$_.Exception.Message") is not output to judge.
+        if (kind == CommandOutputKind.Command) return OutputTone.Information;
         try
         {
             if (Failure().IsMatch(NoFailure().Replace(text, ""))) return OutputTone.Error;
