@@ -16,9 +16,6 @@ public static class ByteSize
     };
 }
 
-/// <summary>The colour family a piece of text or a tile belongs to. The view picks the matching {ThemeResource} brush, so every theme (including High Contrast) follows.</summary>
-public enum CleanupTone { Primary, Good, Warn, Info, Violet, Muted }
-
 public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> changed, Func<string, string?>? variable = null) : ObservableState
 {
     private const long LargeBytes = 500L * 1024 * 1024;
@@ -32,6 +29,15 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) { NotifyTone(); changed(this); } } }
     public string Name => Finding.Rule.Name;
     public string Detail => Finding.Rule.Detail;
+    /// <summary>The opening sentence of <see cref="Detail"/>, so a row stays short on small windows; the eye button opens the rest.</summary>
+    public string ShortDetail => FixText.ShortSummary(Detail);
+    public string AboutName => $"Details of {Name}";
+    /// <summary>Group, size and file count on one line for the details popup header.</summary>
+    public string DialogMeta => $"{Finding.Rule.Group} · {SizeText} · {FilesText}";
+    public IReadOnlyList<CleanupFact> Facts => CleanupDetails.Facts(Finding);
+    /// <summary>The folders this item cleans, as the scan found them on this PC.</summary>
+    public IReadOnlyList<string> Roots => Finding.Roots.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    public Visibility RootsVisibility => Finding.Roots.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Raised when the size shown for this row changes, so its group can update its total.</summary>
     public event Action? SizeChanged;
     /// <summary>What the elevated helper found, once the person has allowed it to look.</summary>
@@ -45,7 +51,7 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     /// <summary>Windows still has to be asked about this one: it has no size yet, or it is the component store, which only an estimate can size.</summary>
     public bool NeedsEstimate => NeedsAdmin && (exact is null || (Finding.Rule.Action == CleanupAction.ComponentStore && !exact.Estimated));
     public long Bytes => exact?.Bytes ?? Finding.Bytes;
-    private void NotifySize() { Changed(nameof(SizeText)); Changed(nameof(FilesText)); Changed(nameof(AutomationName)); NotifyTone(); SizeChanged?.Invoke(); }
+    private void NotifySize() { Changed(nameof(SizeText)); Changed(nameof(FilesText)); Changed(nameof(DialogMeta)); Changed(nameof(AutomationName)); NotifyTone(); SizeChanged?.Invoke(); }
     private void NotifyTone()
     {
         foreach (var name in new[] { nameof(SizePrimary), nameof(SizeGood), nameof(SizeWarn), nameof(SizeInfo), nameof(SizeMuted) }) Changed(name);
@@ -142,6 +148,8 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
         }
         Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); Changed(nameof(HoverCornerRadius));
     }
+    /// <summary>Opens the folder list if it is not open already.</summary>
+    public void ShowDetails() { if (!expanded) ToggleDetails(); }
     private void Reflatten() { if (treeRoots is not null) Tree.Reset(treeRoots.SelectMany(x => x.Visible())); }
 }
 

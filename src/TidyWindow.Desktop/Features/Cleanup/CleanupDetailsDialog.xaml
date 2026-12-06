@@ -1,0 +1,116 @@
+<ContentDialog x:Class="TidyWindow.Next.Desktop.CleanupDetailsDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ Background="{ThemeResource ElevatedBrush}"
+ BorderBrush="{ThemeResource LineBrush}"
+ Foreground="{ThemeResource InkBrush}"
+ Padding="0">
+ <ContentDialog.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /><ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" /></ResourceDictionary.MergedDictionaries>
+   <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+   <x:Double x:Key="ContentDialogMaxHeight">720</x:Double>
+   <Thickness x:Key="ContentDialogPadding">0</Thickness>
+   <Style x:Key="CueStroke" TargetType="Path">
+    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="2" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+   </Style>
+   <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
+   </Style>
+   <Style x:Key="GoodStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource GoodBrush}" />
+   </Style>
+   <Style x:Key="CueBox" TargetType="Viewbox">
+    <Setter Property="Width" Value="14" /><Setter Property="Height" Value="14" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
+   </Style>
+  </ResourceDictionary>
+ </ContentDialog.Resources>
+
+ <Grid x:Name="DialogRoot" Width="600" Background="{ThemeResource ElevatedBrush}" Padding="22,18,22,16" RowSpacing="14" UseLayoutRounding="True">
+  <Grid.KeyboardAccelerators>
+   <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked" />
+  </Grid.KeyboardAccelerators>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+  </Grid.RowDefinitions>
+
+  <!-- Header: icon, name, group · size · files, and close button -->
+  <Grid ColumnSpacing="12">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
+    <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox>
+   </Border>
+   <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+    <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding DialogMeta}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" local:TrimTip.Enabled="True" />
+   </StackPanel>
+   <Button Grid.Column="2" Click="CloseClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Top" AutomationProperties.Name="Close" ToolTipService.ToolTip="Close (Esc)">
+    <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Close" /></Viewbox>
+   </Button>
+  </Grid>
+
+  <!-- Body: the full description, what to know at a glance, and the folders it cleans -->
+  <ScrollViewer x:Name="BodyPanel" Grid.Row="1" MaxHeight="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+   <StackPanel Spacing="16" Padding="0,0,6,2">
+    <TextBlock Text="{Binding Detail}" FontSize="13" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
+
+    <StackPanel Spacing="6">
+     <TextBlock Text="At a glance" Style="{StaticResource GroupLabel}" />
+     <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+      <ItemsControl ItemsSource="{Binding Facts}" IsTabStop="False" AutomationProperties.Name="About this item">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Grid ColumnSpacing="10">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Grid VerticalAlignment="Top" Margin="0,2,0,0">
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding GoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding WarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding MutedVisibility}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
+          </Grid>
+          <StackPanel Grid.Column="1" Spacing="1">
+           <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+           <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+          </StackPanel>
+         </Grid>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Border>
+    </StackPanel>
+
+    <StackPanel Spacing="6" Visibility="{Binding RootsVisibility}">
+     <TextBlock Text="Where it cleans" Style="{StaticResource GroupLabel}" />
+     <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+      <ItemsControl ItemsSource="{Binding Roots}" IsTabStop="False" AutomationProperties.Name="Folders this item cleans">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Border>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Footer bar matching the Fixes popup -->
+  <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+    <Button Click="ShowFoldersClick" Visibility="{Binding RootsVisibility}" Padding="16,7" FontSize="12" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Close this and list the folders under the item, with their sizes">
+     <StackPanel Orientation="Horizontal" Spacing="7">
+      <FontIcon Glyph="&#xE8B7;" FontSize="12" VerticalAlignment="Center" />
+      <TextBlock Text="Show folders" FontSize="12" VerticalAlignment="Center" />
+     </StackPanel>
+    </Button>
+    <Button Click="CloseClick" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="84" Content="Close" FontSize="12" AutomationProperties.Name="Close" />
+   </StackPanel>
+  </Border>
+ </Grid>
+</ContentDialog>

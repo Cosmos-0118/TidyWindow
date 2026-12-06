@@ -53,7 +53,7 @@ public sealed partial class FixDetailsDialog : ContentDialog
             XamlRoot = root;
             ApplySize(root.Size);
         }
-        ApplyTheme(ThemeEngine.Current, flip: false);
+        DialogChrome.ApplyTheme(this, ThemeEngine.Current, flip: false);
     }
 
     private void DialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
@@ -66,7 +66,7 @@ public sealed partial class FixDetailsDialog : ContentDialog
             root.Changed += RootChanged;
             ApplySize(root.Size);
         }
-        ApplyTheme(ThemeEngine.Current, flip: false);
+        DialogChrome.ApplyTheme(this, ThemeEngine.Current, flip: false);
     }
 
     private void DialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
@@ -81,66 +81,16 @@ public sealed partial class FixDetailsDialog : ContentDialog
     }
     private void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplySize(sender.Size);
 
-    private void ThemeChanged(AppTheme theme) => ApplyTheme(theme, flip: true);
-
-    private void ApplyTheme(AppTheme theme, bool flip)
-    {
-        var target = theme.IsLight ? ElementTheme.Light : ElementTheme.Dark;
-        if (flip && RequestedTheme == target)
-            RequestedTheme = target == ElementTheme.Light ? ElementTheme.Dark : ElementTheme.Light;
-        RequestedTheme = target;
-        PaintSurface();
-    }
-
-    /// <summary>Paints WinUI's ContentDialog chrome directly with the active theme and hides the unused default button bar.</summary>
-    private void PaintSurface()
-    {
-        if (FindTemplatePart(this, "BackgroundElement") is Border surface)
-        {
-            if (SystemUi.HighContrast)
-            {
-                surface.ClearValue(Border.BackgroundProperty);
-                surface.ClearValue(Border.BorderBrushProperty);
-            }
-            else
-            {
-                var theme = ThemeEngine.Effective;
-                surface.Background = BrushCache.Of(theme.Elevated);
-                surface.BorderBrush = BrushCache.Of(theme.Border);
-            }
-            surface.CornerRadius = new CornerRadius(12);
-        }
-        if (FindTemplatePart(this, "CommandSpace") is FrameworkElement commandSpace)
-            commandSpace.Visibility = Visibility.Collapsed;
-    }
+    private void ThemeChanged(AppTheme theme) => DialogChrome.ApplyTheme(this, theme, flip: true);
 
     private void ApplySize(Windows.Foundation.Size available)
     {
         var size = FixText.DialogSizeFor(available.Width, available.Height);
-        // Never set MaxWidth/MaxHeight on the ContentDialog itself — ContentDialog is the full-window overlay that centers BackgroundElement.
-        Resources["ContentDialogMaxWidth"] = size.MaxWidth;
-        Resources["ContentDialogMaxHeight"] = size.MaxHeight;
         DialogRoot.Width = size.MaxWidth;
         OverviewPanel.MaxHeight = size.BodyHeight;
         CommandsPanel.MaxHeight = size.BodyHeight;
         OutputPanel.Height = Math.Clamp(size.BodyHeight, 260, 520);
-        if (FindTemplatePart(this, "BackgroundElement") is FrameworkElement surface)
-        {
-            surface.MaxWidth = size.MaxWidth;
-            surface.MaxHeight = size.MaxHeight;
-        }
-    }
-
-    private static DependencyObject? FindTemplatePart(DependencyObject root, string name)
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is FrameworkElement element && element.Name == name) return element;
-            if (FindTemplatePart(child, name) is { } found) return found;
-        }
-        return null;
+        DialogChrome.Fit(this, size.MaxWidth, size.MaxHeight);
     }
 
     private void ToggleMoreClick(object sender, RoutedEventArgs e)

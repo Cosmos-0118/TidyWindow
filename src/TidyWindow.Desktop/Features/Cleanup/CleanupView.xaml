@@ -119,7 +119,8 @@
                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
-                <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+                <!-- Just the opening sentence, at most two lines; the eye button opens the whole description. -->
+                <TextBlock Text="{Binding ShortDetail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                </StackPanel>
                <!-- Metadata rails grouped tightly so notices, safety and permission align down the page without wide gaps. -->
                <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
@@ -148,9 +149,14 @@
                  <TextBlock Text="{Binding StateText}" Visibility="{Binding StateMuted}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
                 </Grid>
                </StackPanel>
-               <Button Grid.Column="4" Click="DetailsClick" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Show the folders">
-                <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-               </Button>
+               <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Click="AboutClick" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AboutName}" ToolTipService.ToolTip="Details">
+                 <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Eye" /></Viewbox>
+                </Button>
+                <Button Click="DetailsClick" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Show the folders">
+                 <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+                </Button>
+               </StackPanel>
               </Grid>
              </Grid>
              <!-- The folders this item cleans. Click a folder to look at it in File Explorer. -->
