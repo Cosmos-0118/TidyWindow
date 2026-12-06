@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  IsTabStop="False" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
  <!-- A fixed tile: the glyph is there from the first frame and the picture fades in over it, so nothing around it moves when the icon arrives. -->
- <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
+ <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}">
   <Grid>
    <FontIcon x:Name="Placeholder" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
     <FontIcon.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></FontIcon.OpacityTransition>

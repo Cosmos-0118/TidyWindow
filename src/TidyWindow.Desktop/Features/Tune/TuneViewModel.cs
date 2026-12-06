@@ -19,7 +19,7 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.Applied; set { } }
     /// <summary>Rows that are off step back, so what is on stands out at a glance.</summary>
-    public double Dim => current.Applied || current.Partly ? 1 : 0.55;
+    public double Dim => current.Applied || current.Partly ? 1 : 0.7;
     public bool CanToggle => current.CanChange && !busy && pageBusy?.Invoke() != true;
     public bool Busy { get => busy; set { if (Set(ref busy, value)) Changed(nameof(CanToggle)); } }
     /// <summary>The page started or finished a change; the switch follows.</summary>

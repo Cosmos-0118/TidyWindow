@@ -19,7 +19,6 @@ public sealed partial class SettingsView : UserControl
         Loaded += (_, _) => StartShimmer();
         Unloaded += (_, _) => { shimmer?.Stop(); shimmer = null; Watch(null); };
     }
-
     // The download bar is drawn from the view model's smoothed fraction, about thirty times a second while a download runs.
     private void Watch(SettingsViewModel? model)
     {

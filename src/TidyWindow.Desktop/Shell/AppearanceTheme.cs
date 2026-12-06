@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Microsoft.UI.Xaml;
 using Windows.UI.ViewManagement;
 
 namespace TidyWindow.Next.Desktop;
@@ -7,19 +6,20 @@ namespace TidyWindow.Next.Desktop;
 internal sealed partial class AppearanceSettings
 {
     /// <summary>
-    /// The theme a window should wear: the one picked here, or the one Windows is using when none was picked. When Windows will not say
-    /// which that is, <see cref="ElementTheme.Default"/> lets the window follow it on its own.
+    /// Whether Windows is using its light mode. When Windows will not say, dark is assumed, which is also what a window that follows it
+    /// would most often be showing.
     /// </summary>
-    public static ElementTheme ThemeFor(Appearance appearance, UISettings? systemColors)
+    public static bool SystemIsLight(UISettings? systemColors)
     {
-        if (appearance == Appearance.Light) return ElementTheme.Light;
-        if (appearance == Appearance.Dark) return ElementTheme.Dark;
-        if (systemColors is null) return ElementTheme.Default;
+        if (systemColors is null) return false;
         try
         {
             var background = systemColors.GetColorValue(UIColorType.Background);
-            return background.R * 0.299 + background.G * 0.587 + background.B * 0.114 > 128 ? ElementTheme.Light : ElementTheme.Dark;
+            return background.R * 0.299 + background.G * 0.587 + background.B * 0.114 > 128;
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException) { return ElementTheme.Default; }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { return false; }
     }
+
+    /// <summary>The theme a window should wear: the one picked here, or the one matching what Windows is using when "follow Windows" is on.</summary>
+    public static AppTheme Resolve(ThemePreference preference, UISettings? systemColors) => preference.Resolve(SystemIsLight(systemColors));
 }

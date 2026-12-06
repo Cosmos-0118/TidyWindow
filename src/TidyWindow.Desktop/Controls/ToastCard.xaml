@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
  HorizontalContentAlignment="Stretch" IsTabStop="False">
- <Border x:Name="Card" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8"
+ <Border x:Name="Card" Background="{ThemeResource ElevatedBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8"
   PointerEntered="PointerOver" PointerExited="PointerAway" GotFocus="FocusInside" LostFocus="FocusOutside"
   AutomationProperties.Name="{Binding Announcement}" AutomationProperties.LiveSetting="Polite">
   <Grid>

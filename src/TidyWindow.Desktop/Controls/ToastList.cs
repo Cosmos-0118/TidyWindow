@@ -58,7 +58,7 @@ public sealed class ToastList : ItemsControl
         row.Children.Add(text);
         Grid.SetColumn(close, 1); row.Children.Add(close);
         var card = new Border { Padding = new Thickness(14, 12, 10, 12), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = row };
-        card.Background = Brush("SolidBackgroundFillColorBaseBrush"); card.BorderBrush = Brush("CardStrokeColorDefaultBrush");
+        card.Background = Brush("ElevatedBrush"); card.BorderBrush = Brush("LineBrush");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, toast.Announcement);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(card, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         return card;

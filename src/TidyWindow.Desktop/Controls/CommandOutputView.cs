@@ -18,13 +18,15 @@ internal static class OutputPalette
         // High contrast: the person's own text colour. Read through the guarded helper, which keeps the answer until the colours change,
         // because this runs for every line of output.
         if (SystemUi.HighContrast) return new SolidColorBrush(SystemUi.Color(Windows.UI.ViewManagement.UIColorType.Foreground, light ? Colors.Black : Colors.White));
-        return BrushCache.Rgb(tone switch
+        // Otherwise the colours of the theme in use, which keep the same contrast on the page in every theme.
+        var theme = ThemeEngine.Current;
+        return BrushCache.Of(tone switch
         {
-            OutputTone.Success => light ? 0x1C703F : 0xA4E8C1,
-            OutputTone.Warning => light ? 0x865500 : 0xF4BF6E,
-            OutputTone.Error => light ? 0xB3261E : 0xFF9B93,
-            OutputTone.Information or OutputTone.Progress => light ? 0x175CD3 : 0x8AB4FF,
-            _ => light ? 0x454545 : 0xC6C6C6
+            OutputTone.Success => theme.Good,
+            OutputTone.Warning => theme.Warn,
+            OutputTone.Error => theme.Error,
+            OutputTone.Information or OutputTone.Progress => theme.Info,
+            _ => theme.TextPrimary
         });
     }
 }
@@ -37,7 +39,7 @@ public sealed class CommandOutputView : UserControl
     private bool listening;
     // What the paragraphs show now, and the theme they were coloured for, so an update only touches what changed.
     private IReadOnlyList<FormattedOutputLine> shown = [];
-    private bool shownLight;
+    private AppTheme? shownTheme;
     // The most lines a document may have dropped from its top for the rest to be kept in place; past that it is rebuilt.
     private const int MaxDrop = 64;
 
@@ -61,8 +63,9 @@ public sealed class CommandOutputView : UserControl
     {
         var lines = Document as IReadOnlyList<FormattedOutputLine> ?? [];
         var light = ActualTheme == ElementTheme.Light;
+        var theme = ThemeEngine.Current;
         text.FontFamily = FontFamily; text.FontSize = FontSize;
-        if (fresh || light != shownLight || text.Blocks.Count != shown.Count) { text.Blocks.Clear(); shown = []; }
+        if (fresh || !ReferenceEquals(theme, shownTheme) || text.Blocks.Count != shown.Count) { text.Blocks.Clear(); shown = []; }
         var (keep, drop, note) = Overlap(shown, lines);
         for (var i = 0; i < drop; i++) text.Blocks.RemoveAt(keep);
         var brushes = new Dictionary<OutputTone, Brush>();
@@ -77,7 +80,7 @@ public sealed class CommandOutputView : UserControl
         if (note) text.Blocks.Insert(keep, Make(lines[keep]));
         // Everything in place now matches the document up to here; the rest is new.
         for (var i = keep + (note ? 1 : 0) + (shown.Count - keep - drop); i < lines.Count; i++) text.Blocks.Add(Make(lines[i]));
-        shown = lines; shownLight = light;
+        shown = lines; shownTheme = theme;
     }
 
     // (keep, drop, note): the first `keep` shown lines are unchanged; the next `drop` are gone from the document; `note` says the document has

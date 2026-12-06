@@ -138,7 +138,7 @@
      </Grid>
      <ListView Grid.Row="1" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StartupRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Startup items" />
      <StackPanel Grid.Row="1" Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-      <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" HorizontalAlignment="Center">
+      <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
        <FontIcon Glyph="{Binding EmptyGlyph}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
       </Border>
       <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -178,7 +178,7 @@
       </ListView.ItemTemplate>
      </ListView>
      <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-      <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" HorizontalAlignment="Center">
+      <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
        <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
       </Border>
       <TextBlock Text="Nothing turned off yet" Style="{StaticResource EmptyTitle}" />

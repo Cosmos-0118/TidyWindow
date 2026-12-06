@@ -53,9 +53,9 @@ internal sealed class NativeSplash
         try
         {
             var system = new UISettings();
-            var theme = AppearanceSettings.ThemeFor(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), system);
+            var theme = AppearanceSettings.Resolve(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), system);
             // No fade over Remote Desktop or when Windows animations are off: each step would only be a slow repaint.
-            Show(theme == ElementTheme.Light ? Palette.Light : Palette.Dark, animate: system.AnimationsEnabled && GetSystemMetrics(RemoteSession) == 0);
+            Show(Palette.Of(theme), animate: system.AnimationsEnabled && GetSystemMetrics(RemoteSession) == 0);
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidOperationException or OutOfMemoryException) { }
         finally { created.Set(); }
@@ -160,9 +160,8 @@ internal sealed class NativeSplash
 
     private readonly record struct Palette(int Background, int Line, int GradientStart, int GradientEnd, int Gold, int Quiet)
     {
-        // The same colours as the app's own theme and loading mark, so the splash and the window beneath it match.
-        public static readonly Palette Light = new(0xFFFFFF, 0xDADADA, 0x0E9F8E, 0x6D28D9, 0xF59E0B, 0xA78BFA);
-        public static readonly Palette Dark = new(0x0A0A0A, 0x2E2E2E, 0x5EEAD4, 0xA78BFA, 0xFFC857, 0xE9E5FF);
+        // The colours of the theme the window will open in, so the splash is already the right colour and nothing flashes black or white.
+        public static Palette Of(AppTheme theme) => new(theme.Canvas.Rgb, theme.Border.Rgb, theme.LoadingAccentStart.Rgb, theme.LoadingAccentEnd.Rgb, theme.LoadingGold.Rgb, theme.LoadingQuiet.Rgb);
     }
 
     /// <summary>Draws the splash with anti-aliased edges: a window-sized card in the app's background colour, with the mark in the middle.</summary>

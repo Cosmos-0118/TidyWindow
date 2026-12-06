@@ -27,10 +27,12 @@ public sealed partial class ToastCard : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, e) => Attach(e.NewValue as ToastItem);
-        Loaded += (_, _) => Enter();
-        Unloaded += (_, _) => { copied?.Stop(); Release(); };
+        Loaded += (_, _) => { Enter(); ThemeEngine.Changed -= Themed; ThemeEngine.Changed += Themed; };
+        Unloaded += (_, _) => { copied?.Stop(); Release(); ThemeEngine.Changed -= Themed; };
         ActualThemeChanged += (_, _) => UpdateMark();
     }
+
+    private void Themed(AppTheme theme) => UpdateMark();
 
     private void Attach(ToastItem? next)
     {
@@ -64,22 +66,16 @@ public sealed partial class ToastCard : UserControl
     private void UpdateMark()
     {
         if (item is null) return;
-        var (glyph, brush) = item.Kind switch
+        // The theme's own status colours (or the person's high contrast text colour), so the mark reads the same as the status marks on the pages.
+        var theme = ThemeEngine.Effective;
+        var (glyph, colour) = item.Kind switch
         {
-            ToastKind.Success => ("", "GoodBrush"),
-            ToastKind.Warning => ("", "WarnBrush"),
-            _ => ("", "InfoBrush"),
+            ToastKind.Success => ("", theme.Good),
+            ToastKind.Warning => ("", theme.Warn),
+            _ => ("", theme.Info),
         };
         Mark.Glyph = glyph;
-        Mark.Foreground = ThemeBrush(brush);
-    }
-
-    // A {ThemeResource} cannot be chosen in code, so the brush is read from the theme the card is showing now and read again when it changes.
-    private Brush? ThemeBrush(string key)
-    {
-        var theme = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? "HighContrast" : ActualTheme == ElementTheme.Dark ? "Default" : "Light";
-        return Application.Current.Resources.ThemeDictionaries.TryGetValue(theme, out var found) && found is ResourceDictionary colours && colours.TryGetValue(key, out var value)
-            ? value as Brush : null;
+        Mark.Foreground = BrushCache.Of(colour);
     }
 
     // ----- Coming and going -----

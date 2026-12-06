@@ -43,7 +43,7 @@ public sealed partial class CleanupView : UserControl
         if (line.Children[0] is Border backdrop) backdrop.Opacity = hovered ? 1 : 0;
         if (line.Children[1] is Grid { Children.Count: > 0 } content && content.Children[^1] is FontIcon openIcon)
         {
-            openIcon.Opacity = hovered ? 1 : 0.45;
+            openIcon.Opacity = hovered ? 1 : 0.6;
             openIcon.Translation = hovered ? new Vector3(2, -1, 0) : Vector3.Zero;
         }
     }

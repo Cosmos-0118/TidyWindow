@@ -276,7 +276,7 @@
    <TextBlock Text="{Binding MoreRowsNote}" Visibility="{Binding MoreRowsVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Center" />
 
    <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="24,56" Spacing="10">
-    <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}" HorizontalAlignment="Center">
+    <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
      <FontIcon Glyph="{Binding EmptyGlyph}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
     </Border>
     <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />

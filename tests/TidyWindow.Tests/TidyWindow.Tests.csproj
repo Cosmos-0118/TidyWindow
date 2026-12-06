@@ -9,6 +9,10 @@
     <ProjectReference Include="../../src/TidyWindow.Core/TidyWindow.Core.csproj" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/AdaptiveLayout.cs" Link="Desktop/AdaptiveLayout.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/AppearanceSettings.cs" Link="Desktop/AppearanceSettings.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeColor.cs" Link="Desktop/ThemeColor.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Theme/AppTheme.cs" Link="Desktop/AppTheme.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeCatalog.cs" Link="Desktop/ThemeCatalog.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeResourceMap.cs" Link="Desktop/ThemeResourceMap.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/BulkObservableCollection.cs" Link="Desktop/BulkObservableCollection.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/ToastPolicy.cs" Link="Desktop/ToastPolicy.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/CloseNotice.cs" Link="Desktop/CloseNotice.cs" />

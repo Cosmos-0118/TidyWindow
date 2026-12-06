@@ -1,22 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <!-- Used by Tune, Fixes and Lab. One solid button per view says what the main action is; everything else stays outlined, the way Vercel's Geist does it. -->
- <ResourceDictionary.ThemeDictionaries>
-  <ResourceDictionary x:Key="Light">
-   <SolidColorBrush x:Key="PrimaryFillBrush" Color="#171717" />
-   <SolidColorBrush x:Key="PrimaryFillHoverBrush" Color="#383838" />
-   <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF" />
-  </ResourceDictionary>
-  <ResourceDictionary x:Key="Default">
-   <SolidColorBrush x:Key="PrimaryFillBrush" Color="#EDEDED" />
-   <SolidColorBrush x:Key="PrimaryFillHoverBrush" Color="#CFCFCF" />
-   <SolidColorBrush x:Key="PrimaryTextBrush" Color="#0A0A0A" />
-  </ResourceDictionary>
-  <ResourceDictionary x:Key="HighContrast">
-   <SolidColorBrush x:Key="PrimaryFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-   <SolidColorBrush x:Key="PrimaryFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-   <SolidColorBrush x:Key="PrimaryTextBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
-  </ResourceDictionary>
- </ResourceDictionary.ThemeDictionaries>
+ <!-- Used by Tune, Fixes and Lab. One solid button per view says what the main action is, in the theme's accent; everything else stays outlined. -->
 
  <Style x:Key="PrimaryButton" TargetType="Button">
   <Setter Property="Background" Value="{ThemeResource PrimaryFillBrush}" />

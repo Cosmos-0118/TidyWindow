@@ -15,7 +15,7 @@
    <!-- The square an icon sits in, at the left of a row. -->
    <Style x:Key="IconTile" TargetType="Border">
     <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="8" /><Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="Background" Value="{ThemeResource CanvasBrush}" /><Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="VerticalAlignment" Value="Top" />
    </Style>
 
    <!-- A line of small type above each part of the page, with what it is for. -->

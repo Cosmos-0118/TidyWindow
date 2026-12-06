@@ -9,6 +9,9 @@
   <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
   <ProjectReference Include="../../src/TidyWindow.Core/TidyWindow.Core.csproj" />
   <Compile Include="Program.cs" /><Compile Include="$(OutputControlSource)" Link="CommandOutputView.cs" /><Compile Include="../../src/TidyWindow.Desktop/Common/BrushCache.cs" Link="BrushCache.cs" /><Compile Include="../../src/TidyWindow.Desktop/Shell/SystemUi.cs" Link="SystemUi.cs" />
+  <!-- The output colours come from the theme in use, so the smoke build carries the theme model with them. -->
+  <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeColor.cs" Link="ThemeColor.cs" /><Compile Include="../../src/TidyWindow.Desktop/Theme/AppTheme.cs" Link="AppTheme.cs" /><Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeCatalog.cs" Link="ThemeCatalog.cs" />
+  <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeResourceMap.cs" Link="ThemeResourceMap.cs" /><Compile Include="../../src/TidyWindow.Desktop/Shell/ThemeEngine.cs" Link="ThemeEngine.cs" />
   <Compile Include="../../src/TidyWindow.Desktop/Features/Scout/ScoutViewModel.cs" Link="ScoutViewModel.cs" /><Compile Include="../../src/TidyWindow.Desktop/Common/BulkObservableCollection.cs" Link="BulkObservableCollection.cs" />
   <Compile Include="../../src/TidyWindow.Desktop/Common/ObservableState.cs" Link="ObservableState.cs" />
   <Page Remove="App.xaml" /><ApplicationDefinition Include="App.xaml" />
