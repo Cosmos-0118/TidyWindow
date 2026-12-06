@@ -130,28 +130,28 @@
        <Flyout Placement="BottomEdgeAlignedRight">
         <Flyout.FlyoutPresenterStyle>
          <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-          <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="420" /><Setter Property="MaxWidth" Value="460" />
-          <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+          <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="0" /><Setter Property="MaxWidth" Value="480" />
+          <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
          </Style>
         </Flyout.FlyoutPresenterStyle>
         <!-- Two settings, each a row: what it does in plain words, then a switch. Nothing here is a surprise; both can be turned off. -->
-        <StackPanel>
-         <TextBlock Text="Repair options" Style="{StaticResource GroupLabel}" Margin="18,14,18,0" />
-         <Grid Padding="18,14" ColumnSpacing="24">
+        <StackPanel Width="440">
+         <TextBlock Text="Repair options" Style="{StaticResource GroupLabel}" Margin="20,16,20,2" />
+         <Grid Padding="20,14" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
-           <TextBlock Text="Download missing installers" Style="{StaticResource ItemTitle}" />
+           <TextBlock Text="Download missing installers" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
            <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Text="When a program's own installer copy is gone, get the original from WinGet to repair it. Each file is checked against the program before it is used." />
-           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+           <StackPanel Spacing="8" Margin="0,6,0,0">
             <Button Click="LocateClick" Visibility="{Binding LocateVisibility}" Padding="10,5" FontSize="12" Content="Choose an installer folder…" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Point at a folder that holds the program's installer, such as Downloads. Every file there is checked against the program before it is used." />
             <Button Click="ClearFoldersClick" Visibility="{Binding ClearFoldersVisibility}" Padding="10,5" FontSize="12" Content="Forget folders" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Forget the folders chosen for the installer." />
-            <TextBlock Text="{Binding InstallerFolderText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
+            <TextBlock Text="{Binding InstallerFolderText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
            </StackPanel>
           </StackPanel>
           <ToggleSwitch Grid.Column="1" IsOn="{Binding AllowDownload, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Download missing installers" />
          </Grid>
          <Border Height="1" Background="{ThemeResource LineBrush}" />
-         <Grid Padding="18,14" ColumnSpacing="24">
+         <Grid Padding="20,14,20,16" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
            <TextBlock Text="Move a removed program's folder to Quarantine" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
