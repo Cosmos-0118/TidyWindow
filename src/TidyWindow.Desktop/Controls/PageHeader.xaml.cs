@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
@@ -42,6 +43,10 @@ public sealed partial class PageHeader : UserControl
         TabsTrack.SizeChanged += (_, _) => Relayout();
         TitleHost.SizeChanged += (_, _) => Relayout();
         ActionsHost.SizeChanged += (_, _) => Relayout();
+        TabsInner.SizeChanged += (_, _) => UpdatePill(animate: false);
+        // The theme is a static event, so it is followed only while this header is on screen and let go of when it leaves.
+        Loaded += (_, _) => { ThemeEngine.Changed -= ThemeChanged; ThemeEngine.Changed += ThemeChanged; ActualThemeChanged -= ThemeKindChanged; ActualThemeChanged += ThemeKindChanged; ApplyPillLook(); UpdatePill(animate: false); };
+        Unloaded += (_, _) => { ThemeEngine.Changed -= ThemeChanged; ActualThemeChanged -= ThemeKindChanged; Motion.StopSlide(TabIndicator, new Vector3(pillX, 0, 0)); };
     }
 
     private static DependencyProperty Register(string name, Type type) =>
@@ -64,6 +69,7 @@ public sealed partial class PageHeader : UserControl
         {
             TabsHost.Content = Tabs;
             DecorateTabs(Tabs as Panel);
+            HookTabs(Tabs as Panel);
         }
         var hasTabs = Tabs is not null;
         TabsScroll.Visibility = hasTabs ? Visibility.Visible : Visibility.Collapsed;
@@ -112,5 +118,71 @@ public sealed partial class PageHeader : UserControl
         Grid.SetColumn(TabsScroll, wrap ? 0 : 2);
         Grid.SetColumnSpan(TabsScroll, wrap ? 4 : 1);
         TabsScroll.Margin = wrap ? new Thickness(0, 10, 0, 0) : new Thickness(0);
+    }
+
+    // The open tab's marker is one rounded pill that glides from tab to tab on the compositor, instead of each tab snapping its own fill on and off.
+    private readonly List<RadioButton> hookedTabs = [];
+    private RadioButton? pillTab;
+    private float pillX;
+
+    private void HookTabs(Panel? panel)
+    {
+        foreach (var old in hookedTabs) { old.Checked -= TabChecked; old.SizeChanged -= TabSized; }
+        hookedTabs.Clear();
+        pillTab = null;
+        if (panel is not null)
+            foreach (var tab in panel.Children.OfType<RadioButton>()) { tab.Checked += TabChecked; tab.SizeChanged += TabSized; hookedTabs.Add(tab); }
+        ApplyPillLook();
+        UpdatePill(animate: false);
+    }
+
+    private void TabChecked(object sender, RoutedEventArgs e) => UpdatePill(animate: true);
+    // A tab that grows (its count changed) moves the pill to the new bounds at once; sliding there would look like the selection changed.
+    private void TabSized(object sender, SizeChangedEventArgs e) { if (sender is RadioButton { IsChecked: true }) UpdatePill(animate: false); }
+    private void ThemeChanged(AppTheme theme) => ApplyPillLook();
+    private void ThemeKindChanged(FrameworkElement sender, object args) => ApplyPillLook();
+
+    /// <summary>
+    /// Hands the marker back to the tabs' own fill in high contrast, which draws it in the system colours; otherwise the shared pill draws it.
+    /// </summary>
+    private void ApplyPillLook()
+    {
+        if (TabIndicator is null) return;
+        var highContrast = SystemUi.HighContrast;
+        TabIndicator.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var tab in hookedTabs)
+        {
+            if (highContrast) tab.ClearValue(Control.BackgroundProperty);
+            else tab.Background = BrushCache.Transparent;
+        }
+    }
+
+    private void UpdatePill(bool animate)
+    {
+        if (!IsLoaded || TabIndicator is null || TabsInner is null) return;
+        var tab = hookedTabs.FirstOrDefault(x => x.IsChecked == true);
+        float nextX;
+        double nextWidth;
+        try
+        {
+            if (tab is null || tab.ActualWidth <= 0 || TabsInner.ActualWidth <= 0)
+            {
+                pillTab = null;
+                TabIndicator.Opacity = 0;
+                return;
+            }
+            var origin = tab.TransformToVisual(TabsInner).TransformPoint(new Windows.Foundation.Point(0, 0));
+            nextX = (float)origin.X;
+            nextWidth = tab.ActualWidth;
+        }
+        catch (ArgumentException) { return; } // not in the visual tree (yet)
+        var glide = animate && pillTab is not null && !ReferenceEquals(pillTab, tab) && SystemUi.AnimationsEnabled && !SystemUi.HighContrast;
+        var fromX = pillX;
+        pillX = nextX;
+        pillTab = tab;
+        TabIndicator.Width = nextWidth;
+        TabIndicator.Opacity = 1;
+        if (glide) Motion.SlideX(TabIndicator, fromX, nextX, TimeSpan.FromMilliseconds(160));
+        else Motion.StopSlide(TabIndicator, new Vector3(nextX, 0, 0));
     }
 }

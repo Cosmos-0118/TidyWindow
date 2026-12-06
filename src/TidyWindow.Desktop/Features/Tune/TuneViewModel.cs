@@ -288,10 +288,24 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         }) Changed(name);
     }
 
-    public void RefreshChanges()
+    /// <summary>Reads the saved history off the interface thread, then shows it. A newer call wins, so quick revisits never apply stale rows.</summary>
+    public void RefreshChanges() => _ = RefreshChangesAsync();
+
+    private int changeRefreshes;
+
+    private async Task RefreshChangesAsync()
     {
+        var mine = ++changeRefreshes;
+        IReadOnlyList<TuneChange> saved;
+        try { saved = await Task.Run(() => manager.History.All()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The saved changes could not be read", ex.Message);
+            return;
+        }
+        if (mine != changeRefreshes) return;
         // An item something else has already put back is not "changed" any more; it shows in its list with a notice instead.
-        var stillOn = manager.History.All().Where(x => all.FirstOrDefault(r => r.Id == x.Id) is not { Reverted: true }).Select(x =>
+        var stillOn = saved.Where(x => all.FirstOrDefault(r => r.Id == x.Id) is not { Reverted: true }).Select(x =>
         {
             var item = catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase));
             return new TuneChangeRow(x, item is null ? "" : TuneRow.GlyphFor(item));

@@ -44,7 +44,7 @@ public sealed partial class TuneView : UserControl
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
-        if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<TuneTab>(tag, out var next)) model.Tab = next;
+        if (Model is { } model && sender is RadioButton { Tag: string tag } radio && Enum.TryParse<TuneTab>(tag, out var next)) { model.Tab = next; Motion.RevealTab(TabBody, radio); }
     }
 
     private void FilterChecked(object sender, RoutedEventArgs e)

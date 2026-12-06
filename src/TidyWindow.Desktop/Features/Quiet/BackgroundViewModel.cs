@@ -302,10 +302,24 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         }) Changed(name);
     }
 
-    public void RefreshChanges()
+    /// <summary>Reads the saved history off the interface thread, then shows it. A newer call wins, so quick revisits never apply stale rows.</summary>
+    public void RefreshChanges() => _ = RefreshChangesAsync();
+
+    private int changeRefreshes;
+
+    private async Task RefreshChangesAsync()
     {
+        var mine = ++changeRefreshes;
+        IReadOnlyList<BackgroundChange> saved;
+        try { saved = await Task.Run(() => manager.History.All()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The saved changes could not be read", ex.Message);
+            return;
+        }
+        if (mine != changeRefreshes) return;
         // An item Windows has already switched back on is not "turned off" any more; it shows in its list with a notice instead.
-        var stillOff = manager.History.All().Where(x => all.FirstOrDefault(r => r.Id == x.Id) is not { Entry.FullyOn: true }).Select(x =>
+        var stillOff = saved.Where(x => all.FirstOrDefault(r => r.Id == x.Id) is not { Entry.FullyOn: true }).Select(x =>
         {
             var item = catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase));
             // An item the catalog no longer lists keeps the generic Optional icon.

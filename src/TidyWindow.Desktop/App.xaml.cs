@@ -13,10 +13,11 @@ public partial class App : Application
     private readonly ActivityLog log = new(LogFolder);
     public App()
     {
+        NativeCrashRecorder.Install(LogFolder);
+        NativeCrashRecorder.MarkUiThread();
         InitializeComponent();
         // A crash in Windows or the runtime ends the process before any handler below can write, so a copy that vanished is noticed on the next start.
         new SessionGuard(Path.Combine(LogFolder, "sessions"), log).Begin();
-        // Record the failure before the process ends; these handlers do not suppress the crash. The app's version and the Windows build go in
         // with it, because a report rarely says which they were.
         // Crash file: once ActivityLog can write one, hand it the full text here and keep this entry as the pointer to it.
         UnhandledException += (_, e) => log.WriteCrash("TidyWindow hit an unexpected error", Describe(e.Exception?.ToString() ?? e.Message));
@@ -36,15 +37,18 @@ public partial class App : Application
     {
         try
         {
+            NativeCrashRecorder.Install(LogFolder);
             // The chosen theme goes into the app's resources before any window exists, so the first frame is already in it.
             ThemeEngine.Apply(AppearanceSettings.Resolve(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), SystemUi.Settings), null);
-            // The splash has been up since the process began. The window opens underneath it, already in its final place.
-            window = new MainWindow(log);
-            interfaceQueue = window.DispatcherQueue;
-            window.Activate();
-            Program.Splash?.KeepAbove(WinRT.Interop.WindowNative.GetWindowHandle(window));
+            var main = new MainWindow(log);
+            window = main;
+            interfaceQueue = main.DispatcherQueue;
+            main.Activate();
+            // Its visible edges (not its invisible resize borders) are made to cover exactly what the splash covers.
+            main.AlignVisibleFrameTo(StartupFrame.Rect);
+            Program.Splash?.KeepAbove(main.Handle);
             // The splash fades out only once the window has drawn its first frames, so what it reveals is finished, not still arriving.
-            await ((MainWindow)window).FirstFrame.WaitAsync(TimeSpan.FromSeconds(5));
+            await main.FirstFrame.WaitAsync(TimeSpan.FromSeconds(5));
         }
         catch (TimeoutException) { }
         catch (Exception ex)
@@ -53,7 +57,16 @@ public partial class App : Application
             log.WriteCrash("TidyWindow could not open its window", Describe(ex.ToString()));
             if (window is null) Exit();
         }
-        finally { Program.Splash?.Dismiss(); }
+        finally
+        {
+            // Whatever happened above, the window must not stay hidden: it is shown (still under the splash) and then the splash fades away.
+            if (window is MainWindow main)
+            {
+                Program.Splash?.KeepAbove(main.Handle);
+                main.Uncloak();
+            }
+            Program.Splash?.Dismiss();
+        }
     }
 
     private static DispatcherQueue? interfaceQueue;

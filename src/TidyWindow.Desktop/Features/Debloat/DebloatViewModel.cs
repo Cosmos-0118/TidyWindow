@@ -279,9 +279,23 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         }) Changed(name);
     }
 
-    public void RefreshRemoved()
+    /// <summary>Reads the saved history off the interface thread, then shows it. A newer call wins, so quick revisits never apply stale rows.</summary>
+    public void RefreshRemoved() => _ = RefreshRemovedAsync();
+
+    private int removedRefreshes;
+
+    private async Task RefreshRemovedAsync()
     {
-        var rows = manager.History.All().Select(x => new DebloatRemovedRow(x, catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase)))).ToList();
+        var mine = ++removedRefreshes;
+        IReadOnlyList<DebloatRemoved> saved;
+        try { saved = await Task.Run(() => manager.History.All()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The saved changes could not be read", ex.Message);
+            return;
+        }
+        if (mine != removedRefreshes) return;
+        var rows = saved.Select(x => new DebloatRemovedRow(x, catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase)))).ToList();
         foreach (var row in rows)
             if (iconQueries.TryGetValue(row.Id, out var query) && icons.TryGet(query, out var cached) && cached is not null) row.SetIcon(cached);
         Removed.Reset(rows);

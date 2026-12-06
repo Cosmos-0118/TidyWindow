@@ -3,11 +3,6 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
  HorizontalContentAlignment="Stretch">
- <UserControl.Resources>
-  <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
-  </ResourceDictionary>
- </UserControl.Resources>
  <!-- One search box with the filters beside it, then how the search was read, then how much is shown. The same for every list that can get long. -->
  <StackPanel Spacing="8">
   <Grid ColumnSpacing="8">

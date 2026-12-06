@@ -6,6 +6,8 @@
    <ResourceDictionary.MergedDictionaries>
     <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
     <ResourceDictionary Source="ms-appx:///Styles/ScrollStyles.xaml" />
+    <ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" />
+    <ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" />
    </ResourceDictionary.MergedDictionaries>
    <!-- Every colour in the app comes from here. The Light and Default dictionaries carry the same keys (Light holds GitHub Light, Default holds Tokyo Night,
         so even a first frame is themed) and ThemeEngine replaces the colour inside each brush when a theme is applied. ThemeResourceMap lists the keys and a
@@ -609,7 +611,7 @@
             <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.05" />
             <DoubleAnimation Storyboard.TargetName="Shift" Storyboard.TargetProperty="X" To="1" Duration="0:0:0.05" />
            </Storyboard>
-           <VisualState.Setters><Setter Target="ContentPresenter.Foreground" Value="{ThemeResource NavHoverForeground}" /><Setter Target="ContentPresenter.Opacity" Value="0.8" /></VisualState.Setters>
+           <VisualState.Setters><Setter Target="Hover.Background" Value="{ThemeResource ActiveBrush}" /><Setter Target="ContentPresenter.Foreground" Value="{ThemeResource NavHoverForeground}" /><Setter Target="ContentPresenter.Opacity" Value="0.8" /></VisualState.Setters>
           </VisualState>
           <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ContentPresenter.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
          </VisualStateGroup>

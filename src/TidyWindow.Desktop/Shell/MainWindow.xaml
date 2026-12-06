@@ -4,11 +4,6 @@
  xmlns:local="using:TidyWindow.Next.Desktop"
  Title="TidyWindow">
  <Grid x:Name="Root" Background="{ThemeResource CanvasBrush}" KeyboardAcceleratorPlacementMode="Hidden">
-  <Grid.Resources>
-   <ResourceDictionary>
-    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
-   </ResourceDictionary>
-  </Grid.Resources>
   <Grid.KeyboardAccelerators><KeyboardAccelerator Key="K" Modifiers="Control" Invoked="SearchShortcut" /></Grid.KeyboardAccelerators>
   <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
   <Grid x:Name="TitleBar" Padding="20,0,140,0" Background="{ThemeResource TitleBarBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
@@ -28,6 +23,7 @@
      <!-- No system bar: on a 56px rail it becomes a gray stripe. A hairline sits in the padding, and only while the pointer is here. -->
      <Grid>
       <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" ZoomMode="Disabled" ViewChanged="NavScrolled" SizeChanged="NavScrollSized">
+      <Grid x:Name="NavItems" SizeChanged="NavItemsSized">
       <StackPanel Spacing="4">
      <Button x:Name="OverviewNav" Style="{StaticResource NavButton}" Click="OverviewClick" AutomationProperties.Name="Overview">
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE80F;" FontSize="15" /><TextBlock x:Name="OverviewLabel" Text="Overview" FontSize="13" /></StackPanel>
@@ -89,6 +85,9 @@
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE81C;" FontSize="15" /><TextBlock x:Name="LogsLabel" Text="Logs" FontSize="13" /></StackPanel>
      </Button>
       </StackPanel>
+      <!-- The open page's marker. One shape that glides between buttons (the compositor moves it), instead of each button drawing its own. -->
+      <Border x:Name="NavIndicator" Width="3" Height="16" CornerRadius="2" Margin="2,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" />
+      </Grid>
       </ScrollViewer>
       <Border x:Name="NavThumb" Width="3" CornerRadius="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,-6,0" Background="{ThemeResource ScrollThumbBrush}" IsHitTestVisible="False" Opacity="0" />
      </Grid>
@@ -267,7 +266,6 @@
         <Expander Header="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
        </StackPanel>
      </ScrollViewer>
-     <local:HealthView x:Name="HealthPage" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Stretch" />
     </Grid>
     <Grid x:Name="InstallPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -516,18 +514,7 @@
       </StackPanel>
      </Grid>
     </Grid>
-    <local:CleanupView x:Name="CleanupPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:PathDoctorView x:Name="PathsPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:RepairView x:Name="RepairPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:StartupView x:Name="StartupPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:BackgroundView x:Name="QuietPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:TuneView x:Name="TunePage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:DebloatView x:Name="DebloatPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:FixesView x:Name="FixesPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:UnstickView x:Name="UnstickPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:SettingsView x:Name="SettingsPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:LabView x:Name="LabPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-    <local:CrashesView x:Name="CrashesPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
+    <!-- Cleanup, Path Doctor, Repair, Startup, Quiet, Tune, Debloat, Fixes, Unstick, Lab, Crashes and Settings are not declared here: MainWindow builds each one the first time it is opened, so launch only pays for the page that is showing. -->
     <Grid x:Name="QueuePage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <local:PageHeader Title="Queue" InfoSummary="Installs and updates you have added, with their output.">

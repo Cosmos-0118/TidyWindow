@@ -18,7 +18,11 @@
 
   <ScrollViewer x:Name="TabsScroll" Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="Collapsed">
    <Border x:Name="TabsTrack" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="3" VerticalAlignment="Center">
-    <ContentPresenter x:Name="TabsHost" />
+    <Grid x:Name="TabsInner">
+     <!-- The sliding pill under the open tab. Driven by UIElement facade animation on Translation, so it stays smooth without pinning raw Composition visuals. -->
+     <Border x:Name="TabIndicator" CornerRadius="7" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource AccentSoftBrush}" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Stretch" IsHitTestVisible="False" Opacity="0" />
+     <ContentPresenter x:Name="TabsHost" />
+    </Grid>
    </Border>
   </ScrollViewer>
 

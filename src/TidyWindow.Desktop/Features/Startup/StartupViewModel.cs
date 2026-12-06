@@ -293,9 +293,23 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         }) Changed(name);
     }
 
-    public void RefreshChanges()
+    /// <summary>Reads the saved history off the interface thread, then shows it. A newer call wins, so quick revisits never apply stale rows.</summary>
+    public void RefreshChanges() => _ = RefreshChangesAsync();
+
+    private int changeRefreshes;
+
+    private async Task RefreshChangesAsync()
     {
-        var remembered = service.History.All().Select(x => new ChangeRow(x)).ToList();
+        var mine = ++changeRefreshes;
+        IReadOnlyList<StartupChange> saved;
+        try { saved = await Task.Run(() => service.History.All()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The saved changes could not be read", ex.Message);
+            return;
+        }
+        if (mine != changeRefreshes) return;
+        var remembered = saved.Select(x => new ChangeRow(x)).ToList();
         foreach (var change in remembered) if (all.FirstOrDefault(x => x.Id == change.Change.Id) is { Icon: { } image }) change.SetIcon(image);
         Changes.Reset(remembered);
         foreach (var name in new[] { nameof(ChangesCount), nameof(NoChangesVisibility), nameof(CanRestore) }) Changed(name);

@@ -62,7 +62,16 @@ public sealed partial class LabView : UserControl
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
-        if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<LabTab>(tag, out var next)) model.Tab = next;
+        if (Model is { } model && sender is RadioButton { Tag: string tag } radio && Enum.TryParse<LabTab>(tag, out var next))
+        {
+            FrameworkElement shown = next switch { LabTab.Tweaks => TweaksBody, LabTab.Apps => AppsBody, LabTab.History => HistoryBody, _ => CheckBody };
+            if (!ReferenceEquals(CheckBody, shown)) Motion.Stop(CheckBody);
+            if (!ReferenceEquals(TweaksBody, shown)) Motion.Stop(TweaksBody);
+            if (!ReferenceEquals(AppsBody, shown)) Motion.Stop(AppsBody);
+            if (!ReferenceEquals(HistoryBody, shown)) Motion.Stop(HistoryBody);
+            model.Tab = next;
+            Motion.RevealTab(shown, radio);
+        }
     }
 
     private async void RunClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.RunCheckAsync(); }

@@ -63,7 +63,7 @@ public sealed partial class CrashesView : UserControl
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return false; }
     }
 
-    private void TabChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashTab>(tag, out var next)) model.Tab = next; }
+    private void TabChecked(object sender, RoutedEventArgs e) { if (Model is { } model && sender is RadioButton radio && TagOf(sender) is { } tag && Enum.TryParse<CrashTab>(tag, out var next)) { model.Tab = next; Motion.RevealTab(TabBody, radio); } }
     private void RangeChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashRange>(tag, out var next)) model.Range = next; }
     private void FilterChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashFilter>(tag, out var next)) model.Filter = next; }
     private void SortChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashSort>(tag, out var next)) model.Sort = next; }

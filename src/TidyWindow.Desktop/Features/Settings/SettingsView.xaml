@@ -5,10 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries>
-    <ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" />
-    <ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" />
-   </ResourceDictionary.MergedDictionaries>
    <Style x:Key="Tag" TargetType="Border">
     <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" />
     <Setter Property="BorderThickness" Value="1" />

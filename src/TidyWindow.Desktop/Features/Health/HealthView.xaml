@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /><ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
    <!-- The look follows Geist: monochrome surfaces and hairlines, a status as a bare dot and a word, numbers as small label-over-value columns.
         Colour appears only where it means something (a dot, a bar that is too full), never as a tinted chip or tile. -->

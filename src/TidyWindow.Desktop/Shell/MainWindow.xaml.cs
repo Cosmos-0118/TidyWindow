@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TidyWindow.Next.Core;
+using Windows.Graphics;
 using Windows.System;
 
 namespace TidyWindow.Next.Desktop;
@@ -13,6 +14,7 @@ public sealed partial class MainWindow : Window
 {
     private enum Page { Overview, Install, Installed, Scout, Cleanup, Paths, Repair, Startup, Quiet, Tune, Debloat, Fixes, Unstick, Lab, Crashes, Queue, Logs, Settings }
     private readonly ActivityLog log;
+    private readonly IntPtr hwnd;
     private readonly WorkspaceViewModel model;
     private readonly LogsViewModel logs;
     private readonly InstallationsViewModel installations;
@@ -63,6 +65,9 @@ public sealed partial class MainWindow : Window
     {
         this.log = log;
         Open = this;
+        // Kept off the screen (but still drawing) until App has it drawn and sitting exactly under the splash, so nothing half-built is ever seen.
+        hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        WindowSurface.SetCloaked(hwnd, true);
         toasts = new(Post, log);
         var runner = new ProcessRunner(); var locator = new ExecutableLocator();
         var packages = new PackageService(runner, locator, new ChocolateyFeed(), new ScoopCatalog());
@@ -83,7 +88,8 @@ public sealed partial class MainWindow : Window
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
         var fixStore = new FixRunStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Fixes"));
-        var fixService = new FixService(FixCatalog.Load(), new FixStepExecutor(), fixSession, FixService.IsAdministrator, () => fixSession.OpenAsync(), fixStore, helperOpen: () => fixSession.IsOpen, log: log);
+        var fixCatalog = FixCatalog.Load();
+        var fixService = new FixService(fixCatalog, new FixStepExecutor(), fixSession, FixService.IsAdministrator, () => fixSession.OpenAsync(), fixStore, helperOpen: () => fixSession.IsOpen, log: log);
         var packageQueue = PackageOperationQueue.WithLiveOutput((operation, progress, token) => operation.Fix is { } run ? fixService.RunAsync(run, progress, token) : executor.ExecuteAsync(operation, progress, token));
         // A note is kept while an operation runs, so a run that ended partway (closed, killed, crashed) is reported at the next launch.
         interrupted = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "interrupted-operation.json"));
@@ -93,7 +99,7 @@ public sealed partial class MainWindow : Window
         // A run that ended because the app is closing is still unfinished work, and the note about it stays; one that finished properly in the meantime is not.
         packageQueue.Finished += entry => { if ((!finishingForClose && !closeConfirmed) || entry.Result is { Outcome: not ActionOutcome.Failed }) interrupted.End(); };
         operationQueue = new(packageQueue, log, Post);
-        fixes = new(FixCatalog.Load(), operationQueue, fixStore, toasts, () => ShowPage(Page.Queue));
+        fixes = new(fixCatalog, operationQueue, fixStore, toasts, () => ShowPage(Page.Queue));
         model = new(packages, log, operationQueue);
         // The terminal look is optional and only touches files in the person's own profile; installing its apps goes through the same queue as everything else.
         terminal = new(new TerminalSetup(TerminalPaths.ForCurrentUser()), runner, operationQueue, log, toasts,
@@ -154,21 +160,10 @@ public sealed partial class MainWindow : Window
         // Health only reads from the hardware's own drivers, when the person asks, so there is nothing to elevate and nothing runs in the background.
         health = new(new WindowsBatteryReader(), PowerSource.HasBattery(), log);
         unstick = new(new UnstickRunner(new WindowsUnstickSystem(), (run, progress, token) => fixService.RunAsync(run, progress, token)), log, toasts);
-        CleanupPage.DataContext = cleanup;
-        RepairPage.DataContext = repair;
-        StartupPage.DataContext = startup;
-        QuietPage.DataContext = quiet;
-        TunePage.DataContext = tune;
-        DebloatPage.DataContext = debloat;
+        // The feature pages are built the first time they are opened (Realize), so launch only pays for the page that is showing.
         // Debloat removes apps behind the package managers' backs, so the Installed list is read again the next time it is opened.
         debloat.AppsChanged += () => installations.NeedsRefresh = true;
-        FixesPage.DataContext = fixes;
-        UnstickPage.DataContext = unstick;
-        LabPage.DataContext = lab;
-        CrashesPage.DataContext = crashes;
         CrashesNav.DataContext = crashes;
-        HealthPage.DataContext = health;
-        PathsPage.DataContext = paths;
         logs = new(log, Post);
         settings = new(log, toasts, () => operationQueue.HasWork, Post);
         // Problems a page cannot show in its own empty space arrive as a toast, with the full text kept in Logs.
@@ -176,7 +171,6 @@ public sealed partial class MainWindow : Window
         installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", "Some apps or updates could not be checked", installations.Errors); };
         scout.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(scout.Error) && scout.Error.Length > 0) ReportProblem("scout-error", "Search needs attention", scout.Error); };
         LogsPage.DataContext = logs;
-        SettingsPage.DataContext = settings;
         InstalledPage.DataContext = installations;
         QueueButton.DataContext = operationQueue;
         QueuePage.DataContext = operationQueue;
@@ -193,8 +187,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
         ApplyBranding();
-        PreparePages();
-        AppWindow.Resize(new(1100, 740));
+        PrepareNav();
         preference = appearanceSettings.Load();
         ThemePicker.DataContext = themes;
         themes.Picked += ThemePicked;
@@ -213,7 +206,8 @@ public sealed partial class MainWindow : Window
         FitInitialWindow();
         initialized = true;
         PrepareSidebar();
-        ShowPage(Page.Overview);
+        // Already fully in place on the first frame: nothing eases in behind the splash.
+        ShowPage(Page.Overview, animate: false);
         Root.SizeChanged += (_, _) => ApplyResponsiveLayout();
         // The sidebar stays open while the theme menu it launched is showing, so several themes can be tried in a row.
         AppearanceMenu.Opened += (_, _) => { sidebarMenu = true; UpdateSidebar(); };
@@ -302,7 +296,7 @@ public sealed partial class MainWindow : Window
         var frames = 0;
         void Rendered(object? sender, object e)
         {
-            if (++frames < 3) return;
+            if (++frames < 2) return;
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendered -= Rendered;
             firstFrame.TrySetResult();
         }
@@ -319,6 +313,22 @@ public sealed partial class MainWindow : Window
         toasts.Show("interrupted-run", ToastKind.Warning, title, ToastCenter.Flat(detail), "Open Installed apps",
             async () => { ShowPage(Page.Installed); if (installations.NeedsRefresh) await installations.RefreshAsync(); }, 0);
     }
+
+    /// <summary>The window's handle, for the startup hand-over from the splash.</summary>
+    internal IntPtr Handle => hwnd;
+
+    /// <summary>
+    /// Places the window so what the person sees (not the invisible resize borders Windows adds around it) covers exactly <paramref name="target"/>, which is where the splash is.
+    /// Called once the window exists but is still hidden, because only then does Windows report how wide those borders are.
+    /// </summary>
+    internal void AlignVisibleFrameTo(RectInt32 target)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized }) return;
+        AppWindow.MoveAndResize(WindowSurface.OuterFor(hwnd, target));
+    }
+
+    /// <summary>Lets the window be seen. Safe to call more than once.</summary>
+    internal void Uncloak() => WindowSurface.SetCloaked(hwnd, false);
 
     private void ApplyBranding()
     {
@@ -535,44 +545,76 @@ public sealed partial class MainWindow : Window
         ApplyResponsiveLayout();
     }
 
+    /// <summary>The page's element, built first if this is the first time it is wanted.</summary>
     private UIElement PageElement(Page value) => value switch
     {
-        Page.Install => InstallPage, Page.Installed => InstalledPage, Page.Scout => ScoutPage, Page.Cleanup => CleanupPage, Page.Paths => PathsPage, Page.Repair => RepairPage, Page.Startup => StartupPage, Page.Quiet => QuietPage, Page.Tune => TunePage, Page.Debloat => DebloatPage, Page.Fixes => FixesPage, Page.Unstick => UnstickPage, Page.Lab => LabPage, Page.Crashes => CrashesPage, Page.Queue => QueuePage, Page.Logs => LogsPage, Page.Settings => SettingsPage, _ => OverviewPage
+        Page.Install => InstallPage, Page.Installed => InstalledPage, Page.Scout => ScoutPage, Page.Queue => QueuePage, Page.Logs => LogsPage,
+        Page.Cleanup => Build<CleanupView>(value, cleanup), Page.Paths => Build<PathDoctorView>(value, paths), Page.Repair => Build<RepairView>(value, repair),
+        Page.Startup => Build<StartupView>(value, startup), Page.Quiet => Build<BackgroundView>(value, quiet), Page.Tune => Build<TuneView>(value, tune),
+        Page.Debloat => Build<DebloatView>(value, debloat), Page.Fixes => Build<FixesView>(value, fixes), Page.Unstick => Build<UnstickView>(value, unstick),
+        Page.Settings => Build<SettingsView>(value, settings), Page.Lab => Build<LabView>(value, lab), Page.Crashes => Build<CrashesView>(value, crashes),
+        _ => OverviewPage
     };
 
+    // The feature pages are made the first time they are opened. Each is a whole screen of controls and styles, so building all twelve at launch was most of the
+    // time before the window could draw; later visits find the same page, with its state, where it was left.
+    private readonly Dictionary<Page, FrameworkElement> builtPages = [];
+    private T Build<T>(Page key, object viewModel) where T : FrameworkElement, new()
+    {
+        if (builtPages.TryGetValue(key, out var built)) return (T)built;
+        var view = new T { DataContext = viewModel, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        ContentArea.Children.Add(view);
+        builtPages[key] = view;
+        return view;
+    }
+
+    private HealthView? healthPage;
+    /// <summary>The System info tab, made the first time it is opened.</summary>
+    private HealthView BuildHealth()
+    {
+        if (healthPage is not null) return healthPage;
+        healthPage = new HealthView { DataContext = health, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        Grid.SetRow(healthPage, 2);
+        OverviewPage.Children.Add(healthPage);
+        return healthPage;
+    }
+
     private bool pageShown;
-    private void ShowPage(Page next)
+    private UIElement? activePageElement;
+    private void ShowPage(Page next, bool animate = true)
     {
         if (pageShown && next == page) { if (next == Page.Install) SearchBox.Focus(FocusState.Programmatic); return; }
         page = next; pageShown = true;
         if (next == Page.Scout) scoutStatusTimer.Start(); else scoutStatusTimer.Stop();
         // Cheap work first, so the sidebar answers the click before anything else happens.
         UpdateNavSelection();
-        foreach (var other in Enum.GetValues<Page>()) if (other != next) PageElement(other).Visibility = Visibility.Collapsed;
-        Reveal(PageElement(next));
-        // The font or a tool may have been installed outside TidyWindow since the list was last read.
-        if (next == Page.Overview && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
+        var element = PageElement(next);
+        if (activePageElement is not null && !ReferenceEquals(activePageElement, element))
+        {
+            Motion.Stop(activePageElement);
+            activePageElement.Visibility = Visibility.Collapsed;
+        }
+        activePageElement = element;
+        element.Visibility = Visibility.Visible;
+        // The entrance runs on the compositor once the page is in the tree; a newly built page runs it as soon as Loaded fires.
+        if (animate)
+        {
+            if (element is FrameworkElement { IsLoaded: false } fresh)
+            {
+                void OnFirstLoad(object s, RoutedEventArgs e)
+                {
+                    fresh.Loaded -= OnFirstLoad;
+                    if (ReferenceEquals(activePageElement, fresh) && fresh.Visibility == Visibility.Visible) Motion.RevealPage(fresh);
+                }
+                fresh.Loaded += OnFirstLoad;
+            }
+            else Motion.RevealPage(element);
+        }
         if (page == Page.Install) SearchBox.Focus(FocusState.Programmatic);
     }
 
-    // The incoming page is there at once and eases in over a split second, instead of snapping in.
-    private void Reveal(UIElement element)
-    {
-        if (!SystemUi.AnimationsEnabled) { element.Opacity = 1; element.Translation = default; element.Visibility = Visibility.Visible; return; }
-        element.Opacity = 0; element.Translation = new System.Numerics.Vector3(0, 8, 0);
-        element.Visibility = Visibility.Visible;
-        DispatcherQueue.TryEnqueue(() => { element.Opacity = 1; element.Translation = default; });
-    }
-
-    private void PreparePages()
-    {
-        foreach (var value in Enum.GetValues<Page>())
-        {
-            var element = PageElement(value);
-            element.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(160) };
-            element.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(220) };
-        }
-    }
+    /// <summary>Runs the work a click starts (scans, history reads) once the new page has been drawn, so the click itself is never held up by it.</summary>
+    private void AfterClick(Action work) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (initialized) work(); });
 
     private void SystemColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args) => Post(() =>
     {
@@ -600,17 +642,76 @@ public sealed partial class MainWindow : Window
 
     private string chromeKey = "";
     private Brush navSelected = BrushCache.Transparent, navPrimary = BrushCache.Transparent, navMuted = BrushCache.Transparent, navAccent = BrushCache.Transparent;
+    private Dictionary<Page, Button>? navButtons;
+    private Button? navCurrent;
+    private bool navIndicatorPlaced;
+    private float navIndicatorY;
+
+    private void PrepareNav()
+    {
+        navButtons = new()
+        {
+            [Page.Overview] = OverviewNav, [Page.Install] = InstallNav, [Page.Installed] = InstalledNav, [Page.Scout] = ScoutNav, [Page.Cleanup] = CleanupNav,
+            [Page.Paths] = PathsNav, [Page.Repair] = RepairNav, [Page.Startup] = StartupNav, [Page.Quiet] = QuietNav, [Page.Tune] = TuneNav, [Page.Debloat] = DebloatNav,
+            [Page.Fixes] = FixesNav, [Page.Unstick] = UnstickNav, [Page.Lab] = LabNav, [Page.Crashes] = CrashesNav, [Page.Queue] = QueueButton, [Page.Logs] = LogsNav,
+            [Page.Settings] = SettingsNav
+        };
+    }
+
+    // Only the button that was open and the one that opens change; every other button is already in its resting look.
     private void UpdateNavSelection()
     {
-        foreach (var (button, target) in new[] { (OverviewNav, Page.Overview), (InstallNav, Page.Install), (InstalledNav, Page.Installed), (ScoutNav, Page.Scout), (CleanupNav, Page.Cleanup), (PathsNav, Page.Paths), (RepairNav, Page.Repair), (StartupNav, Page.Startup), (QuietNav, Page.Quiet), (TuneNav, Page.Tune), (DebloatNav, Page.Debloat), (FixesNav, Page.Fixes), (UnstickNav, Page.Unstick), (LabNav, Page.Lab), (CrashesNav, Page.Crashes), (QueueButton, Page.Queue), (LogsNav, Page.Logs), (SettingsNav, Page.Settings) })
-        {
-            var active = page == target;
-            button.Background = active ? navSelected : BrushCache.Transparent;
-            button.BorderBrush = active ? navAccent : BrushCache.Transparent;
-            button.Foreground = active ? navPrimary : navMuted;
-        }
+        if (navButtons is null) return;
+        var target = navButtons[page];
+        if (ReferenceEquals(target, navCurrent)) return;
+        var previous = navCurrent;
+        navCurrent = target;
+        if (previous is not null) StyleNav(previous, false);
+        StyleNav(target, true);
+        PlaceNavIndicator(animate: true);
     }
-    // Theme-dependent work touches every log and queue row and the window frame, so it runs only when the theme (or its light/dark kind, or high contrast) really changes, never on a page switch.
+
+    // A new theme changes the brushes of every button, so then they are all restyled.
+    private void RestyleNav()
+    {
+        if (navButtons is null) return;
+        foreach (var button in navButtons.Values) StyleNav(button, ReferenceEquals(button, navCurrent));
+        NavIndicator.Background = navAccent;
+        PlaceNavIndicator(animate: false);
+    }
+
+    private void StyleNav(Button button, bool active)
+    {
+        button.Background = active ? navSelected : BrushCache.Transparent;
+        // The list's buttons share the sliding marker; Settings sits outside the list, so it keeps a marker of its own.
+        button.BorderBrush = active && ReferenceEquals(button, SettingsNav) ? navAccent : BrushCache.Transparent;
+        button.Foreground = active ? navPrimary : navMuted;
+    }
+
+    private void NavItemsSized(object sender, SizeChangedEventArgs e) => PlaceNavIndicator(animate: false);
+
+    /// <summary>Moves the page marker beside the open page's button: it glides when the page changed, and jumps when the layout changed under it.</summary>
+    private void PlaceNavIndicator(bool animate)
+    {
+        if (navCurrent is null || NavIndicator is null) return;
+        // Settings is not in the scrolling list, and a button that has not been laid out yet has no place to go (the layout pass calls this again).
+        if (ReferenceEquals(navCurrent, SettingsNav) || navCurrent.ActualHeight <= 0 || !NavIndicator.IsLoaded)
+        {
+            Motion.StopSlide(NavIndicator, new System.Numerics.Vector3(0, navIndicatorY, 0));
+            NavIndicator.Opacity = 0;
+            navIndicatorPlaced = false;
+            return;
+        }
+        float y;
+        try { y = (float)(navCurrent.TransformToVisual(NavItems).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + (navCurrent.ActualHeight - NavIndicator.Height) / 2); }
+        catch (ArgumentException) { return; }
+        var fromY = navIndicatorY;
+        navIndicatorY = y;
+        if (animate && navIndicatorPlaced && SystemUi.AnimationsEnabled) Motion.SlideY(NavIndicator, fromY, y, TimeSpan.FromMilliseconds(160));
+        else Motion.StopSlide(NavIndicator, new System.Numerics.Vector3(0, y, 0));
+        NavIndicator.Opacity = 1;
+        navIndicatorPlaced = true;
+    }
     // Two dark themes, or two light ones, still count as a change: the key carries the theme's id as well as the kind Windows reports.
     private void UpdateThemeChrome()
     {
@@ -633,7 +734,8 @@ public sealed partial class MainWindow : Window
             navMuted = BrushCache.Of(theme.TextMuted);
             navAccent = BrushCache.Of(theme.Accent);
         }
-        UpdateNavSelection();
+        RestyleNav();
+        WindowSurface.SetDarkFrame(hwnd, !theme.IsLight);
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Colors.Transparent;
         bar.ButtonForegroundColor = ThemeEngine.ToColor(theme.TextPrimary);
@@ -669,35 +771,44 @@ public sealed partial class MainWindow : Window
     {
         ShowPage(Page.Cleanup);
         // The first visit scans straight away; it takes a fraction of a second and fills in as results arrive.
-        if (!cleanup.Scanned && !cleanup.Busy) _ = cleanup.ScanAsync();
+        AfterClick(() => { if (!cleanup.Scanned && !cleanup.Busy) _ = cleanup.ScanAsync(); });
     }
     private void PathsClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Paths);
         // Also after a package was installed, updated or removed: a new Python or Node is on the disk, and may not be in PATH.
-        if ((!paths.Loaded || paths.NeedsRefresh) && !paths.Busy) _ = paths.RefreshAsync();
+        AfterClick(() => { if ((!paths.Loaded || paths.NeedsRefresh) && !paths.Busy) _ = paths.RefreshAsync(); });
     }
 
     private void RepairClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Repair);
         // Reading the installed-programs list takes well under a second, so the first visit scans at once.
-        repair.RefreshHistory();
-        if (!repair.Scanned && !repair.Busy) _ = repair.ScanAsync();
+        AfterClick(() =>
+        {
+            repair.RefreshHistory();
+            if (!repair.Scanned && !repair.Busy) _ = repair.ScanAsync();
+        });
     }
 
     private void StartupClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Startup);
-        startup.RefreshChanges();
-        if (!startup.Scanned && !startup.Busy) _ = startup.ScanAsync();
+        AfterClick(() =>
+        {
+            startup.RefreshChanges();
+            if (!startup.Scanned && !startup.Busy) _ = startup.ScanAsync();
+        });
     }
 
     private void QuietClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Quiet);
-        quiet.RefreshChanges();
-        if (!quiet.Scanned && !quiet.Busy) _ = quiet.ScanAsync();
+        AfterClick(() =>
+        {
+            quiet.RefreshChanges();
+            if (!quiet.Scanned && !quiet.Busy) _ = quiet.ScanAsync();
+        });
     }
 
     private void FixesClick(object sender, RoutedEventArgs e) => ShowPage(Page.Fixes);
@@ -705,13 +816,13 @@ public sealed partial class MainWindow : Window
     private void UnstickClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Unstick);
-        _ = unstick.LoadAsync();
+        AfterClick(() => _ = unstick.LoadAsync());
     }
 
     private void CrashesClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Crashes);
-        _ = OpenCrashesAsync();
+        AfterClick(() => _ = OpenCrashesAsync());
     }
 
     private async Task OpenCrashesAsync()
@@ -747,13 +858,19 @@ public sealed partial class MainWindow : Window
     private void OverviewTabChecked(object sender, RoutedEventArgs e)
     {
         // The initially checked tab can fire while InitializeComponent is still building the content.
-        if (ManagersSection is null || TerminalScroll is null || HealthPage is null || OverviewRefresh is null || OverviewHeader is null) return;
-        if (sender is not RadioButton { Tag: string tab }) return;
+        if (ManagersSection is null || TerminalScroll is null || OverviewRefresh is null || OverviewHeader is null) return;
+        if (sender is not RadioButton { Tag: string tab } radio) return;
         ShowOverviewInfo(tab);
+        // System info is built the first time its tab opens; until then there is nothing to hide.
+        UIElement shown = tab switch { "Terminal" => TerminalScroll, "Health" => BuildHealth(), _ => ManagersSection };
+        if (!ReferenceEquals(ManagersSection, shown)) Motion.Stop(ManagersSection);
+        if (!ReferenceEquals(TerminalScroll, shown)) Motion.Stop(TerminalScroll);
+        if (healthPage is not null && !ReferenceEquals(healthPage, shown)) Motion.Stop(healthPage);
         ManagersSection.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
         TerminalScroll.Visibility = tab == "Terminal" ? Visibility.Visible : Visibility.Collapsed;
-        HealthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;
-        OverviewRefresh.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
+        if (healthPage is not null) healthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;
+        var direction = Motion.DirectionOf(radio);
+        if (initialized && shown is FrameworkElement { IsLoaded: true }) Motion.RevealTab(shown, direction);
         // The first time Health opens it reads this PC; after that it shows what was read until Refresh. Nothing reads on a timer.
         if (tab == "Health") { health.ShowDevices(); Run(health.EnsureLoadedAsync, "reading this PC's details"); }
         if (tab == "Terminal" && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
@@ -762,7 +879,7 @@ public sealed partial class MainWindow : Window
     private void LabClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Lab);
-        _ = lab.LoadAsync();
+        AfterClick(() => _ = lab.LoadAsync());
     }
 
     private void TuneClick(object sender, RoutedEventArgs e) => OpenTune();
@@ -770,18 +887,24 @@ public sealed partial class MainWindow : Window
     private void OpenTune()
     {
         ShowPage(Page.Tune);
-        tune.RefreshChanges();
         // Reading a few dozen registry values is instant, so the first visit scans at once.
-        if (!tune.Scanned && !tune.Busy) _ = tune.ScanAsync();
+        AfterClick(() =>
+        {
+            tune.RefreshChanges();
+            if (!tune.Scanned && !tune.Busy) _ = tune.ScanAsync();
+        });
     }
 
     private void DebloatClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Debloat);
-        debloat.RefreshRemoved();
         // An app can be uninstalled from Start or Settings while this page sits in the background, so every visit reads the PC again.
         // The first visit shows a loading screen; after that the list is updated in place, without losing the person's place or ticks.
-        if (!debloat.Busy) _ = debloat.ScanAsync();
+        AfterClick(() =>
+        {
+            debloat.RefreshRemoved();
+            if (!debloat.Busy) _ = debloat.ScanAsync();
+        });
     }
 
     private async Task<string?> PickFolderAsync()
