@@ -1,12 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-   <!-- The tab count chip is a faint wash of the opposite ink, so it reads on the track, on a hovered tab and on the accented open tab in every palette. -->
-   <ResourceDictionary.ThemeDictionaries>
-    <ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="HeaderCountBrush" Color="#1FFFFFFF" /></ResourceDictionary>
-    <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="HeaderCountBrush" Color="#14000000" /></ResourceDictionary>
-   </ResourceDictionary.ThemeDictionaries>
-
    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
 
    <Style x:Key="RowContainer" TargetType="ListViewItem">

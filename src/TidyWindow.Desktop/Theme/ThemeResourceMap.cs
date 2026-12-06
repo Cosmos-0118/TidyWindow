@@ -55,6 +55,7 @@ internal static class ThemeResourceMap
         Brush(t.Violet, "VioletBrush"); Brush(t.VioletSoft, "VioletSoftBrush");
         Brush(t.ScrollThumb, "ScrollThumbBrush");
         Brush(t.ScrollThumbHover, "ScrollThumbHoverBrush");
+        Brush(t.HeaderCount, "HeaderCountBrush");
         Colour(t.LoadingTint, "LoadingTintColor");
         Colour(t.LoadingFallback, "LoadingFallbackColor");
         Colour(t.LoadingAccentStart, "LoadingAccentStart");

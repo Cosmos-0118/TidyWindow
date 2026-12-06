@@ -74,6 +74,9 @@ internal sealed record AppTheme
     public ThemeColor LoadingTint => Canvas;
     public ThemeColor LoadingFallback => Canvas.WithAlpha(0xE6);
 
+    /// <summary>The tab count chip in page headers: a faint wash of the theme's own ink, so it reads on the track, on a hovered tab and on the accented open tab.</summary>
+    public ThemeColor HeaderCount => TextPrimary.WithAlpha(IsLight ? (byte)0x14 : (byte)0x1F);
+
     /// <summary>The colours that must read as text on both <see cref="Canvas"/> and <see cref="Panel"/>.</summary>
     internal const double TextContrast = 4.5;
 
