@@ -13,11 +13,11 @@ public sealed class DevicesTabTests
     private static string[] Services(FixItem item, FixStepKind kind) => item.Steps.Where(x => x.Kind == kind).Select(x => x.Service).ToArray();
 
     [Fact]
-    public void TheDevicesTabHasTenFixesAndNoneUsesNetExe()
+    public void TheDevicesTabHasElevenFixesAndNoneUsesNetExe()
     {
         var devices = FixCatalog.Load().Where(x => x.Group == FixGroup.Devices).ToList();
         Assert.Equal(
-            ["find-problem-devices", "fix-printing", "fix-usb-dropouts", "rescan-devices", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"],
+            ["diagnose-audio", "find-problem-devices", "fix-printing", "fix-usb-dropouts", "rescan-devices", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"],
             devices.Select(x => x.Id).Order().ToArray());
         // net.exe ends with 2 both for "already in that state" and for "could not be controlled", which hid a service that never stopped.
         Assert.All(devices, x => Assert.DoesNotContain(x.Steps, s => s.File.Equals("net.exe", StringComparison.OrdinalIgnoreCase)));
@@ -94,7 +94,7 @@ public sealed class DevicesTabTests
         foreach (var kind in new[] { "'USB'", "'Bluetooth'", "'Camera'", "'MEDIA'", "'HIDClass'" }) Assert.Contains(kind, script);
         // Display, disk, storage, system, processor and network devices are never switched off here: a wrong one blanks the screen or drops the drive Windows runs from.
         foreach (var never in new[] { "'Display'", "'DiskDrive'", "'SCSIAdapter'", "'HDC'", "'System'", "'Processor'", "'Volume'", "'Net'", "'Computer'" }) Assert.DoesNotContain(never, script);
-        Assert.Contains("$codes = 10, 31, 39, 41, 43", script);
+        Assert.Contains("$codes = 10, 31, 37, 39, 41, 43, 47", script);
         // A device that was switched off on purpose is left as it is unless the option is ticked.
         Assert.Contains("$code -eq 22", script);
         Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Args.LastOrDefault()?.Contains("Enable-PnpDevice") == true && x.Title.StartsWith("Switch on", StringComparison.Ordinal));
@@ -106,7 +106,7 @@ public sealed class DevicesTabTests
     public void ADeviceThatIsSwitchedOffForARestartIsAlwaysSwitchedBackOn()
     {
         // The enable is in a finally block, and the step runs to the end once started, so stopping the fix can never leave a device off.
-        foreach (var id in new[] { "reset-problem-devices", "fix-usb-dropouts", "restart-bluetooth", "restart-camera" })
+        foreach (var id in new[] { "reset-problem-devices", "fix-usb-dropouts", "restart-bluetooth", "restart-camera", "restart-audio", "refresh-network" })
             foreach (var step in Fix(id).Steps.Where(x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice")))
             {
                 var script = Script(step);
@@ -120,7 +120,7 @@ public sealed class DevicesTabTests
     public void OnlyTheDeviceRestartingFixesMayDisableADevice()
     {
         var users = FixCatalog.Load().Where(x => x.Steps.Any(s => s.File == "powershell.exe" && Script(s).Contains("Disable-PnpDevice"))).Select(x => x.Id).Order().ToArray();
-        Assert.Equal(["fix-usb-dropouts", "reset-problem-devices", "restart-bluetooth", "restart-camera"], users);
+        Assert.Equal(["fix-usb-dropouts", "refresh-network", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera"], users);
         // And none of them can do it as the current user.
         Assert.All(users, id => Assert.Equal(FixScope.Machine, Fix(id).Scope));
     }
@@ -143,13 +143,16 @@ public sealed class DevicesTabTests
     {
         var item = Fix("restart-bluetooth");
         Assert.Empty(FixPlan.DefaultOptions(item));
-        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.File == "powershell.exe");
-        var script = Script(FixPlan.Build(item, ["adapter"]).Single(x => x.File == "powershell.exe"));
+        // Without the option nothing is switched off: the only PowerShell that runs is the read-only check at the end.
+        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice"));
+        var script = Script(FixPlan.Build(item, ["adapter"]).Single(x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice")));
         // BTH* instances are the paired devices (BTHENUM, BTHLE); only the radio itself is restarted.
         Assert.Contains("-notlike 'BTH*'", script);
         Assert.Contains("$_.Class -eq 'Bluetooth'", script);
-        var steps = FixPlan.Build(item, ["adapter"]);
-        Assert.True(Array.FindIndex(steps.ToArray(), x => x.File == "powershell.exe") < Array.FindIndex(steps.ToArray(), x => x.Kind == FixStepKind.StartService));
+        // A radio that is switched off (code 22) is switched on instead of failing on a device that is already off.
+        Assert.Contains("-eq 22", script);
+        var steps = FixPlan.Build(item, ["adapter"]).ToArray();
+        Assert.True(Array.FindIndex(steps, x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice")) < Array.FindIndex(steps, x => x.Kind == FixStepKind.StartService));
     }
 
     [Fact]
@@ -159,12 +162,16 @@ public sealed class DevicesTabTests
         var plain = FixPlan.Build(item, []);
         Assert.DoesNotContain(plain, x => x.Service is "BTAGService" or "BthAvctpSvc" or "bthserv");
         Assert.Equal(["audiosrv", "AudioEndpointBuilder"], plain.Where(x => x.Kind == FixStepKind.StopService).Select(x => x.Service).ToArray());
-        Assert.Equal(["AudioEndpointBuilder", "audiosrv"], plain.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
+        // The Multimedia Class Scheduler is only ever started, never stopped.
+        Assert.Equal(["AudioEndpointBuilder", "audiosrv", "MMCSS"], plain.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
         var bluetooth = FixPlan.Build(item, ["bluetooth"]);
         Assert.Contains(bluetooth, x => x.Service == "BTAGService" && x.Kind == FixStepKind.StopService);
         Assert.Contains(bluetooth, x => x.Service == "BthAvctpSvc" && x.Kind == FixStepKind.StartService);
         Assert.Contains(plain, x => x.File == "pnputil.exe" && x.Optional);
-        Assert.Equal("pnputil.exe", plain[^1].File);
+        // The rescan comes before the check that reports what Windows sees afterwards.
+        Assert.True(Array.FindIndex(plain.ToArray(), x => x.File == "pnputil.exe") < plain.Count - 1);
+        Assert.True(plain[^1].Optional);
+        Assert.Contains(1, plain[^1].Warn);
     }
 
     [Fact]

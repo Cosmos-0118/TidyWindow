@@ -13,10 +13,10 @@ public sealed class NetworkTabTests
     private const string InternetSettings = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
     [Fact]
-    public void TheNetworkTabHasSevenFixes()
+    public void TheNetworkTabHasNineFixes()
     {
         Assert.Equal(
-            ["clear-network-shares", "clear-proxy", "fix-network-discovery", "refresh-network", "repair-tcp-settings", "reset-network", "restart-wifi-services"],
+            ["clear-network-shares", "clear-proxy", "diagnose-network", "fix-network-discovery", "refresh-network", "repair-tcp-settings", "reset-dns", "reset-network", "restart-wifi-services"],
             FixCatalog.Load().Where(x => x.Group == FixGroup.Network).Select(x => x.Id).Order().ToArray());
     }
 
@@ -38,8 +38,10 @@ public sealed class NetworkTabTests
         var script = Script(Fix("refresh-network").Steps.Single(x => x.When == "adapters"));
         Assert.Contains("-Physical", script);
         Assert.Contains("'Disconnected'", script);
-        // A switched-off adapter is not switched on by a refresh, and one that fails does not hide the others.
-        Assert.DoesNotContain("'Disabled'", script);
+        // A switched-off adapter is not restarted (and not switched on unless the option is ticked), but it is named so nobody wonders why; one that fails does not hide the others.
+        Assert.Contains("$_.Status -eq 'Up' -or $_.Status -eq 'Disconnected'", script);
+        Assert.Contains("is switched off, so it was not restarted", script);
+        Assert.DoesNotContain("Enable-NetAdapter", script);
         Assert.Contains("catch", script);
         Assert.Contains("did not reconnect", script);
     }
@@ -136,7 +138,7 @@ public sealed class NetworkTabTests
         Assert.Equal(["fdPHost", "FDResPub", "SSDPSRV", "upnphost"], Names(FixStepKind.StartService));
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
         // The two device services are an option, and a Disabled one is a warning, not a failure of the whole fix.
-        foreach (var step in steps.Where(x => x.Service is "SSDPSRV" or "upnphost")) Assert.Equal("devices", step.When);
+        foreach (var step in steps.Where(x => x.Kind is FixStepKind.StopService or FixStepKind.StartService && x.Service is "SSDPSRV" or "upnphost")) Assert.Equal("devices", step.When);
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService && x.Service is "SSDPSRV" or "upnphost"), x => Assert.Contains(FixSupport.ServiceDisabled, x.Warn));
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService && x.Service is "fdPHost" or "FDResPub"), x => Assert.DoesNotContain(FixSupport.ServiceDisabled, x.Warn));
     }
@@ -161,17 +163,14 @@ public sealed class NetworkTabTests
     }
 
     [Fact]
-    public void OnlyTheDiscoveryFixMayChangeAStartupTypeAndOnlyToManualWhenAsked()
+    public void TheDiscoveryFixTurnsServicesOnOnlyWhenAskedAndOnlyToManual()
     {
-        var steps = FixCatalog.Load().SelectMany(x => x.Steps.Select(s => (Item: x.Id, Step: s))).Where(x => x.Step.File == "powershell.exe" && Script(x.Step).Contains("Set-Service")).ToList();
-        var only = Assert.Single(steps);
-        Assert.Equal("fix-network-discovery", only.Item);
-        Assert.Equal("enable", only.Step.When);
-        Assert.Contains("-StartupType Manual", Script(only.Step));
-        Assert.DoesNotContain("Automatic", Script(only.Step));
-        Assert.Contains("'Disabled'", Script(only.Step));
-        // Only the four discovery services are named, by a fixed list.
-        Assert.Contains("'fdPHost', 'FDResPub', 'SSDPSRV', 'upnphost'", Script(only.Step));
+        // No catalog PowerShell changes a startup type any more: the one step kind that does is checked by the guard (see DeepFixesTests).
+        Assert.DoesNotContain(FixCatalog.Load().SelectMany(x => x.Steps), x => x.File == "powershell.exe" && Script(x).Contains("Set-Service"));
+        var turnOn = Fix("fix-network-discovery").Steps.Where(x => x.Kind == FixStepKind.EnableService).ToList();
+        // Only the four discovery services are named, and Windows ships each of them as Manual.
+        Assert.Equal(["fdPHost", "FDResPub", "SSDPSRV", "upnphost"], turnOn.Select(x => x.Service).ToArray());
+        Assert.All(turnOn, x => { Assert.Equal("enable", x.When); Assert.Equal("Manual", FixGuard.DefaultStartupType(x.Service)); });
     }
 
     [Fact]
@@ -189,12 +188,13 @@ public sealed class NetworkTabTests
     {
         var steps = Fix("restart-wifi-services").Steps;
         Assert.Equal(["WlanSvc", "NlaSvc"], steps.Where(x => x.Kind == FixStepKind.StopService).Select(x => x.Service).ToArray());
-        Assert.Equal(["NlaSvc", "WlanSvc"], steps.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
+        // The Windows Connection Manager is only started, never stopped, and before WLAN AutoConfig, which depends on it.
+        Assert.Equal(["NlaSvc", "Wcmsvc", "WlanSvc"], steps.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
         // The Network List Service is not restarted: Tailscale and other VPN services depend on it, and stopping it would stop them with nothing to start them again.
         Assert.False(FixGuard.AllowsService("netprofm"));
         Assert.DoesNotContain(steps, x => x.Service == "netprofm");
-        Assert.Contains("Internet", Script(steps.First(x => x.File == "powershell.exe")));
+        Assert.Contains("Internet", Script(steps.Single(x => x.Title.StartsWith("Wait for the connection", StringComparison.Ordinal))));
     }
 
     [Fact]
@@ -240,9 +240,9 @@ public sealed class NetworkTabTests
     [Fact]
     public void EveryNetworkFixThatNeedsAdministratorRightsIsAWholePcFix()
     {
-        foreach (var id in new[] { "refresh-network", "reset-network", "fix-network-discovery", "restart-wifi-services", "repair-tcp-settings" })
+        foreach (var id in new[] { "refresh-network", "reset-network", "reset-dns", "fix-network-discovery", "restart-wifi-services", "repair-tcp-settings" })
             Assert.Equal(FixScope.Machine, Fix(id).Scope);
-        foreach (var id in new[] { "clear-proxy", "clear-network-shares" })
+        foreach (var id in new[] { "clear-proxy", "clear-network-shares", "diagnose-network" })
             Assert.Equal(FixScope.User, Fix(id).Scope);
     }
 }
