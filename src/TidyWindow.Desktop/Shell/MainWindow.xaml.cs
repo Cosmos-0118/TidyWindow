@@ -74,7 +74,8 @@ public sealed partial class MainWindow : Window
         var uninstallHost = new WindowsUninstallHost();
         var uninstallRecovery = new UninstallRecovery(installSystem, uninstallHost, runner, repairService) { AllowDownload = true };
         // An update tries the app's own updater first (Visual Studio, Microsoft 365, Edge, Chrome), then WinGet, then recovers from what WinGet reports; its log is read after an elevated run.
-        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost));
+        // When the vendor has replaced an installer before WinGet's catalog caught up, the installer is run directly only if Windows vouches for it and its signer is the installed app's.
+        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost), new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner), updateRecovery);
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.

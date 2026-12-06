@@ -14,18 +14,20 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
     public async Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // Either way the program is started by the shell, so its output cannot be captured.
+        var shell = command.Elevate || command.ShellExecute;
         var start = new ProcessStartInfo(command.FileName)
         {
-            UseShellExecute = command.Elevate,
-            CreateNoWindow = !command.Elevate,
-            RedirectStandardOutput = !command.Elevate,
-            RedirectStandardError = !command.Elevate,
-            // A program's starting folder is on its DLL search path, so a program that runs as administrator must not start in a folder this account can write to.
-            WorkingDirectory = command.Elevate ? Environment.SystemDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            UseShellExecute = shell,
+            CreateNoWindow = !shell,
+            RedirectStandardOutput = !shell,
+            RedirectStandardError = !shell,
+            // A program's starting folder is on its DLL search path, so a program that runs as administrator (or that may ask Windows for it) must not start in a folder this account can write to.
+            WorkingDirectory = shell ? Environment.SystemDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
         foreach (var argument in command.Arguments) start.ArgumentList.Add(argument);
         if (command.Elevate) start.Verb = "runas";
-        else
+        else if (!shell)
         {
             start.StandardOutputEncoding = Encoding.UTF8;
             start.StandardErrorEncoding = Encoding.UTF8;
@@ -51,7 +53,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
         // Drain both pipes concurrently, but bound retained output independently of CLI verbosity.
         using var drain = new CancellationTokenSource();
         var output = new Capture(); var error = new Capture();
-        var reading = command.Elevate ? Task.CompletedTask : Task.WhenAll(
+        var reading = shell ? Task.CompletedTask : Task.WhenAll(
             ReadBoundedAsync(process.StandardOutput.BaseStream, command, CommandOutputKind.Output, output, drain.Token),
             ReadBoundedAsync(process.StandardError.BaseStream, command, CommandOutputKind.Error, error, drain.Token));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -79,6 +81,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
     {
         // Windows gives a non-administrator no right to end a program it started through the permission prompt, so asking would only fail.
         if (command.Elevate) return !process.HasExited;
+        // A shell-started installer may have asked Windows for administrator rights itself (its manifest); ending it then is refused, which counts as left running.
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         // It ended by itself in the meantime, which is what was wanted.
         catch (InvalidOperationException) { return false; }

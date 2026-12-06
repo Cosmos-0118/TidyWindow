@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.Versioning;
 using TidyWindow.Next.Core;
 using Xunit;
@@ -588,5 +589,264 @@ public sealed class UpdateRecoveryTests : IDisposable
         runner.Version = "0.1.13";
         var stable = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
         Assert.Equal("0.1.14", stable.AvailableVersion);
+    }
+
+    // ---- A vendor's installer run directly when WinGet's catalog is behind (SignedInstallerUpdate) ----
+
+    private const string AidaUrl = "https://download.aida64.com/aida64extreme850.exe";
+    private const string Declined = "Administrator permission was declined. Nothing was started.";
+
+    private sealed record SignedOptions
+    {
+        public string Type { get; init; } = "inno";
+        public string Url { get; init; } = AidaUrl;
+        public (InstallerSignature, string) Installed { get; init; } = (InstallerSignature.Valid, "FinalWire Kft.");
+        public (InstallerSignature, string) Downloaded { get; init; } = (InstallerSignature.Valid, "FinalWire Kft.");
+        public string Details { get; init; } = "AIDA64 Extreme FinalWire Ltd. AIDA64 Setup";
+        public string Publisher { get; init; } = "FinalWire Ltd.";
+        public bool Admin { get; init; }
+        public Func<HttpRequestMessage, HttpResponseMessage>? Respond { get; init; }
+        public Func<CommandSpec, CommandResult>? Install { get; init; }
+    }
+
+    private sealed class FakeHttp(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    private sealed class Signed
+    {
+        public required Winget Runner { get; init; }
+        public required UpdateRecovery Recovery { get; init; }
+        public required FakeHttp Http { get; init; }
+        public required string TempRoot { get; init; }
+        public List<CommandSpec> Installs { get; } = [];
+        public string? Run;
+        public bool HeldDuringVerify, HeldDuringRun, DetailsRead;
+        public bool TempClean => !Directory.Exists(TempRoot) || Directory.GetFileSystemEntries(TempRoot).Length == 0;
+    }
+
+    /// <summary>True when nothing can write to, rename or delete the file: the hold the installer is checked and run under.</summary>
+    private static bool Held(string path)
+    {
+        try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite); return false; } catch (IOException) { }
+        try { File.Delete(path); return false; } catch (IOException) { }
+        try { File.Move(path, path + ".moved"); return false; } catch (IOException) { }
+        return File.Exists(path);
+    }
+
+    private Signed Arrange(SignedOptions o)
+    {
+        var install = Path.Combine(folder, "AIDA64 Extreme");
+        Directory.CreateDirectory(install);
+        File.WriteAllBytes(Path.Combine(install, "aida64.exe"), [1]);
+        File.WriteAllBytes(Path.Combine(install, "unins000.exe"), [1]);
+        const string key = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AIDA64 Extreme_is1";
+        var pc = new FakePc { Folders = { install }, Programs = [new UninstallEntry(key, "AIDA64 Extreme", "1.0.0.0", o.Publisher, "", "", install, Path.Combine(install, "aida64.exe"), false, false, false, false)] };
+        var http = new FakeHttp(o.Respond ?? (_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) }));
+        var state = (Signed?)null;
+        Winget? runner = null;
+        runner = new Winget((_, _) => new(unchecked((int)0x8A150011), "Installer hash does not match", "")) { Id = Aida.Id, Name = Aida.Name };
+        runner.Other = c =>
+        {
+            if (c.FileName == "winget.exe")
+                return c.Arguments.Count > 0 && c.Arguments[0] == "show"
+                    ? new CommandResult(0, $"Found AIDA64 Extreme [FinalWire.AIDA64.Extreme]\nVersion: 8.50.8100\nInstaller:\n  Installer Type: {o.Type}\n  Installer Locale: en-US\n  Installer Url: {o.Url}\n  Installer SHA256: ABCD\n", "")
+                    : null;
+            state!.Installs.Add(c);
+            state.Run = c.ShellExecute ? c.FileName : c.Arguments[1];
+            state.HeldDuringRun = Held(state.Run);
+            return (o.Install ?? (_ => runner!.Done()))(c);
+        };
+        var host = new Host { IsAdministrator = o.Admin };
+        (InstallerSignature, string) Verify(string path)
+        {
+            if (Path.GetFileName(path) == "aida64.exe") return o.Installed;
+            state!.HeldDuringVerify = Held(path);
+            return o.Downloaded;
+        }
+        var update = new SignedInstallerUpdate(pc, host, runner, new Locator())
+        {
+            TempRoot = Path.Combine(folder, "downloads"), Handler = () => http, Verify = Verify,
+            Details = _ => { state!.DetailsRead = true; return o.Details; }
+        };
+        var recovery = new UpdateRecovery(pc, host, runner, new Diag(), null, update) { Delay = (_, _) => Task.CompletedTask, PackageFolder = _ => null };
+        return state = new Signed { Runner = runner, Recovery = recovery, Http = http, TempRoot = update.TempRoot };
+    }
+
+    private async Task<(Signed State, PackageActionResult Result)> UpdateAsync(SignedOptions o)
+    {
+        var state = Arrange(o);
+        var result = await Service(state.Runner, state.Recovery).RunAsync(Ready(), Aida, PackageAction.Update);
+        return (state, result);
+    }
+
+    private async Task<Signed> RefusedAsync(SignedOptions o, string reason)
+    {
+        var (state, result) = await UpdateAsync(o);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Empty(state.Installs);
+        Assert.Equal(2, state.Runner.Upgrades.Count());
+        Assert.DoesNotContain(state.Runner.Commands, x => x.Arguments.Contains("--ignore-security-hash"));
+        Assert.Contains("Did not run the downloaded installer directly", result.Detail);
+        Assert.Contains(reason, result.Detail);
+        Assert.Contains("does not turn off WinGet’s checksum check", result.Detail);
+        Assert.True(state.TempClean);
+        return state;
+    }
+
+    [Fact]
+    public async Task AChangedInstallerSignedByTheInstalledAppsPublisherIsRunDirectlyWhileHeldAndThenCleanedUp()
+    {
+        var (state, result) = await UpdateAsync(new());
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        // WinGet is asked twice (the refresh retry and the original), never a third time, and never with the hash check off.
+        Assert.Equal(2, state.Runner.Upgrades.Count());
+        Assert.DoesNotContain(state.Runner.Commands, x => x.Arguments.Contains("--ignore-security-hash"));
+        Assert.Equal([new Uri(AidaUrl)], state.Http.Requests);
+        var install = Assert.Single(state.Installs);
+        Assert.EndsWith("aida64extreme850.exe", install.FileName);
+        Assert.True(install.ShellExecute);
+        Assert.False(install.Elevate);
+        Assert.Equal(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], install.Arguments);
+        Assert.True(state.HeldDuringVerify);
+        Assert.True(state.HeldDuringRun);
+        Assert.True(state.DetailsRead);
+        Assert.False(File.Exists(state.Run));
+        Assert.True(state.TempClean);
+        Assert.Contains("Downloaded the installer directly, verified its FinalWire Kft. signature matches the installed app, and ran it (Inno Setup)", result.Detail);
+    }
+
+    [Fact]
+    public async Task ARedirectThatStaysOnHttpsIsFollowed()
+    {
+        var (state, result) = await UpdateAsync(new()
+        {
+            Respond = request => request.RequestUri!.Host == "download.aida64.com"
+                ? new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://cdn.example.com/aida64extreme850.exe") } }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) }
+        });
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal(2, state.Http.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("nullsoft", "/S")]
+    [InlineData("nsis", "/S")]
+    [InlineData("burn", "/quiet /norestart")]
+    [InlineData("wix", "/quiet /norestart")]
+    public async Task EachKnownInstallerKindIsRunWithItsOwnSilentSwitchesAndNothingElse(string type, string switches)
+    {
+        var (state, result) = await UpdateAsync(new() { Type = type });
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        var install = Assert.Single(state.Installs);
+        Assert.True(install.ShellExecute);
+        Assert.Equal(switches.Split(' '), install.Arguments);
+    }
+
+    [Fact]
+    public async Task AnInstallerThatIsNotServedOverHttpsIsNeverDownloaded()
+    {
+        var state = await RefusedAsync(new() { Url = "http://download.aida64.com/aida64extreme850.exe" }, "not HTTPS");
+        Assert.Empty(state.Http.Requests);
+    }
+
+    [Fact]
+    public async Task ARedirectToHttpStopsTheDownload()
+    {
+        var state = await RefusedAsync(new() { Respond = _ => new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("http://evil.example.com/aida64extreme850.exe") } } }, "not HTTPS");
+        Assert.Single(state.Http.Requests);
+    }
+
+    [Theory]
+    [InlineData(InstallerSignature.Unsigned, "is not signed")]
+    [InlineData(InstallerSignature.Revoked, "revoked")]
+    [InlineData(InstallerSignature.Invalid, "does not accept")]
+    [InlineData(InstallerSignature.Unchecked, "could not be checked for revocation")]
+    public async Task ADownloadWhoseSignatureWindowsDoesNotFullyVouchForIsNeverRun(InstallerSignature signature, string reason) =>
+        await RefusedAsync(new() { Downloaded = (signature, "") }, reason);
+
+    [Fact]
+    public async Task ADownloadSignedBySomeoneElseThanTheInstalledAppIsNeverRun() =>
+        await RefusedAsync(new() { Downloaded = (InstallerSignature.Valid, "Other Corp") }, "signed by Other Corp, but the installed AIDA64 Extreme is signed by FinalWire Kft.");
+
+    [Fact]
+    public async Task ADownloadNotSignedByThePublisherTheAppsRecordNamesIsNeverRun() =>
+        await RefusedAsync(new() { Publisher = "Other Corp" }, "not by Other Corp, which the installed app’s record names as its publisher");
+
+    [Fact]
+    public async Task AnInstalledAppThatIsNotSignedGivesNothingToCompareWithAndNothingIsDownloaded()
+    {
+        var state = await RefusedAsync(new() { Installed = (InstallerSignature.Unsigned, "") }, "no verified publisher to compare the download with");
+        Assert.Empty(state.Http.Requests);
+    }
+
+    [Fact]
+    public async Task AnInstallerThatDoesNotNameTheAppIsNeverRunEvenWhenTheSameCompanySignedIt() =>
+        await RefusedAsync(new() { Details = "Some Other Product FinalWire Setup" }, "do not name AIDA64 Extreme");
+
+    [Fact]
+    public async Task AnInstallerKindWithNoKnownSilentSwitchesIsNeverGuessedAt()
+    {
+        var state = await RefusedAsync(new() { Type = "exe" }, "has no silent switches TidyWindow knows for certain");
+        Assert.Empty(state.Http.Requests);
+    }
+
+    [Fact]
+    public async Task APermissionPromptThatIsDeclinedEndsTheUpdateWithoutAskingAgain()
+    {
+        var (state, result) = await UpdateAsync(new() { Install = _ => new(-1, "", Declined) });
+        Assert.NotEqual(ActionOutcome.Completed, result.Outcome);
+        Assert.Single(state.Installs);
+        Assert.Equal(2, state.Runner.Upgrades.Count());
+        Assert.DoesNotContain(state.Runner.Commands, x => x.Arguments.Contains("--ignore-security-hash"));
+        Assert.Contains("Did not run the downloaded installer directly: Administrator permission was declined", result.Detail);
+        Assert.True(state.TempClean);
+    }
+
+    [Fact]
+    public async Task AWindowsInstallerPackageIsCheckedBySignatureAloneAndRunThroughMsiexec()
+    {
+        var (state, result) = await UpdateAsync(new() { Type = "msi", Url = "https://download.aida64.com/aida64extreme850.msi", Details = "" });
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.False(state.DetailsRead);
+        var install = Assert.Single(state.Installs);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), install.FileName);
+        Assert.Equal(["/i", state.Run!, "/qn", "/norestart", "REBOOT=ReallySuppress"], install.Arguments);
+        Assert.EndsWith(".msi", state.Run);
+        Assert.False(install.ShellExecute);
+        // An app installed for the whole PC is updated with administrator rights when TidyWindow has none; the package is held while it runs.
+        Assert.True(install.Elevate);
+        Assert.True(state.HeldDuringVerify);
+        Assert.True(state.HeldDuringRun);
+        Assert.True(state.TempClean);
+        Assert.Contains("Windows Installer package", result.Detail);
+    }
+
+    [Fact]
+    public void AFileHeldWithReadSharingCanStillHaveItsSignatureAndVersionDetailsRead()
+    {
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, "held.dll");
+        File.Copy(typeof(UpdateRecoveryTests).Assembly.Location, copy);
+        var before = InstallerTrust.Verify(copy);
+        var product = System.Diagnostics.FileVersionInfo.GetVersionInfo(copy).ProductName;
+        Assert.False(string.IsNullOrEmpty(product));
+        using var hold = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Assert.True(Held(copy));
+        Assert.Equal(before, InstallerTrust.Verify(copy));
+        Assert.Equal(product, System.Diagnostics.FileVersionInfo.GetVersionInfo(copy).ProductName);
+    }
+
+    [Fact]
+    public async Task AWindowsInstallerPackageIsNotElevatedWhenTidyWindowAlreadyHasAdministratorRights()
+    {
+        var (state, _) = await UpdateAsync(new() { Type = "msi", Url = "https://download.aida64.com/aida64extreme850.msi", Admin = true });
+        Assert.False(Assert.Single(state.Installs).Elevate);
     }
 }

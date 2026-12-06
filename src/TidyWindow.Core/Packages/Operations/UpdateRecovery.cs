@@ -14,7 +14,7 @@ public sealed record UpdateLadderResult(CommandResult Result, IReadOnlyList<stri
 /// vendor changed the installer after WinGet recorded its checksum, or the installer needs its own window. Each remedy is tried at most once and only when the failure points to it.
 /// Nothing here runs before the first failure, and nothing here ever switches off WinGet's checksum check.
 /// </summary>
-public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null)
+public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null, SignedInstallerUpdate? signedUpdate = null)
 {
     /// <summary>How a retried WinGet command differs from the first one.</summary>
     public sealed record Variant(bool Elevated = false, bool Interactive = false, bool Store = false);
@@ -57,6 +57,7 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
         if (app.Manager != ManagerKind.Winget) return new(result, trail);
         var variant = new Variant();
         var tried = new HashSet<string>();
+        var retriedAfterRefresh = false;
         var uninstall = new UninstallRecovery(system, host, runner);
 
         async Task<CommandResult> Again(string what)
@@ -131,6 +132,7 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
             }
 
             // 4. The vendor changed the installer after WinGet recorded its checksum. A refreshed catalog may already hold the new checksum; the check itself is never switched off.
+            // When the catalog still does not, the installer WinGet names may be run directly, but only if Windows vouches for it (see SignedInstallerUpdate).
             if (InstallFailure.HashMismatch(result))
             {
                 if (tried.Add("hash"))
@@ -138,7 +140,22 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
                     Say(progress, "The installer changed since WinGet recorded it. Refreshing WinGet’s catalog…");
                     var refreshed = await refreshSource().ConfigureAwait(false);
                     trail.Add($"Refreshed WinGet’s catalog (winget source update); it returned {refreshed.ExitCode}.");
-                    if (Succeeded(refreshed)) { result = await Again("Trying the update again with the refreshed catalog…").ConfigureAwait(false); continue; }
+                    if (Succeeded(refreshed)) { retriedAfterRefresh = true; result = await Again("Trying the update again with the refreshed catalog…").ConfigureAwait(false); continue; }
+                }
+                if (retriedAfterRefresh && signedUpdate is not null && OperatingSystem.IsWindows() && tried.Add("signed"))
+                {
+                    var signed = await signedUpdate.RunAsync(app, variant.Interactive, progress, token).ConfigureAwait(false);
+                    if (signed.Result is null) trail.Add($"Did not run the downloaded installer directly: {signed.Refusal}.");
+                    // A start that was refused (the permission prompt declined) ran nothing, so it is told as a refusal, and nothing is asked again.
+                    else if (NotStarted(signed.Result)) { trail.Add($"Did not run the downloaded installer directly: {signed.Result.Error.Trim().TrimEnd('.')}."); result = signed.Result; }
+                    else
+                    {
+                        trail.Add($"Downloaded the installer directly, verified its {signed.Signer} signature matches the installed app, and ran it ({signed.Engine}); it returned {signed.Result.ExitCode}.");
+                        result = signed.Result;
+                        if (Succeeded(result)) continue;
+                    }
+                    // Whatever it came to, WinGet is not run again: its checksum check is still what stops it.
+                    if (!InstallFailure.HashMismatch(result)) break;
                 }
                 trail.Add($"The vendor changed {app.Name}’s installer after WinGet recorded its checksum, and WinGet’s catalog does not have the new one yet. TidyWindow does not turn off WinGet’s checksum check. Update it from the app’s own updater or the vendor’s website.");
                 break;
