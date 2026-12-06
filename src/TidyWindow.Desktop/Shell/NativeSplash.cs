@@ -13,9 +13,9 @@ namespace TidyWindow.Next.Desktop;
 /// </summary>
 internal sealed class NativeSplash
 {
-    private static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(240), FadeOut = TimeSpan.FromMilliseconds(320);
+    private static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), FadeOut = TimeSpan.FromMilliseconds(180);
     // Long enough to read as a deliberate moment, short enough never to feel like waiting. A slow start simply lasts longer.
-    private static readonly TimeSpan MinimumVisible = TimeSpan.FromMilliseconds(650);
+    private static readonly TimeSpan MinimumVisible = TimeSpan.FromMilliseconds(240);
     // A splash that is never dismissed would cover the app for good, so it gives up on its own.
     private static readonly TimeSpan GiveUp = TimeSpan.FromSeconds(20);
 
@@ -44,8 +44,10 @@ internal sealed class NativeSplash
     /// <summary>Puts the given window just below the splash, so the splash stays in front of it without staying in front of everything else.</summary>
     public void KeepAbove(IntPtr window)
     {
-        if (!created.Wait(500) || handle == IntPtr.Zero) return;
-        SetWindowPos(window, handle, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+        if (window == IntPtr.Zero || !created.Wait(500)) return;
+        var splash = handle;
+        if (splash == IntPtr.Zero) return;
+        SetWindowPos(window, splash, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
     }
 
     private void Run()

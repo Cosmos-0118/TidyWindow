@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /><ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
    <!-- One row for each action: the symptom it is for, a button that runs it at once, and what it did the last time. The details open underneath. -->
    <DataTemplate x:Key="RowTemplate">
@@ -105,7 +104,7 @@
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: taskbar, copy paste, no sound, dns…" TextChanged="QueryChanged" AutomationProperties.Name="Search actions in all tabs" VerticalAlignment="Center" />
   </Grid>
 
-  <ScrollViewer Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+  <ScrollViewer x:Name="TabBody" Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Margin="0,0,0,12">
     <ItemsControl ItemsSource="{Binding Shown}" ItemTemplate="{StaticResource SectionTemplate}" IsTabStop="False" />
     <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,40" Spacing="10">

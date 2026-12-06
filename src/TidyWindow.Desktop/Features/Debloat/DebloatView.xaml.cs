@@ -21,7 +21,7 @@ public sealed partial class DebloatView : UserControl
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
-        if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<DebloatTab>(tag, out var next)) model.Tab = next;
+        if (Model is { } model && sender is RadioButton { Tag: string tag } radio && Enum.TryParse<DebloatTab>(tag, out var next)) { model.Tab = next; Motion.RevealTab(TabBody, radio); }
     }
 
     // Clicking anywhere on a row opens it, except on the controls that do their own thing.

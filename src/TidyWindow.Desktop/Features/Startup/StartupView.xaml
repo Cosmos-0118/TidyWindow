@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
 
    <!-- One row for every kind of startup item. The line shows what it is and the switch; everything else opens underneath. -->
@@ -118,7 +117,7 @@
    </Border>
   </Grid>
 
-  <Grid Grid.Row="3">
+  <Grid x:Name="TabBody" Grid.Row="3">
    <!-- Apps, Background and Protected share one list -->
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ListVisibility}">
     <Grid>

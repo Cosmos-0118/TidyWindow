@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
    <!-- The status banner is drawn once; each tone puts it on its own tinted card and sets the Foreground that the icon and text inherit. -->
    <DataTemplate x:Key="StatusContent">
     <Grid ColumnSpacing="12">

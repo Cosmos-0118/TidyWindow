@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
    <!-- A line of an opened row: a label in the colour of its kind, then the path. -->
    <DataTemplate x:Key="BlueLineTemplate">
     <Grid ColumnSpacing="10" Margin="0,2">

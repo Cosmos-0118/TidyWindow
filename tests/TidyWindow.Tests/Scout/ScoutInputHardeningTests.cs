@@ -102,6 +102,40 @@ public sealed class ScoutInputHardeningTests : IDisposable
     }
 
     [Fact]
+    public async Task NewsOfSomethingInsideAFolderThatThenMovedDoesNotEraseWhatMovedWithIt()
+    {
+        // Nothing is watched, so the changes below arrive in exactly the order a busy machine can deliver them: what was made inside the folder is reported after the
+        // folder has moved, and the move itself after that. (Racing real watcher events made this fail now and then on a slow CI runner.)
+        using var index = new ScoutFolderIndex(watch: false);
+        Assert.Empty((await index.SearchAsync(new("leaf", root), null, CancellationToken.None)).Entries);
+        var tree = Directory.CreateDirectory(Path.Combine(root, "tree", "deep")).FullName;
+        System.IO.File.WriteAllText(Path.Combine(tree, "leaf.txt"), "x");
+        index.Track(Path.Combine(root, "tree"));
+        Assert.Single((await index.SearchAsync(new("leaf", root), null, CancellationToken.None)).Entries);
+        Directory.Move(Path.Combine(root, "tree"), Path.Combine(root, "moved"));
+        index.Track(tree);
+        index.Track(Path.Combine(tree, "leaf.txt"));
+        // Under a folder that is no longer there, so these say nothing about removal: the move is still to come.
+        Assert.Single((await index.SearchAsync(new("leaf", root), null, CancellationToken.None)).Entries);
+        index.Track(Path.Combine(root, "moved"), Path.Combine(root, "tree"));
+        var found = await index.SearchAsync(new("leaf", root), null, CancellationToken.None);
+        Assert.Equal(Path.Combine(root, "moved", "deep", "leaf.txt"), Assert.Single(found.Entries).FullPath);
+        Assert.Null(found.Notice);
+    }
+
+    [Fact]
+    public async Task AnEntryDeletedFromAFolderThatStillExistsIsStillRemoved()
+    {
+        using var index = new ScoutFolderIndex();
+        Assert.Empty((await index.SearchAsync(new("leaf", root), null, CancellationToken.None)).Entries);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "tree")).FullName;
+        System.IO.File.WriteAllText(Path.Combine(folder, "leaf.txt"), "x");
+        Assert.Single((await Until(index, r => r.Entries.Count == 1)).Entries);
+        System.IO.File.Delete(Path.Combine(folder, "leaf.txt"));
+        Assert.Empty((await Until(index, r => r.Entries.Count == 0)).Entries);
+    }
+
+    [Fact]
     public async Task AFolderMovedBeforeTheIndexHasSeenItIsStillWalked()
     {
         using var index = new ScoutFolderIndex();

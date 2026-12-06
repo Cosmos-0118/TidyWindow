@@ -66,10 +66,16 @@ public sealed partial class RepairView : UserControl
     {
         if (UndoTab is null || QuarantineTab is null) return;
         ShowTabInfo(sender);
-        ProblemsTab.Visibility = ReferenceEquals(sender, ProblemsItem) ? Visibility.Visible : Visibility.Collapsed;
-        ProgramsTab.Visibility = ReferenceEquals(sender, ProgramsItem) ? Visibility.Visible : Visibility.Collapsed;
-        UndoTab.Visibility = ReferenceEquals(sender, UndoItem) ? Visibility.Visible : Visibility.Collapsed;
-        QuarantineTab.Visibility = ReferenceEquals(sender, QuarantineItem) ? Visibility.Visible : Visibility.Collapsed;
+        var shown = ReferenceEquals(sender, ProblemsItem) ? ProblemsTab : ReferenceEquals(sender, ProgramsItem) ? ProgramsTab : ReferenceEquals(sender, UndoItem) ? UndoTab : QuarantineTab;
+        if (!ReferenceEquals(ProblemsTab, shown)) Motion.Stop(ProblemsTab);
+        if (!ReferenceEquals(ProgramsTab, shown)) Motion.Stop(ProgramsTab);
+        if (!ReferenceEquals(UndoTab, shown)) Motion.Stop(UndoTab);
+        if (!ReferenceEquals(QuarantineTab, shown)) Motion.Stop(QuarantineTab);
+        ProblemsTab.Visibility = ReferenceEquals(shown, ProblemsTab) ? Visibility.Visible : Visibility.Collapsed;
+        ProgramsTab.Visibility = ReferenceEquals(shown, ProgramsTab) ? Visibility.Visible : Visibility.Collapsed;
+        UndoTab.Visibility = ReferenceEquals(shown, UndoTab) ? Visibility.Visible : Visibility.Collapsed;
+        QuarantineTab.Visibility = ReferenceEquals(shown, QuarantineTab) ? Visibility.Visible : Visibility.Collapsed;
+        if (sender is RadioButton radio) Motion.RevealTab(shown, radio);
     }
 
     private async void KeepRowClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is QuarantineRow row) await model.ResolveAsync(row, keep: true); }

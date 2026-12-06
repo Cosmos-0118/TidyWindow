@@ -22,6 +22,11 @@ public sealed class ScoutFolderIndex : IDisposable
     private bool limited;
     private bool missedChanges;
     private bool disposed;
+    private readonly bool watching;
+
+    public ScoutFolderIndex() : this(true) { }
+    /// <summary>With <paramref name="watch"/> off nothing is watched, and the only changes are those given to <see cref="Track"/>. For tests that need changes in a set order.</summary>
+    internal ScoutFolderIndex(bool watch) => watching = watch;
 
     /// <summary>What one tracked change turned out to be once the file system was asked: what is at the path now (null when it is gone or cannot be indexed),
     /// the contents of a folder that appeared whole, and whether anything about it could not be read.</summary>
@@ -78,7 +83,7 @@ public sealed class ScoutFolderIndex : IDisposable
         var oldCancellation = cancellation; oldCancellation.Cancel(); watcher?.Dispose(); cancellation = new();
         var token = cancellation.Token; root = path; store = new(); skipped = 0; limited = false; missedChanges = false; epoch++;
         while (changes.TryDequeue(out _)) { }
-        try
+        if (watching) try
         {
             watcher = new(path) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName, InternalBufferSize = 65536 };
             watcher.Created += (_, e) => TrackChange(e.FullPath, null, token);
@@ -92,6 +97,13 @@ public sealed class ScoutFolderIndex : IDisposable
         var folder = Path.TrimEndingDirectorySeparator(path); var folderId = store.RegisterDirectory(folder);
         building = Task.Run(() => Walk(path, folder, folderId, token), CancellationToken.None);
         _ = building.ContinueWith(_ => oldCancellation.Dispose(), TaskScheduler.Default);
+    }
+    /// <summary>Queues a change as the watcher would. For tests that replay changes arriving late, out of step with the file system.</summary>
+    internal void Track(string path, string? old = null)
+    {
+        CancellationToken token;
+        lock (gate) token = cancellation.Token;
+        TrackChange(path, old, token);
     }
     private void TrackChange(string path, string? old, CancellationToken token)
     {
@@ -212,9 +224,20 @@ public sealed class ScoutFolderIndex : IDisposable
             var complete = WalkTree(path, children, ref budget, ref inaccessible);
             return new(path, old, false, entry, children, !complete, inaccessible);
         }
-        catch (FileNotFoundException) { return new(path, old, true, null, null, false, 0); }
-        catch (DirectoryNotFoundException) { return new(path, old, true, null, null, false, 0); }
+        catch (FileNotFoundException) { return Missing(path, old); }
+        catch (DirectoryNotFoundException) { return Missing(path, old); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(path, old, false, null, null, true, 0); }
+    }
+    /// <summary>
+    /// What a change pointed at is not there any more. Usually that means it is gone, but when the folder it was in is missing too, the change was almost certainly
+    /// delivered late: that folder was moved (or deleted) after this was made inside it. The folder's own rename or delete is what says where everything in it went, so
+    /// a change under it must not remove anything: doing so would erase entries a rename that has not arrived yet is about to carry to the new name.
+    /// </summary>
+    private static Update Missing(string path, string? old)
+    {
+        var parent = Path.GetDirectoryName(path);
+        var withTheFolder = old is null && parent is not null && !Directory.Exists(parent);
+        return new(path, old, !withTheFolder, null, null, false, 0);
     }
     /// <summary>Lists a tree that appeared while the index was live. False when the budget ran out first, so part of it is still unknown.</summary>
     private static bool WalkTree(string path, List<ScoutEntry> into, ref int budget, ref int inaccessible)

@@ -67,10 +67,16 @@ public sealed partial class PathDoctorView : UserControl
     {
         if (ToolsTab is null) return;
         ShowTabInfo(sender);
-        ProgramsTab.Visibility = ReferenceEquals(sender, ProgramsItem) ? Visibility.Visible : Visibility.Collapsed;
-        FoldersTab.Visibility = ReferenceEquals(sender, FoldersItem) ? Visibility.Visible : Visibility.Collapsed;
-        MachineTab.Visibility = ReferenceEquals(sender, MachineItem) ? Visibility.Visible : Visibility.Collapsed;
-        ToolsTab.Visibility = ReferenceEquals(sender, ToolsItem) ? Visibility.Visible : Visibility.Collapsed;
+        var shown = ReferenceEquals(sender, ProgramsItem) ? ProgramsTab : ReferenceEquals(sender, FoldersItem) ? FoldersTab : ReferenceEquals(sender, MachineItem) ? MachineTab : ToolsTab;
+        if (!ReferenceEquals(ProgramsTab, shown)) Motion.Stop(ProgramsTab);
+        if (!ReferenceEquals(FoldersTab, shown)) Motion.Stop(FoldersTab);
+        if (!ReferenceEquals(MachineTab, shown)) Motion.Stop(MachineTab);
+        if (!ReferenceEquals(ToolsTab, shown)) Motion.Stop(ToolsTab);
+        ProgramsTab.Visibility = ReferenceEquals(shown, ProgramsTab) ? Visibility.Visible : Visibility.Collapsed;
+        FoldersTab.Visibility = ReferenceEquals(shown, FoldersTab) ? Visibility.Visible : Visibility.Collapsed;
+        MachineTab.Visibility = ReferenceEquals(shown, MachineTab) ? Visibility.Visible : Visibility.Collapsed;
+        ToolsTab.Visibility = ReferenceEquals(shown, ToolsTab) ? Visibility.Visible : Visibility.Collapsed;
+        if (sender is RadioButton radio) Motion.RevealTab(shown, radio);
     }
 
     private async void UnlockClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.UnlockMachineAsync(); }

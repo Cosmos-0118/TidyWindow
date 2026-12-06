@@ -5,7 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" /></ResourceDictionary.MergedDictionaries>
 
    <!-- The actions inside an opened row: the app's usual icon-and-label button, one size smaller to sit under the details -->
    <Style x:Key="RowAction" TargetType="Button">
@@ -258,7 +257,7 @@
   </StackPanel>
 
   <!-- The lists -->
-  <Grid Grid.Row="2">
+  <Grid x:Name="TabBody" Grid.Row="2">
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}">
     <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Apps that crashed or froze" />
    </Border>
