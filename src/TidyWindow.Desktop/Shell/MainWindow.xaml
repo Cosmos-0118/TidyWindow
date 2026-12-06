@@ -529,19 +529,19 @@
     <local:LabView x:Name="LabPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
     <local:CrashesView x:Name="CrashesPage" Visibility="Collapsed" HorizontalAlignment="Stretch" />
     <Grid x:Name="QueuePage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
-     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <local:PageHeader Title="Queue" InfoSummary="Installs and updates you have added, with their output.">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Click="InstallerOptionsClick" FontSize="12" Padding="10,7" AutomationProperties.Name="{Binding InstallerOptionsName}" ToolTipService.ToolTip="Applies to new WinGet installs and updates. Opens installer options when the package supports them. Chocolatey and Scoop always install silently with the package's own settings.">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding InstallerOptionsGlyph}" FontSize="12" /><TextBlock Text="{Binding InstallerOptionsLabel}" FontSize="12" /></StackPanel>
+        </Button>
         <Button Content="Clear waiting" Click="ClearWaitingClick" IsEnabled="{Binding CanClear}" FontSize="12" Padding="10,7" />
         <Button Content="Clear finished" Click="ClearFinishedQueueClick" IsEnabled="{Binding CanClearFinished}" FontSize="12" Padding="10,7" />
        </StackPanel>
       </local:PageHeader.Actions>
      </local:PageHeader>
-     <CheckBox Grid.Row="1" IsChecked="{Binding ShowInstallerOptions, Mode=TwoWay}" FontSize="12" ToolTipService.ToolTip="Applies to new WinGet installs and updates. Opens installer options when the package supports them. Chocolatey and Scoop always install silently with the package's own settings.">
-      <TextBlock Text="Show installer options for new operations" TextWrapping="Wrap" />
-     </CheckBox>
-     <Grid Grid.Row="2">
+     <Grid Grid.Row="1">
       <ListView ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="Package queue">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0,0,0,10" /><Setter Property="IsTabStop" Value="False" /><Setter Property="MinHeight" Value="0" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
@@ -580,7 +580,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" MaxWidth="360" Padding="24">
+      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" MaxWidth="380" Padding="24">
+       <local:QueueIdleArt Margin="0,0,0,14" />
        <TextBlock Text="Your queue is empty" Style="{StaticResource EmptyTitle}" />
        <TextBlock Text="Add installs or updates. Select an operation here to see its output." Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>

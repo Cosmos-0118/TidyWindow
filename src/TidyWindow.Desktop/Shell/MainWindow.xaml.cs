@@ -1014,6 +1014,7 @@ public sealed partial class MainWindow : Window
             PrimaryButtonText = "Stop waiting", CloseButtonText = "Keep waiting", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) operationQueue.StopWaiting(row);
     }, "letting the queue move on");
+    private void InstallerOptionsClick(object sender, RoutedEventArgs e) => operationQueue.ShowInstallerOptions = !operationQueue.ShowInstallerOptions;
     private void ClearWaitingClick(object sender, RoutedEventArgs e) => operationQueue.CancelWaiting();
     private void ClearFinishedQueueClick(object sender, RoutedEventArgs e) => operationQueue.ClearFinished();
     private void QueueClick(object sender, RoutedEventArgs e) => ShowPage(Page.Queue);

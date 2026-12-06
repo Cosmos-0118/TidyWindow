@@ -61,10 +61,10 @@ public sealed class OneShotScoutWorker(ICommandRunner runner, string hostPath) :
 /// process start (about 150 ms). A helper that crashes or stalls is replaced on the next request, and a request that
 /// reached a crashing helper is retried once on a fresh one.
 /// </summary>
-public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = false) : IScoutWorker
+public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = false, TimeSpan? statusLimit = null) : IScoutWorker
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-    private static readonly TimeSpan StatusLimit = TimeSpan.FromSeconds(3), SearchLimit = TimeSpan.FromSeconds(10), FuzzyLimit = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan DefaultStatusLimit = TimeSpan.FromSeconds(3), SearchLimit = TimeSpan.FromSeconds(10), FuzzyLimit = TimeSpan.FromSeconds(20);
     private readonly SemaphoreSlim gate = new(1, 1);
     private Session? session;
     private int nextId;
@@ -91,7 +91,7 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 {
                     await current.SendAsync(new ScoutWorkerRequest(id, request is null ? "status" : "search", request, fuzzy)).ConfigureAwait(false);
                     using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    limit.CancelAfter(request is null ? StatusLimit : fuzzy ? FuzzyLimit : SearchLimit);
+                    limit.CancelAfter(request is null ? statusLimit ?? DefaultStatusLimit : fuzzy ? FuzzyLimit : SearchLimit);
                     return await answer.WaitAsync(limit.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
