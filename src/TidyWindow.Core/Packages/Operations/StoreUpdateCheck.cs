@@ -3,13 +3,17 @@ using System.Text.Json;
 
 namespace TidyWindow.Next.Core;
 
+/// <summary>A newer version of an installed app that the Store lists, and the Store's product id for it (for example <c>9PLM9XGG6VKS</c>), which WinGet's <c>msstore</c> source installs it by. The id is null when the catalog gave none.</summary>
+public sealed record StoreUpdateInfo(string Version, string? ProductId);
+
 /// <summary>A Microsoft Store app as Windows reports it installed: Store-signed, so a sideloaded or developer package is never in this list.</summary>
 public sealed record StoreInstalled(string Name, string FamilyName, string Version);
 
 /// <summary>
 /// Finds the Microsoft Store updates WinGet cannot see. WinGet's own catalog lags a vendor's release by hours or days, and for a Store app it reports <c>Version: Unknown</c>,
 /// so it never lists an update. A Store app that keeps itself current (ChatGPT, Windows Terminal, Photos) shows its own "Update available" while WinGet shows none.
-/// This asks Microsoft's public Store catalog what the newest published version is. It only informs: WinGet cannot apply a Store update, so nothing here queues a command.
+/// This asks Microsoft's public Store catalog what the newest published version is, and which Store product it is. Nothing here queues a command; the product id lets the caller
+/// have WinGet apply the update from its <c>msstore</c> source, or open the app's Store page.
 /// A lookup that fails for any reason says nothing, and never makes the update check fail.
 /// </summary>
 public sealed class StoreUpdateCheck : IDisposable
@@ -37,10 +41,10 @@ public sealed class StoreUpdateCheck : IDisposable
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 
-    /// <summary>Package key → the newer Store version, for the installed apps whose Store listing is ahead of what is installed.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> NewerAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default)
+    /// <summary>Package key → the newer Store version and product id, for the installed apps whose Store listing is ahead of what is installed.</summary>
+    public async Task<IReadOnlyDictionary<string, StoreUpdateInfo>> NewerAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default)
     {
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, StoreUpdateInfo>();
         try
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -50,7 +54,7 @@ public sealed class StoreUpdateCheck : IDisposable
             if (matches.Count == 0) return result;
             var latest = await LatestAsync(matches.Select(x => x.Store.FamilyName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), budget.Token).ConfigureAwait(false);
             foreach (var (app, store) in matches)
-                if (latest.TryGetValue(store.FamilyName, out var newest) && IsNewer(store.Version, newest)) result[app.Key] = newest.ToString();
+                if (latest.TryGetValue(store.FamilyName, out var newest) && IsNewer(store.Version, newest.Version)) result[app.Key] = new(newest.Version.ToString(), newest.Product);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         // Offline, behind a firewall, too slow or an unreadable answer: no answer, not a problem.
@@ -116,7 +120,7 @@ public sealed class StoreUpdateCheck : IDisposable
         return result;
     }
 
-    private async Task<Dictionary<string, Version>> LatestAsync(IReadOnlyList<string> families, CancellationToken token)
+    private async Task<Dictionary<string, (Version Version, string Product)>> LatestAsync(IReadOnlyList<string> families, CancellationToken token)
     {
         using var limit = new SemaphoreSlim(6);
         async Task<(string Family, string? Product)> Lookup(string family)
@@ -154,12 +158,12 @@ public sealed class StoreUpdateCheck : IDisposable
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !token.IsCancellationRequested) { }
         }
 
-        var result = new Dictionary<string, Version>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, (Version, string)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (family, product) in found)
         {
             Dictionary<string, Version>? latest;
             lock (gate) latest = versions.TryGetValue(product!, out var hit) ? hit.Latest : null;
-            if (latest is not null && latest.TryGetValue(family, out var newest)) result[family] = newest;
+            if (latest is not null && latest.TryGetValue(family, out var newest)) result[family] = (newest, product!);
         }
         return result;
     }

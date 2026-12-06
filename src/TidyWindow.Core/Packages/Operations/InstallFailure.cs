@@ -22,6 +22,8 @@ public static partial class InstallFailure
         [0x8A15010F] = "Your organization’s policy blocks this installation.",
         [0x8A150110] = "A dependency of this app could not be installed.",
         [0x8A150113] = "This app is not supported on this computer.",
+        [0x8A150011] = "The installer file changed after WinGet recorded its checksum, which usually means the vendor updated it in place. Update it from the app itself or the vendor’s website.",
+        [0x8A150019] = "Administrator rights are required.",
         [0x8A15003A] = "Group Policy blocks this operation.",
         [0x8A15008E] = "WinGet can’t update this app because the newer version installs a different way. Update it from the app itself.",
         [0x8A150049] = "The MSI installer failed."
@@ -45,7 +47,8 @@ public static partial class InstallFailure
         [1714] = "an older update’s installer file is missing",
         [1925] = "administrator rights are required",
         [unchecked((int)0x80070005)] = "access was denied",
-        [unchecked((int)0x80073D28)] = "administrator rights are required"
+        [unchecked((int)0x80073D28)] = "administrator rights are required",
+        [unchecked((int)0x80073D02)] = "the app, or a background helper of it, is still running and blocks the update"
     };
 
     /// <summary>A short reason for a failed command, or null when the code is not recognized.</summary>
@@ -101,6 +104,14 @@ public static partial class InstallFailure
         0x8A150109 or 0x8A15010B => ActionOutcome.RestartRequired,
         _ => null
     };
+
+    /// <summary>WinGet downloaded an installer whose checksum is not the one its catalog recorded (WinGet code 0x8A150011).</summary>
+    public static bool HashMismatch(CommandResult result) =>
+        unchecked((uint)result.ExitCode) == 0x8A150011 || InnerExitCode(result) == unchecked((int)0x8A150011);
+
+    /// <summary>The Store package system refused because the app, or a helper of it, is still running (0x80073D02).</summary>
+    public static bool AppIsRunning(CommandResult result) => InnerExitCode(result) == unchecked((int)0x80073D02)
+        || unchecked((uint)result.ExitCode) is 0x8A150101 or 0x8A150103 || InnerExitCode(result) == 32;
 
     /// <summary>WinGet lists the update but can never apply it, so retrying or re-listing it is pointless.</summary>
     public static bool UpdateCannotBeApplied(int exitCode) => unchecked((uint)exitCode) == 0x8A15008E;

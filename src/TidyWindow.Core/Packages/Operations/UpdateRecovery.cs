@@ -1,0 +1,206 @@
+using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace TidyWindow.Next.Core;
+
+/// <param name="Result">The last command that ran, which decides whether the update worked.</param>
+/// <param name="Trail">Each thing that was tried, in order, as a sentence a person can read.</param>
+public sealed record UpdateLadderResult(CommandResult Result, IReadOnlyList<string> Trail);
+
+/// <summary>
+/// What happens after WinGet fails to update an app, the counterpart of <see cref="UninstallRecovery"/>. An update fails for reasons that each have their own remedy:
+/// Windows Installer is busy, the installer needs administrator rights (and then reveals the app is still running), the app or a background helper of it is running, the
+/// vendor changed the installer after WinGet recorded its checksum, or the installer needs its own window. Each remedy is tried at most once and only when the failure points to it.
+/// Nothing here runs before the first failure, and nothing here ever switches off WinGet's checksum check.
+/// </summary>
+public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null)
+{
+    /// <summary>How a retried WinGet command differs from the first one.</summary>
+    public sealed record Variant(bool Elevated = false, bool Interactive = false, bool Store = false);
+
+    public TimeSpan BusyWait { get; init; } = TimeSpan.FromSeconds(60);
+    public TimeSpan BusyPoll { get; init; } = TimeSpan.FromSeconds(2);
+    public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = (time, token) => Task.Delay(time, token);
+    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    /// <summary>The folder a Store package full name is installed in, or null. Replaceable in tests.</summary>
+    public Func<string, string?> PackageFolder { get; init; } = RegistryPackageFolder;
+
+    /// <summary>The app's own updater (tier 1), or null when this PC has none for it.</summary>
+    public NativeUpdate? Native => native;
+    public IWingetDiagnostics? Diagnostics => diagnostics;
+
+    private static bool Succeeded(CommandResult result) => result.ExitCode is 0 or 1641 or 3010;
+    private static bool NotStarted(CommandResult result) => result.ExitCode == -1 && result.Output.Length == 0 && result.Error.Length > 0;
+    private static bool Declined(CommandResult result) => result.Error.Contains("declined", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A command run through the Windows permission prompt cannot have its output captured; when it fails with nothing to say, keep what the run before it said.</summary>
+    private static CommandResult Keep(CommandResult before, CommandResult after) =>
+        Succeeded(after) || !string.IsNullOrWhiteSpace(after.Output) || !string.IsNullOrWhiteSpace(after.Error) ? after : after with { Output = before.Output, Error = before.Error };
+
+    private static IReadOnlyList<string> Ids(ManagedPackage app) => app.StoreProductId is { Length: > 0 } store ? [app.Id, store] : [app.Id];
+
+    /// <summary>
+    /// The run's result corrected by WinGet's own log for it. Used after an elevated run, whose output cannot be captured, and when WinGet exits 0 without the app changing:
+    /// WinGet can report success while Windows' package system refused (0x80073D02, 0x80073D28), and the log holds the real error.
+    /// </summary>
+    public CommandResult Diagnose(ManagedPackage app, CommandResult result, DateTimeOffset since)
+    {
+        var findings = diagnostics?.Read(since, Ids(app));
+        return findings is { HasFailure: true } ? WingetDiagLog.Apply(result, findings) : result;
+    }
+
+    public async Task<UpdateLadderResult> RecoverAsync(ManagedPackage app, CommandResult first, Func<Variant, Task<CommandResult>> rerun, Func<Task<CommandResult>> refreshSource, IProgress<CommandOutput>? progress, CancellationToken token)
+    {
+        var trail = new List<string>();
+        var result = first;
+        if (app.Manager != ManagerKind.Winget) return new(result, trail);
+        var variant = new Variant();
+        var tried = new HashSet<string>();
+        var uninstall = new UninstallRecovery(system, host, runner);
+
+        async Task<CommandResult> Again(string what)
+        {
+            Say(progress, what);
+            var started = Now();
+            var next = await rerun(variant).ConfigureAwait(false);
+            var how = $"{(variant.Elevated ? " as administrator" : "")}{(variant.Store ? " from the Microsoft Store" : "")}{(variant.Interactive ? " with the installer’s own window" : "")}";
+            trail.Add(NotStarted(next) ? $"Did not run the update again{how}: {next.Error.Trim()}" : $"Ran the update again{how}; it returned {next.ExitCode}.");
+            if (NotStarted(next)) return next;
+            var findings = (variant.Elevated || next.ExitCode == 0) ? diagnostics?.Read(started, Ids(app)) : null;
+            if (findings is { HasFailure: true })
+            {
+                var corrected = WingetDiagLog.Apply(next, findings);
+                trail.Add(findings.InstallerCode is { } code ? $"WinGet’s own log for that run says the installer failed with {code}." : "WinGet’s own log for that run records a failure.");
+                return corrected;
+            }
+            return variant.Elevated ? Keep(result, next) : next;
+        }
+
+        while (!Succeeded(result))
+        {
+            token.ThrowIfCancellationRequested();
+            var inner = InstallFailure.InnerExitCode(result);
+            var code = unchecked((uint)result.ExitCode);
+            if (inner is 1602 or 1223 || code == 0x8A15010C || Declined(result)) break;
+
+            // 1. Windows Installer is busy with something else: wait for it instead of failing the same way again.
+            if ((inner == 1618 || code == 0x8A150102) && tried.Add("wait"))
+            {
+                Say(progress, "Waiting for another Windows Installer task to finish…");
+                var idle = await UninstallRecovery.WaitForInstallerAsync(system, BusyWait, BusyPoll, Delay, token).ConfigureAwait(false);
+                trail.Add(idle ? "Waited for the other Windows Installer task to finish." : $"Another Windows Installer task was still running after {BusyWait.TotalSeconds:0} seconds.");
+                if (idle) result = await Again("Trying the update again…").ConfigureAwait(false);
+                continue;
+            }
+
+            // 2. The installer needs administrator rights. This comes before closing programs: it ends nothing, and its own log may show what else is in the way.
+            if (!host.IsAdministrator && !variant.Elevated && NeedsAdministrator(result, inner) && tried.Add("admin"))
+            {
+                variant = variant with { Elevated = true };
+                var again = await Again($"{app.Name} needs administrator permission. Asking Windows for it…").ConfigureAwait(false);
+                // A run that was not started because WinGet's program must not be given administrator rights leaves the first failure in place.
+                if (NotStarted(again) && !Declined(again)) { variant = variant with { Elevated = false }; continue; }
+                result = again;
+                continue;
+            }
+
+            // 3. The app, or a helper of it in the tray, is running, which blocks the update. Windowed programs are asked to close and never ended: a window may be asking to save.
+            if (InstallFailure.AppIsRunning(result) && tried.Add("close"))
+            {
+                var folders = BlockedFolders(app, result, uninstall);
+                if (folders.Count == 0)
+                {
+                    trail.Add($"{app.Name} is running, but TidyWindow could not tell where it runs from, so it closed nothing. Close {app.Name} (and its icon by the clock), then update again.");
+                    break;
+                }
+                Say(progress, $"Closing {app.Name} if it is running…");
+                var closed = new List<string>(); var open = new List<string>();
+                foreach (var folder in folders)
+                {
+                    var found = await host.CloseProgramsInAsync(folder, token).ConfigureAwait(false);
+                    closed.AddRange(found.Closed); open.AddRange(found.StillOpen);
+                }
+                closed = closed.Distinct(StringComparer.OrdinalIgnoreCase).ToList(); open = open.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (closed.Count > 0) trail.Add($"Closed {string.Join(", ", closed)}, which {(closed.Count == 1 ? "was" : "were")} running in the background.");
+                // A window that stayed open belongs to a person; every other remedy would run the installer into it again.
+                if (open.Count > 0) { trail.Add($"{string.Join(", ", open)} is still open. Save your work and close it yourself, then update again."); break; }
+                if (closed.Count > 0) result = await Again("Trying the update again…").ConfigureAwait(false);
+                else trail.Add($"Nothing was running from the folders {app.Name} said were in use.");
+                continue;
+            }
+
+            // 4. The vendor changed the installer after WinGet recorded its checksum. A refreshed catalog may already hold the new checksum; the check itself is never switched off.
+            if (InstallFailure.HashMismatch(result))
+            {
+                if (tried.Add("hash"))
+                {
+                    Say(progress, "The installer changed since WinGet recorded it. Refreshing WinGet’s catalog…");
+                    var refreshed = await refreshSource().ConfigureAwait(false);
+                    trail.Add($"Refreshed WinGet’s catalog (winget source update); it returned {refreshed.ExitCode}.");
+                    if (Succeeded(refreshed)) { result = await Again("Trying the update again with the refreshed catalog…").ConfigureAwait(false); continue; }
+                }
+                trail.Add($"The vendor changed {app.Name}’s installer after WinGet recorded its checksum, and WinGet’s catalog does not have the new one yet. TidyWindow does not turn off WinGet’s checksum check. Update it from the app’s own updater or the vendor’s website.");
+                break;
+            }
+
+            // 5. The newer version installs a different way than the installed one. The app's own updater is tried before this ladder; the Store is the other way.
+            if (code == 0x8A15008E)
+            {
+                if (ManagedPackage.IsStoreProductId(app.StoreProductId) && !variant.Store && tried.Add("store"))
+                {
+                    variant = variant with { Store = true };
+                    result = await Again($"The newer {app.Name} installs a different way. Trying the Microsoft Store’s copy…").ConfigureAwait(false);
+                    continue;
+                }
+                trail.Add($"WinGet can’t update {app.Name} because the newer version installs a different way, and TidyWindow knows no updater of the app’s own to use. Update it from the app itself.");
+                break;
+            }
+
+            // 6. Last resort: the installer failed even run silently, which usually means it needs its own window. WinGet opens it once.
+            if (!variant.Interactive && inner is 1 or 1603 && !NotStarted(result) && tried.Add("interactive"))
+            {
+                variant = variant with { Interactive = true };
+                result = await Again($"{app.Name}’s installer failed silently. Opening its own window…").ConfigureAwait(false);
+                continue;
+            }
+            break;
+        }
+        return new(result, trail);
+    }
+
+    private static bool NeedsAdministrator(CommandResult result, int? inner) =>
+        InstallFailure.NeedsAdministrator(result) || inner is 1925 or 5 or unchecked((int)0x80070005) or unchecked((int)0x80073D28);
+
+    /// <summary>Where the app that is blocking the update runs from: the packages Windows named, else the Store package the id carries, else the folder the app's Windows list entry names.</summary>
+    private List<string> BlockedFolders(ManagedPackage app, CommandResult result, UninstallRecovery uninstall)
+    {
+        var folders = new List<string>();
+        void Add(string? folder)
+        {
+            if (folder is { Length: > 0 } && Path.IsPathRooted(folder) && UninstallRecovery.Safe(() => system.FolderExists(folder)) && !folders.Contains(folder, StringComparer.OrdinalIgnoreCase)) folders.Add(folder);
+        }
+        foreach (var name in WingetDiagLog.BlockingPackageNames(result.Output + "\n" + result.Error)) Add(UninstallRecovery.Safe(() => PackageFolder(name)));
+        if (folders.Count > 0) return folders;
+        if (UninstallRecovery.StoreFullName(app) is { } full) Add(UninstallRecovery.Safe(() => PackageFolder(full)));
+        if (folders.Count > 0) return folders;
+        if (UninstallRecovery.Safe(() => uninstall.FindEntry(app)) is { } entry) Add(UninstallRecovery.Safe(() => uninstall.ProgramFolder(entry)));
+        return folders;
+    }
+
+    private static string? RegistryPackageFolder(string fullName) => OperatingSystem.IsWindows() ? ReadPackageFolder(fullName) : null;
+
+    [SupportedOSPlatform("windows")]
+    private static string? ReadPackageFolder(string fullName)
+    {
+        if (!Regex.IsMatch(fullName, @"^[A-Za-z0-9._\-]+$")) return null;
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\" + fullName);
+        return key?.GetValue("PackageRootFolder") as string;
+    }
+
+    private static void Say(IProgress<CommandOutput>? progress, string text)
+    {
+        try { progress?.Report(new(text, CommandOutputKind.Notice)); }
+        catch { /* A display failure must not stop the update. */ }
+    }
+}

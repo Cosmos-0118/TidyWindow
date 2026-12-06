@@ -83,7 +83,8 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
     {
         using var check = new StoreUpdateCheck(Powershell(Installed), Store());
         var newer = await check.NewerAsync([ChatGpt()]);
-        Assert.Equal(Newest.ToString(), newer[ChatGpt().Key]);
+        Assert.Equal(Newest.ToString(), newer[ChatGpt().Key].Version);
+        Assert.Equal("9PLM9XGG6VKS", newer[ChatGpt().Key].ProductId);
     }
 
     [Fact]
@@ -125,6 +126,43 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.Equal(Newest.ToString(), app.StoreVersion);
         Assert.True(app.HasStoreUpdate);
         Assert.True(app.HasUpdateInfo);
+        // The Store's product id is kept, so the update can be queued instead of only shown.
+        Assert.Equal("9PLM9XGG6VKS", app.StoreProductId);
+        Assert.True(app.CanUpdateFromStore);
+        Assert.True(app.CanQueueUpdate);
+    }
+
+    [Fact]
+    public void AStoreUpdateIsAppliedFromTheMsstoreSourceByItsProductId()
+    {
+        var service = new InstallationService(new PackageService(new Scripted(_ => new(0, "", "")), new Locator()), new Scripted(_ => new(0, "", "")), new Locator());
+        var app = ChatGpt() with { StoreVersion = "26.1103.4239.0", StoreProductId = "9PLM9XGG6VKS" };
+        var args = service.ActionCommand(Ready(), app, PackageAction.Update).Arguments;
+        Assert.Equal(["upgrade", "--id", "9PLM9XGG6VKS", "--exact", "--source", "msstore", "--include-unknown", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], args);
+        // A Store app listed only by package name (an MSIX id) can be updated the same way, though WinGet did not install it.
+        var msix = new ManagedPackage(ManagerKind.Winget, @"MSIX\Blip_1.2.8.0_x64__abc123", "Blip", "1.2.8.0", StoreVersion: "1.2.9.0", StoreProductId: "9NBLGGH4NNS1");
+        Assert.Contains("9NBLGGH4NNS1", service.ActionCommand(Ready(), msix, PackageAction.Update).Arguments);
+    }
+
+    [Fact]
+    public void AnUpdateWingetListsKeepsItsOwnSourceAndAMsstoreAppListedByWingetUsesMsstore()
+    {
+        var service = new InstallationService(new PackageService(new Scripted(_ => new(0, "", "")), new Locator()), new Scripted(_ => new(0, "", "")), new Locator());
+        var plain = service.ActionCommand(Ready(), ChatGpt() with { AvailableVersion = "27.0" }, PackageAction.Update).Arguments;
+        Assert.Equal("winget", plain[plain.ToList().IndexOf("--source") + 1]);
+        Assert.DoesNotContain("--include-unknown", plain);
+        var listed = service.ActionCommand(Ready(), new ManagedPackage(ManagerKind.Winget, "9NBLGGH4NNS1", "Blip", "1.2.8.0", "1.2.9.0", Source: "msstore"), PackageAction.Update).Arguments;
+        Assert.Equal("msstore", listed[listed.ToList().IndexOf("--source") + 1]);
+        Assert.Contains("--include-unknown", listed);
+    }
+
+    [Fact]
+    public void AStoreUpdateWithoutAProductIdCannotBeQueued()
+    {
+        var service = new InstallationService(new PackageService(new Scripted(_ => new(0, "", "")), new Locator()), new Scripted(_ => new(0, "", "")), new Locator());
+        var msix = new ManagedPackage(ManagerKind.Winget, @"MSIX\Blip_1.2.8.0_x64__abc123", "Blip", "1.2.8.0", StoreVersion: "1.2.9.0");
+        Assert.False(msix.CanQueueUpdate);
+        Assert.Throws<InvalidOperationException>(() => service.ActionCommand(Ready(), msix, PackageAction.Update));
     }
 
     [Fact]
@@ -148,8 +186,10 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             var snapshot = new InstalledSnapshot(path);
-            snapshot.Save([ChatGpt() with { StoreVersion = "26.1103.4239.0" }]);
-            Assert.Equal("26.1103.4239.0", Assert.Single(snapshot.Load()).StoreVersion);
+            snapshot.Save([ChatGpt() with { StoreVersion = "26.1103.4239.0", StoreProductId = "9PLM9XGG6VKS" }]);
+            var loaded = Assert.Single(snapshot.Load());
+            Assert.Equal("26.1103.4239.0", loaded.StoreVersion);
+            Assert.Equal("9PLM9XGG6VKS", loaded.StoreProductId);
         }
         finally { Directory.Delete(Path.GetDirectoryName(path)!, true); }
     }

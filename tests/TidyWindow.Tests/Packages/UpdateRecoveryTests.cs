@@ -1,0 +1,592 @@
+using System.Runtime.Versioning;
+using TidyWindow.Next.Core;
+using Xunit;
+
+namespace TidyWindow.Next.Tests;
+
+/// <summary>What happens after WinGet fails to update an app: each failure gets the remedy it points to, an update that works is left alone.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class UpdateRecoveryTests : IDisposable
+{
+    private const string ClaudeFull = "Claude_8.19396.0.0_x64__pzs8sxrjxfjjc";
+    private const string ClaudeFolder = @"C:\Packages\" + ClaudeFull;
+    private static readonly ManagedPackage Claude = new(ManagerKind.Winget, "Anthropic.Claude", "Claude", "1.0.0.0", "2.0.0.0", Source: "winget");
+    private static readonly ManagedPackage Aida = new(ManagerKind.Winget, "FinalWire.AIDA64.Extreme", "AIDA64 Extreme", "1.0.0.0", "2.0.0.0", Source: "winget");
+
+    // The two real WinGet runs behind the Claude failure: unelevated it needs administrator rights; elevated it exits 0 although a tray helper blocks the install.
+    private const string NeedsAdmin = "Found Claude [Anthropic.Claude]\nStarting package install...\nInstaller failed with exit code: 0x80073d28 : Administrator privileges required to install packaged service";
+    private const string ClaudeLog = """
+        2026-12-05 10:00:00.100 [CLI ] Found Claude [Anthropic.Claude]
+        2026-12-05 10:00:01.200 [FAIL] error 0x80073D02: Unable to install because the following apps need to be closed Claude_8.19396.0.0_x64__pzs8sxrjxfjjc.
+        2026-12-05 10:00:01.300 [FAIL] Terminating context: 0x8a150006
+        2026-12-05 10:00:01.400 [CLI ] Leaf command succeeded: root:upgrade
+        """;
+
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "tw-update-" + Guid.NewGuid().ToString("N")[..8]);
+    public void Dispose() { try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+
+    private static ManagerStatus Ready() => new(ManagerDefinition.All.Single(x => x.Kind == ManagerKind.Winget), ManagerHealth.Ready, "1", "winget.exe", "Ready");
+
+    private sealed class Locator : IExecutableLocator
+    {
+        public string? Find(ManagerKind manager) => "winget.exe";
+        public string PowerShell => "powershell.exe";
+        public (string FileName, string? Problem) Elevated(string fileName) => (fileName, null);
+    }
+
+    private sealed class Host : IUninstallHost
+    {
+        public bool IsAdministrator { get; set; }
+        public Func<string, ClosedPrograms> Closing = _ => ClosedPrograms.None;
+        public List<string> ClosedIn = [];
+        public Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token) { ClosedIn.Add(folder); return Task.FromResult(Closing(folder)); }
+        public string ReadHead(string path, int bytes) => "";
+    }
+
+    /// <summary>A WinGet that lists the app at <see cref="Version"/> and answers each upgrade from a script. Any other program is answered by <see cref="Other"/>.</summary>
+    private sealed class Winget(Func<CommandSpec, int, CommandResult> upgrade) : ICommandRunner
+    {
+        public List<CommandSpec> Commands { get; } = [];
+        public string Id = "Anthropic.Claude", Name = "Claude", Version = "1.0.0.0", Source = "winget";
+        public Func<CommandSpec, CommandResult?>? Other;
+        public IEnumerable<CommandSpec> Upgrades => Commands.Where(x => x.FileName == "winget.exe" && x.Arguments.Count > 0 && x.Arguments[0] == "upgrade");
+        public CommandResult Done(string newVersion = "2.0.0.0") { Version = newVersion; return new(0, "Successfully installed", ""); }
+
+        public Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command);
+            if (Other?.Invoke(command) is { } other) return Task.FromResult(other);
+            if (command.Arguments.Count > 0 && command.Arguments[0] == "list") return Task.FromResult(new CommandResult(0, Table(Name, Id, Version, Source), ""));
+            if (command.Arguments.Count > 0 && command.Arguments[0] == "source") return Task.FromResult(new CommandResult(0, "Done", ""));
+            return Task.FromResult(upgrade(command, Upgrades.Count()));
+        }
+    }
+
+    private static string Table(string name, string id, string version, string source)
+    {
+        string[] head = ["Name", "Id", "Version", "Source"], row = [name, id, version, source];
+        var widths = head.Select((h, i) => Math.Max(h.Length, row[i].Length) + 2).ToArray();
+        string Line(string[] cells) => string.Concat(cells.Select((cell, i) => cell.PadRight(widths[i]))).TrimEnd();
+        return Line(head) + "\n" + new string('-', widths.Sum()) + "\n" + Line(row) + "\n";
+    }
+
+    private sealed class Diag(params WingetDiagFindings?[] script) : IWingetDiagnostics
+    {
+        private readonly Queue<WingetDiagFindings?> queue = new(script);
+        public int Reads { get; private set; }
+        public WingetDiagFindings? Read(DateTimeOffset since, IReadOnlyList<string> packageIds) { Reads++; return queue.Count > 0 ? queue.Dequeue() : null; }
+    }
+
+    private sealed class BusyPc(Func<bool> busy) : IInstallSystem
+    {
+        private readonly FakePc inner = new();
+        public IReadOnlyList<UninstallEntry> Entries() => inner.Entries();
+        public IReadOnlyList<MsiProduct> Products() => inner.Products();
+        public int ProductState(string code) => inner.ProductState(code);
+        public bool FileExists(string path) => false;
+        public bool FolderExists(string path) => false;
+        public bool DriveAvailable(string path) => true;
+        public string? FindOnPath(string fileName) => null;
+        public string Expand(string text) => text;
+        public bool InstallLockExists() => false;
+        public bool InstallerBusy() => busy();
+        public IReadOnlyList<RunningInstaller> Installers() => [];
+        public IReadOnlyList<string> PendingRestart() => [];
+        public bool EndProcess(int id) => false;
+    }
+
+    private static FakePc Pc() => new() { Folders = { ClaudeFolder } };
+
+    private static CommandResult Fail(string text, uint code = 0x8A150006) => new(unchecked((int)code), text, "");
+    private static CommandResult InstallerFailed(string code) => Fail($"Found Claude [Anthropic.Claude]\nStarting package install...\nInstaller failed with exit code: {code}");
+
+    private static UpdateRecovery Recovery(IInstallSystem pc, Host host, Winget runner, IWingetDiagnostics? diag = null, NativeUpdate? native = null) =>
+        new(pc, host, runner, diag, native) { Delay = (_, _) => Task.CompletedTask, PackageFolder = name => name == ClaudeFull ? ClaudeFolder : null };
+
+    private InstallationService Service(Winget runner, UpdateRecovery? recovery, SkippedUpdates? skipped = null) =>
+        new(new PackageService(runner, new Locator()), runner, new Locator(), skipped ?? new SkippedUpdates(Path.Combine(folder, "skipped.json")), null, null, recovery) { VerifyDelays = [], LateVerifyDelays = [] };
+
+    // ---- Reading what failed ----
+
+    [Fact]
+    public void TheNewWinGetCodesAreExplainedInPlainLanguage()
+    {
+        Assert.Contains("vendor", InstallFailure.Explain(new(unchecked((int)0x8A150011), "", ""))!);
+        Assert.Contains("checksum", InstallFailure.Explain(new(-1978335215, "", ""))!);
+        Assert.Contains("Administrator rights", InstallFailure.Explain(new(-1978335207, "", ""))!);
+        var running = InstallFailure.Explain(new(unchecked((int)0x8A150006), "Installer failed with exit code: 0x80073d02", ""))!;
+        Assert.Contains("0x80073d02", running);
+        Assert.Contains("still running", running);
+        Assert.True(InstallFailure.HashMismatch(new(-1978335215, "", "")));
+        Assert.True(InstallFailure.AppIsRunning(new(unchecked((int)0x8A150006), "Installer failed with exit code: 0x80073d02", "")));
+        Assert.False(InstallFailure.AppIsRunning(new(1, "nothing", "")));
+        Assert.True(InstallFailure.NeedsAdministrator(new(-1978335207, "", "")));
+    }
+
+    // ---- WinGet's own log ----
+
+    [Fact]
+    public void TheDiagnosticLogGivesTheRealErrorAndTheAppThatBlocksTheUpdate()
+    {
+        var found = WingetDiagLog.Parse(ClaudeLog, "WinGet-1.log")!;
+        Assert.Equal("0x80073D02", found.InstallerCode, ignoreCase: true);
+        Assert.Equal([ClaudeFull], found.BlockingPackages);
+        Assert.Contains(found.Errors, x => x.Contains("Terminating") || x.Contains("0x8a150006", StringComparison.OrdinalIgnoreCase));
+        Assert.False(found.HashMismatch);
+    }
+
+    [Fact]
+    public void AnElevatedRunThatExitedZeroIsAFailureWithTheTrueError()
+    {
+        // The elevated window's output cannot be captured, so what the first, unelevated run said (0x80073d28) must not stand in for it.
+        var stale = new CommandResult(0, NeedsAdmin, "");
+        var fixedResult = WingetDiagLog.Apply(stale, WingetDiagLog.Parse(ClaudeLog, "WinGet-1.log"));
+        Assert.NotEqual(0, fixedResult.ExitCode);
+        Assert.Equal(unchecked((int)0x80073D02), InstallFailure.InnerExitCode(fixedResult));
+        Assert.DoesNotContain("0x80073d28", fixedResult.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.True(InstallFailure.AppIsRunning(fixedResult));
+        Assert.Equal([ClaudeFull], WingetDiagLog.BlockingPackageNames(fixedResult.Output));
+    }
+
+    [Fact]
+    public void AHashFailureInTheLogIsAHashMismatchEvenWhenWinGetExitedZero()
+    {
+        var found = WingetDiagLog.Parse("[FAIL] Package hash verification failed\n[CLI ] Leaf command succeeded", "x.log");
+        Assert.True(found!.HashMismatch);
+        Assert.True(InstallFailure.HashMismatch(WingetDiagLog.Apply(new(0, "", ""), found)));
+    }
+
+    [Fact]
+    public void ALogOfARunThatWorkedRecordsNoFailure()
+    {
+        Assert.Null(WingetDiagLog.Parse("[CLI ] Starting package install...\n[SQL ] error 0x80070002: file not found while checking the cache\n[CLI ] Leaf command succeeded", "ok.log"));
+        var result = new CommandResult(0, "Successfully installed", "");
+        Assert.Equal(result, WingetDiagLog.Apply(result, null));
+    }
+
+    [Fact]
+    public void TheNewestLogOfThisRunThatNamesThePackageIsTheOneRead()
+    {
+        Directory.CreateDirectory(folder);
+        var now = DateTime.UtcNow;
+        void Log(string name, string text, DateTime written) { var path = Path.Combine(folder, name); File.WriteAllText(path, text); File.SetLastWriteTimeUtc(path, written); }
+        Log("WinGet-old.log", "Anthropic.Claude\nInstaller failed with exit code: 0x80073d28", now.AddHours(-3));
+        Log("WinGet-other.log", "Other.App\nInstaller failed with exit code: 1603", now);
+        Log("WinGet-new.log", ClaudeLog, now.AddSeconds(-1));
+        Log("notes.txt", "Anthropic.Claude Installer failed with exit code: 5", now);
+        var found = WingetDiagLog.Folder(folder).Read(new DateTimeOffset(now.AddMinutes(-1)), ["Anthropic.Claude"]);
+        Assert.Equal("WinGet-new.log", found!.File);
+        Assert.Null(WingetDiagLog.Folder(folder).Read(new DateTimeOffset(now.AddMinutes(-1)), ["Missing.App"]));
+        Assert.Null(WingetDiagLog.Folder(Path.Combine(folder, "nowhere")).Read(DateTimeOffset.UtcNow.AddMinutes(-1), ["Anthropic.Claude"]));
+    }
+
+    // ---- The ladder, one failure at a time ----
+
+    [Fact]
+    public async Task AnUpdateThatWorksTheFirstTimeRunsOneCommandAndNothingElse()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, _) => runner!.Done());
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Single(runner.Upgrades);
+        Assert.DoesNotContain("What TidyWindow tried", result.Detail);
+    }
+
+    [Fact]
+    public async Task ClaudesTwoStepFailureIsAdminThenARunningTrayHelperThenClosedAndRetried()
+    {
+        Winget? runner = null;
+        runner = new Winget((command, attempt) => attempt switch
+        {
+            1 => Fail(NeedsAdmin),                                   // unelevated: administrator rights needed
+            2 => new(0, "", ""),                                     // elevated: exit 0, output not captured, 0x80073D02 only in WinGet's log
+            _ => runner!.Done()                                      // the tray helper is closed: it installs
+        });
+        var host = new Host { Closing = _ => new(["claude.exe"], []) };
+        var diag = new Diag(WingetDiagLog.Parse(ClaudeLog, "WinGet-1.log"), null);
+        var result = await Service(runner, Recovery(Pc(), host, runner, diag)).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([false, true, true], runner.Upgrades.Select(x => x.Elevate));
+        Assert.Equal([ClaudeFolder], host.ClosedIn);
+        Assert.Contains("What TidyWindow tried:", result.Detail);
+        Assert.Contains("Closed claude.exe", result.Detail);
+    }
+
+    [Fact]
+    public async Task ARunningWindowIsNeverClosedForThePersonAndTheTrueErrorIsReported()
+    {
+        var runner = new Winget((_, attempt) => attempt == 1 ? Fail(NeedsAdmin) : new(0, "", ""));
+        var host = new Host { Closing = _ => new([], ["claude.exe"]) };
+        var diag = new Diag(WingetDiagLog.Parse(ClaudeLog, "WinGet-1.log"));
+        var result = await Service(runner, Recovery(Pc(), host, runner, diag)).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Equal(2, runner.Upgrades.Count());   // not run a third time into the open window
+        Assert.Contains("claude.exe is still open", result.Detail);
+        Assert.Contains("Save your work", result.Detail);
+        // The real reason, not the stale one from the first run.
+        Assert.Contains("0x80073d02", result.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("still running", result.Detail);
+        Assert.DoesNotContain("Exit code: 0\n", result.Detail);
+    }
+
+    [Fact]
+    public async Task AnUpdateBlockedByARunningAppWithoutALogFindsItsFolderFromTheInstallEntry()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, attempt) => attempt == 1 ? Fail("Starting package install...\nInstaller failed with exit code: 32") : runner!.Done()) { Id = "Vendor.Tool", Name = "Tool" };
+        var pc = new FakePc { Programs = [new UninstallEntry(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tool", "Tool", "1.0.0.0", "Vendor", "", "", @"C:\Apps\Tool", "", false, false, false, false)], Folders = { @"C:\Apps\Tool" } };
+        var host = new Host { IsAdministrator = true, Closing = _ => new(["tool.exe"], []) };
+        var tool = new ManagedPackage(ManagerKind.Winget, "Vendor.Tool", "Tool", "1.0.0.0", "2.0.0.0", Source: "winget");
+        var result = await Service(runner, Recovery(pc, host, runner, new Diag())).RunAsync(Ready(), tool, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([@"C:\Apps\Tool"], host.ClosedIn);
+        Assert.Equal(2, runner.Upgrades.Count());
+    }
+
+    [Fact]
+    public async Task AChangedInstallerRefreshesTheCatalogOnceAndRetriesWithoutEverTurningOffTheHashCheck()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, attempt) => attempt == 1 ? new(unchecked((int)0x8A150011), "Installer hash does not match; this cannot be overridden without the --ignore-security-hash option.", "") : runner!.Done()) { Id = Aida.Id, Name = Aida.Name };
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Aida, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        var order = runner.Commands.Where(x => x.Arguments.Count > 0 && x.Arguments[0] is "upgrade" or "source").Select(x => x.Arguments[0]).ToArray();
+        Assert.Equal(["upgrade", "source", "upgrade"], order);
+        var refresh = runner.Commands.Single(x => x.Arguments.Count > 0 && x.Arguments[0] == "source");
+        Assert.Equal(["source", "update", "--name", "winget", "--disable-interactivity"], refresh.Arguments);
+        Assert.DoesNotContain(runner.Commands, x => x.Arguments.Contains("--ignore-security-hash"));
+        Assert.Contains("Refreshed WinGet’s catalog", result.Detail);
+    }
+
+    [Fact]
+    public async Task AInstallerThatStillDoesNotMatchIsReportedPlainlyAndNotOverridden()
+    {
+        var runner = new Winget((_, _) => new(unchecked((int)0x8A150011), "Installer hash does not match", "")) { Id = Aida.Id, Name = Aida.Name };
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Aida, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Equal(2, runner.Upgrades.Count());
+        Assert.DoesNotContain(runner.Commands, x => x.Arguments.Contains("--ignore-security-hash"));
+        Assert.Contains("checksum", result.Detail);
+        Assert.Contains("does not turn off WinGet’s checksum check", result.Detail);
+        Assert.Contains("vendor", result.Detail);
+    }
+
+    [Fact]
+    public async Task AnInstallerThatIsBusyIsWaitedForAndThenTheUpdateRunsAgain()
+    {
+        var busy = 3;
+        var waits = 0;
+        Winget? runner = null;
+        runner = new Winget((_, attempt) => attempt == 1 ? InstallerFailed("1618") : runner!.Done());
+        var pc = new BusyPc(() => busy-- > 0);
+        var recovery = new UpdateRecovery(pc, new Host(), runner, new Diag()) { Delay = (_, _) => { waits++; return Task.CompletedTask; } };
+        var result = await Service(runner, recovery).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.True(waits >= 1);
+        Assert.Equal(2, runner.Upgrades.Count());
+        Assert.Contains("Waited for the other Windows Installer task", result.Detail);
+    }
+
+    [Fact]
+    public async Task AGenericInstallerFailureIsRetriedOnceWithTheInstallersOwnWindow()
+    {
+        Winget? runner = null;
+        runner = new Winget((command, attempt) => command.Arguments.Contains("--interactive") ? runner!.Done() : InstallerFailed("1603"));
+        var result = await Service(runner, Recovery(Pc(), new Host { IsAdministrator = true }, runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([false, true], runner.Upgrades.Select(x => x.Arguments.Contains("--interactive")));
+        Assert.Contains("with the installer’s own window", result.Detail);
+    }
+
+    [Theory]
+    [InlineData("1602")]   // the person cancelled the installer
+    [InlineData("1223")]
+    public async Task ACancelledInstallerIsNotRetried(string code)
+    {
+        var runner = new Winget((_, _) => InstallerFailed(code));
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Single(runner.Upgrades);
+    }
+
+    [Fact]
+    public async Task WinGetNeedingAdministratorRightsByItsOwnCodeIsRunAgainAsAdministratorOnce()
+    {
+        Winget? runner = null;
+        runner = new Winget((command, _) => command.Elevate ? runner!.Done() : new(unchecked((int)0x8A150019), "", ""));
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([false, true], runner.Upgrades.Select(x => x.Elevate));
+    }
+
+    [Fact]
+    public async Task AnAdministratorTidyWindowNeverAsksForAdministratorRightsAgain()
+    {
+        var runner = new Winget((_, _) => Fail(NeedsAdmin));
+        var result = await Service(runner, Recovery(Pc(), new Host { IsAdministrator = true }, runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.DoesNotContain(runner.Upgrades, x => x.Elevate);
+    }
+
+    [Fact]
+    public async Task AnInstallerThatInstallsADifferentWayIsTriedFromTheStoreWhenItsProductIsKnownElseSkipped()
+    {
+        Winget? runner = null;
+        runner = new Winget((command, _) => command.Arguments.Contains("msstore") ? runner!.Done() : new(unchecked((int)0x8A15008E), "", ""));
+        var app = Claude with { StoreProductId = "9PLM9XGG6VKS" };
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        var store = runner.Upgrades.Last();
+        Assert.Contains("9PLM9XGG6VKS", store.Arguments);
+        Assert.Contains("--include-unknown", store.Arguments);
+
+        var skipped = new SkippedUpdates(Path.Combine(folder, "skip.json"));
+        var plain = new Winget((_, _) => new(unchecked((int)0x8A15008E), "", ""));
+        var failed = await Service(plain, Recovery(Pc(), new Host(), plain, new Diag()), skipped).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, failed.Outcome);
+        Assert.Single(plain.Upgrades);
+        Assert.True(skipped.IsSkipped(Claude with { Version = "1.0.0.0" }, "2.0.0.0"));
+        Assert.Contains("installs a different way", failed.Detail);
+    }
+
+    [Fact]
+    public async Task WithoutARecoveryLadderTheUpdateBehavesAsItAlwaysDid()
+    {
+        var runner = new Winget((_, _) => InstallerFailed("1603"));
+        var result = await Service(runner, null).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Single(runner.Upgrades);
+    }
+
+    [Fact]
+    public async Task AStoreUpdateIsQueuedByItsProductIdAndNeverHidesTheStoreSource()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, _) => runner!.Done("26.1103.4239.0")) { Id = "OpenAI.ChatGPT", Name = "ChatGPT", Version = "26.1103.3517.0" };
+        var app = new ManagedPackage(ManagerKind.Winget, "OpenAI.ChatGPT", "ChatGPT", "26.1103.3517.0", Source: "winget", StoreVersion: "26.1103.4239.0", StoreProductId: "9PLM9XGG6VKS");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        var upgrade = Assert.Single(runner.Upgrades);
+        Assert.Equal(["upgrade", "--id", "9PLM9XGG6VKS", "--exact", "--source", "msstore", "--include-unknown", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], upgrade.Arguments);
+    }
+
+    // ---- Tier 1: the app's own updater ----
+
+    private const string VsWhere = """[{"productId":"Microsoft.VisualStudio.Product.Community","installationPath":"C:\\VS\\Community","displayName":"Visual Studio Community 2026","isPrerelease":false,"catalog":{"productLineVersion":"2026"}},{"productId":"Microsoft.VisualStudio.Product.Enterprise","installationPath":"C:\\VS\\Enterprise","displayName":"Visual Studio Enterprise 2022","isPrerelease":false,"catalog":{"productLineVersion":"2022"}}]""";
+    private const string X86 = @"C:\Program Files (x86)";
+    private const string Setup = X86 + @"\Microsoft Visual Studio\Installer\setup.exe";
+
+    private static NativeUpdate Native(ICommandRunner runner, bool admin = false, Func<string, bool>? exists = null, Func<string, string?>? problem = null) =>
+        new(runner, new Host { IsAdministrator = admin })
+        {
+            ProgramFiles = @"C:\Program Files", ProgramFilesX86 = X86, CommonProgramFiles = @"C:\Program Files\Common Files",
+            FileExists = exists ?? (_ => true), FolderExists = _ => true, ProtectedProblem = problem ?? (_ => null)
+        };
+
+    private static Winget VsRunner(Action? onSetup = null)
+    {
+        var runner = new Winget((_, _) => new(1, "winget must not be used", ""));
+        runner.Other = command =>
+        {
+            if (command.FileName.EndsWith("vswhere.exe")) return new(0, VsWhere, "");
+            if (command.FileName.EndsWith("setup.exe")) { onSetup?.Invoke(); return runner.Done("18.1.0"); }
+            return null;
+        };
+        runner.Id = "Microsoft.VisualStudio.Community"; runner.Name = "Visual Studio Community 2026"; runner.Version = "18.0.0";
+        return runner;
+    }
+
+    [Fact]
+    public async Task VisualStudioIsUpdatedByItsOwnInstallerFoundThroughVswhere()
+    {
+        var runner = VsRunner();
+        var (plan, note) = await Native(runner).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1"), false, default);
+        Assert.Null(note);
+        Assert.NotNull(plan);
+        Assert.Equal(Setup, plan.FileName);
+        Assert.Equal(["update", "--installPath", @"C:\VS\Community", "--passive", "--norestart", "--wait"], plan.Arguments);
+        Assert.True(plan.Elevate);
+        var vswhere = runner.Commands.Single();
+        Assert.Equal(X86 + @"\Microsoft Visual Studio\Installer\vswhere.exe", vswhere.FileName);
+        Assert.Equal(["-products", "*", "-format", "json", "-utf8"], vswhere.Arguments);
+    }
+
+    [Fact]
+    public async Task AnAdministratorTidyWindowRunsTheVisualStudioInstallerWithoutAnotherPromptAndInteractiveDropsPassive()
+    {
+        var (plan, _) = await Native(VsRunner(), admin: true).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1"), true, default);
+        Assert.False(plan!.Elevate);
+        Assert.DoesNotContain("--passive", plan.Arguments);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.VisualStudio.Enterprise", true)]
+    [InlineData("Microsoft.VisualStudio.2022.Enterprise", true)]
+    [InlineData("Microsoft.VisualStudio.2026.Community", true)]
+    [InlineData("Microsoft.VisualStudio.Professional", false)]    // not installed
+    [InlineData("Microsoft.VisualStudio.BuildTools", false)]
+    [InlineData("Microsoft.VisualStudio.2022.Community", false)]  // Community is installed, but as 2026
+    public async Task OnlyTheInstalledEditionAndYearIsUpdated(string id, bool found)
+    {
+        var (plan, note) = await Native(VsRunner()).PlanAsync(new(ManagerKind.Winget, id, "VS", "1"), false, default);
+        Assert.Equal(found, plan is not null);
+        if (!found) Assert.Contains("WinGet", note);
+    }
+
+    [Fact]
+    public async Task VisualStudioFallsBackToWinGetWhenItsInstallerIsMissingOrNotInAProtectedFolder()
+    {
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1");
+        var (none, missing) = await Native(VsRunner(), exists: path => !path.EndsWith("vswhere.exe")).PlanAsync(app, false, default);
+        Assert.Null(none);
+        Assert.Contains("Visual Studio Installer", missing);
+        var checkedPaths = new List<string>();
+        var (refused, why) = await Native(VsRunner(), problem: path => { checkedPaths.Add(path); return path.EndsWith("setup.exe") ? "anyone can change this folder." : null; }).PlanAsync(app, false, default);
+        Assert.Null(refused);
+        Assert.Contains("anyone can change this folder", why);
+        Assert.Contains(Setup, checkedPaths);
+        // Two Visual Studio installs that match are not guessed between.
+        var twin = VsRunner(); twin.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, VsWhere.Replace("Enterprise", "Community"), "") : null;
+        Assert.Null((await Native(twin).PlanAsync(app, false, default)).Plan);
+    }
+
+    [Fact]
+    public async Task OfficeAndTheChromiumBrowsersUseTheirOwnUpdaterFromTheirProtectedFolder()
+    {
+        var native = Native(new Winget((_, _) => new(0, "", "")));
+        var (office, _) = await native.PlanAsync(new(ManagerKind.Winget, "Microsoft.Office", "Microsoft 365", "1"), false, default);
+        Assert.Equal(@"C:\Program Files\Common Files\Microsoft Shared\ClickToRun\OfficeC2RClient.exe", office!.FileName);
+        Assert.Equal(["/update", "user", "displaylevel=false", "forceappshutdown=false"], office.Arguments);
+        Assert.Contains("displaylevel=true", (await native.PlanAsync(new(ManagerKind.Winget, "Microsoft.Office", "Microsoft 365", "1"), true, default)).Plan!.Arguments);
+        Assert.False(office.Elevate);
+
+        foreach (var (id, file) in new[] { ("Microsoft.Edge", @"\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe"), ("Google.Chrome", @"\Google\Update\GoogleUpdate.exe"), ("Brave.Brave", @"\BraveSoftware\Update\BraveUpdate.exe") })
+        {
+            var (plan, _) = await native.PlanAsync(new(ManagerKind.Winget, id, id, "1"), false, default);
+            Assert.Equal(X86 + file, plan!.FileName);
+            Assert.Equal(["/ua", "/installsource", "scheduler"], plan.Arguments);
+            Assert.True(plan.Background);
+        }
+        Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, "Mozilla.Firefox", "Firefox", "1"), false, default)).Plan);
+        Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, @"ARP\Machine\X64\Edge", "Edge", "1"), false, default)).Plan);
+        Assert.Null((await native.PlanAsync(new(ManagerKind.Chocolatey, "Microsoft.Edge", "Edge", "1"), false, default)).Plan);
+    }
+
+    [Fact]
+    public async Task AnUpdaterInAFolderAnyProgramCouldChangeIsNeverRunByTidyWindow()
+    {
+        // The real rule (ElevatedProgram), not a stand-in: a program under the temporary folder is refused.
+        var updater = Path.Combine(folder, @"Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(updater)!);
+        File.WriteAllText(updater, "x");
+        var native = new NativeUpdate(new Winget((_, _) => new(0, "", "")), new Host()) { ProgramFilesX86 = folder };
+        var (plan, note) = await native.PlanAsync(new(ManagerKind.Winget, "Microsoft.Edge", "Edge", "1"), false, default);
+        Assert.Null(plan);
+        Assert.Contains("TidyWindow did not run", note);
+        Assert.Contains("WinGet instead", note);
+        Assert.False(ElevatedProgram.IsProtectedLocation(updater));
+    }
+
+    [Fact]
+    public async Task VisualStudioIsUpdatedByItsInstallerAndWinGetIsNotUsed()
+    {
+        var runner = VsRunner();
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "18.0.0", "18.1.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Empty(runner.Upgrades);
+        var setup = runner.Commands.Single(x => x.FileName == Setup);
+        Assert.True(setup.Elevate);
+        Assert.Contains("--installPath", setup.Arguments);
+        Assert.Contains("Ran the Visual Studio Installer", result.Detail);
+    }
+
+    [Fact]
+    public async Task VisualStudioFallsBackToWinGetWhenThereIsNoInstallerAndSaysWhy()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, _) => runner!.Done("18.1.0")) { Id = "Microsoft.VisualStudio.Community", Name = "Visual Studio Community 2026", Version = "18.0.0" };
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "18.0.0", "18.1.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner, exists: _ => false))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Single(runner.Upgrades);
+        Assert.Contains("was not found, so TidyWindow used WinGet", result.Detail);
+    }
+
+    [Fact]
+    public async Task AFailedNativeUpdaterIsReportedWithItsOwnCodeAndWinGetIsNotTriedBehindIt()
+    {
+        var runner = VsRunner(); runner.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, VsWhere, "") : c.FileName.EndsWith("setup.exe") ? new(5007, "", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "18.0.0", "18.1.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Empty(runner.Upgrades);
+        Assert.Contains("5007", result.Detail);
+    }
+
+    [Fact]
+    public async Task ABrowserUpdaterThatReturnsAtOnceIsReportedHonestlyNotAsAFailure()
+    {
+        var runner = new Winget((_, _) => new(1, "winget must not be used", "")) { Id = "Microsoft.Edge", Name = "Microsoft Edge", Version = "140.0" };
+        runner.Other = c => c.FileName.EndsWith("MicrosoftEdgeUpdate.exe") ? new(0, "", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.Edge", "Microsoft Edge", "140.0", "141.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Unverified, result.Outcome);
+        Assert.Contains("still working", result.Message);
+        Assert.Empty(runner.Upgrades);
+    }
+
+    [Fact]
+    public async Task AnAppWithANativeUpdaterIsNotHiddenBecauseWinGetOnceRejectedItsUpdate()
+    {
+        var skipped = new SkippedUpdates(Path.Combine(folder, "edge.json"));
+        var edge = new ManagedPackage(ManagerKind.Winget, "Microsoft.Edge", "Microsoft Edge", "140.0", Source: "winget");
+        skipped.Skip(edge, "141.0");
+        const string updates = "Name           Id              Version Available Source\n------------------------------------------------------\nMicrosoft Edge Microsoft.Edge  140.0   141.0     winget\n1 upgrades available.\n";
+        var runner = new Winget((_, _) => new(0, "", "")) { Id = "Microsoft.Edge", Name = "Microsoft Edge", Version = "140.0" };
+        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        var without = await Service(runner, Recovery(Pc(), new Host(), runner, native: Native(runner)), skipped).ReadAsync(Ready());
+        Assert.Equal("141.0", Assert.Single(without.Packages).AvailableVersion);
+        var legacy = await Service(runner, null, skipped).ReadAsync(Ready());
+        Assert.Null(Assert.Single(legacy.Packages).AvailableVersion);
+    }
+
+    // ---- Pre-release builds are not offered a downgrade ----
+
+    [Theory]
+    [InlineData("0.1.14-nightly.20261205.5748", "0.1.14", true)]
+    [InlineData("0.1.14-nightly.20261205.5748", "0.1.13", true)]
+    [InlineData("1.2.3-beta.4", "1.2.3", true)]
+    [InlineData("2.0.0-rc1", "1.9.9", true)]
+    [InlineData("1.0-alpha", "1.0.0", true)]
+    [InlineData("3.1.0-preview", "3.1.0", true)]
+    [InlineData("3.1.0-canary.7", "3.1.0", true)]
+    [InlineData("3.1.0-dev", "3.0.9", true)]
+    [InlineData("3.1.0-insiders", "3.1.0", true)]
+    [InlineData("0.1.14-nightly.20261205.5748", "0.1.15", false)]  // a real newer release is still offered
+    [InlineData("0.1.13", "0.1.14", false)]                        // a stable build is updated as usual
+    [InlineData("0.1.14", "0.1.14", false)]
+    [InlineData("0.1.14-nightly.1", "0.1.15-nightly.2", false)]    // a newer pre-release is not a downgrade
+    [InlineData("1.2.3+build5", "1.2.3", false)]                   // build metadata is not a pre-release tag
+    [InlineData("Unknown", "1.0", false)]
+    [InlineData("", "1.0", false)]
+    public void AStableReleaseIsNeverOfferedForAPreReleaseOfTheSameOrANewerNumber(string installed, string available, bool downgrade) =>
+        Assert.Equal(downgrade, PreReleaseGuard.WouldDowngrade(installed, available));
+
+    [Fact]
+    public async Task ANightlyBuildIsNotOfferedTheStableReleaseAsAnUpdate()
+    {
+        const string updates = "Name    Id               Version                       Available Source\n--------------------------------------------------------------------\nT3 Code T3Tools.T3Code   0.1.14-nightly.20261205.5748  0.1.14    winget\n1 upgrades available.\n";
+        var runner = new Winget((_, _) => new(0, "", "")) { Id = "T3Tools.T3Code", Name = "T3 Code", Version = "0.1.14-nightly.20261205.5748" };
+        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        var app = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
+        Assert.Null(app.AvailableVersion);
+        Assert.Contains("pre-release", app.Note);
+        Assert.DoesNotContain("--ignore", app.Note);
+
+        runner.Version = "0.1.13";
+        var stable = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
+        Assert.Equal("0.1.14", stable.AvailableVersion);
+    }
+}
