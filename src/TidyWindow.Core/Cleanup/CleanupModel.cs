@@ -41,10 +41,14 @@ public sealed class CleanupRule
     public string[] Masks => string.IsNullOrWhiteSpace(Files) ? [] : Files.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 
+/// <summary>A folder a rule cleans and what a clean would remove from it. <paramref name="Children"/> are its non-empty top-level subfolders, largest first.</summary>
+public sealed record CleanupLocation(string Path, long Bytes, int Files, IReadOnlyList<CleanupLocation>? Children = null);
+
 /// <summary>What a rule found. Sizes cover exactly the files a clean would remove.</summary>
 /// <param name="NeedsAdmin">Measured without elevation; cleaning it needs administrator rights.</param>
 /// <param name="Unmeasured">Worth offering, but its size cannot be known before it is cleaned.</param>
-public sealed record CleanupFinding(CleanupRule Rule, string[] Roots, long Bytes, int Files, int Unreadable, bool AppRunning, string? Skipped = null, bool NeedsAdmin = false, bool Unmeasured = false)
+/// <param name="Locations">Where the bytes are: each non-empty root and its subfolders, largest first. Null for rules without folders.</param>
+public sealed record CleanupFinding(CleanupRule Rule, string[] Roots, long Bytes, int Files, int Unreadable, bool AppRunning, string? Skipped = null, bool NeedsAdmin = false, bool Unmeasured = false, IReadOnlyList<CleanupLocation>? Locations = null)
 {
     public bool HasContent => Bytes > 0 || Files > 0 || Unmeasured;
 }

@@ -19,5 +19,6 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Logs/LogsViewModel.cs" Link="Desktop/LogsViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/DownloadMeter.cs" Link="Desktop/DownloadMeter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Health/HealthIconPaths.cs" Link="Desktop/HealthIconPaths.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupTreeBuilder.cs" Link="Desktop/CleanupTreeBuilder.cs" />
   </ItemGroup>
 </Project>

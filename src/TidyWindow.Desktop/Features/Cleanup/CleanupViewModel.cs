@@ -16,17 +16,24 @@ public static class ByteSize
     };
 }
 
-public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> changed) : ObservableState
+/// <summary>The colour family a piece of text or a tile belongs to. The view picks the matching {ThemeResource} brush, so every theme (including High Contrast) follows.</summary>
+public enum CleanupTone { Primary, Good, Warn, Info, Violet, Muted }
+
+public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> changed, Func<string, string?>? variable = null) : ObservableState
 {
+    private const long LargeBytes = 500L * 1024 * 1024;
     // A row whose size is unknown until it runs, or that needs administrator permission, is offered but never ticked for the user:
     // ticking it is what asks for permission, so the prompt is always the person's own doing.
     private bool selected = finding.Rule.Level == CleanupLevel.Recommended && !finding.Unmeasured && !finding.NeedsAdmin && !finding.Rule.IsSystemAction;
     private MeasuredItem? exact;
-    private bool measuring, declined, allowed;
+    private bool measuring, declined, allowed, expanded;
+    private List<CleanupTreeNode>? treeRoots;
     public CleanupFinding Finding { get; } = finding;
-    public bool IsSelected { get => selected; set { if (Set(ref selected, value)) changed(this); } }
+    public bool IsSelected { get => selected; set { if (Set(ref selected, value)) { NotifyTone(); changed(this); } } }
     public string Name => Finding.Rule.Name;
-    public string Detail => Finding.AppRunning ? Finding.Rule.Detail + " The app is open, so files it is using will be skipped." : Finding.Rule.Detail;
+    public string Detail => Finding.Rule.Detail;
+    /// <summary>Raised when the size shown for this row changes, so its group can update its total.</summary>
+    public event Action? SizeChanged;
     /// <summary>What the elevated helper found, once the person has allowed it to look.</summary>
     public MeasuredItem? Exact { get => exact; set { exact = value; NotifySize(); } }
     public bool Measuring { get => measuring; set { if (measuring != value) { measuring = value; NotifySize(); } } }
@@ -38,7 +45,11 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     /// <summary>Windows still has to be asked about this one: it has no size yet, or it is the component store, which only an estimate can size.</summary>
     public bool NeedsEstimate => NeedsAdmin && (exact is null || (Finding.Rule.Action == CleanupAction.ComponentStore && !exact.Estimated));
     public long Bytes => exact?.Bytes ?? Finding.Bytes;
-    private void NotifySize() { Changed(nameof(SizeText)); Changed(nameof(FilesText)); Changed(nameof(AutomationName)); }
+    private void NotifySize() { Changed(nameof(SizeText)); Changed(nameof(FilesText)); Changed(nameof(AutomationName)); NotifyTone(); SizeChanged?.Invoke(); }
+    private void NotifyTone()
+    {
+        foreach (var name in new[] { nameof(SizePrimary), nameof(SizeGood), nameof(SizeWarn), nameof(SizeInfo), nameof(SizeMuted) }) Changed(name);
+    }
     public string SizeText
     {
         get
@@ -49,31 +60,100 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
             return Finding.Unmeasured ? "Size shown after" : Finding.Bytes > 0 || Finding.Rule.Action == CleanupAction.RecycleBin ? (Finding.Unreadable > 0 ? "At least " : "") + ByteSize.Format(Finding.Bytes) : "Empty";
         }
     }
+    /// <summary>Green for what ticking frees, amber for a large item left unticked, blue while the size is still to come, muted when there is nothing.</summary>
+    public CleanupTone SizeTone
+    {
+        get
+        {
+            var text = SizeText;
+            if (text == "Needs permission") return CleanupTone.Warn;
+            if (text is "Tick to measure" or "Size shown after" or "Measuring…") return CleanupTone.Info;
+            if (text == "Empty") return CleanupTone.Muted;
+            if (selected && Bytes > 0) return CleanupTone.Good;
+            return !selected && Bytes >= LargeBytes ? CleanupTone.Warn : CleanupTone.Primary;
+        }
+    }
+    public Visibility SizePrimary => SizeTone == CleanupTone.Primary ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SizeGood => SizeTone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SizeWarn => SizeTone == CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SizeInfo => SizeTone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SizeMuted => SizeTone == CleanupTone.Muted ? Visibility.Visible : Visibility.Collapsed;
     public string FilesText
     {
         get
         {
             if (measuring) return !allowed ? "asking for permission" : Finding.Rule.Action == CleanupAction.ComponentStore ? "Windows is working it out, a few minutes" : "measuring";
-            if (exact is { } found) return found.Unmeasured ? "cleaning" : found.Estimated ? "estimated by Windows" : found.Files == 1 ? "1 file" : $"{found.Files:N0} files";
+            if (exact is { } found) return found.Unmeasured ? "cleaning" : found.Estimated ? "estimated by Windows" : Count(found.Files);
             if (NeedsAdmin && !Finding.Unmeasured) return declined ? "permission declined" : "needs admin to measure";
-            return Finding.Unmeasured ? "cleaning" : Finding.Files == 1 ? "1 file" : $"{Finding.Files:N0} files";
+            return Finding.Unmeasured ? "cleaning" : Count(Finding.Files);
+        }
+    }
+    private string Count(int files)
+    {
+        var text = files == 1 ? "1 file" : $"{files:N0} files";
+        return Folders > 0 ? text + (Folders == 1 ? " · 1 folder" : $" · {Folders:N0} folders") : text;
+    }
+    /// <summary>Subfolders the scan found to clean from (or the folders themselves when there are several and none has subfolders).</summary>
+    public int Folders
+    {
+        get
+        {
+            if (Finding.Locations is not { Count: > 0 } found) return 0;
+            var below = found.Sum(x => x.Children?.Count ?? 0);
+            return below > 0 ? below : found.Count > 1 ? found.Count : 0;
         }
     }
     public bool NeedsAdmin => Finding.NeedsAdmin || Finding.Rule.IsSystemAction;
     public Visibility AdminVisibility => NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReviewVisibility => Finding.Rule.Level == CleanupLevel.Review ? Visibility.Visible : Visibility.Collapsed;
-    public string ReviewText => Finding.Rule.Quarantine ? "Review · can be undone" : "Review";
+    public Visibility SafeVisibility => Finding.Rule.Level == CleanupLevel.Recommended && !NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UndoableVisibility => Finding.Rule.Quarantine ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AppOpenVisibility => Finding.AppRunning ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Name}, {SizeText}";
     private string stateText = "";
     /// <summary>What is happening to this row during a clean: Waiting, Working…, Cleaned. Empty otherwise.</summary>
-    public string StateText { get => stateText; set { if (Set(ref stateText, value)) Changed(nameof(StateVisibility)); } }
-    public Visibility StateVisibility => stateText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string StateText { get => stateText; set { if (Set(ref stateText, value)) { Changed(nameof(StateInfo)); Changed(nameof(StateGood)); Changed(nameof(StateWarn)); Changed(nameof(StateMuted)); } } }
+    public Visibility StateInfo => stateText == "Working…" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StateGood => stateText == "Cleaned" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StateWarn => stateText is "Skipped" or "Stopped" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StateMuted => stateText == "Waiting" ? Visibility.Visible : Visibility.Collapsed;
+
+    // The folder tree opens under the row. It is built the first time it is shown, so a scan stays instant.
+    public BulkObservableCollection<CleanupTreeNode> Tree { get; } = new();
+    public bool Expanded => expanded;
+    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
+    public string Chevron => expanded ? "" : "";
+    public string DetailsName => $"Folders of {Name}";
+    public void ToggleDetails()
+    {
+        expanded = !expanded;
+        if (expanded && treeRoots is null)
+        {
+            var entries = CleanupTreeBuilder.For(Finding, variable ?? CleanupContext.Current.Variable);
+            if (entries.Count == 0) entries = [new TreeEntry("Nothing to list for this item.", "", TreeKind.Info, 0, 0, [])];
+            treeRoots = entries.Select(x => new CleanupTreeNode(x, 0, Reflatten)).ToList();
+            Reflatten();
+        }
+        Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron));
+    }
+    private void Reflatten() { if (treeRoots is not null) Tree.Reset(treeRoots.SelectMany(x => x.Visible())); }
 }
 
 public sealed class CleanupGroup(string name) : ObservableState
 {
     public string Name { get; } = name;
     public ObservableCollection<CleanupRow> Rows { get; } = [];
+    /// <summary>What every item in this group would free, kept up to date as administrator sizes arrive.</summary>
+    public string TotalText => Rows.Sum(x => x.Bytes) is var total and > 0 ? ByteSize.Format(total) : "";
+    public string CountText => Rows.Count == 1 ? "1 item" : $"{Rows.Count} items";
+    public void Refresh() { Changed(nameof(TotalText)); Changed(nameof(CountText)); }
+    public CleanupTone Tone => Name switch { "Windows" or "Browsers" => CleanupTone.Info, "Apps" => CleanupTone.Violet, "Games" => CleanupTone.Good, "Developer" => CleanupTone.Warn, _ => CleanupTone.Muted };
+    public string Glyph => Name switch { "Windows" => "", "Browsers" => "", "Apps" => "", "Games" => "", "Developer" => "", _ => "" };
+    public Visibility InfoTile => Tone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VioletTile => Tone == CleanupTone.Violet ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GoodTile => Tone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility WarnTile => Tone == CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NeutralTile => Tone == CleanupTone.Muted ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed class CleanupViewModel : ObservableState, IDisposable
@@ -93,8 +173,11 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private Task? estimateTask;
     private long generation;
     private bool scanning, cleaning, scanned, measuringAdmin, estimating;
-    private long selectedBytes;
+    private long selectedBytes, foundBytes;
     private int selectedCount, selectedAdmin;
+    // How the last clean ended, so the banner can say it in colour: green when it all worked, amber when it was stopped, declined or skipped files.
+    private bool statusWarn, afterClean;
+    private string outcomeNote = "";
     private string status = "Scan to see what can be cleaned";
 
     public ObservableCollection<CleanupGroup> Groups { get; } = [];
@@ -129,6 +212,26 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     public string ScanLabel => scanning ? "Stop scan" : cleaning ? "Stop cleaning" : scanned ? "Scan again" : "Scan";
     public string CleanLabel => cleaning ? "Cleaning…" : selectedBytes > 0 ? $"Clean {ByteSize.Format(selectedBytes)}" : "Clean";
     public string Status { get => status; private set => Set(ref status, value); }
+
+    /// <summary>Blue while working or ready, green after a clean that worked, amber when stopped, declined or nothing is ticked.</summary>
+    public CleanupTone StatusTone
+    {
+        get
+        {
+            if (Busy || estimating || !scanned) return CleanupTone.Info;
+            if (statusWarn) return CleanupTone.Warn;
+            if (afterClean) return CleanupTone.Good;
+            return selectedCount == 0 && foundBytes > 0 ? CleanupTone.Warn : CleanupTone.Info;
+        }
+    }
+    public string StatusGlyph => StatusTone switch { CleanupTone.Good => "", CleanupTone.Warn => "", _ => "" };
+    public Visibility StatusInfoVisibility => StatusTone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusGoodVisibility => StatusTone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusWarnVisibility => StatusTone == CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public string SummaryText => !scanned || Groups.Count == 0 ? ""
+        : selectedCount == 0 ? $"Nothing selected · {ByteSize.Format(foundBytes)} found"
+        : $"{selectedCount} selected · {ByteSize.Format(selectedBytes)} to free · {ByteSize.Format(foundBytes)} found";
+    public Visibility SummaryVisibility => SummaryText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool ScanOverlay => scanning && Groups.Count == 0;
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoVisibility => UndoText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -151,10 +254,18 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private void Notify()
     {
         foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanStop), nameof(CanScanOrStop), nameof(CanClean), nameof(CanEstimate), nameof(EstimateLabel), nameof(ScanLabel), nameof(CleanLabel), nameof(ScanOverlay), nameof(EmptyVisibility), nameof(CleaningVisibility) }) Changed(name);
+        NotifyStatus();
+    }
+
+    private void NotifyStatus()
+    {
+        foreach (var name in new[] { nameof(StatusTone), nameof(StatusGlyph), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(SummaryText), nameof(SummaryVisibility) }) Changed(name);
     }
 
     private void RowChanged(CleanupRow row)
     {
+        // Ticking or unticking something is the person moving on from the last clean's result.
+        if (!scanning) afterClean = false;
         Recount();
         // Ticking something that needs administrator permission is the person asking to see its size.
         if (row.IsSelected && row.NeedsMeasuring && !row.Measuring && !Busy && !estimating) _ = MeasureAdminAsync();
@@ -164,7 +275,9 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     {
         var chosen = SelectedRows().ToList();
         selectedBytes = chosen.Sum(x => x.Bytes); selectedCount = chosen.Count; selectedAdmin = chosen.Count(x => x.NeedsAdmin);
+        foundBytes = Groups.SelectMany(x => x.Rows).Sum(x => x.Bytes);
         Changed(nameof(CanClean)); Changed(nameof(CleanLabel)); Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility));
+        NotifyStatus();
     }
 
     /// <summary>
@@ -311,10 +424,14 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     /// <summary>Stops the scan or clean in progress.</summary>
     public void Stop() { if (CanStop) work?.Cancel(); }
 
-    public async Task ScanAsync()
+    public Task ScanAsync() => RunScanAsync(keepOutcome: false);
+
+    /// <param name="keepOutcome">The scan that follows a clean keeps that clean's result in the banner instead of starting fresh.</param>
+    private async Task RunScanAsync(bool keepOutcome)
     {
         if (estimating) await StopEstimateAsync();
         if (Busy || lifetime.IsCancellationRequested) return;
+        if (!keepOutcome) { statusWarn = false; afterClean = false; outcomeNote = ""; }
         var current = ++generation;
         work?.Dispose(); work = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = work.Token;
@@ -335,13 +452,15 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
             if (current != generation) return;
             scanned = true;
             var total = findings.Where(x => x.Skipped is null).Sum(x => x.Bytes);
-            Status = total == 0 ? "Nothing to clean right now" : $"{ByteSize.Format(total)} can be cleaned. Items marked Review or Needs admin are not selected until you tick them.";
+            var lead = keepOutcome && outcomeNote.Length > 0 ? outcomeNote + " · " : "";
+            Status = total == 0 ? lead + "Nothing to clean right now" : $"{lead}{ByteSize.Format(total)} can be cleaned. Items marked Review or Needs admin are not selected until you tick them.";
             log.Write(ActivityLevel.Info, ActivityArea.App, "Cleanup scan finished", $"{ByteSize.Format(total)} found in {findings.Count(x => x.HasContent)} areas; {empty} areas were already clean; {findings.Count(x => x.NeedsAdmin && x.HasContent)} need administrator permission to clean.");
         }
-        catch (OperationCanceledException) { Status = "Scan stopped"; }
+        catch (OperationCanceledException) { Status = "Scan stopped"; statusWarn = true; }
         catch (Exception ex)
         {
             Status = "The scan could not finish: " + ex.Message;
+            statusWarn = true;
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Cleanup scan could not finish", ex.Message);
         }
         finally
@@ -365,9 +484,36 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
             Changed(nameof(ScanOverlay)); Changed(nameof(EmptyVisibility));
         }
         var row = new CleanupRow(finding, RowChanged);
+        row.SizeChanged += group.Refresh;
         var index = group.Rows.TakeWhile(x => x.Finding.Bytes >= finding.Bytes).Count();
         group.Rows.Insert(index, row);
-        if (row.IsSelected) RowChanged(row);
+        group.Refresh();
+        Recount();
+    }
+
+    /// <summary>Opens a folder of the tree in File Explorer, or the special place a system item stands for.</summary>
+    public void OpenLocation(CleanupTreeNode node)
+    {
+        if (node.IsMore) { node.ShowAll(); return; }
+        var path = node.FullPath;
+        if (path.Length == 0 || node.Kind == TreeKind.Info) return;
+        ProcessStartInfo start;
+        switch (node.Kind)
+        {
+            case TreeKind.RecycleBin:
+                start = new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true };
+                break;
+            case TreeKind.File:
+                if (!File.Exists(path)) { toasts.Show("clean-open", ToastKind.Info, "This file is not there any more", path); return; }
+                start = new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true };
+                break;
+            default:
+                if (!Directory.Exists(path)) { toasts.Show("clean-open", ToastKind.Info, "This folder is not there any more", "It may have been cleaned already, or the app removed it."); return; }
+                start = new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true };
+                break;
+        }
+        try { Process.Start(start); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("clean-open", ToastKind.Warning, "Could not open Explorer", ToastCenter.Flat(ex.Message)); }
     }
 
     private static int Rank(string group) { var i = Array.IndexOf(GroupOrder, group); return i < 0 ? GroupOrder.Length : i; }
@@ -410,6 +556,9 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
                 notes.AddRange(report.Notes);
             }
             result = result with { Elapsed = timer.Elapsed };
+            outcomeNote = Headline(result, declined);
+            statusWarn = result.Stopped || declined || result.Denied + result.Failed > 0;
+            afterClean = !statusWarn;
             ShowResult(result, notes, declined);
             // A declined prompt or a stop is not a success, whatever the in-process part freed.
             var level = result.Stopped ? ActivityLevel.Info : declined || result.Skipped > 0 ? ActivityLevel.Warning : ActivityLevel.Success;
@@ -419,9 +568,14 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
             log.Write(level, ActivityArea.App, headline,
                 $"{result.Removed:N0} files removed in {result.Elapsed.TotalSeconds:0.0} s. {result.InUse} in use, {result.Denied} protected, {result.Failed} failed." + (result.HeldBytes > 0 ? $" {ByteSize.Format(result.HeldBytes)} held for undo." : ""));
         }
-        catch (OperationCanceledException) { toasts.Show("clean", ToastKind.Info, "Cleaning stopped", "Anything already removed stays removed."); }
+        catch (OperationCanceledException)
+        {
+            outcomeNote = "Cleaning stopped"; statusWarn = true;
+            toasts.Show("clean", ToastKind.Info, "Cleaning stopped", "Anything already removed stays removed.");
+        }
         catch (Exception ex)
         {
+            outcomeNote = "Cleaning could not finish"; statusWarn = true;
             toasts.Show("clean", ToastKind.Warning, "Cleaning could not finish", ToastPolicy.Brief(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Cleanup could not finish", ex.Message);
         }
@@ -432,7 +586,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
             foreach (var row in rows) row.StateText = "";
             Changed(nameof(CleaningVisibility));
         }
-        await ScanAsync();
+        await RunScanAsync(keepOutcome: true);
     }
 
     private const string PermissionHint = "Approve the Windows prompt to continue. It may be waiting behind this window.";
@@ -480,6 +634,12 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         catch (OperationCanceledException) { }
     }
 
+    // Files moved to the undo folder free nothing yet, so a clean of only those would read "0 B freed" next to a Success tick.
+    // A stop or a declined permission prompt is said in the headline too: "0 B freed" next to a green tick would be the wrong message.
+    private static string Headline(CleanupResult result, bool declined) => result.Stopped ? $"Cleaning stopped · {ByteSize.Format(result.FreedBytes)} freed"
+        : declined ? $"{ByteSize.Format(result.FreedBytes)} freed · Windows areas not cleaned"
+        : result.FreedBytes == 0 && result.HeldBytes > 0 ? ByteSize.Format(result.HeldBytes) + " held for undo" : ByteSize.Format(result.FreedBytes) + " freed";
+
     private void ShowResult(CleanupResult result, IReadOnlyList<string> resultNotes, bool declined)
     {
         var took = result.Elapsed.TotalMinutes >= 1 ? $"{(int)result.Elapsed.TotalMinutes} min {result.Elapsed.Seconds} s" : $"{result.Elapsed.TotalSeconds:0.0} s";
@@ -490,13 +650,8 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         var missed = result.Denied + result.Failed;
         if (missed > 0) parts.Add($"{missed:N0} could not be removed");
         var detail = string.Join(" · ", parts) + (resultNotes.Count > 0 ? "\n" + string.Join("\n", resultNotes) : "");
-        // Files moved to the undo folder free nothing yet, so a clean of only those would read "0 B freed" next to a Success tick.
-        // A stop or a declined permission prompt is said in the headline too: "0 B freed" next to a green tick would be the wrong message.
-        var headline = result.Stopped ? $"Cleaning stopped · {ByteSize.Format(result.FreedBytes)} freed"
-            : declined ? $"{ByteSize.Format(result.FreedBytes)} freed · Windows areas not cleaned"
-            : result.FreedBytes == 0 && result.HeldBytes > 0 ? ByteSize.Format(result.HeldBytes) + " held for undo" : ByteSize.Format(result.FreedBytes) + " freed";
         var kind = result.Stopped ? ToastKind.Info : declined || missed > 0 ? ToastKind.Warning : ToastKind.Success;
-        toasts.Show("clean", kind, headline, detail, result.HeldBytes > 0 ? "Undo" : "", result.HeldBytes > 0 ? UndoAsync : null, 14);
+        toasts.Show("clean", kind, Headline(result, declined), detail, result.HeldBytes > 0 ? "Undo" : "", result.HeldBytes > 0 ? UndoAsync : null, 14);
     }
 
     public async Task UndoAsync()
@@ -522,7 +677,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private void RefreshUndo()
     {
         var batch = quarantine.Latest();
-        UndoText = batch is null ? "" : $"Undo · {batch.Files:N0} files ({ByteSize.Format(batch.Bytes)}) held until {(batch.Created + CleanupQuarantine.Retention):d MMM}";
+        UndoText = batch is null ? "" : $"{batch.Files:N0} files ({ByteSize.Format(batch.Bytes)}) are held until {(batch.Created + CleanupQuarantine.Retention):d MMM}. Undo puts them back.";
         Changed(nameof(UndoText)); Changed(nameof(UndoVisibility));
     }
 

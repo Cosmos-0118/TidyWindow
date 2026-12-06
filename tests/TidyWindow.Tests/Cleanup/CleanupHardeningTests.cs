@@ -176,6 +176,33 @@ public sealed class CleanupHardeningTests : IDisposable
         Assert.Equal(7, rule.MinAgeDays);
     }
 
+    [Fact]
+    public void DiskCleanupHandlersNeverBringInTheWholeWindowsLogFolders()
+    {
+        Make("Windows/Logs/CBS/cbs.log", 100, ageDays: 30);
+        Make("Windows/System32/LogFiles/Firewall/pfirewall.log", 70, ageDays: 30);
+        Make("Windows/SystemTemp/a.tmp", 10, ageDays: 3);
+        Make("ProgramData/Microsoft/WDF/b.tmp", 20, ageDays: 3);
+        var folders = new Dictionary<string, string[]?>
+        {
+            // What Windows 11 lists for Temporary Files, in the order and spelling the registry uses.
+            ["Temporary Files"] = [Path.Combine(root, "Windows", "SystemTemp"), Path.Combine(root, "WINDOWS", "Logs"), Path.Combine(root, "Windows", "System32", "LogFiles"), Path.Combine(root, "Windows", "Logs") + Path.DirectorySeparatorChar, @"%PROGRAMDATA%\Microsoft\WDF"]
+        };
+        var context = new CleanupContext
+        {
+            Variable = name => variables.GetValueOrDefault(name), IsAdministrator = true, Now = () => Now, RunningProcesses = () => new HashSet<string>(), Parallelism = 4,
+            HandlerFolders = handler => folders.GetValueOrDefault(handler)
+        };
+        var handlers = new CleanupRule { Id = "disk-cleanup-folders", Group = "Windows", Name = "h", Detail = "d", Admin = true, MinAgeDays = 1, Handlers = ["Temporary Files"] };
+        var logs = new CleanupRule { Id = "servicing-logs", Group = "Windows", Name = "l", Detail = "d", Admin = true, MinAgeDays = 7, Paths = [@"%WINDIR%\Logs\CBS"] };
+
+        var plan = CleanupPaths.Plan([handlers, logs], context);
+
+        // The whole log folders are refused, so the other Windows data folders stay and the logs rule keeps its own subfolder and its seven days.
+        Assert.Equal([CleanupPaths.Normalize(Path.Combine(root, "Windows", "SystemTemp")), CleanupPaths.Normalize(Path.Combine(root, "ProgramData", "Microsoft", "WDF"))], plan[0]);
+        Assert.Equal([CleanupPaths.Normalize(Path.Combine(root, "Windows", "Logs", "CBS"))], plan[1]);
+    }
+
     private static bool TryLink(string link, string target)
     {
         using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });

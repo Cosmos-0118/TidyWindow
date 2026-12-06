@@ -14,8 +14,8 @@ namespace TidyWindow.Next.Tests;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class CleanupCoverageTests(ITestOutputHelper output)
 {
-    private const double MinimumByteCoverage = 0.90;
-    private const double MinimumLocationCoverage = 0.90;
+    private const double MinimumByteCoverage = 0.95;
+    private const double MinimumLocationCoverage = 0.95;
     private const long BigLocation = 50L * 1024 * 1024;
 
     private sealed record Place(string Path, string Source, long Bytes, long Covered, long CoveredRecommended);
@@ -30,7 +30,10 @@ public sealed class CleanupCoverageTests(ITestOutputHelper output)
         @"\Documents\",              // the user's projects
         @"\node_modules\",
         @"\Downloads",
-        @"\Microsoft\Windows\WebCache" // locked index database
+        @"\Microsoft\Windows\WebCache", // locked index database
+        @"\AppData\Local\Programs\", // installed app binaries, not cache
+        @"\System32\LogFiles",        // event, firewall and web server logs: only servicing-logs' own subfolders may be cleaned
+        @"\Norton\"                   // antivirus self-defense: never touched
     ];
 
     private static readonly Regex CacheLike = new(@"^(cache|caches|code cache|gpucache|grshadercache|shadercache|dawn.*cache|crashpad|crashdumps|crash reports|logs?|temp|cache2|startupcache|cachestorage|cache_data|cacheddata|cachedextensionvsix.*|media ?cache|blob_storage|component_crx_cache|webcache.*|htmlcache|d3dscache|dxcache|glcache|http-cache|browsercache|.*[-_]cache)$", RegexOptions.IgnoreCase);
@@ -105,7 +108,7 @@ public sealed class CleanupCoverageTests(ITestOutputHelper output)
             }
         }
         var chromium = findings.First(x => x.Rule.Discover is not null);
-        var allowed = new[] { "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GraphiteDawnCache", "GrShaderCache", "ShaderCache", "component_crx_cache", "extensions_crx_cache", "Crashpad", "CacheStorage", "ScriptCache", "cache", "GPUPersistentCache", "Media Cache", "System Cache" };
+        var allowed = new[] { "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GraphiteDawnCache", "GrShaderCache", "ShaderCache", "component_crx_cache", "extensions_crx_cache", "Crashpad", "Crash Reports", "CacheStorage", "ScriptCache", "cache", "GPUPersistentCache", "Media Cache", "System Cache" };
         Assert.All(chromium.Roots, root => Assert.Contains(Path.GetFileName(root), allowed, StringComparer.OrdinalIgnoreCase));
     }
 

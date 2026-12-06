@@ -3,6 +3,19 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
  HorizontalContentAlignment="Stretch">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <!-- The status banner is drawn once; each tone puts it on its own tinted card and sets the Foreground that the icon and text inherit. -->
+   <DataTemplate x:Key="StatusContent">
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="{Binding StatusGlyph}" FontSize="16" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="2" Text="{Binding SummaryText}" Visibility="{Binding SummaryVisibility}" FontSize="12" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" />
+    </Grid>
+   </DataTemplate>
+  </ResourceDictionary>
+ </UserControl.Resources>
  <Grid RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
   <Grid ColumnSpacing="10">
@@ -22,25 +35,48 @@
    </Button>
   </Grid>
   <StackPanel Grid.Row="1" Spacing="10">
-   <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-   <TextBlock Text="{Binding AdminNote}" Visibility="{Binding AdminVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-   <Border Style="{StaticResource Card}" Padding="16,14" Visibility="{Binding CleaningVisibility}">
+   <!-- Blue while it works or is ready, green after a clean that worked, amber when it was stopped or nothing is ticked. -->
+   <Border Visibility="{Binding StatusInfoVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource InfoBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+   </Border>
+   <Border Visibility="{Binding StatusGoodVisibility}" Background="{ThemeResource GoodSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource GoodBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+   </Border>
+   <Border Visibility="{Binding StatusWarnVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource WarnBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+   </Border>
+   <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource VioletSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE83D;" FontSize="16" Foreground="{ThemeResource VioletBrush}" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="{Binding AdminNote}" FontSize="12" Foreground="{ThemeResource VioletBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </Grid>
+   </Border>
+   <Border Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding CleaningVisibility}">
     <StackPanel Spacing="10">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal" Spacing="10">
-       <ProgressRing IsActive="True" Width="18" Height="18" VerticalAlignment="Center" />
-       <TextBlock Text="{Binding CleanStep}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+       <ProgressRing IsActive="True" Width="18" Height="18" VerticalAlignment="Center" Foreground="{ThemeResource InfoBrush}" />
+       <TextBlock Text="{Binding CleanStep}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
-      <TextBlock Grid.Column="1" Text="{Binding CleanElapsed}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.Name="Time elapsed" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+       <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
+       <TextBlock Text="{Binding CleanElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
+      </StackPanel>
      </Grid>
-     <ProgressBar Minimum="0" Maximum="100" Value="{Binding CleanValue}" IsIndeterminate="{Binding CleanIndeterminate}" />
+     <ProgressBar Minimum="0" Maximum="100" Value="{Binding CleanValue}" IsIndeterminate="{Binding CleanIndeterminate}" Foreground="{ThemeResource InfoBrush}" />
      <TextBlock Text="{Binding CleanHint}" Visibility="{Binding HintVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
     </StackPanel>
    </Border>
-   <Button Click="UndoClick" Visibility="{Binding UndoVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" FontSize="12" HorizontalAlignment="Left">
-    <TextBlock Text="{Binding UndoText}" FontSize="12" />
-   </Button>
+   <Border Visibility="{Binding UndoVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="{Binding UndoText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+     <Button Grid.Column="2" Click="UndoClick" IsEnabled="{Binding CanScan}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Undo the last clean" />
+    </Grid>
+   </Border>
   </StackPanel>
   <Grid Grid.Row="2">
    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -49,31 +85,93 @@
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate>
        <StackPanel Spacing="8">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource GroupLabel}" />
+        <!-- Each group has its own colour and glyph, its item count and what it would free in all. -->
+        <Grid ColumnSpacing="10" Padding="2,0">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <Grid Width="30" Height="30">
+          <Border Visibility="{Binding InfoTile}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="8"><FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource InfoBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Visibility="{Binding VioletTile}" Background="{ThemeResource VioletSoftBrush}" CornerRadius="8"><FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource VioletBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Visibility="{Binding GoodTile}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="8"><FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource GoodBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Visibility="{Binding WarnTile}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8"><FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Visibility="{Binding NeutralTile}" Background="{ThemeResource BadgeBrush}" CornerRadius="8"><FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+         </Grid>
+         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,1" VerticalAlignment="Center"><TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+         </StackPanel>
+         <TextBlock Grid.Column="2" Text="{Binding TotalText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextAlignment="Right" AutomationProperties.Name="Total that can be freed in this group" />
+        </Grid>
         <Border Style="{StaticResource Card}" Padding="0">
          <ItemsControl ItemsSource="{Binding Rows}">
           <ItemsControl.ItemTemplate><DataTemplate>
            <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="12,0,0,0" Margin="14,0,14,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding AutomationName}">
-             <Grid ColumnSpacing="14" Padding="0,12">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <StackPanel Spacing="3" VerticalAlignment="Center">
-               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
-                <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"><TextBlock Text="Needs admin" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-                <Border Visibility="{Binding ReviewVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                 <TextBlock Text="{Binding ReviewText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
+            <StackPanel>
+             <!-- Clicking the line (but not the tick box or arrow) opens the folders underneath. -->
+             <Grid Padding="14,12" ColumnSpacing="12" Background="Transparent" Tapped="RowTapped">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+               <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
+                <Border Visibility="{Binding SafeVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Plain caches and temporary files that apps and Windows make again."><TextBlock Text="Safe" FontSize="11" Foreground="{ThemeResource GoodBrush}" /></Border>
+                <Border Visibility="{Binding ReviewVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Look at what it is before you tick it."><TextBlock Text="Review" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
+                <Border Visibility="{Binding UndoableVisibility}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Files are held for 14 days, so you can put them back."><TextBlock Text="Undoable" FontSize="11" Foreground="{ThemeResource InfoBrush}" /></Border>
+                <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource VioletSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Cleaning this asks for administrator permission.">
+                 <StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE83D;" FontSize="10" Foreground="{ThemeResource VioletBrush}" VerticalAlignment="Center" /><TextBlock Text="Admin" FontSize="11" Foreground="{ThemeResource VioletBrush}" /></StackPanel>
                 </Border>
+                <Border Visibility="{Binding AppOpenVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="The app is open, so files it is using will be skipped."><TextBlock Text="App open" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
                </StackPanel>
                <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
               </StackPanel>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
-               <TextBlock Text="{Binding SizeText}" Style="{StaticResource ItemTitle}" TextAlignment="Right" />
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2" MinWidth="96">
+               <Grid>
+                <TextBlock Text="{Binding SizeText}" Visibility="{Binding SizePrimary}" Style="{StaticResource ItemTitle}" TextAlignment="Right" />
+                <TextBlock Text="{Binding SizeText}" Visibility="{Binding SizeGood}" Style="{StaticResource ItemTitle}" Foreground="{ThemeResource GoodBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding SizeText}" Visibility="{Binding SizeWarn}" Style="{StaticResource ItemTitle}" Foreground="{ThemeResource WarnBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding SizeText}" Visibility="{Binding SizeInfo}" Style="{StaticResource ItemTitle}" Foreground="{ThemeResource InfoBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding SizeText}" Visibility="{Binding SizeMuted}" Style="{StaticResource ItemTitle}" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
+               </Grid>
                <TextBlock Text="{Binding FilesText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
-               <TextBlock Text="{Binding StateText}" Visibility="{Binding StateVisibility}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextAlignment="Right" />
+               <Grid>
+                <TextBlock Text="{Binding StateText}" Visibility="{Binding StateInfo}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding StateText}" Visibility="{Binding StateGood}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding StateText}" Visibility="{Binding StateWarn}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" TextAlignment="Right" />
+                <TextBlock Text="{Binding StateText}" Visibility="{Binding StateMuted}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
+               </Grid>
               </StackPanel>
+              <Button Grid.Column="3" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Show the folders">
+               <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+              </Button>
              </Grid>
-            </CheckBox>
+             <!-- The folders this item cleans. Click a folder to look at it in File Explorer. -->
+             <Border Visibility="{Binding DetailsVisibility}" Margin="48,0,14,14" Padding="4,6" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
+              <ItemsControl ItemsSource="{Binding Tree}" IsTabStop="False" AutomationProperties.Name="Folders cleaned by this item">
+               <ItemsControl.ItemTemplate><DataTemplate>
+                <Grid Padding="8,5" ColumnSpacing="8" Background="Transparent" Tapped="TreeNodeTapped" AutomationProperties.Name="{Binding AutomationName}">
+                 <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                 </Grid.ColumnDefinitions>
+                 <Grid Width="22" Height="22" Margin="{Binding Indent}">
+                  <Button Click="TreeChevronClick" Visibility="{Binding ChevronVisibility}" Padding="0" Width="22" Height="22" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Show or hide the folders inside">
+                   <FontIcon Glyph="{Binding Chevron}" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
+                  </Button>
+                 </Grid>
+                 <Grid Grid.Column="1" VerticalAlignment="Center">
+                  <FontIcon Glyph="{Binding Glyph}" Visibility="{Binding FolderIconVisibility}" FontSize="14" Foreground="{ThemeResource WarnBrush}" />
+                  <FontIcon Glyph="{Binding Glyph}" Visibility="{Binding InfoIconVisibility}" FontSize="14" Foreground="{ThemeResource MutedBrush}" />
+                 </Grid>
+                 <Grid Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Label}" Visibility="{Binding NormalVisibility}" FontSize="12" TextTrimming="CharacterEllipsis" local:TrimTip.Enabled="True" />
+                  <TextBlock Text="{Binding Label}" Visibility="{Binding MoreVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" />
+                 </Grid>
+                 <TextBlock Grid.Column="3" Text="{Binding FilesText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextAlignment="Right" />
+                 <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextAlignment="Right" MinWidth="64" />
+                 <FontIcon Grid.Column="5" Glyph="&#xE8A7;" Visibility="{Binding OpenVisibility}" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+               </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+             </Border>
+            </StackPanel>
            </Border>
           </DataTemplate></ItemsControl.ItemTemplate>
          </ItemsControl>

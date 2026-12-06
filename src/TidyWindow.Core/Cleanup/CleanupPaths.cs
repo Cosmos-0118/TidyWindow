@@ -56,6 +56,12 @@ public static partial class CleanupPaths
     {
         string full;
         try { full = Normalize(path); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        // Windows lists its whole log folders among the temporary files, but event, firewall and web server logs are never cleaned as a whole: servicing-logs names the safe subfolders.
+        if (context.Variable("WINDIR") is { Length: > 0 } windows && Path.IsPathRooted(windows))
+        {
+            var home = Normalize(windows);
+            if (full.Equals(Path.Combine(home, "Logs"), StringComparison.OrdinalIgnoreCase) || full.Equals(Path.Combine(home, "System32", "LogFiles"), StringComparison.OrdinalIgnoreCase)) return false;
+        }
         foreach (var name in new[] { "WINDIR", "PROGRAMDATA", "LOCALAPPDATA" })
             if (context.Variable(name) is { Length: > 0 } baseFolder && Path.IsPathRooted(baseFolder) && IsInside(full, Normalize(baseFolder))) return true;
         return false;
@@ -65,9 +71,12 @@ public static partial class CleanupPaths
     private static readonly string[] ChromiumCaches =
     [
         "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GraphiteDawnCache", "GrShaderCache", "ShaderCache", "GPUPersistentCache",
-        "component_crx_cache", "extensions_crx_cache", "Crashpad", "Media Cache", "System Cache",
+        "component_crx_cache", "extensions_crx_cache", "Crashpad", "Crash Reports", "Media Cache", "System Cache",
         @"Service Worker\CacheStorage", @"Service Worker\ScriptCache", @"Shared Dictionary\cache", @"WebStorage\*\CacheStorage",
-        @"Partitions\*\Cache", @"Partitions\*\Code Cache", @"Partitions\*\GPUCache"
+        @"Partitions\*\Cache", @"Partitions\*\Code Cache", @"Partitions\*\GPUCache",
+        @"Partitions\*\DawnCache", @"Partitions\*\DawnGraphiteCache", @"Partitions\*\DawnWebGPUCache", @"Partitions\*\GraphiteDawnCache", @"Partitions\*\GrShaderCache",
+        @"Partitions\*\ShaderCache", @"Partitions\*\GPUPersistentCache", @"Partitions\*\Media Cache", @"Partitions\*\Service Worker\CacheStorage",
+        @"Partitions\*\Service Worker\ScriptCache", @"Partitions\*\Shared Dictionary\cache"
     ];
     private static readonly HashSet<string> DiscoverSkips = new(StringComparer.OrdinalIgnoreCase) { "Temp", "node_modules", ".git", "Programs", "WinGet", "Windows" };
     private const int DiscoverDepth = 9;
@@ -119,6 +128,12 @@ public static partial class CleanupPaths
         var tops = new List<string>();
         foreach (var name in new[] { "LOCALAPPDATA", "APPDATA" })
             if (context.Variable(name) is { Length: > 0 } start && Path.IsPathRooted(start) && Directory.Exists(start)) tops.Add(Normalize(start));
+        // WebView2 and CEF hosts that run sandboxed keep their data in LocalLow.
+        if (context.Variable("USERPROFILE") is { Length: > 0 } profile && Path.IsPathRooted(profile))
+        {
+            var low = Path.Combine(profile, "AppData", "LocalLow");
+            if (Directory.Exists(low)) tops.Add(Normalize(low));
+        }
 
         void Walk(string folder, int depth, int limit)
         {

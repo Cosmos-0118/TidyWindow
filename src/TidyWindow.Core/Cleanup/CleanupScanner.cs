@@ -25,7 +25,7 @@ public sealed class CleanupScanner(CleanupContext context)
         {
             var rule = rules[index];
             var active = state.Files > 0 && rule.Processes.Any(running.Value.Contains);
-            return new CleanupFinding(rule, state.Roots, state.Bytes, state.Files, state.Unreadable, active, NeedsAdmin: rule.Admin && !context.IsAdministrator);
+            return new CleanupFinding(rule, state.Roots, state.Bytes, state.Files, state.Unreadable, active, NeedsAdmin: rule.Admin && !context.IsAdministrator, Locations: state.Locations());
         }
 
         await Task.Run(() =>
@@ -58,16 +58,18 @@ public sealed class CleanupScanner(CleanupContext context)
                 }
                 var state = new RuleState(roots[index]);
                 var filter = new CleanupFilter(rule, now);
-                var folders = new List<string>();
-                foreach (var root in state.Roots)
+                var queued = new List<Piece>();
+                for (var slot = 0; slot < state.Roots.Length; slot++)
                 {
-                    var top = new Tally(root, filter, recurse: false, rule.Recurse ? folders : null, cancellationToken, background);
+                    var folders = new List<string>();
+                    var top = new Tally(state.Roots[slot], filter, recurse: false, rule.Recurse ? folders : null, cancellationToken, background);
                     top.Run();
-                    state.Add(top);
+                    state.Add(top, slot);
+                    queued.AddRange(folders.Select(folder => new Piece(index, state, slot, folder, filter)));
                 }
-                state.Pending = folders.Count;
-                if (folders.Count == 0) { Report(index, Finish(index, state)); return; }
-                foreach (var folder in folders) pieces.Add(new Piece(index, state, folder, filter));
+                state.Pending = queued.Count;
+                if (queued.Count == 0) { Report(index, Finish(index, state)); return; }
+                foreach (var piece in queued) pieces.Add(piece);
             });
         }, cancellationToken).ConfigureAwait(false);
 
@@ -75,7 +77,7 @@ public sealed class CleanupScanner(CleanupContext context)
         {
             var tally = new Tally(piece.Folder, piece.Filter, recurse: true, null, token, background);
             tally.Run();
-            piece.State.Add(tally);
+            piece.State.Add(tally, piece.Slot, piece.Folder);
             if (piece.State.Complete()) Report(piece.Rule, Finish(piece.Rule, piece.State));
             return ValueTask.CompletedTask;
         }).ConfigureAwait(false);
@@ -98,16 +100,44 @@ public sealed class CleanupScanner(CleanupContext context)
         public int Files;
         public int Unreadable;
         public int Pending;
-        public void Add(Tally tally)
+        private readonly Slot[] slots = roots.Select(root => new Slot(root)).ToArray();
+
+        /// <summary>Adds a root's own files, or (with <paramref name="folder"/>) one of its top-level subfolders.</summary>
+        public void Add(Tally tally, int slot, string? folder = null)
         {
             Interlocked.Add(ref Bytes, tally.Bytes);
             Interlocked.Add(ref Files, tally.Files);
             Interlocked.Add(ref Unreadable, tally.Errors);
+            slots[slot].Add(tally.Bytes, tally.Files, folder);
         }
         public bool Complete() => Interlocked.Decrement(ref Pending) == 0;
+
+        /// <summary>Non-empty roots with their non-empty subfolders, largest first. Taken from the tallies already made, so it costs no disk access.</summary>
+        public IReadOnlyList<CleanupLocation> Locations() => slots.Select(x => x.ToLocation()).Where(x => x.Bytes > 0 || x.Files > 0).OrderByDescending(x => x.Bytes).ToArray();
     }
 
-    private sealed record Piece(int Rule, RuleState State, string Folder, CleanupFilter Filter);
+    private sealed class Slot(string path)
+    {
+        private readonly List<CleanupLocation> children = [];
+        private long bytes;
+        private int files;
+
+        public void Add(long addedBytes, int addedFiles, string? folder)
+        {
+            lock (children)
+            {
+                bytes += addedBytes; files += addedFiles;
+                if (folder is not null && (addedBytes > 0 || addedFiles > 0)) children.Add(new CleanupLocation(folder, addedBytes, addedFiles));
+            }
+        }
+
+        public CleanupLocation ToLocation()
+        {
+            lock (children) return new CleanupLocation(path, bytes, files, children.Count == 0 ? null : children.OrderByDescending(x => x.Bytes).ToArray());
+        }
+    }
+
+    private sealed record Piece(int Rule, RuleState State, int Slot, string Folder, CleanupFilter Filter);
 
     /// <summary>Adds up the matching files of one folder. Names, sizes and times come from the directory listing itself, so there is no extra lookup per file and nothing is allocated per entry.</summary>
     private sealed class Tally(string folder, CleanupFilter filter, bool recurse, List<string>? subfolders, CancellationToken token, bool background)

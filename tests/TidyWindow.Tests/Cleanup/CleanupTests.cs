@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using TidyWindow.Next.Core;
+using TidyWindow.Next.Desktop;
 using Xunit;
 
 namespace TidyWindow.Next.Tests;
@@ -500,6 +501,130 @@ public sealed class CleanupTests : IDisposable
         await new CleanupCleaner(Context()).CleanAsync([finding]);
         Assert.True(File.Exists(Local("Packages/A_1/LocalState/save.dat")));
         Assert.False(File.Exists(Local("Packages/B_2/TempState/z")));
+    }
+
+    [Fact]
+    public async Task EachFolderAndSubfolderIsReportedAndTheirSizesAddUpToTheFinding()
+    {
+        Make("Users/me/AppData/Local/Temp/a/one", 100, ageDays: 3);
+        Make("Users/me/AppData/Local/Temp/a/deep/two", 50, ageDays: 3);
+        Make("Users/me/AppData/Local/Temp/b/three", 30, ageDays: 3);
+        Make("Users/me/AppData/Local/Temp/loose", 10, ageDays: 3);
+        Make("Users/me/AppData/Local/Temp/empty/fresh", 999, ageDays: 0);
+        Make("Users/me/AppData/Local/pip/Cache/x", 7, ageDays: 3);
+        Directory.CreateDirectory(Local("nothing"));
+        var finding = await ScanOne(Rule("t", ["%TEMP%", "%LOCALAPPDATA%\\pip\\Cache", "%LOCALAPPDATA%\\nothing"], age: 1));
+
+        var locations = finding.Locations!;
+        Assert.Equal(finding.Bytes, locations.Sum(x => x.Bytes));
+        Assert.Equal(finding.Files, locations.Sum(x => x.Files));
+        // Roots that hold nothing to clean are left out, and the rest come largest first.
+        Assert.Equal([CleanupPaths.Normalize(Local("Temp")), CleanupPaths.Normalize(Local("pip/Cache"))], locations.Select(x => x.Path));
+        var temp = locations[0];
+        Assert.Equal((190L, 4), (temp.Bytes, temp.Files));
+        // Subfolders are the top-level folders that have something to clean; files directly in the root are only in the root's own total.
+        Assert.Equal(["a", "b"], temp.Children!.Select(x => Path.GetFileName(x.Path)));
+        Assert.Equal([(150L, 2), (30L, 1)], temp.Children!.Select(x => (x.Bytes, x.Files)));
+        Assert.Equal(temp.Bytes - 10, temp.Children!.Sum(x => x.Bytes));
+        Assert.Null(locations[1].Children);
+    }
+
+    [Fact]
+    public async Task WithoutSubfoldersAFlatRuleStillListsItsRoot()
+    {
+        Make("Users/me/AppData/Local/Microsoft/Windows/Explorer/thumbcache_32.db", 40, ageDays: 3);
+        Make("Users/me/AppData/Local/Microsoft/Windows/Explorer/Other/thumbcache_1.db", 99, ageDays: 3);
+        var finding = await ScanOne(Rule("thumbs", ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer"], files: "thumbcache_*.db", recurse: false));
+        var location = Assert.Single(finding.Locations!);
+        Assert.Equal((40L, 1), (location.Bytes, location.Files));
+        Assert.Null(location.Children);
+        Assert.Null((await new CleanupScanner(Context()).ScanAsync([new CleanupRule { Id = "bin", Group = "Files", Name = "b", Action = CleanupAction.Hibernation, Admin = true, Level = CleanupLevel.Review }])).Single().Locations);
+    }
+
+    [Fact]
+    public async Task ChromiumDiscoveryFindsLocalLowCrashReportsAndEveryPartitionCache()
+    {
+        Make("Users/me/AppData/LocalLow/Vendor/App/EBWebView/Local State", 5);
+        Make("Users/me/AppData/LocalLow/Vendor/App/EBWebView/Default/Cache/d", 100);
+        Make("Users/me/AppData/LocalLow/Vendor/App/EBWebView/Default/Login Data", 777);
+        Make("Users/me/AppData/Roaming/Chatty/Local State", 5);
+        Make("Users/me/AppData/Roaming/Chatty/Crash Reports/report.dmp", 40);
+        Make("Users/me/AppData/Roaming/Chatty/Partitions/abc/DawnWebGPUCache/a", 60);
+        Make("Users/me/AppData/Roaming/Chatty/Partitions/abc/Shared Dictionary/cache/b", 70);
+        Make("Users/me/AppData/Roaming/Chatty/Partitions/abc/Service Worker/ScriptCache/c", 80);
+        Make("Users/me/AppData/Roaming/Chatty/Partitions/abc/Local Storage/leveldb/keep", 999);
+        var finding = await ScanOne(Discovering());
+        Assert.Equal(100 + 40 + 60 + 70 + 80, finding.Bytes);
+        Assert.Contains(finding.Roots, root => root.Contains("LocalLow"));
+        await new CleanupCleaner(Context()).CleanAsync([finding]);
+        Assert.True(File.Exists(Path.Combine(root, "Users/me/AppData/LocalLow/Vendor/App/EBWebView/Default/Login Data")));
+        Assert.True(File.Exists(Roaming("Chatty/Partitions/abc/Local Storage/leveldb/keep")));
+        Assert.True(File.Exists(Roaming("Chatty/Local State")));
+    }
+
+    [Fact]
+    public void TheTreeGroupsManyRootsUnderTheirSharedFoldersAndSizesAddUp()
+    {
+        var prefixes = CleanupTreeBuilder.Prefixes(Context().Variable);
+        // The scanner reports normalized paths.
+        static string N(string path) => CleanupPaths.Normalize(path);
+        var tree = CleanupTreeBuilder.Build(
+        [
+            new CleanupLocation(N(Local("Google/Chrome/User Data/Default/Cache")), 100, 2),
+            new CleanupLocation(N(Local("Google/Chrome/User Data/Profile 1/Cache")), 50, 1),
+            new CleanupLocation(N(Local("Slack/Cache")), 30, 3),
+            new CleanupLocation(N(Roaming("discord/Cache")), 20, 1, [new CleanupLocation(N(Roaming("discord/Cache/big")), 15, 1), new CleanupLocation(N(Roaming("discord/Cache/small")), 5, 1)])
+        ], prefixes);
+
+        Assert.Equal(["%LOCALAPPDATA%", @"%APPDATA%\discord\Cache"], tree.Select(x => x.Label));
+        var local = tree[0];
+        Assert.Equal((180L, 6), (local.Bytes, local.Files));
+        Assert.Equal(CleanupPaths.Normalize(Local()), local.FullPath);
+        // A folder with a single way through is merged with what is below it; the real path stays that of the deepest folder.
+        Assert.Equal([@"Google\Chrome\User Data", @"Slack\Cache"], local.Children.Select(x => x.Label));
+        var chrome = local.Children[0];
+        Assert.Equal(CleanupPaths.Normalize(Local("Google/Chrome/User Data")), chrome.FullPath);
+        Assert.Equal(150, chrome.Bytes);
+        Assert.Equal([@"Default\Cache", @"Profile 1\Cache"], chrome.Children.Select(x => x.Label));
+        Assert.Equal(CleanupPaths.Normalize(Local("Google/Chrome/User Data/Profile 1/Cache")), chrome.Children[1].FullPath);
+        Assert.Equal(local.Bytes, local.Children.Sum(x => x.Bytes));
+        // Subfolders found by the scan hang below their root, largest first, with the real path.
+        var discord = tree[1];
+        Assert.Equal(CleanupPaths.Normalize(Roaming("discord/Cache")), discord.FullPath);
+        Assert.Equal(20, discord.Bytes);
+        Assert.Equal(["big", "small"], discord.Children.Select(x => x.Label));
+        Assert.Equal(CleanupPaths.Normalize(Roaming("discord/Cache/big")), discord.Children[0].FullPath);
+    }
+
+    [Fact]
+    public void ARootOutsideEveryKnownFolderKeepsItsFullPath()
+    {
+        var path = CleanupPaths.Normalize(Path.Combine(root, "Other", "cache"));
+        var entry = Assert.Single(CleanupTreeBuilder.Build([new CleanupLocation(path, 10, 1)], CleanupTreeBuilder.Prefixes(Context().Variable)));
+        Assert.Equal(path, entry.FullPath);
+        Assert.Equal(path, entry.Label);
+        Assert.Equal(10, entry.Bytes);
+    }
+
+    [Fact]
+    public void SystemItemsGetTheirOwnTreeLines()
+    {
+        CleanupFinding Found(CleanupRule rule, long bytes = 0, int files = 0) => new(rule, [], bytes, files, 0, false);
+        CleanupRule SystemRule(string id, CleanupAction action, params string[] handlers) => new() { Id = id, Group = "Windows", Name = id, Action = action, Admin = true, Level = CleanupLevel.Review, Handlers = handlers };
+        var variable = Context().Variable;
+
+        var bin = Assert.Single(CleanupTreeBuilder.For(Found(SystemRule("recycle-bin", CleanupAction.RecycleBin), 50, 2), variable));
+        Assert.Equal((TreeKind.RecycleBin, "shell:RecycleBinFolder"), (bin.Kind, bin.FullPath));
+        var hibernation = Assert.Single(CleanupTreeBuilder.For(Found(SystemRule("hibernation", CleanupAction.Hibernation), 1000, 1), variable));
+        Assert.Equal((TreeKind.File, Path.Combine(root + Path.DirectorySeparatorChar, "hiberfil.sys")), (hibernation.Kind, hibernation.FullPath));
+        Assert.Contains("DISM /Online /Cleanup-Image /StartComponentCleanup", Assert.Single(CleanupTreeBuilder.For(Found(SystemRule("component-store", CleanupAction.ComponentStore)), variable)).Label);
+        var handlers = CleanupTreeBuilder.For(Found(SystemRule("drivers", CleanupAction.DiskCleanup, "Device Driver Packages", "Setup Log Files")), variable);
+        Assert.Equal(2, handlers.Count);
+        Assert.All(handlers, line => Assert.Equal(TreeKind.Info, line.Kind));
+        Assert.Contains("Setup Log Files", handlers[1].Label);
+        // A finding made without locations still lists its roots.
+        var plain = new CleanupFinding(Rule("p", ["%TEMP%"]), [CleanupPaths.Normalize(Local("Temp"))], 0, 0, 0, false);
+        Assert.Equal(CleanupPaths.Normalize(Local("Temp")), Assert.Single(CleanupTreeBuilder.For(plain, variable)).FullPath);
     }
 
     [Fact]
