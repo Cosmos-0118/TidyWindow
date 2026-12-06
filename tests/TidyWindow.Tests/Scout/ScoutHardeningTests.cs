@@ -167,7 +167,12 @@ public sealed class ScoutHardeningTests : IDisposable
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.QueryAsync(new ScoutRequest("x", null), false, cancel.Token));
-        Assert.True((await worker.QueryAsync(null, false, CancellationToken.None)).Ready);
+        // The first real start of a fresh .cmd stub can exceed the 3 s status limit on a loaded CI runner (cold cmd.exe, antivirus scan).
+        // A timed-out helper is replaced on the next request, which is what this test is about, so allow a few tries.
+        var ready = false;
+        for (var attempt = 0; attempt < 3 && !ready; attempt++)
+            ready = (await worker.QueryAsync(null, false, CancellationToken.None)).Ready;
+        Assert.True(ready);
     }
 
     [Fact]

@@ -95,6 +95,7 @@ public sealed class BatteryDeviceRow : ObservableState
     public BatteryDeviceRow(bool present) => this.present = present;
 
     public string Title => "Battery";
+    public string IconKind => "Battery";
     public bool IsPresent => present;
     public bool HasReading => readings is { Count: > 0 };
 
@@ -149,6 +150,10 @@ public sealed class BatteryDeviceRow : ObservableState
     public Visibility MetricNoteVisibility => MetricNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BarVisibility => ResultVisibility;
     public bool IsWarn => HasReading && Grade is BatteryGrade.Fair or BatteryGrade.Worn;
+    /// <summary>The line under the name in the list: the health once checked, otherwise what clicking will do or why there is nothing to show.</summary>
+    public string Line => HasReading && Combined is not null ? $"{Metric} of its original capacity" : MetricNote.Length > 0 ? MetricNote : Metric;
+    /// <summary>A battery that has not been checked still opens: clicking it runs the check.</summary>
+    public bool RowEnabled => present && !busy;
     /// <summary>The whole card opens the details once there is a reading to show.</summary>
     public bool CanOpen => HasReading && !busy;
     public string CardAutomationName => $"Battery, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "") + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}."));
@@ -196,7 +201,7 @@ public sealed class BatteryDeviceRow : ObservableState
             nameof(HasReading), nameof(StatusWord), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(Summary), nameof(PercentText), nameof(Percent),
             nameof(ResultVisibility), nameof(CanCheck), nameof(ButtonText), nameof(BusyVisibility), nameof(FailedVisibility), nameof(FailureText), nameof(DetailsLinkVisibility), nameof(FooterVisibility), nameof(AutomationName),
             nameof(Metric), nameof(MetricNote), nameof(MetricNoteVisibility), nameof(BarVisibility), nameof(IsWarn), nameof(CanOpen), nameof(CardAutomationName),
-            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility)
+            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility), nameof(Line), nameof(RowEnabled)
         }) Changed(name);
     }
 }
@@ -250,6 +255,9 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
     public HealthFactRow? Stat3 => HealthFactRow.At(Stats, 2);
     public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsWarn => section.Tone == HealthTone.Warn;
+    /// <summary>The line under the name in the list.</summary>
+    public string Line => section.MetricNote.Length > 0 && section.Metric is "Not checked" or "Unavailable" or "Offline" ? section.MetricNote : section.Metric;
+    public bool RowEnabled => section.HasDetails;
     /// <summary>The whole card opens the details when there are any.</summary>
     public bool CanOpen => section.HasDetails;
     public string CardAutomationName => $"{Title}, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "")
@@ -271,7 +279,7 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
             nameof(Title), nameof(StatusWord), nameof(Summary), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(BarVisibility), nameof(Percent),
             nameof(BarLabel), nameof(BarLabelVisibility), nameof(FooterVisibility), nameof(AutomationName), nameof(DetailsAutomationName), nameof(Headline), nameof(Subline), nameof(Note),
             nameof(NoteVisibility), nameof(Groups), nameof(Metric), nameof(MetricNote), nameof(MetricNoteVisibility), nameof(IsWarn), nameof(CanOpen), nameof(CardAutomationName),
-            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility)
+            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility), nameof(Line), nameof(RowEnabled)
         }) Changed(name);
     }
 }
@@ -320,6 +328,7 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         page = new(system ?? new WindowsSystemInfoReader(), this.now);
         Battery = new BatteryDeviceRow(hasBattery);
         rows = page.Sections.ToDictionary(x => x.Id, x => new HealthSectionRow(x));
+        Parts = [ProcessorRow, MemoryRow, GraphicsRow, StorageRow, Battery, NetworkRow, SystemRow];
         page.Changed += PageChanged;
         // The battery's own check shares the Refresh button: while it is busy, so is the button.
         Battery.PropertyChanged += (_, e) =>
@@ -337,6 +346,8 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     public HealthSectionRow StorageRow => rows[HealthSectionId.Storage];
     public HealthSectionRow NetworkRow => rows[HealthSectionId.Network];
     public BatteryDeviceRow Battery { get; }
+    /// <summary>The list on the overview: one row per part, in reading order.</summary>
+    public IReadOnlyList<object> Parts { get; }
     public BulkObservableCollection<BatteryDetailRow> Batteries { get; } = new();
 
     public static int Whole(double percent) => (int)Math.Round(percent, MidpointRounding.AwayFromZero);

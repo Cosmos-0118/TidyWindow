@@ -54,27 +54,44 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     };
     public string Version => Package.Version.Length == 0 ? "Unknown version" : Package.Version;
     public string UpdateDetail => Package.Held ? "Pinned in package manager" : Package.AvailableVersion is { Length: > 0 } latest ? $"Update to {latest}"
-        : Package.HasStoreUpdate ? $"The Microsoft Store has version {Package.StoreVersion}. {Package.ManagerName} can’t apply Store updates: update it in the Microsoft Store or in the app itself." : Package.Note;
+        : Package.CanUpdateFromStore ? $"The Microsoft Store has version {Package.StoreVersion}. Update installs it from the Microsoft Store."
+        : Package.HasStoreUpdate ? $"The Microsoft Store has version {Package.StoreVersion}. {Package.ManagerName} can’t install it: update it in the Microsoft Store or in the app itself." : Package.Note;
     private string queueStatus = "";
-    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? $"{Package.StoreVersion} · Store" : Package.Note.Length > 0 ? "Needs attention" : "—");
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion} (Store)" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
+    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed { get; private set; }
     public Visibility FailedVisibility => Failed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AvailableVisibility => Failed || Compact ? Visibility.Collapsed : Visibility.Visible;
-    public bool CanUpdate => CanAct && Package.AvailableVersion is not null && !Package.Held;
+    public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink;
+    /// <summary>The update is a Store one TidyWindow cannot install itself (no Store product id), or the last try to install it failed: the Microsoft Store is where to update it.</summary>
+    private bool UseStoreLink => Package.AvailableVersion is null && Package.HasStoreUpdate && (!Package.CanUpdateFromStore || storeFailed);
+    private bool storeFailed;
     public void SetQueueEntry(QueueEntry? entry)
     {
         var status = entry?.State switch { QueueItemState.Waiting => "Queued", QueueItemState.Running => "Working…", QueueItemState.Finished when entry.Result?.Outcome == ActionOutcome.Failed => "Failed · see Logs", QueueItemState.Finished when entry.Result?.Outcome == ActionOutcome.RestartRequired => "Restart required", _ => "" };
+        var failedNow = entry is { State: QueueItemState.Finished, Result.Outcome: ActionOutcome.Failed } && Package.CanUpdateFromStore;
+        if (failedNow != storeFailed)
+        {
+            storeFailed = failedNow;
+            Changed(nameof(StoreVisibility)); Changed(nameof(UpdateVisibility)); Changed(nameof(CanUpdate));
+        }
         if (status == queueStatus) return;
         queueStatus = status;
         Changed(nameof(Available)); Changed(nameof(CompactDetail));
     }
     private bool isSelected;
     public bool IsSelected { get => isSelected; set => Set(ref isSelected, value); }
+    public Visibility StoreVisibility => UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
+    public string StoreName => $"Open {Name} in the Microsoft Store";
+    /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by the family name (a Store app's id carries it), else a search for its name.</summary>
+    public string StoreLink => ManagedPackage.IsStoreProductId(Package.StoreProductId) ? $"ms-windows-store://pdp/?ProductId={Package.StoreProductId}"
+        : Package.Origin == AppOrigin.StoreApp && Package.Id[5..].Split('_') is { Length: >= 5 } parts
+        ? $"ms-windows-store://pdp/?PFN={Uri.EscapeDataString(parts[0] + "_" + parts[4])}"
+        : $"ms-windows-store://search/?query={Uri.EscapeDataString(Name)}";
     public string UpdateName => $"Update {Name} using {Package.ManagerName}";
     public string UninstallName => Package.Origin == AppOrigin.Package ? $"Uninstall {Name} using {Package.ManagerName}" : $"Uninstall {Name}";
-    public Visibility UpdateVisibility => Package.AvailableVersion is not null && !Package.Held ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UpdateVisibility => Package.CanQueueUpdate && !UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) Changed(nameof(CanUpdate)); } }
     private bool compact;
@@ -315,7 +332,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             var package = listed;
             // What the page already knew about updates (from the last read in this run, not from the saved list) is kept until the real answer replaces it.
             if (partial && previous.TryGetValue(package.Key, out var before) && !before.FromSnapshot)
-                package = package with { AvailableVersion = before.Package.AvailableVersion, StoreVersion = before.Package.StoreVersion, Held = package.Held || before.Package.Held, Note = before.Package.Note.Length > 0 ? before.Package.Note : package.Note };
+                package = package with { AvailableVersion = before.Package.AvailableVersion, StoreVersion = before.Package.StoreVersion, StoreProductId = before.Package.StoreProductId, Held = package.Held || before.Package.Held, Note = before.Package.Note.Length > 0 ? before.Package.Note : package.Note };
             if (previous.TryGetValue(package.Key, out var old) && old.Package == package && reused.Add(old)) { old.FromSnapshot = false; current.Add(old); continue; }
             // The saved list is only a first guess: a row that is not confirmed by the first real answer is a new row, not the saved one.
             var made = MakeRow(package);

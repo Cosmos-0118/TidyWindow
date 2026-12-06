@@ -71,8 +71,12 @@ public sealed partial class MainWindow : Window
         var repairHistory = new RepairHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "RepairBackups"));
         repairSession = RepairSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
         var repairService = new RepairService(installSystem, RegistryRepair.User, repairSession, repairSession.OpenAsync, repairSession.Close, repairHistory, new WindowsInstallerOps(), repairSession, new WingetFetcher(), FileShortcutEditor.User(), repairSession, FileFolderEditor.User(), repairSession);
-        var uninstallRecovery = new UninstallRecovery(installSystem, new WindowsUninstallHost(), runner, repairService) { AllowDownload = true };
-        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner));
+        var uninstallHost = new WindowsUninstallHost();
+        var uninstallRecovery = new UninstallRecovery(installSystem, uninstallHost, runner, repairService) { AllowDownload = true };
+        // An update tries the app's own updater first (Visual Studio, Microsoft 365, Edge, Chrome), then WinGet, then recovers from what WinGet reports; its log is read after an elevated run.
+        // When the vendor has replaced an installer before WinGet's catalog caught up, the installer is run directly only if Windows vouches for it and its signer is the installed app's.
+        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost), new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
+        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner), updateRecovery);
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
@@ -920,6 +924,12 @@ public sealed partial class MainWindow : Window
     }
     private void UpdateInstalledClick(object sender, RoutedEventArgs e)
     { if (sender is FrameworkElement { DataContext: InstalledRow row }) installations.QueueAction(row, PackageAction.Update); }
+    private async void OpenInStoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: InstalledRow row } || !Uri.TryCreate(row.StoreLink, UriKind.Absolute, out var uri)) return;
+        try { await Launcher.LaunchUriAsync(uri); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* The Store is not available on this PC; there is nothing to add. */ }
+    }
     private void SelectAllInstalledClick(object sender, RoutedEventArgs e) => installations.SelectAll(installations.AllSelected != true);
     private void ClearInstalledSelectionClick(object sender, RoutedEventArgs e) => installations.ClearSelection();
     private void UpdateSelectedClick(object sender, RoutedEventArgs e) => installations.QueueSelected(PackageAction.Update);

@@ -36,6 +36,11 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
 {
     public IProgress<CommandOutput>? Progress { get; init; }
     public bool MayShowInstaller { get; init; }
+    /// <summary>
+    /// Start the program through the Windows shell without the administrator prompt TidyWindow itself asks for: Windows reads the program's own manifest, so one that needs administrator
+    /// rights shows the permission prompt with its verified publisher and one that does not simply runs. Output cannot be captured, and the program starts in the system folder.
+    /// </summary>
+    public bool ShellExecute { get; init; }
 }
 public sealed record CommandResult(int ExitCode, string Output, string Error);
 

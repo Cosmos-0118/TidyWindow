@@ -409,14 +409,17 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
         };
     }
 
-    private async Task<bool> WaitForInstallerAsync(CancellationToken token)
+    private Task<bool> WaitForInstallerAsync(CancellationToken token) => WaitForInstallerAsync(system, BusyWait, BusyPoll, Delay, token);
+
+    /// <summary>Waits until Windows Installer has nothing running (the <c>_MSIExecute</c> mutex is free), for at most <paramref name="busyWait"/>. Shared by the update ladder.</summary>
+    internal static async Task<bool> WaitForInstallerAsync(IInstallSystem system, TimeSpan busyWait, TimeSpan poll, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken token)
     {
         var waited = TimeSpan.Zero;
         while (Safe(() => system.InstallerBusy() || system.Installers().Count > 0))
         {
-            if (waited >= BusyWait) return false;
-            await Delay(BusyPoll, token).ConfigureAwait(false);
-            waited += BusyPoll;
+            if (waited >= busyWait) return false;
+            await delay(poll, token).ConfigureAwait(false);
+            waited += poll;
         }
         return true;
     }
@@ -450,7 +453,7 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
     }
 
     /// <summary>The folder an app runs from, when its entry says where that is and it exists.</summary>
-    private string? ProgramFolder(UninstallEntry entry)
+    internal string? ProgramFolder(UninstallEntry entry)
     {
         // An entry registered for the whole PC is read with the PC's own variables, never the person's (see MachineEnvironment).
         Func<string, string> expand = InstallRepair.IsMachine(entry.Key) ? MachineExpand : system.Expand;
@@ -463,7 +466,7 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
             && !x.Contains(@"\Installer", StringComparison.OrdinalIgnoreCase) && !x.Contains(@"\Package Cache", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static T? Safe<T>(Func<T> read)
+    internal static T? Safe<T>(Func<T> read)
     {
         try { return read(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or Win32Exception) { return default; }
