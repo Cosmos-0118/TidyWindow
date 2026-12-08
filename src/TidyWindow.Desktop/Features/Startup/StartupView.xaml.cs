@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -8,9 +9,49 @@ namespace TidyWindow.Next.Desktop;
 
 public sealed partial class StartupView : UserControl
 {
-    public StartupView() => InitializeComponent();
+    private StartupViewModel? watched;
+
+    public StartupView()
+    {
+        InitializeComponent();
+        DataContextChanged += ModelChanged;
+    }
 
     private StartupViewModel? Model => DataContext as StartupViewModel;
+
+    // The model can move the page itself (to a new item's tab, off a filter or a search that hides it), so the tabs, the filter and the search box follow it.
+    private void ModelChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (watched is not null) watched.PropertyChanged -= ModelPropertyChanged;
+        watched = args.NewValue as StartupViewModel;
+        if (watched is not null) watched.PropertyChanged += ModelPropertyChanged;
+    }
+
+    private void ModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not StartupViewModel model) return;
+        switch (e.PropertyName)
+        {
+            case nameof(StartupViewModel.Tab):
+                Check(model.Tab switch { StartupTab.Apps => AppsTab, StartupTab.Background => BackgroundTab, StartupTab.Protected => ProtectedTab, _ => ChangesTab });
+                break;
+            case nameof(StartupViewModel.Filter):
+                Check(model.Filter switch { StartupFilter.Running => FilterRunning, StartupFilter.On => FilterOn, StartupFilter.Off => FilterOff, _ => FilterAll });
+                break;
+            case nameof(StartupViewModel.Query):
+                if (SearchBox.Text != model.Query) SearchBox.Text = model.Query;
+                break;
+        }
+    }
+
+    private static void Check(RadioButton radio) { if (radio.IsChecked != true) radio.IsChecked = true; }
+
+    private async void AddClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model) return;
+        var dialog = new AddStartupDialog(model.CreateAddViewModel()) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+        await dialog.ShowGatedAsync();
+    }
 
     private async void ScanClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.ScanAsync(); }
     private async void TurnOffAgainClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.TurnOffAgainAsync(); }

@@ -38,6 +38,8 @@ public static partial class StartupGuard
     // The accounts that belong to the PC rather than to a person, by name and by id. A task that runs as one of them is Windows-wide; only the first has every right there is.
     private static readonly string[] LocalSystemNames = ["S-1-5-18", "SYSTEM", "LOCALSYSTEM", "LOCAL SYSTEM"];
     private static readonly string[] ServiceAccountNames = ["S-1-5-19", "LOCAL SERVICE", "LOCALSERVICE", "S-1-5-20", "NETWORK SERVICE", "NETWORKSERVICE"];
+    // The group of everyone signed in at the keyboard: a task for it starts for whoever signs in, so it belongs to the whole PC.
+    private static readonly string[] EveryoneNames = ["S-1-5-4", "INTERACTIVE"];
 
     // Every shortcut file starts with its header size and the shell link class id.
     private static readonly byte[] ShellLinkHeader = [0x4C, 0, 0, 0, 0x01, 0x14, 0x02, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
@@ -78,8 +80,8 @@ public static partial class StartupGuard
     /// <summary>True for the accounts that belong to the PC rather than to a person: SYSTEM and the two service accounts, by name or by id.</summary>
     public static bool IsSystemAccount(string runAs) => IsOneOf(runAs, LocalSystemNames) || IsOneOf(runAs, ServiceAccountNames);
 
-    /// <summary>Which list a task that runs as <paramref name="runAs"/> belongs to: the PC's own accounts make it Windows-wide; anything else is a person's.</summary>
-    public static StartupScope TaskScope(string runAs) => IsSystemAccount(runAs) ? StartupScope.Machine : StartupScope.User;
+    /// <summary>Which list a task that runs as <paramref name="runAs"/> belongs to: the PC's own accounts, and everyone who signs in, make it Windows-wide; anything else is a person's.</summary>
+    public static StartupScope TaskScope(string runAs) => IsSystemAccount(runAs) || IsOneOf(runAs, EveryoneNames) ? StartupScope.Machine : StartupScope.User;
 
     private static bool IsOneOf(string runAs, string[] names)
     {
@@ -526,8 +528,17 @@ public static partial class StartupScan
         if (task.AtLogon) parts.Add(task.AtBoot ? "sign-in" : "at sign-in");
         if (task.AtUnlock) parts.Add("when you unlock");
         if (task.Recurring) parts.Add("on a schedule");
-        return parts.Count <= 1 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+        var when = parts.Count <= 1 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+        if (task.DelaySeconds > 0 && (task.AtLogon || task.AtBoot || task.AtUnlock)) when += $", after {Wait(task.DelaySeconds)}";
+        if (task.Elevated) when += ", as administrator";
+        return when;
     }
+
+    private static string Wait(int seconds) =>
+        seconds < 60 ? $"{seconds} second{(seconds == 1 ? "" : "s")}"
+        : seconds % 3600 == 0 ? $"{seconds / 3600} hour{(seconds == 3600 ? "" : "s")}"
+        : seconds % 60 == 0 ? $"{seconds / 60} minute{(seconds == 60 ? "" : "s")}"
+        : $"{seconds / 60} min {seconds % 60} s";
 
     /// <summary>A RunOnceEx value is a program, or a library followed by "|function|arguments", and may begin with "||". The part that names the file to look at.</summary>
     public static string RunOnceExProgram(string command)
@@ -572,8 +583,37 @@ public static partial class StartupScan
     {
         var (program, arguments) = IconCommand.Split(command.Trim());
         if (StartupGuard.IsLauncher(program)) return ResolveBehindLauncher(system, command, program);
+        // Explorer given something to open only opens it: Explorer's own place in the Windows folder says nothing about what it opens.
+        if (IsShellOpener(program, arguments)) return ShellOpenedFile(system, arguments);
         var found = ResolveProgram(system, command);
         return found.Length > 0 && IconCommand.SquirrelApp(found, arguments, system.Subfolders, system.FileExists) is { } app ? app : found;
+    }
+
+    /// <summary>Explorer started with something to open (an address, a folder, an app's id, a file), as opposed to Explorer itself.</summary>
+    public static bool IsShellOpener(string program, string arguments) =>
+        arguments.Trim().Length > 0 && string.Equals(Path.GetFileNameWithoutExtension(program.Trim().Trim('"')), "explorer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The file or folder Explorer is asked to open, or "" when it is asked for an address, a shell: location or anything else that is not a file.</summary>
+    private static string ShellOpenedFile(IStartupSystem system, string arguments)
+    {
+        var text = arguments.Trim();
+        // Switches such as /e or /select,<path> come first; the path may follow a comma.
+        while (text.StartsWith('/'))
+        {
+            var end = text.IndexOfAny([' ', '\t']);
+            var token = end < 0 ? text : text[..end];
+            var comma = token.IndexOf(',');
+            if (comma >= 0 && comma < token.Length - 1) { text = text[(comma + 1)..]; break; }
+            text = end < 0 ? "" : text[(end + 1)..].TrimStart();
+        }
+        if (text.StartsWith('"'))
+        {
+            var close = text.IndexOf('"', 1);
+            text = close < 0 ? text[1..] : text[1..close];
+        }
+        var path = system.Expand(text.Trim());
+        var local = path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
+        return local || path.StartsWith(@"\\", StringComparison.Ordinal) ? path : "";
     }
 
     private static readonly HashSet<string> ShellBuiltins = new(StringComparer.OrdinalIgnoreCase)

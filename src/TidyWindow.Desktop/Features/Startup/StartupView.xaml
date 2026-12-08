@@ -86,16 +86,16 @@
   <local:PageHeader Title="Startup" Margin="0,0,0,16" InfoSummary="Choose what opens with Windows. Nothing here is ever deleted." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="StartupTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Programs that open when you sign in to Windows">
+     <RadioButton x:Name="AppsTab" GroupName="StartupTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Apps" ToolTipService.ToolTip="Programs that open when you sign in to Windows">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="StartupTabs" Tag="Background" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Background" ToolTipService.ToolTip="Scheduled tasks and services from other companies">
+     <RadioButton x:Name="BackgroundTab" GroupName="StartupTabs" Tag="Background" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Background" ToolTipService.ToolTip="Scheduled tasks and services from other companies">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Background" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding BackgroundCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="StartupTabs" Tag="Protected" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Protected" ToolTipService.ToolTip="Windows and security software. Shown so nothing is hidden, but never changed here">
+     <RadioButton x:Name="ProtectedTab" GroupName="StartupTabs" Tag="Protected" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Protected" ToolTipService.ToolTip="Windows and security software. Shown so nothing is hidden, but never changed here">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Protected" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ProtectedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="StartupTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Turned off" ToolTipService.ToolTip="Everything TidyWindow has turned off, ready to turn back on">
+     <RadioButton x:Name="ChangesTab" GroupName="StartupTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Turned off" ToolTipService.ToolTip="Everything TidyWindow has turned off, ready to turn back on">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Turned off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
@@ -103,6 +103,9 @@
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
      <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+     <Button Click="AddClick" IsEnabled="{Binding CanAddItem}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Add startup item" ToolTipService.ToolTip="Add an app, program, script, link, folder or command to startup">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add startup item" FontSize="12" /></StackPanel>
+     </Button>
      <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
      </Button>
@@ -119,10 +122,10 @@
    </Button>
    <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="StartupFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
-     <RadioButton GroupName="StartupFilter" Tag="Running" Checked="FilterChecked" Content="Running" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is running this minute" />
-     <RadioButton GroupName="StartupFilter" Tag="On" Checked="FilterChecked" Content="On" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what still starts with Windows" />
-     <RadioButton GroupName="StartupFilter" Tag="Off" Checked="FilterChecked" Content="Off" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is switched off" />
+     <RadioButton x:Name="FilterAll" GroupName="StartupFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
+     <RadioButton x:Name="FilterRunning" GroupName="StartupFilter" Tag="Running" Checked="FilterChecked" Content="Running" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is running this minute" />
+     <RadioButton x:Name="FilterOn" GroupName="StartupFilter" Tag="On" Checked="FilterChecked" Content="On" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what still starts with Windows" />
+     <RadioButton x:Name="FilterOff" GroupName="StartupFilter" Tag="Off" Checked="FilterChecked" Content="Off" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is switched off" />
     </StackPanel>
    </Border>
   </Grid>

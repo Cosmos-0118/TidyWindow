@@ -181,8 +181,16 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public string AutomationName => Change.Removed ? $"Put {Name} back" : $"Turn {Name} back on";
 }
 
-public sealed class StartupViewModel(IStartupSystem system, StartupService service, ActivityLog log, ToastCenter toasts, IconService? iconService = null) : ObservableState, IDisposable
+public sealed class StartupViewModel(IStartupSystem system, StartupService service, ActivityLog log, ToastCenter toasts, IconService? iconService = null,
+    IStartupAppCatalog? appCatalog = null, Func<IReadOnlyList<string>, Task<string?>>? pickFile = null, Func<Task<string?>>? pickFolder = null) : ObservableState, IDisposable
 {
+    /// <summary>Stands in where the installed apps cannot be listed: the other ways to add an item still work.</summary>
+    private sealed class NoApps : IStartupAppCatalog
+    {
+        public IReadOnlyList<StartupApp> Apps() => [];
+        public StartupApp? ReadShortcut(string path) => null;
+    }
+
     private readonly CancellationTokenSource lifetime = new();
     private readonly IconService icons = iconService ?? IconService.Shared;
     private bool scanning, scanned, working, listening;
@@ -199,6 +207,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
     public bool CanScan => !Busy;
+    public bool CanAddItem => !Busy && scanned;
     public bool CanRestore => !Busy && Changes.Count > 0;
     public string ScanLabel => scanning ? "Checking…" : "Refresh";
     public string CheckedText => checkedAt;
@@ -282,7 +291,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private IEnumerable<StartupRow> Locked() => all.Where(x => !x.Entry.CanChange);
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanRestore), nameof(CanTurnOffAgain), nameof(CanTurnOffSafe), nameof(ScanLabel), nameof(ScanOverlay), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanAddItem), nameof(CanRestore), nameof(CanTurnOffAgain), nameof(CanTurnOffSafe), nameof(ScanLabel), nameof(ScanOverlay), nameof(EmptyVisibility) }) Changed(name);
         foreach (var row in all) row.PageBusyChanged();
         foreach (var change in Changes) change.PageBusyChanged();
     }
@@ -565,6 +574,64 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         else if (failed.Count == 0) toasts.Show("startup", ToastKind.Success, title, "Find them under Turned off to undo.", seconds: 12);
         else toasts.Show("startup", ToastKind.Warning, $"{done} of {asked} {what}", ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Startup items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Name)) + "." : "")}");
+    }
+
+    /// <summary>The "Add startup item" window's model, wired to this page's PC, icons, file pickers and list.</summary>
+    public AddStartupViewModel CreateAddViewModel() => new(system, appCatalog ?? new NoApps(), icons, () => all.Select(x => x.Entry).ToList(), AddItemAsync,
+        pickFile ?? (_ => Task.FromResult<string?>(null)), pickFolder ?? (() => Task.FromResult<string?>(null)));
+
+    /// <summary>
+    /// Adds an item to startup and shows it. It comes back with the outcome, so only that one row is added to the list; the page then moves to the tab it belongs in and clears
+    /// anything (the On/Off filter, a search) that would hide it. A failure is returned for the window to show, so the person can fix it without starting again.
+    /// </summary>
+    public async Task<StartupAddResult> AddItemAsync(StartupAddSpec spec)
+    {
+        if (Busy) return new(false, "Another change is still being made. Wait a moment and try again.", null);
+        working = true; Notify();
+        StartupAddResult result;
+        try
+        {
+            var outcome = await service.AddAsync(spec);
+            if (outcome.Ok && outcome.Entry is { } entry)
+            {
+                var row = AddOrUpdate(entry);
+                row.Reverted = false;
+                result = new(true, null, row);
+                toasts.Show("startup", ToastKind.Success, $"{row.Name} will start with Windows", $"Added: {entry.Location}. You can switch it off or remove it from this page any time.", seconds: 10);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item added", $"{row.Name} ({row.Kind}): {entry.Command}");
+            }
+            else
+            {
+                var why = outcome.Error ?? "Windows did not accept the change.";
+                result = new(false, why, null);
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be added", $"{spec.Name}: {why}");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            result = new(false, "Administrator permission was declined, so nothing was added.", null);
+            log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
+        }
+        catch (Exception ex)
+        {
+            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : "The item could not be added. " + ex.Message, null);
+            log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be added", Detail(ex));
+        }
+        finally { working = false; Notify(); }
+        if (result.Row is { } added) Reveal(added);
+        return result;
+    }
+
+    // Shows a new item where it belongs, even when the page was looking at another tab, or filtered or searched it out of sight.
+    private void Reveal(StartupRow row)
+    {
+        var home = !row.Entry.CanChange ? StartupTab.Protected : row.Entry.Kind is StartupKind.ScheduledTask or StartupKind.Service ? StartupTab.Background : StartupTab.Apps;
+        tab = home; Changed(nameof(Tab));
+        ApplyFilter();
+        if (!Rows.Contains(row) && filter != StartupFilter.All) { filter = StartupFilter.All; Changed(nameof(Filter)); ApplyFilter(); }
+        if (!Rows.Contains(row) && query.Length > 0) { query = ""; Changed(nameof(Query)); ApplyFilter(); }
+        if (!row.Expanded) row.ToggleDetails();
+        _ = LoadIconAsync(row);
     }
 
     /// <summary>Takes an item out of startup. A copy is kept, so it can be put back from the Turned off tab.</summary>

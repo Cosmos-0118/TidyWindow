@@ -12,8 +12,9 @@ namespace TidyWindow.Next.Core;
 /// With a <paramref name="vault"/>, as in the administrator helper, the copy of a removed item is kept there and a put-back uses only that
 /// copy: the app's own record could have been edited by any program running as the ordinary account, and it must never choose what the
 /// helper writes with administrator rights.
+/// <paramref name="isAdministrator"/> lets the app side say up front that an addition needs the helper, instead of waiting for Windows to refuse it.
 /// </summary>
-public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter writer, ProtectedStore? vault = null) : IStartupChanger
+public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter writer, ProtectedStore? vault = null, Func<bool>? isAdministrator = null) : IStartupChanger
 {
     /// <exception cref="UnauthorizedAccessException">The change needs administrator rights this process does not have.</exception>
     public StartupOutcome Change(StartupRequest request)
@@ -24,11 +25,33 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
             {
                 StartupAction.Remove => Remove(request),
                 StartupAction.Restore => Restore(request),
+                StartupAction.Add => Add(request),
                 _ => Toggle(request)
             };
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Security.SecurityException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or FormatException)
         { return new(false, ex.Message); }
+    }
+
+    /// <summary>
+    /// Adds a startup item. Only a description of it arrives: the command, shortcut or task is built here from that description by the same planner the app
+    /// previews with, so a caller can never hand this side finished XML, shortcut bytes or a task path of its choosing. Nothing that already exists is replaced.
+    /// </summary>
+    private StartupOutcome Add(StartupRequest request)
+    {
+        var plan = StartupAddBuilder.Plan(request.Add, system);
+        if (!plan.Ok) return new(false, plan.Problem);
+        if (plan.NeedsAdministrator && isAdministrator is not null && !isAdministrator()) throw new UnauthorizedAccessException("Administrator permission is needed to add this item.");
+        if (StartupScan.Find(system, plan.Id) is not null) return new(false, $"\"{plan.Name}\" is already in startup. Choose another name, or remove the existing item first.");
+        switch (plan.EntryKind)
+        {
+            case StartupKind.RunKey: writer.AddRun(plan.Scope, plan.Source, plan.Key, plan.Command, plan.Expandable); break;
+            case StartupKind.StartupFolder when plan.Shortcut is { } shortcut: writer.AddFolderItem(plan.Scope, plan.Key, shortcut); break;
+            case StartupKind.ScheduledTask: writer.AddTask(plan.Key, plan.TaskXml); break;
+            default: return new(false, "That kind of item cannot be added.");
+        }
+        var added = StartupScan.Find(system, plan.Id);
+        return added is null ? new(false, "Windows did not accept the change.") : new(true, null, added);
     }
 
     private StartupOutcome Toggle(StartupRequest request)
@@ -305,6 +328,17 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
             catch (Exception ex) { results.Add((entry, new(false, ex.Message))); }
         }
         return (results, declined);
+    }
+
+    /// <summary>
+    /// Adds a new item to startup. It is made without any permission prompt when it is for this person only and needs no administrator rights; otherwise
+    /// the helper makes it, after one prompt.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
+    public async Task<StartupOutcome> AddAsync(StartupAddSpec spec)
+    {
+        // The id is worked out by whoever applies the request, from the description alone.
+        return await SendAsync(new("", true, Action: StartupAction.Add, Add: spec)).ConfigureAwait(false);
     }
 
     /// <summary>Takes an item out of startup, keeping a copy so <see cref="RestoreAsync"/> can put it back exactly as it was.</summary>
