@@ -12,14 +12,16 @@ using Windows.ApplicationModel.DataTransfer;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
-/// One toast. It slides in, slides out when it is dismissed or runs out, waits while the pointer or keyboard is on it, and shows a long message
-/// shortened until the person opens it. Movement runs on the compositor, so it stays smooth even while the page behind is busy.
+/// One toast: a clean, neutral floating card where only the status glyph carries colour. It rises gently into place,
+/// waits while hovered, focused or expanded, and fades away cleanly without distracting chrome.
 /// </summary>
 public sealed partial class ToastCard : UserControl
 {
-    private static readonly TimeSpan EnterTime = TimeSpan.FromMilliseconds(260);
+    private const float Elevation = 32f;
+    private static readonly TimeSpan EnterTime = TimeSpan.FromMilliseconds(220);
     private readonly bool animate = SystemUi.AnimationsEnabled;
     private ToastItem? item;
+    private UIElement? shadowReceiver;
     private bool entered, exited, expanded, canExpand;
     private DispatcherQueueTimer? copied;
 
@@ -27,20 +29,37 @@ public sealed partial class ToastCard : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, e) => Attach(e.NewValue as ToastItem);
-        Loaded += (_, _) => { Enter(); ThemeEngine.Changed -= Themed; ThemeEngine.Changed += Themed; };
+        Loaded += (_, _) => { ApplyShadow(); Enter(); ThemeEngine.Changed -= Themed; ThemeEngine.Changed += Themed; };
         Unloaded += (_, _) => { copied?.Stop(); Release(); ThemeEngine.Changed -= Themed; };
         ActualThemeChanged += (_, _) => UpdateMark();
     }
 
+    /// <summary>A non-ancestor element behind the toast stack that receives its floating shadow.</summary>
+    public UIElement? ShadowReceiver
+    {
+        get => shadowReceiver;
+        set { shadowReceiver = value; ApplyShadow(); }
+    }
+
     private void Themed(AppTheme theme) => UpdateMark();
+
+    private void ApplyShadow()
+    {
+        if (shadowReceiver is null || Card.Shadow is not null || !IsLoaded) return;
+        var shadow = new ThemeShadow();
+        try { shadow.Receivers.Add(shadowReceiver); }
+        catch (ArgumentException) { return; }
+        Card.Shadow = shadow;
+        Card.Translation = new Vector3(0, 0, Elevation);
+    }
 
     private void Attach(ToastItem? next)
     {
         if (ReferenceEquals(item, next)) return;
-        if (item is not null) { item.PropertyChanged -= ItemChanged; item.Renewed -= Renewed; item.HoldChanged -= SyncBar; Release(); }
+        if (item is not null) { item.PropertyChanged -= ItemChanged; item.Renewed -= Renewed; Release(); }
         item = next;
         if (item is null) return;
-        item.PropertyChanged += ItemChanged; item.Renewed += Renewed; item.HoldChanged += SyncBar;
+        item.PropertyChanged += ItemChanged; item.Renewed += Renewed;
         // A toast that was told to go before its card existed has nothing to show.
         if (item.Closing) Card.Opacity = 0;
         UpdateMark();
@@ -60,36 +79,31 @@ public sealed partial class ToastCard : UserControl
         else if (e.PropertyName is nameof(ToastItem.Detail) or nameof(ToastItem.ActionLabel)) UpdateActions();
     }
 
-    // ----- The status mark -----
+    // ----- Surface & status glyph -----
 
-    // One solid glyph per kind: a disc with a tick, a triangle with an exclamation mark, a disc with an "i".
     private void UpdateMark()
     {
         if (item is null) return;
-        // The theme's own status colours (or the person's high contrast text colour), so the mark reads the same as the status marks on the pages.
         var theme = ThemeEngine.Effective;
         var (glyph, colour) = item.Kind switch
         {
-            ToastKind.Success => ("", theme.Good),
-            ToastKind.Warning => ("", theme.Warn),
-            _ => ("", theme.Info),
+            ToastKind.Success => ("\uE930", theme.Good),
+            ToastKind.Warning => ("\uE7BA", theme.Warn),
+            _ => ("\uE946", theme.Info),
         };
         Mark.Glyph = glyph;
         Mark.Foreground = BrushCache.Of(colour);
 
-        // A toast lands on top of pages that wear the same surface colours, so it gets its own: the elevated surface washed with the status colour,
-        // an outline and edge in that colour. Opaque, so the page never shows through. Under High Contrast the person's own colours stay as they are.
         if (SystemUi.HighContrast)
         {
             Card.BorderThickness = new Thickness(2);
-            Stripe.Visibility = Visibility.Collapsed;
+            Card.ClearValue(Border.BackgroundProperty);
+            Card.ClearValue(Border.BorderBrushProperty);
             return;
         }
         Card.BorderThickness = new Thickness(1);
-        Card.Background = BrushCache.Of(theme.Elevated.Mix(colour, theme.IsLight ? 0.12 : 0.18) with { A = 255 });
-        Card.BorderBrush = BrushCache.Of(theme.Border.Mix(colour, 0.65) with { A = 255 });
-        Stripe.Background = BrushCache.Of(colour);
-        Stripe.Visibility = Visibility.Visible;
+        Card.Background = BrushCache.Of(theme.IsLight ? theme.Canvas : theme.Elevated);
+        Card.BorderBrush = BrushCache.Of(theme.IsLight ? theme.Border : theme.Border.Mix(theme.TextPrimary, 0.10) with { A = 255 });
     }
 
     // ----- Coming and going -----
@@ -102,23 +116,26 @@ public sealed partial class ToastCard : UserControl
         entered = true;
         var visual = CardVisual;
         ElementCompositionPreview.SetIsTranslationEnabled(Card, true);
+        var rest = new Vector3(0, 0, Elevation);
         if (animate && item is { Closing: false })
         {
             var compositor = visual.Compositor;
-            // Quick to start, gentle to land.
             var ease = compositor.CreateCubicBezierEasingFunction(new(0.16f, 1f), new(0.3f, 1f));
             visual.Opacity = 0;
-            visual.Properties.InsertVector3("Translation", new(36, 0, 0));
+            visual.Properties.InsertVector3("Translation", new(0, 12, Elevation));
             var fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(1f, 1f, ease); fade.Duration = EnterTime;
             var slide = compositor.CreateVector3KeyFrameAnimation();
-            slide.InsertKeyFrame(1f, Vector3.Zero, ease); slide.Duration = EnterTime;
+            slide.InsertKeyFrame(1f, rest, ease); slide.Duration = EnterTime;
             visual.StartAnimation("Opacity", fade);
             visual.Properties.StartAnimation("Translation", slide);
         }
-        else visual.Opacity = item?.Closing == true ? 0 : 1;
+        else
+        {
+            visual.Opacity = item?.Closing == true ? 0 : 1;
+            visual.Properties.InsertVector3("Translation", rest);
+        }
         UpdateActions();
-        SyncBar();
     }
 
     private void Exit()
@@ -126,17 +143,15 @@ public sealed partial class ToastCard : UserControl
         if (exited) return;
         exited = true;
         Card.IsHitTestVisible = false;
-        BarFill.Visibility = Visibility.Collapsed;
         var visual = CardVisual;
         if (!animate) { visual.Opacity = 0; return; }
         var compositor = visual.Compositor;
-        // Starts slowly and speeds away, the opposite of coming in.
-        var ease = compositor.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.4f));
+        var ease = compositor.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
         var time = ToastCenter.ExitTime - TimeSpan.FromMilliseconds(20);
         var fade = compositor.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(1f, 0f, ease); fade.Duration = time;
         var slide = compositor.CreateVector3KeyFrameAnimation();
-        slide.InsertKeyFrame(1f, new(36, 0, 0), ease); slide.Duration = time;
+        slide.InsertKeyFrame(1f, new(0, 8, Elevation), ease); slide.Duration = time;
         visual.StartAnimation("Opacity", fade);
         visual.Properties.StartAnimation("Translation", slide);
     }
@@ -144,36 +159,13 @@ public sealed partial class ToastCard : UserControl
     /// <summary>The message came up again: a small nudge shows it was refreshed rather than ignored.</summary>
     private void Renewed(bool same)
     {
-        SyncBar();
         if (!animate || exited) return;
         var visual = CardVisual;
         visual.CenterPoint = new((float)(Card.ActualWidth / 2), (float)(Card.ActualHeight / 2), 0);
         var nudge = visual.Compositor.CreateVector3KeyFrameAnimation();
-        nudge.InsertKeyFrame(0.4f, new(1.02f, 1.02f, 1f)); nudge.InsertKeyFrame(1f, Vector3.One);
-        nudge.Duration = TimeSpan.FromMilliseconds(220);
+        nudge.InsertKeyFrame(0.4f, new(1.015f, 1.015f, 1f)); nudge.InsertKeyFrame(1f, Vector3.One);
+        nudge.Duration = TimeSpan.FromMilliseconds(180);
         visual.StartAnimation("Scale", nudge);
-    }
-
-    // ----- The timer bar -----
-
-    // The bar shrinks over exactly as long as the toast has left, and stands still while the toast is held.
-    private void SyncBar()
-    {
-        if (item is null || !entered) return;
-        if (item.Countdown.Endless || !animate) { BarTrack.Visibility = Visibility.Collapsed; return; }
-        BarTrack.Visibility = Visibility.Visible;
-        var bar = ElementCompositionPreview.GetElementVisual(BarFill);
-        bar.StopAnimation("Scale.X");
-        bar.CenterPoint = Vector3.Zero;
-        bar.Scale = new((float)item.Countdown.Fraction, 1f, 1f);
-        if (item.Countdown.IsHeld || item.Closing) return;
-        // Run out but not yet closed by the next tick: there is nothing left to shrink, and the compositor refuses an animation of no length.
-        var left = item.Countdown.Remaining;
-        if (left < TimeSpan.FromMilliseconds(1)) return;
-        var shrink = bar.Compositor.CreateScalarKeyFrameAnimation();
-        shrink.InsertKeyFrame(1f, 0f, bar.Compositor.CreateLinearEasingFunction());
-        shrink.Duration = left;
-        bar.StartAnimation("Scale.X", shrink);
     }
 
     // ----- Being read -----
@@ -182,7 +174,6 @@ public sealed partial class ToastCard : UserControl
     private void PointerAway(object sender, PointerRoutedEventArgs e) => item?.Hold("pointer", false);
     private void FocusInside(object sender, RoutedEventArgs e) => item?.Hold("focus", true);
     private void FocusOutside(object sender, RoutedEventArgs e) => item?.Hold("focus", false);
-
     // ----- Long messages -----
 
     private void TrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args) => UpdateActions();

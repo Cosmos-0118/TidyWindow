@@ -41,6 +41,10 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
     /// rights shows the permission prompt with its verified publisher and one that does not simply runs. Output cannot be captured, and the program starts in the system folder.
     /// </summary>
     public bool ShellExecute { get; init; }
+    /// <summary>Extra environment variables for the program. Applied only when its output is captured (not for <see cref="Elevate"/> or <see cref="ShellExecute"/>).</summary>
+    public IReadOnlyDictionary<string, string>? Environment { get; init; }
+    /// <summary>Close the program's standard input as soon as it starts, so one that tries to read an answer ends instead of waiting for it. Off by default.</summary>
+    public bool CloseStandardInput { get; init; }
 }
 public sealed record CommandResult(int ExitCode, string Output, string Error);
 

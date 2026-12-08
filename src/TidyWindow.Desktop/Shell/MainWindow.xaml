@@ -113,6 +113,8 @@
    </Border>
    <Rectangle x:Name="SidebarEdge" Grid.ColumnSpan="2" Canvas.ZIndex="2" Width="1" HorizontalAlignment="Left" Fill="{ThemeResource LineBrush}" IsHitTestVisible="False" />
    <Grid x:Name="ContentArea" Grid.Column="1" Padding="36,24,36,28">
+    <!-- Non-ancestor plane behind the pages so floating toasts cast a clean ThemeShadow onto the content surface. -->
+    <Grid x:Name="ToastShadowPlane" IsHitTestVisible="False" />
     <Grid x:Name="OverviewPage" HorizontalAlignment="Stretch">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
        <local:PageHeader x:Name="OverviewHeader" Title="Overview" InfoSummary="Manage your apps, personalize your terminal and check hardware health." Margin="0,0,0,16">
@@ -661,12 +663,15 @@
      </Grid>
     </Grid>
     <!-- Toasts: every page reports here, so messages never push the page around. Pages built later are added after this in the same grid and would draw over it, so it is pinned above them. -->
-    <ScrollViewer x:Name="ToastScroll" Canvas.ZIndex="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <ScrollViewer x:Name="ToastScroll" Canvas.ZIndex="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="392" Margin="0,0,-24,-24" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
      <local:ToastList x:Name="ToastStack" IsTabStop="False" AutomationProperties.Name="Notifications">
-      <!-- Only moving the others when one goes. Coming and going is played by each card itself, so nothing waits for anything else. -->
-      <local:ToastList.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"><StackPanel.ChildrenTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel></ItemsPanelTemplate></local:ToastList.ItemsPanel>
+      <!-- Only moving the others when one goes. Coming and going is played by each card itself, so nothing waits for anything else. Margin gives ThemeShadow room to breathe inside the ScrollViewer. -->
+      <local:ToastList.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" Margin="24,14,24,24"><StackPanel.ChildrenTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel></ItemsPanelTemplate></local:ToastList.ItemsPanel>
      </local:ToastList>
     </ScrollViewer>
+    <!-- The one-time request to star TidyWindow on GitHub, at the top right where it never covers the toasts below, and a layer over everything for its confetti. -->
+    <local:StarPromptToast x:Name="StarToast" Canvas.ZIndex="105" HorizontalAlignment="Right" VerticalAlignment="Top" />
+    <Canvas x:Name="ConfettiLayer" Canvas.ZIndex="110" IsHitTestVisible="False" />
    </Grid>
   </Grid>
  </Grid>

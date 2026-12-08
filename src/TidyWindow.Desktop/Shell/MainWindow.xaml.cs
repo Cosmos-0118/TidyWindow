@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly RepairViewModel repair;
     private readonly ToastCenter toasts;
     private readonly UacNotifier uac;
+    private readonly GitHubStarPromptCoordinator starPrompt;
     private readonly RepairSession repairSession;
     private readonly StartupViewModel startup;
     private readonly StartupSession startupSession;
@@ -125,6 +126,7 @@ public sealed partial class MainWindow : Window
         paths = new(pathDoctor, machineDoctor, machineSession, new CommandResolver(File.Exists, IsStoreAlias, CommandResolver.DefaultExtensions()), new PathSetup(Environment.ExpandEnvironmentVariables, Directory.Exists, File.Exists, SafeSubdirectories), log, Post, toasts, ChooseFolderAsync, OpenAliasSettings);
         InitializeComponent();
         ShowOverviewInfo("Managers");
+        ToastStack.ShadowReceiver = ToastShadowPlane;
         ToastStack.ItemsSource = toasts.Items;
         // A card is read from a file in the install folder when a toast appears. If that folder was changed under the open window, a plain card is shown instead.
         ToastStack.CardFailed = ex => log.Write(ActivityLevel.Warning, ActivityArea.App, "A message was shown in plain form", "Its card could not be loaded, usually because TidyWindow was updated or removed while it was open. Restart it to get the normal look back.\n" + ex.Message);
@@ -232,6 +234,11 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) => toasts.Attentive = e.WindowActivationState != WindowActivationState.Deactivated;
         // Work that stops for a Windows permission prompt nobody has seen is announced, in the app or at the corner of the screen.
         uac = new UacNotifier(toasts, log, () => operationQueue.HasWork, Post);
+        // Once the person has used TidyWindow enough, a calm moment asks for a GitHub star. The card sits in the top right; its confetti is thrown on the layer above the page.
+        StarToast.ShadowReceiver = ToastShadowPlane;
+        StarToast.ConfettiLayer = ConfettiLayer;
+        starPrompt = new GitHubStarPromptCoordinator(log, new GitHubStarClient(), new GitHubStarPromptStore(), StarToast, Root, DispatcherQueue,
+            () => toasts.Attentive && !windowMinimized, () => operationQueue.HasWork, () => openDialog is not null);
         Root.SizeChanged += (_, e) => ToastScroll.MaxHeight = Math.Max(120, e.NewSize.Height - 32);
         Closed += (_, _) => Release();
     }
@@ -1538,7 +1545,7 @@ public sealed partial class MainWindow : Window
     {
         if (released) return;
         released = true;
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 
