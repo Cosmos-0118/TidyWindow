@@ -19,6 +19,7 @@ public static class HealthIcon
     private static void KindChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
         if (sender is not Path path) return;
+        path.UseLayoutRounding = true;
         path.Data = e.NewValue is string kind && HealthIconPaths.All.TryGetValue(kind, out var data) ? (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data) : null;
     }
 }

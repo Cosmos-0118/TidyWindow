@@ -7,7 +7,8 @@ namespace TidyWindow.Next.Core;
 /// <summary>One memory stick (or soldered memory) as the firmware describes it. Slots with nothing in them are not listed.</summary>
 /// <param name="SpeedMts">The speed the module is rated for, in megatransfers a second. 0 when not reported.</param>
 /// <param name="ConfiguredMts">The speed it runs at now. 0 when not reported.</param>
-public sealed record SmbiosModule(string Slot, string Bank, ulong SizeBytes, string Type, int SpeedMts, int ConfiguredMts, string FormFactor, string Manufacturer, string PartNumber);
+/// <param name="VoltageMillivolts">The voltage the module is configured for, in millivolts. 0 when not reported.</param>
+public sealed record SmbiosModule(string Slot, string Bank, ulong SizeBytes, string Type, int SpeedMts, int ConfiguredMts, string FormFactor, string Manufacturer, string PartNumber, int VoltageMillivolts = 0);
 
 /// <param name="MaxMhz">The fastest clock the firmware says the processor can run at. 0 when not reported.</param>
 public sealed record SmbiosProcessor(string Socket, int MaxMhz, int CurrentMhz);
@@ -20,7 +21,8 @@ public sealed record SmbiosData(
     string Chassis,
     IReadOnlyList<SmbiosProcessor> Processors,
     int MemorySlotCount,
-    IReadOnlyList<SmbiosModule> Modules)
+    IReadOnlyList<SmbiosModule> Modules,
+    string SystemSerial = "", ulong MaxMemoryBytes = 0, string MemoryErrorCorrection = "")
 {
     public static SmbiosData Empty { get; } = new("", "", "", "", "", "", "", "", "", [], 0, []);
 
@@ -65,7 +67,8 @@ public static class SmbiosParser
     /// <summary>Parses the structure table itself. A table cut short, or one that lies about its sizes, gives what could be read before the damage.</summary>
     public static SmbiosData Parse(ReadOnlySpan<byte> table)
     {
-        string biosVendor = "", biosVersion = "", biosDate = "", sysMaker = "", sysProduct = "", sysFamily = "", boardMaker = "", boardProduct = "", chassis = "";
+        string biosVendor = "", biosVersion = "", biosDate = "", sysMaker = "", sysProduct = "", sysFamily = "", boardMaker = "", boardProduct = "", chassis = "", sysSerial = "", ecc = "";
+        ulong maxMemory = 0;
         var processors = new List<SmbiosProcessor>();
         var modules = new List<SmbiosModule>();
         var arraySlots = 0;
@@ -98,6 +101,7 @@ public static class SmbiosParser
                     sysMaker = Text(strings, U8(formatted, 4));
                     sysProduct = Text(strings, U8(formatted, 5));
                     sysFamily = Text(strings, U8(formatted, 0x1A));
+                    sysSerial = Text(strings, U8(formatted, 0x07));
                     break;
                 case 2 when boardProduct.Length == 0 && boardMaker.Length == 0:
                     boardMaker = Text(strings, U8(formatted, 4));
@@ -113,7 +117,12 @@ public static class SmbiosParser
                     break;
                 case 16:
                     // Use 4 to 7 are video, flash, non-volatile and cache memory, not the memory in the slots.
-                    if (U8(formatted, 5) is < 4 or > 7) arraySlots += U16(formatted, 0x0D);
+                    if (U8(formatted, 5) is < 4 or > 7)
+                    {
+                        arraySlots += U16(formatted, 0x0D);
+                        if (ecc.Length == 0) ecc = ErrorCorrectionName(U8(formatted, 0x06));
+                        maxMemory += MaximumCapacity(formatted);
+                    }
                     break;
                 case 17:
                     memoryDevices++;
@@ -124,8 +133,26 @@ public static class SmbiosParser
             position = next;
         }
 
-        return new(biosVendor, biosVersion, biosDate, sysMaker, sysProduct, sysFamily, boardMaker, boardProduct, chassis, processors, Math.Max(arraySlots, memoryDevices), modules);
+        return new(biosVendor, biosVersion, biosDate, sysMaker, sysProduct, sysFamily, boardMaker, boardProduct, chassis, processors, Math.Max(arraySlots, memoryDevices), modules, sysSerial, maxMemory, ecc);
     }
+
+    /// <summary>The most memory the array can hold: a size in kilobytes, or 0x80000000 to say the real (8-byte) size is further along.</summary>
+    private static ulong MaximumCapacity(ReadOnlySpan<byte> f)
+    {
+        var kilobytes = U32(f, 0x07);
+        if (kilobytes == 0x80000000) return f.Length >= 0x17 ? BinaryPrimitives.ReadUInt64LittleEndian(f[0x0F..]) : 0;
+        return (ulong)kilobytes * 1024;
+    }
+
+    internal static string ErrorCorrectionName(int code) => code switch
+    {
+        3 => "None",
+        4 => "Parity",
+        5 => "Single-bit ECC",
+        6 => "Multi-bit ECC",
+        7 => "CRC",
+        _ => ""
+    };
 
     private static SmbiosModule? Module(ReadOnlySpan<byte> f, ReadOnlySpan<byte> strings)
     {
@@ -142,7 +169,7 @@ public static class SmbiosParser
         var speedMts = speed == 0xFFFF ? Clamp(U32(f, 0x54)) : speed;
         var configuredMts = configured == 0xFFFF ? Clamp(U32(f, 0x58)) : configured;
         return new(Text(strings, U8(f, 0x10)), Text(strings, U8(f, 0x11)), size, MemoryTypeName(U8(f, 0x12)), speedMts, configuredMts,
-            FormFactorName(U8(f, 0x0E)), Text(strings, U8(f, 0x17)), Text(strings, U8(f, 0x1A)));
+            FormFactorName(U8(f, 0x0E)), Text(strings, U8(f, 0x17)), Text(strings, U8(f, 0x1A)), U16(f, 0x26));
     }
 
     private static int Clamp(uint value) => (int)Math.Min(value, int.MaxValue);

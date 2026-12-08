@@ -16,17 +16,38 @@ public sealed record GpuInfo(string Name, string Vendor, ulong DedicatedBytes, u
 
     /// <summary>Below this a "dedicated" figure is the small slice built-in graphics reserve, not a graphics card's memory.</summary>
     public const ulong MinimumDedicated = 512UL * 1024 * 1024;
+
+    /// <summary>The Windows display driver model the driver was written for: "WDDM 3.2". "" when the driver's version does not say.</summary>
+    public string DriverModel => GraphicsInfoReader.WddmVersion(DriverVersion);
 }
 
 /// <param name="RefreshHertz">0 when not reported.</param>
 public sealed record DisplayInfo(string Name, int Width, int Height, double RefreshHertz, string Connection)
 {
+    /// <summary>The fastest refresh rate the screen accepts at the resolution it is on now. 0 when not reported.</summary>
+    public double MaxRefreshHertz { get; init; }
+
+    /// <summary>"On", "Supported (off)", "Not supported", or "" when Windows does not say.</summary>
+    public string HdrStatus { get; init; } = "";
+
+    /// <summary>Bits for each colour channel the screen is using: 8, 10. 0 when not reported.</summary>
+    public int BitsPerChannel { get; init; }
+
+    /// <summary>Windows display scaling, as a percentage: 100, 125, 150. 0 when not reported.</summary>
+    public int ScalePercent { get; init; }
+
+    /// <summary>The display that holds the taskbar's start corner: the one at the desktop's origin.</summary>
+    public bool IsPrimary { get; init; }
+
     /// <summary>"2560 × 1440 at 144 Hz", or whatever part is known.</summary>
     public string Mode => Width > 0 && Height > 0 ? HealthFormat.Resolution(Width, Height) + (RefreshHertz > 0 ? " at " + HealthFormat.RefreshRate(RefreshHertz) : "") : HealthFormat.RefreshRate(RefreshHertz);
 }
 
 public sealed record GraphicsInfo(IReadOnlyList<GpuInfo> Gpus, IReadOnlyList<DisplayInfo> Displays)
 {
+    /// <summary>Hardware-accelerated GPU scheduling: true when on, false when off, null when Windows does not say or the setting is not there.</summary>
+    public bool? HardwareScheduling { get; init; }
+
     /// <summary>The graphics card that does the work: the one with the most memory of its own, else the first.</summary>
     public GpuInfo? Primary => Gpus.OrderByDescending(x => x.DedicatedBytes >= GpuInfo.MinimumDedicated ? x.DedicatedBytes : 0).FirstOrDefault();
 }
@@ -75,6 +96,19 @@ public static class GraphicsInfoReader
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(byte[] request);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplaySettingsExW(string deviceName, int modeNumber, byte[] devMode, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
+
     [SupportedOSPlatform("windows")]
     public static GraphicsInfo Read()
     {
@@ -82,7 +116,36 @@ public static class GraphicsInfoReader
         try { gpus.AddRange(Adapters()); }
         // A PC without DXGI (a very old or stripped Windows) simply has no list; the displays below can still be read.
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or COMException or InvalidCastException) { }
-        return new(gpus, Displays());
+        return new(gpus, Displays()) { HardwareScheduling = HardwareScheduling() };
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool? HardwareScheduling()
+    {
+        try { return HagsFrom(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", null)); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
+
+    /// <summary>The registry's HwSchMode: 2 is on, 1 is off, anything else (or nothing) says nothing.</summary>
+    internal static bool? HagsFrom(object? value) => value is int mode ? mode switch { 2 => true, 1 => false, _ => null } : null;
+
+    /// <summary>The first number of a driver's version is how Windows says which display driver model it follows: 32 is WDDM 3.2, 27 is WDDM 2.7.</summary>
+    internal static string WddmVersion(string driverVersion)
+    {
+        var first = (driverVersion ?? "").Split('.')[0].Trim();
+        if (!int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var major)) return "";
+        return major switch
+        {
+            32 => "WDDM 3.2",
+            31 => "WDDM 3.1",
+            30 => "WDDM 3.0",
+            >= 20 and <= 29 => $"WDDM 2.{major - 20}",
+            10 => "WDDM 1.3",
+            9 => "WDDM 1.2",
+            8 => "WDDM 1.1",
+            7 => "WDDM 1.0",
+            _ => ""
+        };
     }
 
     // ---- Graphics adapters ----
@@ -196,7 +259,8 @@ public static class GraphicsInfoReader
                 var technology = BinaryPrimitives.ReadInt32LittleEndian(path[36..]);
                 var rate = Rational(BinaryPrimitives.ReadUInt32LittleEndian(path[48..]), BinaryPrimitives.ReadUInt32LittleEndian(path[52..]));
 
-                int width = 0, height = 0;
+                int width = 0, height = 0, posX = 0, posY = 0;
+                var sourceFound = false;
                 var modeCountUsed = Math.Min(modeCount, (uint)(modes.Length / ModeSize));
                 for (var m = 0; m < modeCountUsed; m++)
                 {
@@ -208,6 +272,10 @@ public static class GraphicsInfoReader
                     {
                         width = (int)BinaryPrimitives.ReadUInt32LittleEndian(mode[16..]);
                         height = (int)BinaryPrimitives.ReadUInt32LittleEndian(mode[20..]);
+                        // DISPLAYCONFIG_SOURCE_MODE: width, height, pixel format, then the position on the desktop.
+                        posX = BinaryPrimitives.ReadInt32LittleEndian(mode[28..]);
+                        posY = BinaryPrimitives.ReadInt32LittleEndian(mode[32..]);
+                        sourceFound = true;
                     }
                     else if (kind == ModeTarget && id == targetId && adapter == targetAdapter)
                     {
@@ -216,12 +284,95 @@ public static class GraphicsInfoReader
                         if (sync > 0) rate = sync;
                     }
                 }
-                displays.Add(new(MonitorName(targetAdapter, targetId), width, height, rate, ConnectionName(technology)));
+                var (hdr, bits) = AdvancedColor(targetAdapter, targetId);
+                displays.Add(new(MonitorName(targetAdapter, targetId), width, height, rate, ConnectionName(technology))
+                {
+                    MaxRefreshHertz = width > 0 && height > 0 ? MaxRefresh(sourceAdapter, sourceId, width, height) : 0,
+                    HdrStatus = hdr,
+                    BitsPerChannel = bits,
+                    ScalePercent = sourceFound ? Scale(posX, posY, width, height) : 0,
+                    IsPrimary = sourceFound && posX == 0 && posY == 0
+                });
             }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ArgumentException or OverflowException) { }
         return displays;
     }
+
+    /// <summary>The Windows name of the screen a source draws to ("\\.\DISPLAY1"), which is what the display-mode list is asked by.</summary>
+    private static string GdiName(long adapter, uint sourceId)
+    {
+        // DISPLAYCONFIG_SOURCE_DEVICE_NAME: a 20-byte header (type 1 = source name, size, adapter, id), then 32 characters.
+        var request = new byte[84];
+        BinaryPrimitives.WriteInt32LittleEndian(request, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(4), request.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(8), adapter);
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(16), sourceId);
+        return DisplayConfigGetDeviceInfo(request) == 0 ? Encoding.Unicode.GetString(request, 20, 64).TrimEnd('\0') : "";
+    }
+
+    private static double MaxRefresh(long sourceAdapter, uint sourceId, int width, int height)
+    {
+        try
+        {
+            var name = GdiName(sourceAdapter, sourceId);
+            if (name.Length == 0) return 0;
+            return HighestRefresh(Modes(name), width, height);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ArgumentException) { return 0; }
+    }
+
+    private static IEnumerable<(int Width, int Height, int Hertz)> Modes(string deviceName)
+    {
+        // DEVMODEW is 220 bytes: its size is a WORD at 68, and the width, height and frequency are DWORDs at 172, 176 and 184.
+        var devMode = new byte[220];
+        for (var index = 0; index < 4096; index++)
+        {
+            Array.Clear(devMode);
+            BinaryPrimitives.WriteUInt16LittleEndian(devMode.AsSpan(68), (ushort)devMode.Length);
+            if (!EnumDisplaySettingsExW(deviceName, index, devMode, 0)) yield break;
+            yield return ((int)BinaryPrimitives.ReadUInt32LittleEndian(devMode.AsSpan(172)), (int)BinaryPrimitives.ReadUInt32LittleEndian(devMode.AsSpan(176)),
+                (int)BinaryPrimitives.ReadUInt32LittleEndian(devMode.AsSpan(184)));
+        }
+    }
+
+    /// <summary>The highest refresh rate among the modes at one resolution. A frequency of 0 or 1 means "the screen's default", not a rate.</summary>
+    internal static double HighestRefresh(IEnumerable<(int Width, int Height, int Hertz)> modes, int width, int height) =>
+        modes.Where(x => x.Width == width && x.Height == height && x.Hertz > 1).Select(x => (double)x.Hertz).DefaultIfEmpty(0).Max();
+
+    private static (string Status, int Bits) AdvancedColor(long adapter, uint targetId)
+    {
+        try
+        {
+            // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: a 20-byte header (type 9), a flags DWORD, the colour encoding and the bits for each channel.
+            var request = new byte[32];
+            BinaryPrimitives.WriteInt32LittleEndian(request, 9);
+            BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(4), request.Length);
+            BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(8), adapter);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(16), targetId);
+            if (DisplayConfigGetDeviceInfo(request) != 0) return ("", 0);
+            return (HdrText(BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(20))), BitsFrom(BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(28))));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ArgumentException) { return ("", 0); }
+    }
+
+    /// <summary>Bit 0 of the advanced-colour flags says the screen can do HDR, bit 1 says it is on.</summary>
+    internal static string HdrText(uint flags) => (flags & 2) != 0 ? "On" : (flags & 1) != 0 ? "Supported (off)" : "Not supported";
+
+    internal static int BitsFrom(uint bits) => bits is >= 6 and <= 16 ? (int)bits : 0;
+
+    /// <summary>The display's scaling, from the pixel density Windows uses for the monitor the display's middle falls on: 96 is 100%, 144 is 150%.</summary>
+    private static int Scale(int x, int y, int width, int height)
+    {
+        try
+        {
+            var monitor = MonitorFromPoint(new NativePoint { X = x + Math.Max(1, width / 2), Y = y + Math.Max(1, height / 2) }, 0);
+            return monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out var dpiX, out _) == 0 ? ScaleFromDpi(dpiX) : 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 0; }
+    }
+
+    internal static int ScaleFromDpi(uint dpi) => dpi > 0 ? (int)Math.Round(dpi * 100.0 / 96.0) : 0;
 
     private static double Rational(uint numerator, uint denominator) => denominator == 0 ? 0 : (double)numerator / denominator;
 

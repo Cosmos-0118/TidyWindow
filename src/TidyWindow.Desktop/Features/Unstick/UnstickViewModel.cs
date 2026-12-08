@@ -41,7 +41,9 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     /// <summary>Whether the programs this action closes are running now, so the person can see if anything is there to unstick.</summary>
     public string Hint => !hasHint ? "" : active ? "Running now" : "Not running";
     public Visibility HintVisibility => hasHint ? Visibility.Visible : Visibility.Collapsed;
-    public void SetActive(bool value) { if (Set(ref active, value, nameof(Hint))) { } }
+    public Visibility ActiveVisibility => hasHint && active ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility IdleVisibility => hasHint && !active ? Visibility.Visible : Visibility.Collapsed;
+    public void SetActive(bool value) { if (Set(ref active, value, nameof(Hint))) { Changed(nameof(ActiveVisibility)); Changed(nameof(IdleVisibility)); } }
 
     public string Result => result;
     public string Took => took;
@@ -60,7 +62,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     }
 
     public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
+    public string Chevron => expanded ? "ChevronUp" : "ChevronDown";
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
 
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();

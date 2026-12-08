@@ -74,14 +74,13 @@
     <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
    </Style>
 
-   <!-- ===== State: a dot and a word. The word always says it; the dot only helps. ===== -->
+   <!-- ===== State: one pixel-snapped icon (check = fine, triangle = needs a look, info = nothing to judge). The word is the tooltip, and the row's own name already says it. ===== -->
    <DataTemplate x:Key="StatusText">
-    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Right">
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding GoodVisibility}" Fill="{ThemeResource GoodBrush}" />
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding WarnVisibility}" Fill="{ThemeResource WarnBrush}" />
-     <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MutedVisibility}" Fill="{ThemeResource MutedBrush}" />
-     <TextBlock Text="{Binding StatusWord}" FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
-    </StackPanel>
+    <Grid Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Right" Background="Transparent" UseLayoutRounding="True" ToolTipService.ToolTip="{Binding StatusWord}">
+     <Viewbox Width="18" Height="18" Visibility="{Binding GoodVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource GoodBrush}" local:HealthIcon.Kind="CircleCheck" /></Viewbox>
+     <Viewbox Width="18" Height="18" Visibility="{Binding WarnVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
+     <Viewbox Width="18" Height="18" Visibility="{Binding MutedVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
+    </Grid>
    </DataTemplate>
 
    <!-- ===== Details ===== -->

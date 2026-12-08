@@ -80,6 +80,15 @@ public sealed record CpuTopology(int Cores, int Threads, int PerformanceCores, i
 /// <param name="Virtualization">Whether the firmware has hardware virtualization on. Null when Windows cannot say.</param>
 public sealed record CpuInfo(string Name, string Vendor, string Architecture, CpuTopology Topology, int BaseMhz, int MaxMhz, string Socket, bool? Virtualization)
 {
+    /// <summary>The instruction sets the processor offers, strongest first: "AVX2", "FMA", "AES-NI". Empty when none are known.</summary>
+    public IReadOnlyList<string> InstructionSets { get; init; } = [];
+
+    /// <summary>The microcode revision the processor is running, as "0xB40403B". "" when Windows does not say.</summary>
+    public string Microcode { get; init; } = "";
+
+    /// <summary>How busy the processor is right now, 0 to 100, from the live sampler. Null until two samples have been taken, and for a snapshot that was never sampled.</summary>
+    public int? UsagePercent { get; init; }
+
     public string ShortName => HealthFormat.ShortCpuName(Name);
 
     /// <summary>"14 cores (6P + 8E) · 20 threads", or "8 cores · 16 threads". "" when the counts are unknown.</summary>
@@ -121,7 +130,62 @@ public static class CpuInfoReader
         catch (EntryPointNotFoundException) { }
 
         return new(name, vendor, RuntimeInformation.OSArchitecture switch { Architecture.X64 => "x64", Architecture.Arm64 => "ARM64", Architecture.X86 => "x86", var other => other.ToString() },
-            Topology(), baseMhz, smbiosCpu?.MaxMhz ?? 0, smbiosCpu?.Socket ?? "", virtualization);
+            Topology(), baseMhz, smbiosCpu?.MaxMhz ?? 0, smbiosCpu?.Socket ?? "", virtualization)
+        {
+            InstructionSets = InstructionSetNames(),
+            Microcode = key?.GetValue("Update Revision") is byte[] revision ? ParseMicrocode(revision) : ""
+        };
+    }
+
+    /// <summary>The processor's microcode revision from the registry's "Update Revision": 4 bytes are the revision itself (AMD), 8 bytes hold it in the second half (Intel) or the first. "" when it is 0 or of another length.</summary>
+    internal static string ParseMicrocode(ReadOnlySpan<byte> bytes)
+    {
+        uint value;
+        if (bytes.Length == 4) value = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+        else if (bytes.Length == 8)
+        {
+            var first = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+            var second = BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]);
+            value = second != 0 ? second : first;
+        }
+        else return "";
+        return value == 0 ? "" : $"0x{value:X}";
+    }
+
+    /// <summary>What this machine's .NET runtime says the processor supports. No extra calls: the runtime has already asked.</summary>
+    internal static IReadOnlyList<string> InstructionSetNames()
+    {
+        if (System.Runtime.Intrinsics.X86.X86Base.IsSupported)
+            return X86Names(System.Runtime.Intrinsics.X86.Avx512F.IsSupported, System.Runtime.Intrinsics.X86.Avx2.IsSupported, System.Runtime.Intrinsics.X86.Avx.IsSupported,
+                System.Runtime.Intrinsics.X86.Fma.IsSupported, System.Runtime.Intrinsics.X86.Sse42.IsSupported, System.Runtime.Intrinsics.X86.Aes.IsSupported);
+        if (System.Runtime.Intrinsics.Arm.ArmBase.IsSupported)
+            return ArmNames(System.Runtime.Intrinsics.Arm.AdvSimd.IsSupported, System.Runtime.Intrinsics.Arm.Aes.IsSupported, System.Runtime.Intrinsics.Arm.Sha256.IsSupported,
+                System.Runtime.Intrinsics.Arm.Crc32.IsSupported, System.Runtime.Intrinsics.Arm.Dp.IsSupported);
+        return [];
+    }
+
+    /// <summary>AVX is left out when AVX2 is there: every processor with the second has the first, and saying both is noise.</summary>
+    internal static IReadOnlyList<string> X86Names(bool avx512, bool avx2, bool avx, bool fma, bool sse42, bool aes)
+    {
+        var names = new List<string>();
+        if (avx512) names.Add("AVX-512");
+        if (avx2) names.Add("AVX2");
+        else if (avx) names.Add("AVX");
+        if (fma) names.Add("FMA");
+        if (sse42) names.Add("SSE4.2");
+        if (aes) names.Add("AES-NI");
+        return names;
+    }
+
+    internal static IReadOnlyList<string> ArmNames(bool neon, bool aes, bool sha256, bool crc32, bool dotProd)
+    {
+        var names = new List<string>();
+        if (neon) names.Add("NEON");
+        if (aes) names.Add("AES");
+        if (sha256) names.Add("SHA-256");
+        if (crc32) names.Add("CRC32");
+        if (dotProd) names.Add("DotProd");
+        return names;
     }
 
     private static CpuTopology Topology()

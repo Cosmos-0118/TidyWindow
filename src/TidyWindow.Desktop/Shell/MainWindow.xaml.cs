@@ -52,6 +52,8 @@ public sealed partial class MainWindow : Window
     private volatile bool closeConfirmed;
     // From the moment the person has chosen to close while work runs until the window really closes: the work is being stopped or finished, and closing is not yet allowed.
     private volatile bool finishingForClose;
+    // What decides whether System info may measure live: its tab is the one showing, and the window is shown rather than minimized.
+    private bool healthTabActive, windowMinimized;
     private ContentDialog? openDialog;
     private Task<ContentDialogResult>? openDialogShowing;
     private readonly InterruptedWork interrupted;
@@ -157,7 +159,8 @@ public sealed partial class MainWindow : Window
         tune = new(tuneSystem, tuneCatalog, new TuneManager(new LocalTuneChanger(tuneSystem, new WindowsTuneWriter(), tuneCatalog), tuneSession, () => tuneSession.OpenAsync(), tuneHistory), log, toasts, ExplorerShell.RestartAsync);
         // Crash records are read from Windows' own event log when the page opens or is refreshed, and a short while after launch to show whether anything is new. Nothing watches the log.
         crashes = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Crashes"), new WindowsEventSource(), log, toasts);
-        // Health only reads from the hardware's own drivers, when the person asks, so there is nothing to elevate and nothing runs in the background.
+        // Health only reads from the hardware's own drivers, so there is nothing to elevate. It reads everything when the person asks; its few live numbers are measured on a timer
+        // that UpdateHealthLiveState runs only while System info is in front of the person, so nothing runs in the background.
         health = new(new WindowsBatteryReader(), PowerSource.HasBattery(), log);
         unstick = new(new UnstickRunner(new WindowsUnstickSystem(), (run, progress, token) => fixService.RunAsync(run, progress, token)), log, toasts);
         // The feature pages are built the first time they are opened (Realize), so launch only pays for the page that is showing.
@@ -223,6 +226,8 @@ public sealed partial class MainWindow : Window
             if (page == Page.Installed) await installations.RefreshAsync();
         }, "starting up");
         AppWindow.Closing += OnClosing;
+        AppWindow.Changed += OnAppWindowChanged;
+        VisibilityChanged += (_, _) => RefreshWindowState();
         // A toast waits while the window is not in use, so it cannot come and go unseen; and the stack never grows taller than the window.
         Activated += (_, e) => toasts.Attentive = e.WindowActivationState != WindowActivationState.Deactivated;
         // Work that stops for a Windows permission prompt nobody has seen is announced, in the app or at the corner of the screen.
@@ -585,6 +590,7 @@ public sealed partial class MainWindow : Window
     {
         if (pageShown && next == page) { if (next == Page.Install) SearchBox.Focus(FocusState.Programmatic); return; }
         page = next; pageShown = true;
+        UpdateHealthLiveState();
         if (next == Page.Scout) scoutStatusTimer.Start(); else scoutStatusTimer.Stop();
         // Cheap work first, so the sidebar answers the click before anything else happens.
         UpdateNavSelection();
@@ -871,8 +877,10 @@ public sealed partial class MainWindow : Window
         if (healthPage is not null) healthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;
         var direction = Motion.DirectionOf(radio);
         if (initialized && shown is FrameworkElement { IsLoaded: true }) Motion.RevealTab(shown, direction);
-        // The first time Health opens it reads this PC; after that it shows what was read until Refresh. Nothing reads on a timer.
+        // The first time Health opens it reads this PC; after that it shows what was read until Refresh, with its live numbers kept current while the tab is showing.
+        healthTabActive = tab == "Health";
         if (tab == "Health") { health.ShowDevices(); Run(health.EnsureLoadedAsync, "reading this PC's details"); }
+        UpdateHealthLiveState();
         if (tab == "Terminal" && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
     }
 
@@ -1340,6 +1348,30 @@ public sealed partial class MainWindow : Window
     private static string Doing(PackageOperation operation) => operation.Fix is not null ? "being applied"
         : operation.Kind switch { PackageOperationKind.Install => "being installed", PackageOperationKind.Update => "being updated", _ => "being uninstalled" };
 
+    /// <summary>
+    /// System info measures live only while it can be seen: Overview is the page, its System info tab is the tab, the window is shown and not minimized, and the window is
+    /// not closing. Anything else stops the timer at once, so nothing runs in the background. Always called on the UI thread.
+    /// </summary>
+    private void UpdateHealthLiveState()
+    {
+        // The first tab can be checked while the window is still being built, before the page's view model exists.
+        if (health is null) return;
+        health.SetLiveUpdatesEnabled(page == Page.Overview && healthTabActive && !windowMinimized && !finishingForClose && !closeConfirmed);
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (args.DidPresenterChange || args.DidSizeChange || args.DidVisibilityChange) RefreshWindowState();
+    }
+
+    private void RefreshWindowState()
+    {
+        var minimized = !AppWindow.IsVisible || (AppWindow.Presenter as OverlappedPresenter)?.State == OverlappedPresenterState.Minimized;
+        if (minimized == windowMinimized) return;
+        windowMinimized = minimized;
+        UpdateHealthLiveState();
+    }
+
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (closeConfirmed) return;
@@ -1351,6 +1383,7 @@ public sealed partial class MainWindow : Window
             // Nothing to warn about, but the window still does not just vanish: programs started for searches and checks are ended and waited for first, out of sight.
             args.Cancel = true;
             finishingForClose = true;
+            UpdateHealthLiveState();
             Run(CloseQuietlyAsync, "closing TidyWindow");
             return;
         }
@@ -1425,6 +1458,7 @@ public sealed partial class MainWindow : Window
     private async Task FinishThenCloseAsync()
     {
         finishingForClose = true;
+        UpdateHealthLiveState();
         try
         {
             Task idle;

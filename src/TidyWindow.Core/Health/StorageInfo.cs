@@ -74,13 +74,39 @@ public sealed record PhysicalDrive(string Model, string Firmware, string Interfa
 
     /// <summary>The drive's temperature, from its health page when it has one.</summary>
     public int? Temperature => Health?.TemperatureCelsius ?? TemperatureCelsius;
+
+    /// <summary>The drive's serial number, cleaned of placeholders. "" when it does not say.</summary>
+    public string SerialNumber { get; init; } = "";
+
+    /// <summary>The temperature at which the drive says it is getting too warm. Null when it does not say.</summary>
+    public int? WarningTemperatureCelsius { get; init; }
+
+    /// <summary>The device path the drive was read through, so its temperature can be asked again alone. "" when not known.</summary>
+    public string DevicePath { get; init; } = "";
 }
+
+/// <summary>Whether a volume is encrypted with BitLocker (or Device Encryption), as the Windows shell reports it. Unknown when it could not be asked.</summary>
+public enum BitLockerState { Unknown, On, Off, Encrypting, Decrypting, Suspended, Locked }
 
 public sealed record VolumeInfo(string Letter, string Label, string FileSystem, ulong TotalBytes, ulong FreeBytes)
 {
     public ulong UsedBytes => TotalBytes > FreeBytes ? TotalBytes - FreeBytes : 0;
     public double UsedPercent => TotalBytes > 0 ? UsedBytes * 100.0 / TotalBytes : 0;
     public double FreePercent => TotalBytes > 0 ? FreeBytes * 100.0 / TotalBytes : 0;
+
+    public BitLockerState BitLocker { get; init; }
+
+    /// <summary>"BitLocker on", "Off", "Encrypting", "Decrypting", "BitLocker suspended" or "Locked". "" when unknown.</summary>
+    public string EncryptionText => BitLocker switch
+    {
+        BitLockerState.On => "BitLocker on",
+        BitLockerState.Off => "Off",
+        BitLockerState.Encrypting => "Encrypting",
+        BitLockerState.Decrypting => "Decrypting",
+        BitLockerState.Suspended => "BitLocker suspended",
+        BitLockerState.Locked => "Locked",
+        _ => ""
+    };
 
     public const double LowFreePercent = 10;
     public const ulong LowFreeBytes = 20UL * 1024 * 1024 * 1024;
@@ -109,6 +135,29 @@ public sealed record StorageInfo(IReadOnlyList<PhysicalDrive> Drives, IReadOnlyL
     public bool AnyVolumeLow => Volumes.Any(x => x.IsLowOnSpace);
     public bool NeedsAttention => AnyDriveNeedsAttention || AnyVolumeLow;
     public bool AnyHealthReport => Drives.Any(x => x.Health is not null);
+
+    /// <summary>
+    /// This storage with the numbers that move (each volume's free space, each drive's temperature) taken from a newer reading of the same drives. Answers this very
+    /// object when nothing differs.
+    /// </summary>
+    public StorageInfo WithLiveFrom(StorageInfo live)
+    {
+        var changed = false;
+        var volumes = Volumes.Select(v =>
+        {
+            if (live.Volumes.FirstOrDefault(x => string.Equals(x.Letter, v.Letter, StringComparison.OrdinalIgnoreCase)) is not { } l || l.FreeBytes == v.FreeBytes) return v;
+            changed = true;
+            return v with { FreeBytes = l.FreeBytes };
+        }).ToList();
+        var drives = Drives.Select(d =>
+        {
+            if (d.DevicePath.Length == 0 || live.Drives.FirstOrDefault(x => x.DevicePath == d.DevicePath) is not { } l) return d;
+            if (l.TemperatureCelsius == d.TemperatureCelsius && l.Health?.TemperatureCelsius == d.Health?.TemperatureCelsius) return d;
+            changed = true;
+            return d with { TemperatureCelsius = l.TemperatureCelsius, Health = d.Health is { } h ? h with { TemperatureCelsius = l.Health?.TemperatureCelsius } : null };
+        }).ToList();
+        return changed ? this with { Drives = drives, Volumes = volumes } : this;
+    }
 
     /// <summary>"1 NVMe SSD · 1 TB". Drives of one kind are counted together.</summary>
     public string DrivesText
@@ -140,6 +189,26 @@ public static class StorageInfoReader
     private const int BusUsb = 7, BusVirtual = 14, BusFileBackedVirtual = 15, BusNvme = 17;
     private const int ErrorNoMoreItems = 259, ErrorInsufficientBuffer = 122;
     private static readonly IntPtr InvalidHandle = new(-1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey { public Guid FormatId; public uint PropertyId; }
+
+    // IShellItem2 (ShObjIdl_core.h). A COM call finds its function by position, so every method before GetInt32 is listed in order:
+    // IUnknown, then IShellItem's five, then IShellItem2's own up to GetInt32.
+    [ComImport, Guid("7e9fb0d3-919f-4307-ab2e-9b1860310c93"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem2
+    {
+        [PreserveSig] int BindToHandler(); [PreserveSig] int GetParent(); [PreserveSig] int GetDisplayName(); [PreserveSig] int GetAttributes(); [PreserveSig] int Compare();
+        [PreserveSig] int GetPropertyStore(); [PreserveSig] int GetPropertyStoreWithCreateObject(); [PreserveSig] int GetPropertyStoreForKeys(); [PreserveSig] int GetPropertyDescriptionList();
+        [PreserveSig] int Update(); [PreserveSig] int GetProperty(); [PreserveSig] int GetCLSID(); [PreserveSig] int GetFileTime();
+        [PreserveSig] int GetInt32(ref PropertyKey key, out int value);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItem2 item);
+
+    [DllImport("propsys.dll", CharSet = CharSet.Unicode)]
+    private static extern int PSGetPropertyKeyFromName(string name, out PropertyKey key);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct InterfaceData { public int Size; public Guid Class; public int Flags; public IntPtr Reserved; }
@@ -188,13 +257,39 @@ public static class StorageInfoReader
             try
             {
                 if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
-                volumes.Add(new(drive.Name.TrimEnd('\\', '/'), HealthFormat.Clean(drive.VolumeLabel), drive.DriveFormat, (ulong)drive.TotalSize, (ulong)drive.AvailableFreeSpace));
+                volumes.Add(new(drive.Name.TrimEnd('\\', '/'), HealthFormat.Clean(drive.VolumeLabel), drive.DriveFormat, (ulong)drive.TotalSize, (ulong)drive.AvailableFreeSpace) { BitLocker = BitLockerOf(drive.Name) });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         var system = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\', '/') ?? "C:";
         return new(drives, volumes, system);
     }
+
+    /// <summary>What the shell's "BitLocker protection" property of a drive says. It is the same one Explorer reads for the lock on a drive's icon, and needs no administrator permission.</summary>
+    private static BitLockerState BitLockerOf(string root)
+    {
+        IShellItem2? item = null;
+        try
+        {
+            var iid = typeof(IShellItem2).GUID;
+            if (SHCreateItemFromParsingName(root, IntPtr.Zero, ref iid, out item) < 0 || item is null) return BitLockerState.Unknown;
+            if (PSGetPropertyKeyFromName("System.Volume.BitLockerProtection", out var key) < 0) return BitLockerState.Unknown;
+            return item.GetInt32(ref key, out var status) >= 0 ? BitLockerFrom(status) : BitLockerState.Unknown;
+        }
+        catch (Exception ex) when (ex is COMException or DllNotFoundException or EntryPointNotFoundException or InvalidCastException or ArgumentException or SEHException or NotSupportedException) { return BitLockerState.Unknown; }
+        finally { if (item is not null) Marshal.ReleaseComObject(item); }
+    }
+
+    internal static BitLockerState BitLockerFrom(int status) => status switch
+    {
+        1 => BitLockerState.On,
+        2 => BitLockerState.Off,
+        3 => BitLockerState.Encrypting,
+        4 => BitLockerState.Decrypting,
+        5 => BitLockerState.Suspended,
+        6 => BitLockerState.Locked,
+        _ => BitLockerState.Unknown
+    };
 
     private static List<string> DiskPaths()
     {
@@ -250,9 +345,44 @@ public static class StorageInfoReader
         if (Query(device, SeekPenaltyProperty, 64) is { Length: >= 9 } seek) solidState = seek[8] == 0;
         bool? trim = Query(device, TrimProperty, 64) is { Length: >= 9 } trimData ? trimData[8] != 0 : null;
 
-        return new(model.Length > 0 ? model : "Drive", HealthFormat.Clean(firmware), BusName(bus), Length(device), solidState, trim, removable || bus == BusUsb, Temperature(device),
-            bus == BusNvme ? NvmeLog(device) : null);
+        var (celsius, warning) = Temperature(device);
+        return new(model.Length > 0 ? model : "Drive", HealthFormat.Clean(firmware), BusName(bus), Length(device), solidState, trim, removable || bus == BusUsb, celsius,
+            bus == BusNvme ? NvmeLog(device) : null)
+        {
+            SerialNumber = CleanSerial(AsciiAt(descriptor, 24)),
+            WarningTemperatureCelsius = warning,
+            DevicePath = path
+        };
     }
+
+    /// <summary>
+    /// The numbers that move, asked again alone: each volume's free space from <see cref="DriveInfo"/>, and the temperature of each drive that gave one before, with the
+    /// one temperature question. No drive is listed again, no health log is read, and BitLocker is not asked. What is not answered keeps its old value.
+    /// </summary>
+    public static StorageInfo ReadLive(StorageInfo current)
+    {
+        var volumes = current.Volumes.Select(v =>
+        {
+            try { return v with { FreeBytes = (ulong)new DriveInfo(v.Letter).AvailableFreeSpace }; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return v; }
+        }).ToList();
+        var drives = current.Drives.Select(d => d.DevicePath.Length > 0 && d.Temperature is not null ? WithTemperature(d) : d).ToList();
+        return current with { Drives = drives, Volumes = volumes };
+    }
+
+    private static PhysicalDrive WithTemperature(PhysicalDrive drive)
+    {
+        try
+        {
+            using var device = CreateFileW(drive.DevicePath, 0, ShareRead | ShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (device.IsInvalid || Temperature(device).Celsius is not { } celsius) return drive;
+            return drive with { TemperatureCelsius = celsius, Health = drive.Health is { } h ? h with { TemperatureCelsius = celsius } : null };
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException) { return drive; }
+    }
+
+    /// <summary>NVMe drives give their serial in groups with a full stop on the end ("6479_A7A4_4AC0_1531."); the stop is not part of it.</summary>
+    internal static string CleanSerial(string raw) => HealthFormat.Clean(raw.Trim().TrimEnd('.'));
 
     private static string AsciiAt(byte[] buffer, int offsetField)
     {
@@ -285,13 +415,19 @@ public static class StorageInfoReader
             ? BinaryPrimitives.ReadUInt64LittleEndian(geometry.AsSpan(24)) : 0;
     }
 
-    private static int? Temperature(SafeFileHandle device)
+    private static (int? Celsius, int? Warning) Temperature(SafeFileHandle device) =>
+        Query(device, TemperatureProperty, 256) is { } data ? ParseTemperature(data) : (null, null);
+
+    /// <summary>
+    /// STORAGE_TEMPERATURE_DATA_DESCRIPTOR: a version and size, the critical and warning temperatures (SHORTs at bytes 8 and 10), the sensor count (a WORD at 12),
+    /// then 24 bytes in all before 16 bytes for each sensor; the first sensor's temperature is a SHORT at byte 2 of that.
+    /// </summary>
+    internal static (int? Celsius, int? Warning) ParseTemperature(ReadOnlySpan<byte> data)
     {
-        // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: 24 bytes, then 16 bytes for each sensor; the first sensor's temperature is a SHORT at byte 2 of that.
-        if (Query(device, TemperatureProperty, 256) is not { Length: >= 40 } data) return null;
-        if (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)) == 0) return null;
-        var celsius = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(26));
-        return celsius is > 0 and < 150 ? celsius : null;
+        if (data.Length < 40 || BinaryPrimitives.ReadUInt16LittleEndian(data[12..]) == 0) return (null, null);
+        var celsius = BinaryPrimitives.ReadInt16LittleEndian(data[26..]);
+        var warning = BinaryPrimitives.ReadInt16LittleEndian(data[10..]);
+        return (celsius is > 0 and < 150 ? celsius : null, warning is > 0 and < 150 ? warning : null);
     }
 
     private const int ProtocolDataSize = 40;

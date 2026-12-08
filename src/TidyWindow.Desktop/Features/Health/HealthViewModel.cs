@@ -1,11 +1,21 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>One label and its value in a details card. Every row but the first has a hairline above it; codes (builds, addresses, versions) read in a monospace face.</summary>
-public sealed class HealthFactRow(string label, string value, bool code, bool first)
+public sealed class HealthFactRow : ObservableState
 {
+    private string value;
+    private readonly string label;
+    private readonly bool code, first;
+
+    public HealthFactRow(string label, string value, bool code, bool first)
+    {
+        this.label = label; this.value = value; this.code = code; this.first = first;
+    }
+
     public string Label => label;
     public string Value => value;
     public bool IsCode => code;
@@ -13,7 +23,27 @@ public sealed class HealthFactRow(string label, string value, bool code, bool fi
     public Visibility PlainVisibility => code ? Visibility.Collapsed : Visibility.Visible;
     public Thickness Divider => first ? new Thickness(0) : new Thickness(0, 1, 0, 0);
 
+    /// <summary>Shows a new value. Nothing is raised when it is the same text, so a live tick that changed nothing redraws nothing and a selection in the text survives it.</summary>
+    public void UpdateValue(string next)
+    {
+        if (string.Equals(value, next, StringComparison.Ordinal)) return;
+        value = next;
+        Changed(nameof(Value));
+    }
+
     public static IReadOnlyList<HealthFactRow> From(IEnumerable<HealthFact> facts) => facts.Select((x, i) => new HealthFactRow(x.Label, x.Value, x.IsCode, i == 0)).ToList();
+
+    /// <summary>
+    /// Brings the rows up to date with newer facts in place. Only when the facts are the same ones (same count, same labels) are the values changed and true answered;
+    /// otherwise nothing is touched and the caller replaces the rows.
+    /// </summary>
+    public static bool Sync(IReadOnlyList<HealthFactRow> rows, IReadOnlyList<HealthFact> next)
+    {
+        if (rows.Count != next.Count) return false;
+        for (var i = 0; i < rows.Count; i++) if (!string.Equals(rows[i].label, next[i].Label, StringComparison.Ordinal)) return false;
+        for (var i = 0; i < rows.Count; i++) rows[i].UpdateValue(next[i].Value);
+        return true;
+    }
 
     /// <summary>The fact at a column, or null for an empty column.</summary>
     public static HealthFactRow? At(IReadOnlyList<HealthFactRow> facts, int index) => index < facts.Count ? facts[index] : null;
@@ -41,7 +71,7 @@ public sealed class QuickSpecRow(QuickSpec spec)
 /// <summary>One battery in the details view: the answer first, then the facts behind it.</summary>
 public sealed class BatteryDetailRow(BatteryReading reading, int number, int total) : ObservableState
 {
-    public BatteryReading Reading { get; } = reading;
+    public BatteryReading Reading { get; private set; } = reading;
 
     public string Title => total > 1 ? $"Battery {number} of {total}" : "Battery";
     public Visibility TitleVisibility => total > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -63,9 +93,24 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
     public string BarLabel => $"Health compared with when it was new ({StatusWord})";
     public Visibility BarVisibility => Reading.HealthPercent is null ? Visibility.Collapsed : Visibility.Visible;
 
-    public IReadOnlyList<HealthFactRow> Facts { get; } = BuildFacts(reading);
+    public IReadOnlyList<HealthFactRow> Facts { get; private set; } = HealthFactRow.From(FactsOf(reading));
 
-    private static IReadOnlyList<HealthFactRow> BuildFacts(BatteryReading r)
+    /// <summary>
+    /// A newer reading of the same battery, as a live tick brings: the status, charge, power and voltage change in place, and nothing is raised for what stayed the same. If
+    /// the facts are not the same ones, they are replaced.
+    /// </summary>
+    public void Update(BatteryReading next)
+    {
+        var old = Reading;
+        Reading = next;
+        var facts = FactsOf(next);
+        if (!HealthFactRow.Sync(Facts, facts)) { Facts = HealthFactRow.From(facts); Changed(nameof(Facts)); }
+        // Health is about the battery itself, so a live reading leaves it alone; a full check that found a different one says so.
+        if (old.HealthPercent == next.HealthPercent && old.Grade == next.Grade) return;
+        foreach (var name in new[] { nameof(Headline), nameof(StatusWord), nameof(Subline), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(IsWarn), nameof(Percent), nameof(PercentLabel), nameof(BarLabel), nameof(BarVisibility) }) Changed(name);
+    }
+
+    private static List<HealthFact> FactsOf(BatteryReading r)
     {
         string Capacity(long value) => value <= 0 ? "Not reported" : r.Relative ? $"{value:N0} (the battery's own units)" : $"{value:N0} mWh";
         var facts = new List<HealthFact>
@@ -79,7 +124,12 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
         if (r.Chemistry.Length > 0) facts.Add(new("Chemistry", r.Chemistry));
         if (r.Manufacturer.Length > 0) facts.Add(new("Manufacturer", r.Manufacturer));
         if (r.Name.Length > 0) facts.Add(new("Name", r.Name));
-        return HealthFactRow.From(facts);
+        if (r.ManufactureDate.Length > 0) facts.Add(new("Manufactured", r.ManufactureDate));
+        if (r.PowerStateText.Length > 0) facts.Add(new("Status", r.PowerStateText));
+        if (r.ChargePercent is { } charge) facts.Add(new("Charge", $"{HealthViewModel.Whole(charge)}%"));
+        if (r.PowerRateText.Length > 0) facts.Add(new("Power", r.PowerRateText));
+        if (r.VoltageText.Length > 0) facts.Add(new("Voltage", r.VoltageText));
+        return facts;
     }
 }
 
@@ -91,8 +141,15 @@ public sealed class BatteryDeviceRow : ObservableState
     private IReadOnlyList<BatteryReading>? readings;
     private DateTime? checkedAt;
     private string failure = "";
+    private string lastLine = "";
 
     public BatteryDeviceRow(bool present) => this.present = present;
+
+    /// <summary>The check is running now.</summary>
+    public bool IsBusy => busy;
+
+    /// <summary>No check has finished yet, so the first time the page opens is the time to run one.</summary>
+    public bool NeverChecked => present && !busy && checkedAt is null;
 
     public string Title => "Battery";
     public string IconKind => "Battery";
@@ -151,7 +208,38 @@ public sealed class BatteryDeviceRow : ObservableState
     public Visibility BarVisibility => ResultVisibility;
     public bool IsWarn => HasReading && Grade is BatteryGrade.Fair or BatteryGrade.Worn;
     /// <summary>The line under the name in the list: the health once checked, otherwise what clicking will do or why there is nothing to show.</summary>
-    public string Line => HasReading && Combined is not null ? $"{Metric} of its original capacity" : MetricNote.Length > 0 ? MetricNote : Metric;
+    public string Line => HasReading && Combined is not null ? $"{Metric} of its original capacity" + (LiveText.Length > 0 ? " · " + LiveText : "") : MetricNote.Length > 0 ? MetricNote : Metric;
+
+    /// <summary>What the battery is doing now: "Charging 42.5 W", "Discharging 11.4 W", or "Plugged in (88%)". "" when it does not say.</summary>
+    public string LiveText
+    {
+        get
+        {
+            if (!HasReading || failed) return "";
+            var state = readings!.Select(x => x.PowerStateText).FirstOrDefault(x => x.Length > 0) ?? "";
+            if (state.Length == 0) return "";
+            // Watts are only known for batteries that count in milliwatt-hours; the rest say what they are doing without a number.
+            var rates = readings!.Where(x => !x.Relative && x.RateMilliwatts is not null).Select(x => x.RateMilliwatts!.Value).ToList();
+            var watts = rates.Sum() / 1000.0;
+            var size = Math.Abs(watts).ToString("0.0", CultureInfo.InvariantCulture);
+            if (rates.Count > 0 && state == "Charging" && watts > 0) return $"Charging {size} W";
+            if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{state} {size} W";
+            var measured = readings!.Where(x => x.ChargePercent is not null).ToList();
+            var full = measured.Sum(x => (double)x.FullChargeCapacity);
+            return measured.Count > 0 && full > 0 ? $"{state} ({HealthViewModel.Whole(Math.Min(100, measured.Sum(x => (double)x.CurrentCapacity!.Value) / full * 100))}%)" : state;
+        }
+    }
+
+    /// <summary>A newer reading of the batteries already checked, from a live tick. Only the list's line can move with it, and it is raised only when its words changed.</summary>
+    public void UpdateLive(IReadOnlyList<BatteryReading> next)
+    {
+        if (!HasReading || busy) return;
+        readings = next;
+        var line = Line;
+        if (string.Equals(line, lastLine, StringComparison.Ordinal)) return;
+        lastLine = line;
+        Changed(nameof(Line));
+    }
     /// <summary>A battery that has not been checked still opens: clicking it runs the check.</summary>
     public bool RowEnabled => present && !busy;
     /// <summary>The whole card opens the details once there is a reading to show.</summary>
@@ -196,6 +284,7 @@ public sealed class BatteryDeviceRow : ObservableState
 
     private void Refresh()
     {
+        lastLine = Line;
         foreach (var name in new[]
         {
             nameof(HasReading), nameof(StatusWord), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(Summary), nameof(PercentText), nameof(Percent),
@@ -207,11 +296,19 @@ public sealed class BatteryDeviceRow : ObservableState
 }
 
 /// <summary>One block of facts in a card's details: an optional heading, an optional usage bar, and the label and value rows.</summary>
-public sealed class HealthGroupRow(HealthFactGroup group)
+public sealed class HealthGroupRow : ObservableState
 {
+    private HealthFactGroup group;
+
+    public HealthGroupRow(HealthFactGroup group)
+    {
+        this.group = group;
+        Facts = HealthFactRow.From(group.Facts);
+    }
+
     public string Title => group.Title;
     public Visibility TitleVisibility => group.Title.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public IReadOnlyList<HealthFactRow> Facts { get; } = HealthFactRow.From(group.Facts);
+    public IReadOnlyList<HealthFactRow> Facts { get; }
     public double Percent => group.BarPercent ?? 0;
     public string BarLabel => group.BarLabel;
     public Visibility BarVisibility => group.BarPercent is null ? Visibility.Collapsed : Visibility.Visible;
@@ -219,6 +316,26 @@ public sealed class HealthGroupRow(HealthFactGroup group)
     /// <summary>A volume or memory over nine tenths full draws its bar in the warning colour (the label still says the number).</summary>
     public bool IsWarn => group.BarPercent >= 90;
     public string AutomationName => group.Title.Length > 0 ? group.Title + " facts" : "Facts";
+
+    /// <summary>
+    /// Takes newer numbers for the same block in place: the bar and each value change, and only what really changed is raised. False, with nothing changed, when it is
+    /// not the same block (another title, a bar that came or went, other facts), so the caller replaces it.
+    /// </summary>
+    public bool TryUpdate(HealthFactGroup next)
+    {
+        if (group.Title != next.Title || (group.BarPercent is null) != (next.BarPercent is null)) return false;
+        if (!HealthFactRow.Sync(Facts, next.Facts)) return false;
+        var old = group;
+        group = next;
+        if (old.BarPercent != next.BarPercent)
+        {
+            Changed(nameof(Percent));
+            if (HealthViewModel.Whole(old.BarPercent ?? 0) != HealthViewModel.Whole(next.BarPercent ?? 0)) Changed(nameof(PercentLabel));
+            if ((old.BarPercent >= 90) != (next.BarPercent >= 90)) Changed(nameof(IsWarn));
+        }
+        if (old.BarLabel != next.BarLabel) Changed(nameof(BarLabel));
+        return true;
+    }
 }
 
 /// <summary>One hardware card on the Health page, and its details. The words come from <see cref="HealthSections"/>; this only says what shows.</summary>
@@ -256,7 +373,7 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
     public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsWarn => section.Tone == HealthTone.Warn;
     /// <summary>The line under the name in the list.</summary>
-    public string Line => section.MetricNote.Length > 0 && section.Metric is "Not checked" or "Unavailable" or "Offline" ? section.MetricNote : section.Metric;
+    public string Line => section.ListLine.Length > 0 ? section.ListLine : section.MetricNote.Length > 0 && section.Metric is "Not checked" or "Unavailable" or "Offline" ? section.MetricNote : section.Metric;
     public bool RowEnabled => section.HasDetails;
     /// <summary>The whole card opens the details when there are any.</summary>
     public bool CanOpen => section.HasDetails;
@@ -269,24 +386,65 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
     public Visibility NoteVisibility => section.Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public IReadOnlyList<HealthGroupRow> Groups { get; private set; } = first.Groups.Select(x => new HealthGroupRow(x)).ToList();
 
+    /// <summary>
+    /// Shows a newer version of the card. Facts, stats and bars change in place, so a live tick redraws only the values that moved and leaves a selection in the text
+    /// alone; the lists are replaced only when the card's structure changed (a different set of groups or facts). Only properties whose value changed are raised.
+    /// </summary>
     public void Update(HealthSection next)
     {
+        var old = section;
         section = next;
-        Groups = next.Groups.Select(x => new HealthGroupRow(x)).ToList();
-        Stats = HealthFactRow.From(next.Stats);
-        foreach (var name in new[]
+        var names = new HashSet<string>();
+        void When(bool changed, params string[] these) { if (changed) foreach (var name in these) names.Add(name); }
+
+        When(old.Title != next.Title, nameof(Title), nameof(AutomationName), nameof(DetailsAutomationName), nameof(CardAutomationName));
+        When(old.Status != next.Status, nameof(StatusWord), nameof(AutomationName), nameof(CardAutomationName));
+        When(old.Summary != next.Summary, nameof(Summary), nameof(AutomationName));
+        When(old.Tone != next.Tone, nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(IsWarn));
+        When(old.BarPercent != next.BarPercent, nameof(BarVisibility), nameof(Percent), nameof(BarLabelVisibility));
+        When(old.BarLabel != next.BarLabel, nameof(BarLabel), nameof(BarLabelVisibility));
+        When(old.HasDetails != next.HasDetails, nameof(FooterVisibility), nameof(CanOpen), nameof(RowEnabled), nameof(CardAutomationName));
+        When(old.Headline != next.Headline, nameof(Headline));
+        When(old.Subline != next.Subline, nameof(Subline));
+        When(old.Note != next.Note, nameof(Note), nameof(NoteVisibility));
+        When(old.Metric != next.Metric, nameof(Metric), nameof(Line), nameof(CardAutomationName));
+        When(old.MetricNote != next.MetricNote, nameof(MetricNote), nameof(MetricNoteVisibility), nameof(Line), nameof(CardAutomationName));
+        When(old.ListLine != next.ListLine, nameof(Line));
+
+        var statsBefore = Stats.Select(x => x.Value).ToList();
+        if (!HealthFactRow.Sync(Stats, next.Stats))
         {
-            nameof(Title), nameof(StatusWord), nameof(Summary), nameof(GoodVisibility), nameof(WarnVisibility), nameof(MutedVisibility), nameof(BarVisibility), nameof(Percent),
-            nameof(BarLabel), nameof(BarLabelVisibility), nameof(FooterVisibility), nameof(AutomationName), nameof(DetailsAutomationName), nameof(Headline), nameof(Subline), nameof(Note),
-            nameof(NoteVisibility), nameof(Groups), nameof(Metric), nameof(MetricNote), nameof(MetricNoteVisibility), nameof(IsWarn), nameof(CanOpen), nameof(CardAutomationName),
-            nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility), nameof(Line), nameof(RowEnabled)
-        }) Changed(name);
+            Stats = HealthFactRow.From(next.Stats);
+            When(true, nameof(Stats), nameof(Stat1), nameof(Stat2), nameof(Stat3), nameof(StatsVisibility), nameof(CardAutomationName));
+        }
+        else When(!statsBefore.SequenceEqual(Stats.Select(x => x.Value)), nameof(CardAutomationName));
+
+        var same = Groups.Count == next.Groups.Count;
+        for (var i = 0; same && i < Groups.Count; i++) same = Groups[i].TryUpdate(next.Groups[i]);
+        if (!same)
+        {
+            Groups = next.Groups.Select(x => new HealthGroupRow(x)).ToList();
+            When(true, nameof(Groups));
+        }
+        foreach (var name in names) Changed(name);
     }
 }
 
 /// <summary>The glanceable header: which PC this is, what it runs, how it is protected, and the numbers people ask about first.</summary>
-public sealed class PcSummaryRow(PcSummary summary, bool hasBattery)
+public sealed class PcSummaryRow : ObservableState
 {
+    private PcSummary summary;
+    private readonly bool hasBattery;
+    private IReadOnlyList<HealthFactRow> about;
+
+    public PcSummaryRow(PcSummary summary, bool hasBattery)
+    {
+        this.summary = summary; this.hasBattery = hasBattery;
+        about = HealthFactRow.From(summary.About);
+        Security = summary.Security.Select(x => new HealthChipRow(x)).ToList();
+        Processor = new(summary.Specs[0]); Memory = new(summary.Specs[1]); Graphics = new(summary.Specs[2]); Storage = new(summary.Specs[3]);
+    }
+
     public string DeviceName => summary.DeviceName;
     public string ComputerName => summary.ComputerName;
     public Visibility ComputerNameVisibility => summary.ComputerName.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -296,18 +454,31 @@ public sealed class PcSummaryRow(PcSummary summary, bool hasBattery)
     public Visibility UptimeVisibility => summary.UptimeText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A laptop outline when the firmware says portable or the PC has a battery; a monitor otherwise.</summary>
     public string DeviceIcon => summary.IsPortable || hasBattery ? "Laptop" : "Desktop";
-    public IReadOnlyList<HealthChipRow> Security { get; } = summary.Security.Select(x => new HealthChipRow(x)).ToList();
-    private readonly IReadOnlyList<HealthFactRow> about = HealthFactRow.From(summary.About);
+    public IReadOnlyList<HealthChipRow> Security { get; }
     public HealthFactRow? About1 => HealthFactRow.At(about, 0);
     public HealthFactRow? About2 => HealthFactRow.At(about, 1);
     public HealthFactRow? About3 => HealthFactRow.At(about, 2);
     public HealthFactRow? About4 => HealthFactRow.At(about, 3);
     public Visibility AboutVisibility => about.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public QuickSpecRow Processor { get; } = new(summary.Specs[0]);
-    public QuickSpecRow Memory { get; } = new(summary.Specs[1]);
-    public QuickSpecRow Graphics { get; } = new(summary.Specs[2]);
-    public QuickSpecRow Storage { get; } = new(summary.Specs[3]);
+    public QuickSpecRow Processor { get; }
+    public QuickSpecRow Memory { get; }
+    public QuickSpecRow Graphics { get; }
+    public QuickSpecRow Storage { get; }
     public string AutomationName => HealthFormat.Join(summary.DeviceName, summary.ComputerName, summary.OsLine, summary.UptimeText);
+
+    /// <summary>A newer header of the same PC, from a live tick: the uptime moves, and nothing else about it does. Only what changed is raised.</summary>
+    public void Update(PcSummary next)
+    {
+        var old = summary;
+        summary = next;
+        if (!HealthFactRow.Sync(about, next.About))
+        {
+            about = HealthFactRow.From(next.About);
+            foreach (var name in new[] { nameof(About1), nameof(About2), nameof(About3), nameof(About4), nameof(AboutVisibility) }) Changed(name);
+        }
+        if (old.UptimeText == next.UptimeText) return;
+        Changed(nameof(UptimeText)); Changed(nameof(UptimeVisibility)); Changed(nameof(AutomationName));
+    }
 }
 
 public sealed class HealthViewModel : ObservableState, IDisposable
@@ -322,14 +493,26 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     private readonly bool hasBattery;
     private bool disposed;
 
+    // ---- Live numbers: everything below runs only while live updates are enabled, which the window allows only while this page is on screen ----
+    private const int TickMilliseconds = 2000, FirstTickMilliseconds = 700, StorageEveryTicks = 3;
+    private readonly ILiveBatteryReader? liveBattery;
+    private readonly CpuLoadSampler cpuSampler = new();
+    private readonly NetworkLiveSampler networkSampler = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? timer;
+    private PcSummary? summarySource;
+    private bool live, liveFailureLogged;
+    private int sampling, storageCountdown;
+
     public HealthViewModel(IBatteryReader reader, bool hasBattery, ActivityLog log, Func<DateTime>? now = null, ISystemInfoReader? system = null)
     {
         this.reader = reader; this.log = log; this.hasBattery = hasBattery; this.now = now ?? (() => DateTime.Now);
+        liveBattery = reader as ILiveBatteryReader;
         page = new(system ?? new WindowsSystemInfoReader(), this.now);
         Battery = new BatteryDeviceRow(hasBattery);
         rows = page.Sections.ToDictionary(x => x.Id, x => new HealthSectionRow(x));
         Parts = [ProcessorRow, MemoryRow, GraphicsRow, StorageRow, Battery, NetworkRow, SystemRow];
         page.Changed += PageChanged;
+        page.LiveChanged += LiveApplied;
         // The battery's own check shares the Refresh button: while it is busy, so is the button.
         Battery.PropertyChanged += (_, e) =>
         {
@@ -391,21 +574,38 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     /// <summary>The card whose details show, or null for the list or the battery (which has its own details).</summary>
     public HealthSectionRow? Selected => page.Open is { } open && rows.TryGetValue(open, out var row) ? row : null;
 
-    public void OpenSection(HealthSectionId id) => page.OpenSection(id, id == HealthSectionId.Battery ? Battery.HasReading : rows[id].FooterVisibility == Visibility.Visible);
+    public void OpenSection(HealthSectionId id)
+    {
+        var before = page.Open;
+        page.OpenSection(id, id == HealthSectionId.Battery ? Battery.HasReading : rows[id].FooterVisibility == Visibility.Visible);
+        if (page.Open != before) ScopeChanged();
+    }
 
     public void OpenBattery() => OpenSection(HealthSectionId.Battery);
 
     /// <summary>Back to the list of cards. Also what opening Overview's Health tab does.</summary>
-    public void ShowDevices() => page.Back();
+    public void ShowDevices()
+    {
+        var before = page.Open;
+        page.Back();
+        if (page.Open != before) ScopeChanged();
+    }
 
     private void PageChanged()
     {
         if (disposed) return;
         foreach (var section in page.Sections) rows[section.Id].Update(section);
-        Summary = page.Summary is { } summary ? new PcSummaryRow(summary, hasBattery) : null;
+        // The header is rebuilt only when it is a different one: going in and out of details does not make it flash.
+        var summaryChanged = !ReferenceEquals(page.Summary, summarySource);
+        if (summaryChanged)
+        {
+            summarySource = page.Summary;
+            Summary = page.Summary is { } summary ? new PcSummaryRow(summary, hasBattery) : null;
+        }
+        if (summaryChanged) Changed(nameof(Summary));
         foreach (var name in new[]
         {
-            nameof(Summary), nameof(SummaryVisibility), nameof(LoadingVisibility), nameof(ContentVisibility), nameof(CheckedText), nameof(CheckedVisibility), nameof(BusyVisibility), nameof(FailureVisibility),
+            nameof(SummaryVisibility), nameof(LoadingVisibility), nameof(ContentVisibility), nameof(CheckedText), nameof(CheckedVisibility), nameof(BusyVisibility), nameof(FailureVisibility),
             nameof(FailureText), nameof(CanRefresh), nameof(RefreshText), nameof(CanCopy), nameof(CanCopySection), nameof(ShowingDetails), nameof(ListVisibility), nameof(DetailsVisibility),
             nameof(BatteryDetailsVisibility), nameof(SectionDetailsVisibility), nameof(DetailsTitle), nameof(Selected),
             nameof(DetailsInfoHeading), nameof(DetailsInfoSummary), nameof(DetailsInfoSectionNote), nameof(DetailsInfoNote)
@@ -415,7 +615,9 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     // ---- Reading ----
 
     /// <summary>The first read, when the Health tab opens. Later opens show what was read; Refresh reads again.</summary>
-    public Task EnsureLoadedAsync() => ReadAsync(() => page.EnsureLoadedAsync(cancel.Token));
+    public Task EnsureLoadedAsync() =>
+        // A laptop's battery is checked at the same time, so its health and what it is doing now are there without another click.
+        Task.WhenAll(ReadAsync(() => page.EnsureLoadedAsync(cancel.Token)), hasBattery && Battery.NeverChecked ? CheckBatteryAsync() : Task.CompletedTask);
 
     /// <summary>Reads everything again, battery included when this PC has one. A second request while one runs is ignored.</summary>
     public async Task RefreshAsync()
@@ -467,10 +669,187 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         }
     }
 
+    // ---- Live updates ----
+
+    /// <summary>
+    /// Turns the live numbers on or off. On is only for when this page is really in front of the person: the Overview page, its System info tab, in a window that is shown and
+    /// not minimized. Off stops the timer at once, so nothing runs in the background. Safe to call again with the same answer. Call it on the UI thread.
+    /// </summary>
+    public void SetLiveUpdatesEnabled(bool active)
+    {
+        active &= !disposed;
+        if (active == live) return;
+        live = active;
+        if (!active) { timer?.Stop(); return; }
+        timer ??= CreateTimer();
+        if (timer is null) { live = false; return; }
+        // A processor's usage is a change between two looks, so the first look is taken now and the first tick, soon after, has something to compare with.
+        cpuSampler.Reset();
+        TryRead(() => cpuSampler.Sample());
+        storageCountdown = 0;
+        PrimeNetwork();
+        Nudge();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? CreateTimer()
+    {
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        if (queue is null) return null;
+        var created = queue.CreateTimer();
+        created.IsRepeating = true;
+        created.Tick += OnTick;
+        return created;
+    }
+
+    /// <summary>The next tick comes soon, not after a full interval: used when live updates start and when the details that are open change, so what is shown is not stale for long.</summary>
+    private void Nudge()
+    {
+        if (!live || timer is null) return;
+        timer.Stop();
+        timer.Interval = TimeSpan.FromMilliseconds(FirstTickMilliseconds);
+        timer.Start();
+    }
+
+    /// <summary>What is on screen changed (a card's details opened, or back to the list), so what needs measuring changed too.</summary>
+    private void ScopeChanged()
+    {
+        storageCountdown = 0;
+        PrimeNetwork();
+        Nudge();
+    }
+
+    /// <summary>Starts a measurement of the main connection when its details are open, so the first tick already has a speed to work out.</summary>
+    private void PrimeNetwork()
+    {
+        if (!live || page.Open != HealthSectionId.Network) return;
+        if (page.Snapshot?.Network.Value?.Primary is { Id.Length: > 0 } primary) TryRead(() => networkSampler.Prime(primary.Id));
+        else networkSampler.Reset();
+    }
+
+    /// <summary>What a tick measures, decided on the UI thread from what is on screen, so the worker thread touches nothing of the page.</summary>
+    private sealed record LivePlan(bool Cpu, MemoryInfo? Memory, bool Uptime, IReadOnlyList<BatteryReading>? Batteries, string? NetworkId, bool NetworkIsWifi, StorageInfo? Storage)
+    {
+        public bool IsEmpty => !Cpu && Memory is null && !Uptime && Batteries is null && NetworkId is null && Storage is null;
+    }
+
+    private sealed record LiveSample(int? Cpu, MemoryInfo? Memory, TimeSpan? Uptime, IReadOnlyList<BatteryReading>? Batteries, NetworkLiveReading? Network, StorageInfo? Storage);
+
+    /// <summary>
+    /// Only what the open view shows. The list: processor, memory, uptime and, once checked, the battery. A card's details: that card's own numbers. Graphics has none.
+    /// Storage is slower than the rest (every third tick), and the connection is measured only while its details are open.
+    /// </summary>
+    private LivePlan Plan()
+    {
+        var snapshot = page.Snapshot!;
+        var open = page.Open;
+        var list = open is null;
+        var cpu = (list || open == HealthSectionId.Processor) && snapshot.Cpu.Value is not null;
+        var memory = list || open == HealthSectionId.Memory ? snapshot.Memory.Value : null;
+        var uptime = (list || open == HealthSectionId.System) && snapshot.System.Value is not null;
+        var batteryWanted = liveBattery is not null && batteries is { Count: > 0 } && (open == HealthSectionId.Battery || list && hasBattery && Battery.HasReading);
+        var primary = open == HealthSectionId.Network ? snapshot.Network.Value?.Primary : null;
+        StorageInfo? storage = null;
+        if (open == HealthSectionId.Storage && snapshot.Storage.Value is { } known)
+        {
+            if (storageCountdown <= 0) { storage = known; storageCountdown = StorageEveryTicks - 1; }
+            else storageCountdown--;
+        }
+        return new(cpu, memory, uptime, batteryWanted ? batteries : null, primary is { Id.Length: > 0 } ? primary.Id : null, primary?.Kind == "Wi-Fi", storage);
+    }
+
+    private async void OnTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (sender.Interval != TimeSpan.FromMilliseconds(TickMilliseconds)) sender.Interval = TimeSpan.FromMilliseconds(TickMilliseconds);
+        // A full read or a battery check is already running: the numbers they bring are newer than anything a tick could add, so this tick is simply skipped.
+        if (!live || disposed || page.IsBusy || page.Load != HealthLoad.Loaded || page.Snapshot is null || Battery.IsBusy) return;
+        // A sample still in progress from the last tick: ticks never pile up or overlap.
+        if (Interlocked.CompareExchange(ref sampling, 1, 0) != 0) return;
+        try
+        {
+            var plan = Plan();
+            if (plan.IsEmpty) return;
+            var sample = await Task.Run(() => Take(plan));
+            // Switched off, closed or refreshed while sampling: whatever was measured is dropped.
+            if (!live || disposed || page.IsBusy) return;
+            Apply(plan, sample);
+        }
+        // A live number is a bonus, never worth a crash: say so once in Logs and carry on.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (liveFailureLogged || disposed) return;
+            liveFailureLogged = true;
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Live system info could not be updated", ex.ToString());
+        }
+        finally { Interlocked.Exchange(ref sampling, 0); }
+    }
+
+    /// <summary>Runs on a worker thread. Each probe is one cheap call, and one that fails leaves the others alone.</summary>
+    private LiveSample Take(LivePlan plan)
+    {
+        int? cpu = null;
+        MemoryInfo? memory = null;
+        IReadOnlyList<BatteryReading>? battery = null;
+        NetworkLiveReading? network = null;
+        StorageInfo? storage = null;
+        if (plan.Cpu) TryRead(() => cpu = cpuSampler.Sample());
+        if (plan.Memory is { } current) TryRead(() => memory = MemoryInfoReader.ReadLive(current));
+        if (plan.Batteries is { } readings) TryRead(() => battery = liveBattery?.ReadLiveStatus(readings));
+        if (plan.NetworkId is { } id) TryRead(() => network = networkSampler.Sample(id, plan.NetworkIsWifi));
+        if (plan.Storage is { } known) TryRead(() => storage = StorageInfoReader.ReadLive(known));
+        return new(cpu, memory, plan.Uptime ? TimeSpan.FromMilliseconds(Environment.TickCount64) : null, battery, network, storage);
+    }
+
+    private static void TryRead(Action read)
+    {
+        try { read(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
+    }
+
+    private static void TryRead<T>(Func<T> read) => TryRead(() => { read(); });
+
+    /// <summary>On the UI thread: the numbers go into the snapshot, and the rows change only where a value did.</summary>
+    private void Apply(LivePlan plan, LiveSample sample)
+    {
+        page.ApplyLive(snapshot =>
+        {
+            if (sample.Cpu is { } cpu) snapshot = snapshot.WithCpuUsage(cpu);
+            if (sample.Memory is { } memory) snapshot = snapshot.WithMemory(memory);
+            if (sample.Uptime is { } uptime) snapshot = snapshot.WithUptime(uptime);
+            if (sample.Network is { } network) snapshot = snapshot.WithNetwork(network);
+            if (sample.Storage is { } storage) snapshot = snapshot.WithStorage(storage);
+            return snapshot;
+        });
+        // A check that finished while this was being measured has newer readings than the ones this was built on: its win.
+        if (sample.Batteries is { } updated && ReferenceEquals(batteries, plan.Batteries) && !Battery.IsBusy) ApplyBattery(updated);
+    }
+
+    private void ApplyBattery(IReadOnlyList<BatteryReading> updated)
+    {
+        batteries = updated;
+        Battery.UpdateLive(updated);
+        // The details rows are updated in place; a different number of batteries is the full check's business, not a live tick's.
+        if (Batteries.Count != updated.Count) return;
+        for (var i = 0; i < updated.Count; i++) Batteries[i].Update(updated[i]);
+    }
+
+    /// <summary>After a live patch: every card is offered its new words, and each changes only the values that differ, so the screen redraws only what moved.</summary>
+    private void LiveApplied()
+    {
+        if (disposed) return;
+        foreach (var section in page.Sections) rows[section.Id].Update(section);
+        if (ReferenceEquals(page.Summary, summarySource) || page.Summary is not { } summary) return;
+        summarySource = summary;
+        if (Summary is { } row) row.Update(summary);
+        else { Summary = new PcSummaryRow(summary, hasBattery); Changed(nameof(Summary)); }
+    }
+
     public void Dispose()
     {
         disposed = true;
+        live = false;
+        if (timer is not null) { timer.Stop(); timer.Tick -= OnTick; timer = null; }
         page.Changed -= PageChanged;
+        page.LiveChanged -= LiveApplied;
         cancel.Cancel();
         cancel.Dispose();
     }
