@@ -18,6 +18,8 @@ public sealed class ToastList : ItemsControl
     /// <summary>Told once per failure, so it can be written to the log. The card that could not be made is replaced by a plain one.</summary>
     public Action<Exception>? CardFailed { get; set; }
 
+    /// <summary>A non-ancestor element behind the stack that receives each card's floating shadow.</summary>
+    public UIElement? ShadowReceiver { get; set; }
     protected override bool IsItemItsOwnContainerOverride(object item) => false;
 
     protected override DependencyObject GetContainerForItemOverride() => new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0) };
@@ -36,7 +38,7 @@ public sealed class ToastList : ItemsControl
 
     private FrameworkElement Build(ToastItem toast)
     {
-        try { return new ToastCard { DataContext = toast }; }
+        try { return new ToastCard { DataContext = toast, ShadowReceiver = ShadowReceiver }; }
         catch (Exception ex)
         {
             try { CardFailed?.Invoke(ex); } catch (Exception) { /* the log is not worth a second failure */ }
@@ -57,7 +59,7 @@ public sealed class ToastList : ItemsControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(text);
         Grid.SetColumn(close, 1); row.Children.Add(close);
-        var card = new Border { Padding = new Thickness(14, 12, 10, 12), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = row };
+        var card = new Border { Padding = new Thickness(14, 12, 10, 12), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = row };
         card.Background = Brush("ElevatedBrush"); card.BorderBrush = Brush("LineBrush");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, toast.Announcement);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(card, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);

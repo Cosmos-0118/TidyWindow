@@ -22,6 +22,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
             CreateNoWindow = !shell,
             RedirectStandardOutput = !shell,
             RedirectStandardError = !shell,
+            RedirectStandardInput = !shell && command.CloseStandardInput,
             // A program's starting folder is on its DLL search path, so a program that runs as administrator (or that may ask Windows for it) must not start in a folder this account can write to.
             WorkingDirectory = shell ? Environment.SystemDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
@@ -32,6 +33,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
             start.StandardOutputEncoding = Encoding.UTF8;
             start.StandardErrorEncoding = Encoding.UTF8;
             start.Environment["NO_COLOR"] = "1";
+            if (command.Environment is { } variables) foreach (var (name, value) in variables) start.Environment[name] = value;
             // Windows PowerShell started from PowerShell 7 inherits its module folders, and cannot load its own modules from them (Get-FileHash and
             // Get-AuthenticodeSignature vanish). Give it Windows' own folders, which are also the only ones an administrator-owned run should trust.
             if (string.Equals(command.FileName, ElevatedProgram.WindowsPowerShell, StringComparison.OrdinalIgnoreCase)) start.Environment["PSModulePath"] = DebloatProcess.SystemModulePath;
@@ -42,7 +44,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
         if (command.Elevate) Report(command, new("Approve the Windows administrator prompt. Output will appear in the separate administrator window; it cannot be captured by this launch method.", CommandOutputKind.Notice));
         else if (command.MayShowInstaller) Report(command, new("Follow any installer or Windows permission window that opens. The queue waits for this command to finish.", CommandOutputKind.Notice));
         // Starting a process can take tens of milliseconds (antivirus scans the executable), so never do it on the caller's thread: callers are often the UI thread.
-        try { await Task.Run(() => process.Start(), cancellationToken).ConfigureAwait(false); }
+        try { await Task.Run(() => { process.Start(); if (start.RedirectStandardInput) process.StandardInput.Close(); }, cancellationToken).ConfigureAwait(false); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             Report(command, new("Administrator permission was declined. Nothing was started.", CommandOutputKind.Notice));
