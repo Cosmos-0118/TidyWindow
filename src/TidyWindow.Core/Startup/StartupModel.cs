@@ -29,7 +29,9 @@ public sealed record RunValue(StartupScope Scope, bool Wow64, string Name, strin
     public string Where => Source.Length > 0 ? Source : Wow64 ? "Run32" : "Run";
 }
 public sealed record FolderItem(StartupScope Scope, string FileName, string FullPath, string Target, string Arguments);
-public sealed record ScheduledStartup(string Path, string Name, string Description, string Author, bool Enabled, string Program, string Arguments, bool AtLogon, bool AtBoot, string RunAs);
+/// <param name="AtUnlock">It runs when the person unlocks the PC.</param>
+/// <param name="Recurring">A task from outside Windows' own folder that runs on a schedule or when the PC is idle (an updater or a monitor).</param>
+public sealed record ScheduledStartup(string Path, string Name, string Description, string Author, bool Enabled, string Program, string Arguments, bool AtLogon, bool AtBoot, string RunAs, bool AtUnlock = false, bool Recurring = false);
 /// <param name="Triggered">Windows can also start it when an event happens (a network arriving, a device plugged in), whatever its start type says.</param>
 /// <param name="ServiceDll">For a service that runs inside a shared Windows host process, the library that actually holds it.</param>
 public sealed record ServiceFacts(string Name, string DisplayName, string Description, string ImagePath, int Type, int Start, bool Delayed, string Account, IReadOnlyList<string> DependsOn,
@@ -66,6 +68,8 @@ public interface IStartupSystem
     IReadOnlyList<RunValue> RunValues();
     /// <summary>Explorer's own on/off record for one startup item (what Task Manager and Settings write), or null if there is none.</summary>
     byte[]? Approved(StartupScope scope, string subKey, string name);
+    /// <summary>Every on/off record in one Explorer key, read once, or null when a system can only answer one name at a time. A scan asks for this once and reads every item from it.</summary>
+    IReadOnlyDictionary<string, byte[]>? ApprovedAll(StartupScope scope, string subKey) => null;
     IReadOnlyList<FolderItem> FolderItems();
     /// <summary>Scheduled tasks that run at sign-in or boot and are not part of Windows, plus how many Windows-owned tasks were left out.</summary>
     (IReadOnlyList<ScheduledStartup> Tasks, int WindowsOwned) Tasks();
@@ -153,10 +157,31 @@ public static class StartupLocations
     /// <summary>Task Scheduler's folder for Windows' own tasks.</summary>
     public const string WindowsTaskFolder = @"\Microsoft\Windows";
 
-    public const string Run = "Run", Run32 = "Run32", RunOnce = "RunOnce", RunOnce32 = "RunOnce32", PolicyRun = "PolicyRun";
+    public const string Run = "Run", Run32 = "Run32", RunOnce = "RunOnce", RunOnce32 = "RunOnce32", PolicyRun = "PolicyRun", PolicyRun32 = "PolicyRun32",
+        TerminalServerRun = "TerminalServerRun", TerminalServerRunOnce = "TerminalServerRunOnce", RunOnceEx = "RunOnceEx", RunOnceEx32 = "RunOnceEx32";
 
     /// <summary>Where Explorer's own on/off record cannot reach: these can only be taken out.</summary>
-    public static readonly string[] NoSwitchSources = [RunOnce, RunOnce32, PolicyRun];
+    public static readonly string[] NoSwitchSources = [RunOnce, RunOnce32, PolicyRun, PolicyRun32, TerminalServerRun, TerminalServerRunOnce, RunOnceEx, RunOnceEx32];
+
+    /// <summary>The 32-bit views of the Run-style keys.</summary>
+    public static bool IsWow64(string source) => source is Run32 or RunOnce32 or PolicyRun32 or RunOnceEx32;
+
+    /// <summary>RunOnceEx keeps its programs one level down, in numbered subkeys, so an item there is named "subkey\value".</summary>
+    public static bool IsRunOnceEx(string source) => source is RunOnceEx or RunOnceEx32;
+
+    /// <summary>Whether a source exists in this scope: the Terminal Server install keys are machine-wide only.</summary>
+    public static bool Exists(string source, StartupScope scope) => scope == StartupScope.Machine || source is not (TerminalServerRun or TerminalServerRunOnce);
+
+    /// <summary>Splits a RunOnceEx item name "subkey\value" into its two parts, or null when the name is not safe to use as a registry path.</summary>
+    public static (string SubKey, string Value)? SplitRunOnceEx(string name)
+    {
+        var parts = name.Split('\\');
+        if (parts.Length != 2) return null;
+        foreach (var part in parts)
+            if (string.IsNullOrWhiteSpace(part) || part.Length > 260 || part is "." or ".." || part.Contains("..", StringComparison.Ordinal) || part.IndexOf('/') >= 0 || part.Any(char.IsControl)) return null;
+        // Title and Flags describe the group, not a program to run.
+        return parts[1].Equals("Title", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("Flags", StringComparison.OrdinalIgnoreCase) ? null : (parts[0], parts[1]);
+    }
 
     /// <summary>The key under the hive for a source, or null if it is not one TidyWindow reads.</summary>
     public static string? PathFor(string source) => source switch
@@ -166,6 +191,11 @@ public static class StartupLocations
         RunOnce => @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
         RunOnce32 => @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
         PolicyRun => @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
+        PolicyRun32 => @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
+        TerminalServerRun => @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\Install\Software\Microsoft\Windows\CurrentVersion\Run",
+        TerminalServerRunOnce => @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\Install\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+        RunOnceEx => @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnceEx",
+        RunOnceEx32 => @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnceEx",
         _ => null
     };
 
@@ -179,6 +209,7 @@ public static class StartupLocations
         "User.Windows.Run" => (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows", "Run"),
         "User.Winlogon.Shell" => (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "Shell"),
         "User.Winlogon.Userinit" => (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "Userinit"),
+        "User.CommandProcessor.AutoRun" => (@"SOFTWARE\Microsoft\Command Processor", "AutoRun"),
         _ => null
     };
 

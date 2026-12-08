@@ -104,7 +104,8 @@ public sealed partial class PublisherFinder(IStartupSystem system)
     private readonly Lazy<(Dictionary<string, List<Program>> ByFolder, Dictionary<string, List<Program>> ByName)> installed = new(() => Index(system));
     private readonly Dictionary<string, string> packages = new(StringComparer.OrdinalIgnoreCase);
 
-    public FoundPublisher Find(string name, string exePath, FileFacts file, string hint = "", bool hintIsPackage = false)
+    /// <param name="skipInstalledLookup">For an item with no file (a Windows sign-in setting) the Installed apps list has nothing to add, so it is not read for it.</param>
+    public FoundPublisher Find(string name, string exePath, FileFacts file, string hint = "", bool hintIsPackage = false, bool skipInstalledLookup = false)
     {
         // A Store package's manifest is vetted by the Store and cannot be edited afterwards, so it beats what the program says about itself
         // (WhatsApp's own file claims its company is "WhatsApp.Root").
@@ -119,7 +120,7 @@ public sealed partial class PublisherFinder(IStartupSystem system)
 
         // Anyone can write these, so a claim of being Microsoft only counts once the file is really signed.
         var trusted = file.Trust == StartupTrust.Verified;
-        if (Weak(FromInstalledApps(name, exePath), trusted) is { Length: > 0 } app) return new(app, PublisherSource.InstalledApp);
+        if (!(exePath.Length == 0 && skipInstalledLookup) && Weak(FromInstalledApps(name, exePath), trusted) is { Length: > 0 } app) return new(app, PublisherSource.InstalledApp);
         if (Weak(hintIsPackage ? "" : hint, trusted) is { Length: > 0 } author) return new(author, PublisherSource.TaskAuthor);
         return FoundPublisher.None;
     }
