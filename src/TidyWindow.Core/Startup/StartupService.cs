@@ -160,11 +160,28 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The item is back; a copy that lingers does no harm. */ }
     }
 
+    // Task Manager and Settings switch a machine-wide item off for one person by writing under HKCU. Undoing that needs no administrator rights.
+    private void ClearOffSwitchForThisUser(StartupEntry entry)
+    {
+        if (StartupApproved.IsEnabled(system.Approved(StartupScope.User, entry.Source, entry.Key))) return;
+        var ownItem = entry.Kind == StartupKind.StartupFolder
+            ? system.FolderItemFor(StartupScope.User, entry.Key) is not null
+            : system.RunValues().Any(x => x.Scope == StartupScope.User && x.Where == entry.Source && string.Equals(x.Name, entry.Key, StringComparison.OrdinalIgnoreCase));
+        // This person has an item of the same name, so the record under HKCU belongs to that one and is left alone.
+        if (!ownItem) writer.SetApproved(StartupScope.User, entry.Source, entry.Key, true);
+    }
+
     private void Apply(StartupEntry entry, StartupRequest request)
     {
         switch (entry.Kind)
         {
             case StartupKind.RunKey or StartupKind.StartupFolder:
+                if (request.Enable && entry.Scope == StartupScope.Machine)
+                {
+                    ClearOffSwitchForThisUser(entry);
+                    // The machine-wide record already says on, so nothing machine-wide needs writing (and no administrator permission).
+                    if (StartupApproved.IsEnabled(system.Approved(StartupScope.Machine, entry.Source, entry.Key))) break;
+                }
                 writer.SetApproved(entry.Scope, entry.Source, entry.Key, request.Enable);
                 break;
             case StartupKind.ScheduledTask:
@@ -221,6 +238,18 @@ public sealed class StartupHistory(string folder)
         }
     }
 
+    /// <summary>Forgets several items with one read and one write.</summary>
+    public void RemoveMany(IEnumerable<string> ids)
+    {
+        var gone = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (gone.Count == 0) return;
+        lock (gate)
+        {
+            var list = Load();
+            if (list.RemoveAll(x => gone.Contains(x.Id)) > 0) Save(list);
+        }
+    }
+
     private List<StartupChange> Load()
     {
         try { return JsonSerializer.Deserialize<List<StartupChange>>(System.IO.File.ReadAllText(FilePath), Json) ?? []; }
@@ -256,6 +285,26 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
             else history.Add(new(entry.Id, entry.Name, entry.Kind, entry.Scope, now(), entry.ServiceStart, entry.ServiceDelayed));
         }
         return outcome;
+    }
+
+    /// <summary>
+    /// Turns several items on or off one after another. The administrator prompt comes at most once, because the helper stays open for the rest. An item that cannot be changed is
+    /// reported and skipped. If the person declines the prompt, the rest of the items that need it are not tried (the ones that do not are), and <c>Declined</c> is set.
+    /// </summary>
+    public async Task<(IReadOnlyList<(StartupEntry Entry, StartupOutcome Outcome)> Results, bool Declined)> SetManyAsync(IReadOnlyList<StartupEntry> entries, bool enable)
+    {
+        var results = new List<(StartupEntry, StartupOutcome)>();
+        var declined = false;
+        foreach (var entry in entries)
+        {
+            // After a "no" the same prompt would only come back for every item that needs it.
+            if (declined && entry.Scope == StartupScope.Machine) continue;
+            try { results.Add((entry, await SetAsync(entry, enable).ConfigureAwait(false))); }
+            catch (OperationCanceledException) { declined = true; }
+            // Whatever went wrong with one item is that item's failure; the batch carries on and the page stays up.
+            catch (Exception ex) { results.Add((entry, new(false, ex.Message))); }
+        }
+        return (results, declined);
     }
 
     /// <summary>Takes an item out of startup, keeping a copy so <see cref="RestoreAsync"/> can put it back exactly as it was.</summary>

@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -44,7 +45,7 @@ public static partial class StartupGuard
     [GeneratedRegex(@"\b(defender|windows ?security|security ?health|antivirus|anti-virus|antimalware|msmpeng|mpdefender|kaspersky|norton|mcafee|avast|avg|bitdefender|eset|malwarebytes|sophos|trend ?micro|webroot|crowdstrike|sentinelone|cylance|carbon ?black|f-secure|avira|comodo|symantec|cortex ?xdr|bullguard|panda ?security)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SecurityMarkers();
 
-    [GeneratedRegex(@"\b(intel|realtek|nvidia|advanced micro devices|amd|synaptics|elan|alps|qualcomm|mediatek|broadcom|logitech|razer|corsair|steelseries|asus|asustek|acer|dell|hewlett|hp|lenovo|micro-star|msi|gigabyte|wacom|tobii|nahimic|killer|thunderbolt)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(intel|realtek|nvidia|advanced micro devices|amd|synaptics|elan|alps|qualcomm|mediatek|broadcom|logitech|razer|corsair|steelseries|asus|asustek|acer|dell|hewlett|hp|lenovo|micro-star|msi|gigabyte|wacom|tobii|nahimic|killer|thunderbolt|hyperx|nzxt|armoury|icue|synapse|ghub|displaylink|elgato|dolby|waves)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HardwareMarkers();
 
     /// <summary>Files Windows itself ships: they live in the Windows folder, outside the few corners of it any program can write to, and are not from another company.</summary>
@@ -216,6 +217,38 @@ public static partial class StartupScan
 
     private static readonly string[] IdKinds = ["run", "folder", "task", "service", "store", "setting"];
 
+    /// <summary>Everything a full scan reads from the PC. The sources do not depend on each other, so they are read side by side.</summary>
+    private sealed record Snapshot(IReadOnlyList<RunValue> Runs, IReadOnlyList<FolderItem> Folder, (IReadOnlyList<ScheduledStartup> Tasks, int WindowsOwned) Tasks,
+        IReadOnlyList<ServiceFacts> Services, IReadOnlyList<StoreStartup> Store, IReadOnlyList<WindowsSetting> Settings, ISet<string> Running);
+
+    private static Snapshot Collect(IStartupSystem system)
+    {
+        IReadOnlyList<RunValue> runs = [];
+        IReadOnlyList<FolderItem> folder = [];
+        (IReadOnlyList<ScheduledStartup>, int) tasks = ([], 0);
+        IReadOnlyList<ServiceFacts> services = [];
+        IReadOnlyList<StoreStartup> store = [];
+        IReadOnlyList<WindowsSetting> settings = [];
+        ISet<string> running = new HashSet<string>();
+        try
+        {
+            Parallel.Invoke(
+                () => runs = system.RunValues(),
+                () => folder = system.FolderItems(),
+                () => tasks = system.Tasks(),
+                () => services = system.Services(),
+                () => store = system.StoreTasks(),
+                () => settings = system.WindowsSettings(),
+                () => running = system.RunningImages());
+        }
+        catch (AggregateException ex) when (ex.Flatten().InnerExceptions.Count > 0)
+        {
+            // The reader that failed is the story; the wrapper around it only says the reads were side by side.
+            ExceptionDispatchInfo.Capture(ex.Flatten().InnerExceptions[0]).Throw();
+        }
+        return new(runs, folder, tasks, services, store, settings, running);
+    }
+
     /// <summary>
     /// Reads the places Windows starts things from. With <paramref name="only"/> it reads just what is needed to rebuild that one item, using the same code
     /// and the same rules as the full scan, so the entry it gives back is identical to the one the full scan lists under that id.
@@ -229,9 +262,26 @@ public static partial class StartupScan
         bool NotWanted(string id) => only is not null && !string.Equals(id, only, StringComparison.OrdinalIgnoreCase);
         string[] Parts(int count) => only!.Split('|', count);
 
-        ISet<string>? running = null;
+        // A full scan reads every source side by side; one item reads only the place it lives in, one section at a time, so what it touches stays exactly that.
+        var all = only is null ? Collect(system) : null;
+
         // The whole list of running programs is read once for a full scan; for one item it is enough to ask about that program.
-        bool IsRunning(string exe) => only is null ? (running ??= system.RunningImages()).Contains(exe) : system.IsRunning(exe);
+        bool IsRunning(string exe) => all is not null ? all.Running.Contains(exe) : system.IsRunning(exe);
+
+        // Explorer's on/off records are read once per key for a full scan. Reading one item always asks Windows, so the answer is never an old one.
+        var snapshots = new Dictionary<(StartupScope, string), IReadOnlyDictionary<string, byte[]>?>();
+        byte[]? Approved(StartupScope scope, string subKey, string name)
+        {
+            if (all is null) return system.Approved(scope, subKey, name);
+            if (!snapshots.TryGetValue((scope, subKey), out var map)) snapshots[(scope, subKey)] = map = system.ApprovedAll(scope, subKey);
+            return map is null ? system.Approved(scope, subKey, name) : map.GetValueOrDefault(name);
+        }
+        // Task Manager and Settings can switch off a machine-wide item for this user only, by writing the record under HKCU. That counts, unless this user has an item of their own by the same name.
+        bool EnabledFor(StartupScope scope, string subKey, string name, Func<bool> userHasOwn)
+        {
+            var enabled = StartupApproved.IsEnabled(Approved(scope, subKey, name));
+            return enabled && scope == StartupScope.Machine && !StartupApproved.IsEnabled(Approved(StartupScope.User, subKey, name)) && !userHasOwn() ? false : enabled;
+        }
 
         var facts = new Dictionary<string, FileFacts>(StringComparer.OrdinalIgnoreCase);
         var companies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -266,7 +316,7 @@ public static partial class StartupScan
             var bare = StartupGuard.IsLauncher(exe);
             var file = bare ? new FileFacts(true, "", "", "", StartupTrust.Unknown) : Describe(exe);
             var missing = checkFile && exe.Length > 0 && !file.Exists;
-            var (publisher, from) = finder.Find(name, exe, file, publisherHint, hintIsPackage: kind == StartupKind.StoreApp);
+            var (publisher, from) = finder.Find(name, exe, file, publisherHint, hintIsPackage: kind == StartupKind.StoreApp, skipInstalledLookup: kind == StartupKind.WindowsSetting);
             var (risk, reason) = StartupGuard.Judge(kind, name, exe, command, publisher, file.Trust, missing, system.Places, service, dependents, policy, bootAsSystem, packaged: from == PublisherSource.Package);
             var about = description.Length > 0 ? description : file.Description;
             var isRunning = !bare && exe.Length > 0 && IsRunning(exe);
@@ -274,30 +324,37 @@ public static partial class StartupScan
         }
 
         if (Reads("run"))
-            foreach (var run in system.RunValues())
+        {
+            var runValues = all?.Runs ?? system.RunValues();
+            var userRuns = new Lazy<HashSet<string>>(() => runValues.Where(x => x.Scope == StartupScope.User).Select(x => $"{x.Where}|{x.Name}").ToHashSet(StringComparer.OrdinalIgnoreCase));
+            foreach (var run in runValues)
             {
                 var source = run.Where;
                 var id = $"run|{ScopeKey(run.Scope)}|{source}|{run.Name}";
                 if (NotWanted(id)) continue;
                 // Explorer keeps no on/off record for RunOnce or the Policies Run key, so those are always "on" until they are taken out.
-                var enabled = StartupLocations.ApprovedKey(source) is not { } approved || StartupApproved.IsEnabled(system.Approved(run.Scope, approved, run.Name));
-                var exe = ResolveExe(system, run.Command);
-                var name = CleanName(run.Name);
+                var enabled = StartupLocations.ApprovedKey(source) is not { } approved || EnabledFor(run.Scope, approved, run.Name, () => userRuns.Value.Contains($"{source}|{run.Name}"));
+                // RunOnceEx holds "dependency|function|arguments" style commands: the program is the first part.
+                var exe = ResolveExe(system, StartupLocations.IsRunOnceEx(source) ? RunOnceExProgram(run.Command) : run.Command);
+                var name = StartupLocations.IsRunOnceEx(source) ? RunOnceExName(run.Name, exe) : CleanName(run.Name);
                 Defer(exe, () => NoSwitchNote(Build(StartupKind.RunKey, run.Scope, id, name, "", run.Command, exe, RunLocation(run.Scope, source), source, run.Name, enabled)));
             }
+        }
 
         if (Reads("folder"))
         {
             // The shortcuts in a Startup folder each cost a COM call to read, so for one item only that file is read.
-            IEnumerable<FolderItem> folderItems = !everything && Parts(3) is [_, var folderScope, var folderFile] && ScopeOf(folderScope) is { } scopeWanted
+            IReadOnlyList<FolderItem> folderItems = !everything && Parts(3) is [_, var folderScope, var folderFile] && ScopeOf(folderScope) is { } scopeWanted
                 ? system.FolderItemFor(scopeWanted, folderFile) is { } one ? [one] : []
-                : system.FolderItems();
+                : all?.Folder ?? system.FolderItems();
             foreach (var item in folderItems)
             {
                 var id = $"folder|{ScopeKey(item.Scope)}|{item.FileName}";
                 if (NotWanted(id)) continue;
-                var enabled = StartupApproved.IsEnabled(system.Approved(item.Scope, "StartupFolder", item.FileName));
-                var command = item.Target.Length > 0 ? (item.Arguments.Length > 0 ? $"\"{item.Target}\" {item.Arguments}" : item.Target) : item.FullPath;
+                var enabled = EnabledFor(item.Scope, "StartupFolder", item.FileName,
+                    () => all is not null ? folderItems.Any(x => x.Scope == StartupScope.User && string.Equals(x.FileName, item.FileName, StringComparison.OrdinalIgnoreCase)) : system.FolderItemFor(StartupScope.User, item.FileName) is not null);
+                // A shortcut names a program and its arguments; an Internet shortcut names only an address, which is shown as the command.
+                var command = item.Target.Length > 0 ? (item.Arguments.Length > 0 ? $"\"{item.Target}\" {item.Arguments}" : item.Target) : item.Arguments.Length > 0 ? item.Arguments : item.FullPath;
                 var exe = item.Target.Length > 0 ? ResolveExe(system, Quoted(item.Target, item.Arguments)) : item.FullPath;
                 var name = Path.GetFileNameWithoutExtension(item.FileName);
                 var location = item.Scope == StartupScope.User ? "Your Startup folder" : "The Startup folder for everyone";
@@ -311,9 +368,9 @@ public static partial class StartupScan
         {
             // Reading every task in Task Scheduler is the slowest read there is, so for one item only that task is read.
             if (!everything && Parts(3) is [_, _, var taskPath]) tasks = system.TaskAt(taskPath) is { } oneTask ? [oneTask] : [];
-            else (tasks, windowsTasks) = system.Tasks();
+            else (tasks, windowsTasks) = all?.Tasks ?? system.Tasks();
         }
-        foreach (var task in tasks.Where(x => x.AtLogon || x.AtBoot))
+        foreach (var task in tasks.Where(x => x.AtLogon || x.AtBoot || x.AtUnlock || (x.Recurring && !string.IsNullOrWhiteSpace(x.Program))))
         {
             // A task that runs as the PC's own account (SYSTEM by name or by id, or a service account) belongs to everyone; the rest belong to a person.
             var scope = StartupGuard.TaskScope(task.RunAs);
@@ -326,7 +383,7 @@ public static partial class StartupScan
             if (inWindowsFolder ? StartupGuard.IsWindowsTask(task.Program, exe, () => Company(exe), () => Describe(exe), system.Places)
                 : task.Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) && StartupGuard.IsWindowsOwned(exe, () => Company(exe), system.Places)) { windowsTasks++; continue; }
             var command = task.Arguments.Length > 0 ? $"{task.Program} {task.Arguments}".Trim() : task.Program;
-            var when = task.AtBoot && task.AtLogon ? "at startup and sign-in" : task.AtBoot ? "at startup" : "at sign-in";
+            var when = WhenTaskRuns(task);
             Defer(exe, () =>
             {
                 var entry = Build(StartupKind.ScheduledTask, scope, id, TaskName(task.Name), task.Description, command, exe, $"Scheduled task, runs {when}", "Task", task.Path, task.Enabled,
@@ -338,9 +395,9 @@ public static partial class StartupScan
 
         var windowsServices = 0;
         // Every service is read even for one item, because whether other services depend on it is part of the answer; that read is cheap.
-        IReadOnlyList<ServiceFacts> all = Reads("service") ? system.Services() : Array.Empty<ServiceFacts>();
-        var started = new Lazy<List<ServiceFacts>>(() => all.Where(x => x.Start <= 2).ToList());
-        foreach (var service in all)
+        IReadOnlyList<ServiceFacts> allServices = Reads("service") ? all?.Services ?? system.Services() : Array.Empty<ServiceFacts>();
+        var started = new Lazy<List<ServiceFacts>>(() => allServices.Where(x => x.Start <= 2).ToList());
+        foreach (var service in allServices)
         {
             if (NotWanted($"service|machine|{service.Name}")) continue;
             var own = (service.Type & 0x30) != 0 && (service.Type & 0xC0) == 0;
@@ -369,7 +426,7 @@ public static partial class StartupScan
         if (Reads("store"))
             storeTasks = !everything && Parts(4) is [_, _, var family, var taskId]
                 ? system.StoreTaskFor(family, taskId) is { } oneStore ? [oneStore] : []
-                : system.StoreTasks();
+                : all?.Store ?? system.StoreTasks();
         foreach (var store in storeTasks)
         {
             var id = $"store|user|{store.Family}|{store.TaskId}";
@@ -382,7 +439,7 @@ public static partial class StartupScan
                 store.State is 2 or 4, publisherHint: store.Publisher, policy: policy, checkFile: false));
         }
 
-        IReadOnlyList<WindowsSetting> settings = Reads("setting") ? system.WindowsSettings() : Array.Empty<WindowsSetting>();
+        IReadOnlyList<WindowsSetting> settings = Reads("setting") ? all?.Settings ?? system.WindowsSettings() : Array.Empty<WindowsSetting>();
         foreach (var setting in settings)
         {
             if (NotWanted($"setting|{ScopeKey(setting.Scope)}|{setting.Id}")) continue;
@@ -415,6 +472,7 @@ public static partial class StartupScan
     {
         "User.Winlogon.Shell" => "Replaces the Windows desktop for your account only. Clearing it makes Windows use the usual one. If you did not set this up, run a security scan. TidyWindow keeps a copy so you can put it back.",
         "User.Winlogon.Userinit" => "Replaces the sign-in program for your account only. Clearing it makes Windows use the usual one. If you did not set this up, run a security scan. TidyWindow keeps a copy so you can put it back.",
+        "User.CommandProcessor.AutoRun" => "Runs a command every time a command prompt opens for your account, which can start things you never asked for. Clearing it only stops that. Only clear it if you recognize the command. TidyWindow keeps a copy so you can put it back.",
         _ => "Starts a program every time you sign in, from a setting that is empty on most PCs and that Task Manager does not show. Only clear it if you recognize the program. TidyWindow keeps a copy so you can put it back."
     };
 
@@ -451,19 +509,51 @@ public static partial class StartupScan
             StartupLocations.RunOnce => $@"{hive}\...\RunOnce",
             StartupLocations.RunOnce32 => $@"{hive}\...\WOW6432Node\...\RunOnce",
             StartupLocations.PolicyRun => $@"{hive}\...\Policies\Explorer\Run",
+            StartupLocations.PolicyRun32 => $@"{hive}\...\WOW6432Node\...\Policies\Explorer\Run",
+            StartupLocations.TerminalServerRun => $@"{hive}\...\Terminal Server\Install\...\Run",
+            StartupLocations.TerminalServerRunOnce => $@"{hive}\...\Terminal Server\Install\...\RunOnce",
+            StartupLocations.RunOnceEx => $@"{hive}\...\RunOnceEx",
+            StartupLocations.RunOnceEx32 => $@"{hive}\...\WOW6432Node\...\RunOnceEx",
             _ => $@"{hive}\...\Run"
         };
+    }
+
+    /// <summary>When a task runs, in plain words, from the triggers that count.</summary>
+    private static string WhenTaskRuns(ScheduledStartup task)
+    {
+        var parts = new List<string>();
+        if (task.AtBoot) parts.Add("at startup");
+        if (task.AtLogon) parts.Add(task.AtBoot ? "sign-in" : "at sign-in");
+        if (task.AtUnlock) parts.Add("when you unlock");
+        if (task.Recurring) parts.Add("on a schedule");
+        return parts.Count <= 1 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+    }
+
+    /// <summary>A RunOnceEx value is a program, or a library followed by "|function|arguments", and may begin with "||". The part that names the file to look at.</summary>
+    public static string RunOnceExProgram(string command)
+    {
+        var text = command.Trim().TrimStart('|').Trim();
+        var bar = text.IndexOf('|');
+        return (bar >= 0 ? text[..bar] : text).Trim();
+    }
+
+    // "0001\Dependency" says nothing; the program it starts does.
+    private static string RunOnceExName(string itemName, string exe)
+    {
+        var file = exe.Length > 0 ? Path.GetFileNameWithoutExtension(exe) : "";
+        return file.Length > 0 && !StartupGuard.IsLauncher(exe) ? file : itemName[(itemName.LastIndexOf('\\') + 1)..];
     }
 
     // Windows has no switch for these, so the row says what the person can do instead.
     private static StartupEntry NoSwitchNote(StartupEntry entry)
     {
         if (entry.Kind != StartupKind.RunKey || entry.Risk == StartupRisk.Protected || Array.IndexOf(StartupLocations.NoSwitchSources, entry.Source) < 0) return entry;
-        if (entry.Source == StartupLocations.PolicyRun)
+        if (entry.Source is StartupLocations.PolicyRun or StartupLocations.PolicyRun32)
             return entry with { Risk = StartupRisk.Careful, Reason = "Listed under the Policies Run key. Task Manager has no switch for it, and a company's policy can put things here, so remove it only if you recognize it. TidyWindow keeps a copy so you can put it back." };
-        return entry.Risk == StartupRisk.Optional
-            ? entry with { Reason = "Runs once at your next sign-in. Windows has no switch for this kind of item, so the only way to stop it is to remove it. TidyWindow keeps a copy so you can put it back." }
-            : entry;
+        if (entry.Risk != StartupRisk.Optional) return entry;
+        return entry.Source == StartupLocations.TerminalServerRun
+            ? entry with { Reason = "Starts when someone signs in, from the list Windows keeps for programs installed on a remote desktop server. Windows has no switch for this kind of item, so the only way to stop it is to remove it. TidyWindow keeps a copy so you can put it back." }
+            : entry with { Reason = "Runs once at your next sign-in. Windows has no switch for this kind of item, so the only way to stop it is to remove it. TidyWindow keeps a copy so you can put it back." };
     }
 
     /// <summary>A program path and its arguments as one command line, quoted when the path has spaces (a task's program is a bare path).</summary>
@@ -543,8 +633,18 @@ public static partial class StartupScan
     [GeneratedRegex(@"-S-1-5-21-[\d-]+$", RegexOptions.IgnoreCase)]
     private static partial Regex SidTail();
 
-    public static string CleanName(string valueName) => HashTail().Replace(valueName, "").Trim() is { Length: > 0 } cleaned ? cleaned : valueName;
-    public static string TaskName(string name) => SidTail().Replace(name, "").Trim();
+    [GeneratedRegex(@"[-_ ]?\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$")]
+    private static partial Regex GuidTail();
+
+    /// <summary>The name to show for a Run value: Windows' "!" (run even if it fails) and "*" (run in safe mode too) prefixes and a trailing hash are noise. The value's own name is kept for changing it.</summary>
+    public static string CleanName(string valueName) => HashTail().Replace(valueName.TrimStart('!', '*'), "").Trim() is { Length: > 0 } cleaned ? cleaned : valueName;
+
+    /// <summary>A task's name without the account id or the {GUID} a per-user or per-install task gets tacked on, as long as something is left.</summary>
+    public static string TaskName(string name)
+    {
+        var shown = SidTail().Replace(name, "").Trim();
+        return GuidTail().Replace(shown, "").Trim() is { Length: > 0 } plain ? plain : shown;
+    }
 
     /// <summary>A readable name from a package family name ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm" becomes "WhatsAppDesktop").</summary>
     public static string StoreName(string family)

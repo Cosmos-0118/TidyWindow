@@ -30,7 +30,15 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         (RegistryHive.CurrentUser, StartupScope.User, StartupLocations.RunOnce32),
         (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.RunOnce32),
         (RegistryHive.CurrentUser, StartupScope.User, StartupLocations.PolicyRun),
-        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.PolicyRun)
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.PolicyRun),
+        (RegistryHive.CurrentUser, StartupScope.User, StartupLocations.PolicyRun32),
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.PolicyRun32),
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.TerminalServerRun),
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.TerminalServerRunOnce),
+        (RegistryHive.CurrentUser, StartupScope.User, StartupLocations.RunOnceEx),
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.RunOnceEx),
+        (RegistryHive.CurrentUser, StartupScope.User, StartupLocations.RunOnceEx32),
+        (RegistryHive.LocalMachine, StartupScope.Machine, StartupLocations.RunOnceEx32)
     ];
 
     public StartupPlaces Places { get; } = CreatePlaces();
@@ -53,9 +61,23 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                 using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
                 using var key = root.OpenSubKey(StartupLocations.PathFor(source)!);
                 if (key is null) continue;
+                var wow64 = StartupLocations.IsWow64(source);
+                if (StartupLocations.IsRunOnceEx(source))
+                {
+                    // RunOnceEx keeps its programs in numbered subkeys; each value is named "subkey\value" so it can be found again.
+                    foreach (var subKey in key.GetSubKeyNames())
+                    {
+                        using var group = key.OpenSubKey(subKey);
+                        if (group is null) continue;
+                        foreach (var name in group.GetValueNames())
+                            if (StartupLocations.SplitRunOnceEx($"{subKey}\\{name}") is not null && group.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string command)
+                                values.Add(new(scope, wow64, $"{subKey}\\{name}", command, source, group.GetValueKind(name) == RegistryValueKind.ExpandString));
+                    }
+                    continue;
+                }
                 foreach (var name in key.GetValueNames())
                     if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string command && name.Length > 0)
-                        values.Add(new(scope, source is StartupLocations.Run32 or StartupLocations.RunOnce32, name, command, source, key.GetValueKind(name) == RegistryValueKind.ExpandString));
+                        values.Add(new(scope, wow64, name, command, source, key.GetValueKind(name) == RegistryValueKind.ExpandString));
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         }
@@ -73,12 +95,31 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return null; }
     }
 
+    // One key open for all of a scan's lookups. It is read fresh for every scan and never kept, so a change made a moment ago is always seen.
+    public IReadOnlyDictionary<string, byte[]>? ApprovedAll(StartupScope scope, string subKey)
+    {
+        try
+        {
+            var map = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            using var root = RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey($@"{ApprovedPath}\{subKey}");
+            if (key is null) return map;
+            foreach (var name in key.GetValueNames())
+                if (key.GetValue(name) is byte[] data) map[name] = data;
+            return map;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return null; }
+    }
+
     private static string StartupFolder(StartupScope scope) =>
         Environment.GetFolderPath(scope == StartupScope.User ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.CommonStartup);
 
     private static FolderItem ItemOf(StartupScope scope, string file)
     {
-        var (target, arguments) = Path.GetExtension(file).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut(file) : (file, "");
+        var extension = Path.GetExtension(file);
+        var (target, arguments) = extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut(file)
+            : extension.Equals(".url", StringComparison.OrdinalIgnoreCase) ? InternetShortcut(file)
+            : (file, "");
         return new(scope, Path.GetFileName(file), file, target, arguments);
     }
 
@@ -114,27 +155,123 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException) { return null; }
     }
 
-    private static (string Target, string Arguments) Shortcut(string file)
+    // ---- Shortcuts, read straight through the shell's own link object: a script host would cost far more than the read itself ----
+
+    internal static (string Target, string Arguments) Shortcut(string file)
+    {
+        string target = "", arguments = "";
+        ShellLink? link = null;
+        try
+        {
+            link = new ShellLink();
+            ((IPersistFile)link).Load(file, 0);
+            var shell = (IShellLinkW)link;
+            var path = new StringBuilder(1024);
+            shell.GetPath(path, path.Capacity, IntPtr.Zero, 0);
+            var args = new StringBuilder(2048);
+            shell.GetArguments(args, args.Capacity);
+            target = path.ToString();
+            arguments = args.ToString();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or IOException or UnauthorizedAccessException) { }
+        finally { if (link is not null) Marshal.FinalReleaseComObject(link); }
+        // A shortcut an installer advertises names no file, or only the installer's cache, until Windows Installer is asked where the component really is.
+        if ((target.Length == 0 || target.Contains(@"\Windows\Installer\", StringComparison.OrdinalIgnoreCase)) && AdvertisedTarget(file) is { Length: > 0 } real) target = real;
+        return (target, arguments);
+    }
+
+    private static string AdvertisedTarget(string file)
     {
         try
         {
-            var type = Type.GetTypeFromProgID("WScript.Shell");
-            if (type is null) return ("", "");
-            dynamic shell = Activator.CreateInstance(type)!;
-            dynamic link = shell.CreateShortcut(file);
-            return ((string)link.TargetPath ?? "", (string)link.Arguments ?? "");
+            StringBuilder product = new(39), feature = new(39), component = new(39);
+            if (MsiGetShortcutTargetW(file, product, feature, component) != 0 || component.Length == 0) return "";
+            var path = new StringBuilder(1024);
+            var size = path.Capacity;
+            // 3 and 4 are "installed here" and "installed from the source"; anything else names nothing to run.
+            var state = MsiGetComponentPathW(product.ToString(), component.ToString(), path, ref size);
+            var found = path.ToString();
+            // A component can also point at a registry key; only a file path with a drive letter counts.
+            return state is 3 or 4 && found.Length > 3 && found[1] == ':' && found[2] == '\\' ? found : "";
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return ("", ""); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException) { return ""; }
     }
 
-    private static dynamic? ConnectScheduler()
+    private static (string Target, string Arguments) InternetShortcut(string file)
     {
-        var type = Type.GetTypeFromProgID("Schedule.Service");
-        if (type is null) return null;
-        dynamic service = Activator.CreateInstance(type)!;
-        service.Connect();
-        return service;
+        try
+        {
+            if (new FileInfo(file).Length > 64 * 1024) return ("", "");
+            return InternetShortcutTarget(File.ReadLines(file));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return ("", ""); }
     }
+
+    /// <summary>
+    /// What an Internet shortcut (.url) opens. A link to a file is that file; any other link (a game store's address, a web page) names no program, so it comes back as the arguments only
+    /// and the shortcut file itself stands for it.
+    /// </summary>
+    internal static (string Target, string Arguments) InternetShortcutTarget(IEnumerable<string> lines)
+    {
+        var inside = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.StartsWith('[')) { inside = line.Equals("[InternetShortcut]", StringComparison.OrdinalIgnoreCase); continue; }
+            if (!inside || !line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase)) continue;
+            var url = line[4..].Trim();
+            if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsFile) return (uri.LocalPath, "");
+            return ("", url);
+        }
+        return ("", "");
+    }
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder directory, int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+
+    [ComImport, Guid("0000010B-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid id);
+        [PreserveSig] int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string file, [MarshalAs(UnmanagedType.Bool)] bool remember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string file);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string file);
+    }
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiGetShortcutTargetW(string shortcut, StringBuilder product, StringBuilder feature, StringBuilder component);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int MsiGetComponentPathW(string product, string component, StringBuilder path, ref int size);
+
+    // ---- Scheduled tasks ----
+    // Task Scheduler is read through its own interfaces, not a script object: a task's whole definition arrives as one piece of text, where a script
+    // object would cost a call for every detail of it. Only tasks that could start at sign-in, at boot or on a schedule are read any further.
 
     // Reading a task's definition is slow and a PC has hundreds, so the folders are read side by side, each reader with its own connection.
     // Results are put back in folder order, so the list is the same one a single reader would give.
@@ -142,43 +279,111 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     {
         try
         {
-            dynamic? service = ConnectScheduler();
-            if (service is null) return ([], 0);
             var folders = new List<string>();
-            ListFolders(service.GetFolder("\\"), folders);
+            var service = ConnectService();
+            try
+            {
+                var root = service.GetFolder("\\");
+                try { ListFolders(root, folders); }
+                finally { Release(root); }
+            }
+            finally { Release(service); }
             var results = new (List<ScheduledStartup> Found, int Owned)[folders.Count];
-            Parallel.For(0, folders.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 6) },
-                () => ConnectScheduler(),
+            Parallel.For(0, folders.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) },
+                () => ConnectService(),
                 (index, _, reader) =>
                 {
                     var found = new List<ScheduledStartup>();
                     var owned = 0;
-                    try { if (reader is not null) ReadTasks(reader.GetFolder(folders[index]), found, ref owned); }
-                    catch (Exception ex) when (ex is COMException or IOException or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                    ITaskFolder? folder = null;
+                    try
+                    {
+                        folder = reader.GetFolder(folders[index]);
+                        ReadFolder(folder, found, ref owned);
+                    }
+                    catch (Exception ex) when (ex is COMException or IOException or InvalidOperationException or InvalidCastException) { }
+                    finally { Release(folder); }
                     results[index] = (found, owned);
                     return reader;
                 },
-                _ => { });
+                reader => Release(reader));
             return ([.. results.SelectMany(x => x.Found)], results.Sum(x => x.Owned));
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or AggregateException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return TasksOneByOne(); }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or InvalidCastException or AggregateException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return TasksOneByOne(); }
     }
 
-    private static void ListFolders(dynamic folder, List<string> into)
+    private static ITaskService ConnectService()
     {
-        into.Add((string)folder.Path);
-        foreach (var child in folder.GetFolders(0)) ListFolders(child, into);
+        var type = Type.GetTypeFromCLSID(new Guid("0F87369F-A4E5-4CFC-BD3E-73E6154572DD")) ?? throw new InvalidOperationException("Task Scheduler is not available.");
+        var service = (ITaskService)Activator.CreateInstance(type)!;
+        try { service.Connect(null, null, null, null); }
+        catch { Release(service); throw; }
+        return service;
     }
 
-    // The way it was read before folders were read side by side; used if reading them side by side fails.
+    private static void Release(object? com)
+    {
+        if (com is not null && Marshal.IsComObject(com)) Marshal.FinalReleaseComObject(com);
+    }
+
+    private static void ListFolders(ITaskFolder folder, List<string> into)
+    {
+        into.Add(folder.get_Path());
+        var children = folder.GetFolders(0);
+        try
+        {
+            var count = children.get_Count();
+            for (var i = 1; i <= count; i++)
+            {
+                var child = children.get_Item(i);
+                try { ListFolders(child, into); }
+                finally { Release(child); }
+            }
+        }
+        finally { Release(children); }
+    }
+
+    private static void ReadFolder(ITaskFolder folder, List<ScheduledStartup> found, ref int owned)
+    {
+        var tasks = folder.GetTasks(1);
+        try
+        {
+            var count = tasks.get_Count();
+            for (var i = 1; i <= count; i++)
+            {
+                IRegisteredTask? task = null;
+                var inWindows = false;
+                try
+                {
+                    task = tasks.get_Item(i);
+                    var path = task.get_Path();
+                    inWindows = InWindowsTaskFolder(path);
+                    // Windows' own folder is read like any other: whether a task there is really Windows' is decided by the program it runs, which the scan looks at.
+                    // Tasks that never start at sign-in or boot are counted here, since the scan never sees them.
+                    if (ReadTaskXml(path, task.get_Xml()) is { } item) found.Add(item);
+                    else if (inWindows) owned++;
+                }
+                // A task deleted while the list is being read is simply not there any more.
+                catch (Exception ex) when (ex is COMException or IOException or InvalidCastException) { if (inWindows) owned++; }
+                finally { Release(task); }
+            }
+        }
+        finally { Release(tasks); }
+    }
+
+    private static bool InWindowsTaskFolder(string path) => path.StartsWith(WindowsTaskFolder + @"\", StringComparison.OrdinalIgnoreCase);
+
+    // The way it was read before: through a script object. Used when the interfaces above cannot be reached.
     private static (IReadOnlyList<ScheduledStartup> Tasks, int WindowsOwned) TasksOneByOne()
     {
         var found = new List<ScheduledStartup>();
         var owned = 0;
         try
         {
-            dynamic? service = ConnectScheduler();
-            if (service is null) return (found, 0);
+            var type = Type.GetTypeFromProgID("Schedule.Service");
+            if (type is null) return (found, 0);
+            dynamic service = Activator.CreateInstance(type)!;
+            service.Connect();
             Walk(service.GetFolder("\\"), found, ref owned);
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
@@ -187,72 +392,215 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
     private static void Walk(dynamic folder, List<ScheduledStartup> found, ref int owned)
     {
-        ReadTasks(folder, found, ref owned);
-        foreach (var child in folder.GetFolders(0)) Walk(child, found, ref owned);
-    }
-
-    private static void ReadTasks(dynamic folder, List<ScheduledStartup> found, ref int owned)
-    {
         foreach (var task in folder.GetTasks(1))
         {
-            // Windows' own folder is read like any other: whether a task there is really Windows' is decided by the program it runs, which the scan looks at.
-            // Tasks that never start at sign-in or boot are counted here, since the scan never sees them.
             var inWindows = false;
             try
             {
                 string path = task.Path;
-                inWindows = path.StartsWith(WindowsTaskFolder + @"\", StringComparison.OrdinalIgnoreCase);
-                if (ReadTask(task) is { } item) found.Add(item);
+                inWindows = InWindowsTaskFolder(path);
+                if (ReadTaskXml(path, (string)task.Xml) is { } item) found.Add(item);
                 else if (inWindows) owned++;
             }
-            // A task deleted while the list is being read is simply not there any more.
             catch (Exception ex) when (ex is COMException or IOException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException) { if (inWindows) owned++; }
         }
+        foreach (var child in folder.GetFolders(0)) Walk(child, found, ref owned);
     }
 
-    // The one place a task is turned into a record, so reading the whole list and reading a single task can never disagree. Null when it never starts at sign-in or boot.
-    private static ScheduledStartup? ReadTask(object comTask)
+    // The words that could make a task start at sign-in, at boot or on a schedule. Almost all of Windows' own tasks have none of them, and checking is far quicker than reading the XML.
+    private static readonly string[] SignInWords = ["LogonTrigger", "BootTrigger", "SessionStateChangeTrigger", "EventTrigger"];
+    private static readonly string[] ScheduleWords = ["CalendarTrigger", "TimeTrigger", "IdleTrigger"];
+
+    /// <summary>The one place a task's definition is turned into a record, for the whole list and for a single task, so the two can never disagree. Null when it never starts at sign-in, at boot, on unlock or (outside Windows' own folder) on a schedule.</summary>
+    internal static ScheduledStartup? ReadTaskXml(string path, string xml)
     {
-        dynamic task = comTask;
-        dynamic definition = task.Definition;
-        bool logon = false, boot = false;
-        foreach (var trigger in definition.Triggers)
-        {
-            // A trigger that is switched off never fires, whatever it is for.
-            if (!(bool)trigger.Enabled) continue;
-            int kind = trigger.Type;
-            // Type 9 is "at log on"; type 11 is a session change, and connecting to the console or a remote session is how some apps ask to start at sign-in.
-            logon |= kind == 9 || (kind == 11 && (int)trigger.StateChange is 1 or 3);
-            boot |= kind == 8;
-        }
-        if (!logon && !boot) return null;
-        string program = "", arguments = "";
-        foreach (var action in definition.Actions)
-        {
-            if ((int)action.Type != 0) continue;
-            program = (string)action.Path ?? ""; arguments = (string)action.Arguments ?? "";
-            break;
-        }
-        string runAs = (string)definition.Principal.UserId ?? (string)definition.Principal.GroupId ?? "";
-        return new((string)task.Path, (string)task.Name, (string)definition.RegistrationInfo.Description ?? "", (string)definition.RegistrationInfo.Author ?? "", (bool)task.Enabled, program, arguments, logon, boot, runAs);
+        var inWindows = InWindowsTaskFolder(path);
+        if (xml.Length == 0 || xml.Length > StartupGuard.LargestTaskDefinition) return null;
+        var possible = false;
+        foreach (var word in SignInWords) if (xml.Contains(word, StringComparison.Ordinal)) { possible = true; break; }
+        if (!possible && !inWindows) foreach (var word in ScheduleWords) if (xml.Contains(word, StringComparison.Ordinal)) { possible = true; break; }
+        return possible ? ParseTask(path, xml, inWindows) : null;
     }
+
+    private static ScheduledStartup? ParseTask(string path, string xml, bool inWindows)
+    {
+        var settings = new System.Xml.XmlReaderSettings
+        {
+            DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = StartupGuard.LargestTaskDefinition,
+            IgnoreComments = true, IgnoreProcessingInstructions = true, IgnoreWhitespace = true
+        };
+        string description = "", author = "", program = "", arguments = "", userId = "", groupId = "";
+        var enabled = true;
+        var execs = 0;
+        bool logon = false, boot = false, unlock = false, recurring = false;
+        // The trigger being read: its kind, whether it is switched on, and the details that decide what it means.
+        string trigger = "", stateChange = "", subscription = "";
+        var triggerOn = true;
+
+        void EndTrigger()
+        {
+            if (trigger.Length == 0) return;
+            // A trigger that is switched off never fires, whatever it is for.
+            if (triggerOn)
+                switch (trigger)
+                {
+                    case "LogonTrigger": logon = true; break;
+                    case "BootTrigger": boot = true; break;
+                    // Connecting to the console or a remote session is how some apps ask to start at sign-in; unlocking is how others ask to start when the person comes back.
+                    case "SessionStateChangeTrigger":
+                        logon |= stateChange is "ConsoleConnect" or "RemoteConnect";
+                        unlock |= stateChange == "SessionUnlock";
+                        break;
+                    // Event 7001 from Winlogon is "a user signed in".
+                    case "EventTrigger": logon |= subscription.Contains("Winlogon", StringComparison.OrdinalIgnoreCase) && subscription.Contains("7001", StringComparison.Ordinal); break;
+                    // Windows' own maintenance runs on schedules all day; only other companies' tasks (updaters, monitors) are of interest. A schedule that is switched on counts, repeating or not.
+                    case "CalendarTrigger" or "TimeTrigger" or "IdleTrigger": recurring |= !inWindows; break;
+                }
+            trigger = stateChange = subscription = ""; triggerOn = true;
+        }
+
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(xml), settings);
+            var names = new string[64];
+            reader.Read();
+            while (!reader.EOF)
+            {
+                if (reader.NodeType == System.Xml.XmlNodeType.EndElement)
+                {
+                    if (reader.Depth == 1 && reader.LocalName == "Triggers") EndTrigger();
+                    reader.Read();
+                    continue;
+                }
+                if (reader.NodeType != System.Xml.XmlNodeType.Element) { reader.Read(); continue; }
+                var depth = reader.Depth;
+                if (depth >= names.Length) return null;
+                var name = reader.LocalName;
+                names[depth] = name;
+                var section = depth >= 1 ? names[1] : "";
+                string? text = null;
+                switch (depth)
+                {
+                    case 2 when section == "Triggers":
+                        EndTrigger();
+                        trigger = name;
+                        break;
+                    case 3 when section == "Triggers" && name is "Enabled" or "StateChange" or "Subscription":
+                        text = ReadText(reader);
+                        if (name == "Enabled") triggerOn = !text.Equals("false", StringComparison.OrdinalIgnoreCase);
+                        else if (name == "StateChange") stateChange = text.Trim();
+                        else subscription = text;
+                        break;
+                    case 2 when section == "RegistrationInfo" && name is "Author" or "Description":
+                        text = ReadText(reader);
+                        if (name == "Author") author = text.Trim(); else description = text.Trim();
+                        break;
+                    case 2 when section == "Settings" && name == "Enabled":
+                        enabled = !ReadText(reader).Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
+                        text = "";
+                        break;
+                    case 3 when section == "Principals" && names[2] == "Principal" && name is "UserId" or "GroupId":
+                        text = ReadText(reader).Trim();
+                        if (name == "UserId") userId = text; else groupId = text;
+                        break;
+                    case 2 when section == "Actions" && name == "Exec":
+                        execs++;
+                        break;
+                    case 3 when section == "Actions" && names[2] == "Exec" && execs == 1 && name is "Command" or "Arguments":
+                        text = ReadText(reader);
+                        if (name == "Command") program = text.Trim(); else arguments = text.Trim();
+                        break;
+                }
+                // Reading an element's text already moved on to what follows it.
+                if (text is null) reader.Read();
+            }
+            EndTrigger();
+        }
+        catch (System.Xml.XmlException) { return null; }
+        // A scheduled task that names no program (such as Windows' SoftLanding COM handlers) is not a program running on a schedule.
+        if (program.Length == 0) recurring = false;
+        if (!logon && !boot && !unlock && !recurring) return null;
+        var split = path.LastIndexOf('\\');
+        var runAs = userId.Length > 0 ? userId : groupId;
+        return new(path, path[(split + 1)..], description, author, enabled, program, arguments, logon, boot, runAs, unlock, recurring);
+    }
+
+    private static string ReadText(System.Xml.XmlReader reader) => reader.IsEmptyElement ? ReadEmpty(reader) : reader.ReadElementContentAsString();
+
+    private static string ReadEmpty(System.Xml.XmlReader reader) { reader.Read(); return ""; }
 
     public ScheduledStartup? TaskAt(string path)
     {
         if (path.Length < 2 || path[0] != '\\' || path.Length > 240) return null;
+        ITaskService? service = null;
+        ITaskFolder? folder = null;
+        IRegisteredTask? task = null;
         try
         {
-            var type = Type.GetTypeFromProgID("Schedule.Service");
-            if (type is null) return null;
-            dynamic service = Activator.CreateInstance(type)!;
-            service.Connect();
+            service = ConnectService();
             var split = path.LastIndexOf('\\');
-            dynamic folder = service.GetFolder(split == 0 ? "\\" : path[..split]);
-            dynamic task = folder.GetTask(path[(split + 1)..]);
-            return ReadTask(task);
+            folder = service.GetFolder(split == 0 ? "\\" : path[..split]);
+            task = folder.GetTask(path[(split + 1)..]);
+            return ReadTaskXml(task.get_Path(), task.get_Xml());
         }
         // Task Scheduler's "no such task" arrives as a FileNotFoundException, which is an IOException, not as a COMException.
-        catch (Exception ex) when (ex is COMException or IOException or InvalidOperationException or ArgumentException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException) { return null; }
+        catch (Exception ex) when (ex is COMException or IOException or InvalidOperationException or ArgumentException or InvalidCastException) { return null; }
+        finally { Release(task); Release(folder); Release(service); }
+    }
+
+    [ComImport, Guid("2FABA4C7-4DA9-4013-9697-20CC3FD40F85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface ITaskService
+    {
+        [return: MarshalAs(UnmanagedType.Interface)] ITaskFolder GetFolder([MarshalAs(UnmanagedType.BStr)] string path);
+        [return: MarshalAs(UnmanagedType.Interface)] object GetRunningTasks(int flags);
+        [return: MarshalAs(UnmanagedType.Interface)] object NewTask(uint flags);
+        void Connect([In, MarshalAs(UnmanagedType.Struct)] object? server, [In, MarshalAs(UnmanagedType.Struct)] object? user, [In, MarshalAs(UnmanagedType.Struct)] object? domain, [In, MarshalAs(UnmanagedType.Struct)] object? password);
+    }
+
+    [ComImport, Guid("8CFAC062-A080-4C15-9A88-AA7C2AF80DFC"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface ITaskFolder
+    {
+        [return: MarshalAs(UnmanagedType.BStr)] string get_Name();
+        [return: MarshalAs(UnmanagedType.BStr)] string get_Path();
+        [return: MarshalAs(UnmanagedType.Interface)] ITaskFolder GetFolder([MarshalAs(UnmanagedType.BStr)] string path);
+        [return: MarshalAs(UnmanagedType.Interface)] ITaskFolderCollection GetFolders(int flags);
+        [return: MarshalAs(UnmanagedType.Interface)] ITaskFolder CreateFolder([MarshalAs(UnmanagedType.BStr)] string name, [In, MarshalAs(UnmanagedType.Struct)] object? security);
+        void DeleteFolder([MarshalAs(UnmanagedType.BStr)] string name, int flags);
+        [return: MarshalAs(UnmanagedType.Interface)] IRegisteredTask GetTask([MarshalAs(UnmanagedType.BStr)] string path);
+        [return: MarshalAs(UnmanagedType.Interface)] IRegisteredTaskCollection GetTasks(int flags);
+    }
+
+    [ComImport, Guid("79184A66-8664-423F-97F1-637356A5D812"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface ITaskFolderCollection
+    {
+        int get_Count();
+        [return: MarshalAs(UnmanagedType.Interface)] ITaskFolder get_Item([In, MarshalAs(UnmanagedType.Struct)] object index);
+    }
+
+    [ComImport, Guid("86627EB4-42A7-41E4-A4D9-AC33A72F2D52"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IRegisteredTaskCollection
+    {
+        int get_Count();
+        [return: MarshalAs(UnmanagedType.Interface)] IRegisteredTask get_Item([In, MarshalAs(UnmanagedType.Struct)] object index);
+    }
+
+    [ComImport, Guid("9C86F320-DEE3-4DD1-B972-A303F26B061E"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IRegisteredTask
+    {
+        [return: MarshalAs(UnmanagedType.BStr)] string get_Name();
+        [return: MarshalAs(UnmanagedType.BStr)] string get_Path();
+        int get_State();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool get_Enabled();
+        void put_Enabled([MarshalAs(UnmanagedType.VariantBool)] bool enabled);
+        [return: MarshalAs(UnmanagedType.Interface)] object Run([In, MarshalAs(UnmanagedType.Struct)] object? parameters);
+        [return: MarshalAs(UnmanagedType.Interface)] object RunEx([In, MarshalAs(UnmanagedType.Struct)] object? parameters, int flags, int sessionId, [MarshalAs(UnmanagedType.BStr)] string? user);
+        [return: MarshalAs(UnmanagedType.Interface)] object GetInstances(int flags);
+        double get_LastRunTime();
+        int get_LastTaskResult();
+        int get_NumberOfMissedRuns();
+        double get_NextRunTime();
+        [return: MarshalAs(UnmanagedType.Interface)] object get_Definition();
+        [return: MarshalAs(UnmanagedType.BStr)] string get_Xml();
     }
 
     // Windows' own tasks live here. Most are left out of the list, but a task here whose program is not Windows' (a driver helper, or unwanted software hiding among them) is kept.
@@ -272,12 +620,14 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                 try
                 {
                     using var key = list.OpenSubKey(name);
-                    if (key is null || key.GetValue("Type") is not int type || (type & 0x30) == 0) continue;
+                    // Drivers have no 0x30 bits; per-user services (0xC0) are made fresh for each person at sign-in, so neither is a startup item and neither is read any further.
+                    if (key is null || key.GetValue("Type") is not int type || (type & 0x30) == 0 || (type & 0xC0) != 0) continue;
                     var start = key.GetValue("Start") as int? ?? 3;
                     var depends = key.GetValue("DependOnService") as string[] ?? [];
                     var image = Text(key, "ImagePath");
                     // Windows starts a service with a trigger when its event happens, even when the start type is Manual.
-                    var triggered = key.GetSubKeyNames().Contains("TriggerInfo", StringComparer.OrdinalIgnoreCase);
+                    using var trigger = key.OpenSubKey("TriggerInfo");
+                    var triggered = trigger is not null;
                     var library = "";
                     if (image.Contains("svchost", StringComparison.OrdinalIgnoreCase))
                     {
@@ -299,59 +649,100 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
     public StoreStartup? StoreTaskFor(string family, string taskId) => ReadStoreTasks(family, taskId).FirstOrDefault();
 
-    // One reader for both the whole list and a single task, so the two can never disagree.
+    // One reader for both the whole list and a single task, so the two can never disagree. It has two sources: the startup tasks Windows has recorded for this person
+    // (an app they have switched on or off at least once), and the ones installed packages declare in their manifests that nobody has touched yet, which are listed
+    // as the manifest leaves them.
     private static List<StoreStartup> ReadStoreTasks(string? onlyFamily, string? onlyTask)
     {
         var tasks = new List<StoreStartup>();
         try
         {
+            var (registered, listKnown) = RegisteredPackages(onlyFamily);
+            // Where a family has several versions installed, the newest is the one that runs.
+            var latest = registered.Where(x => FamilyOf(x.Key).Length > 0).GroupBy(x => FamilyOf(x.Key), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x => x.Key, x => x.OrderByDescending(p => p.Key, StringComparer.OrdinalIgnoreCase).First(), StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using var root = Registry.CurrentUser.OpenSubKey(StoreRoot);
-            if (root is null) return tasks;
-            var registered = RegisteredPackages();
-            foreach (var family in root.GetSubKeyNames())
-            {
-                if (onlyFamily is not null && !family.Equals(onlyFamily, StringComparison.OrdinalIgnoreCase)) continue;
-                using var package = root.OpenSubKey(family);
-                if (package is null) continue;
-                // Uninstalling a Store app leaves its startup task behind. When Windows knows the packages of this user and none belongs to the family, the app is gone.
-                var current = registered.Count == 0 ? null : registered.Where(x => InFamily(x.Key, family)).OrderByDescending(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => ((string Key, string Root, string DisplayName)?)x).FirstOrDefault();
-                if (registered.Count > 0 && current is null) continue;
-                using var schema = package.OpenSubKey("Schemas");
-                var full = current?.Key ?? schema?.GetValue("PackageFullName") as string ?? "";
-                Manifest? manifest = null;
-                foreach (var id in package.GetSubKeyNames())
+            if (root is not null)
+                foreach (var family in root.GetSubKeyNames())
                 {
-                    if (onlyTask is not null && !id.Equals(onlyTask, StringComparison.OrdinalIgnoreCase)) continue;
-                    using var task = package.OpenSubKey(id);
-                    if (task?.GetValue("State") is not int state) continue;
-                    manifest ??= ReadManifest(full, current?.Root);
-                    // Windows keeps the already-translated app name next to the package; the manifest may only hold a reference to a resource.
-                    var name = ResolveName(full, current?.DisplayName ?? "") is { Length: > 0 } cached ? cached : manifest.DisplayName.Length > 0 ? manifest.DisplayName : manifest.TaskNames.GetValueOrDefault(id, "");
-                    tasks.Add(new(family, id, state, full, name, manifest.Publisher, manifest.ExecutableFor(id)));
+                    if (onlyFamily is not null && !family.Equals(onlyFamily, StringComparison.OrdinalIgnoreCase)) continue;
+                    using var package = root.OpenSubKey(family);
+                    if (package is null) continue;
+                    // Uninstalling a Store app leaves its startup task behind. When Windows knows the packages of this user and none belongs to the family, the app is gone.
+                    (string Key, string Root, string DisplayName)? current = latest.TryGetValue(family, out var found) ? found : null;
+                    if (listKnown && current is null) continue;
+                    using var schema = package.OpenSubKey("Schemas");
+                    var full = current?.Key ?? schema?.GetValue("PackageFullName") as string ?? "";
+                    Manifest? manifest = null;
+                    foreach (var id in package.GetSubKeyNames())
+                    {
+                        if (onlyTask is not null && !id.Equals(onlyTask, StringComparison.OrdinalIgnoreCase)) continue;
+                        using var task = package.OpenSubKey(id);
+                        if (task?.GetValue("State") is not int state) continue;
+                        manifest ??= ReadManifest(full, current?.Root);
+                        seen.Add($"{family}|{id}");
+                        tasks.Add(new(family, id, state, full, StoreDisplayName(full, current?.DisplayName ?? "", manifest, id), manifest.Publisher, manifest.ExecutableFor(id)));
+                    }
                 }
+
+            // Packages that declare a startup task nobody has switched yet. A quick look for the word in the manifest rules most packages out before any of it is parsed.
+            if (listKnown)
+            {
+                var declared = new System.Collections.Concurrent.ConcurrentBag<StoreStartup>();
+                Parallel.ForEach(latest, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) }, entry =>
+                {
+                    var (family, package) = (entry.Key, entry.Value);
+                    if (!HasStartupTask(package.Key, package.Root)) return;
+                    var manifest = ReadManifest(package.Key, package.Root);
+                    foreach (var (id, enabledByDefault) in manifest.Declared)
+                    {
+                        if (onlyTask is not null && !id.Equals(onlyTask, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (seen.Contains($"{family}|{id}")) continue;
+                        declared.Add(new(family, id, enabledByDefault ? 2 : 0, package.Key, StoreDisplayName(package.Key, package.DisplayName, manifest, id), manifest.Publisher, manifest.ExecutableFor(id)));
+                    }
+                });
+                tasks.AddRange(declared.OrderBy(x => x.Family, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.TaskId, StringComparer.OrdinalIgnoreCase));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         return tasks;
     }
 
-    // The packages registered for this user: full name, folder and the name Windows shows. Empty when Windows' list cannot be read.
-    private static List<(string Key, string Root, string DisplayName)> RegisteredPackages()
+    // Windows keeps the already-translated app name next to the package; the manifest may only hold a reference to a resource.
+    // A package with several startup tasks names each one itself when it can, so its tasks are not all listed under one name.
+    private static string StoreDisplayName(string full, string registeredName, Manifest manifest, string taskId)
+    {
+        var own = manifest.TaskNames.GetValueOrDefault(taskId, "");
+        if (manifest.Declared.Count > 1 && own.Length > 0) return own;
+        return ResolveName(full, registeredName) is { Length: > 0 } cached ? cached : manifest.DisplayName.Length > 0 ? manifest.DisplayName : own;
+    }
+
+    // The packages registered for this user: full name, folder and the name Windows shows. Known is false when Windows' list cannot be read, or is empty.
+    // With a family only that family's packages are opened, since the rest are not wanted.
+    private static (List<(string Key, string Root, string DisplayName)> Packages, bool Known) RegisteredPackages(string? onlyFamily)
     {
         var list = new List<(string, string, string)>();
+        var known = false;
         try
         {
             using var repository = Registry.CurrentUser.OpenSubKey(RepositoryRoot);
-            if (repository is null) return list;
-            foreach (var name in repository.GetSubKeyNames())
+            if (repository is null) return (list, false);
+            var names = repository.GetSubKeyNames();
+            known = names.Length > 0;
+            foreach (var name in names)
             {
+                if (onlyFamily is not null && !InFamily(name, onlyFamily)) continue;
                 using var key = repository.OpenSubKey(name);
                 list.Add((name, key?.GetValue("PackageRootFolder") as string ?? "", key?.GetValue("DisplayName") as string ?? ""));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
-        return list;
+        return (list, known);
     }
+
+    /// <summary>Whether this person has the package that owns a family installed, which is what lets a startup task be switched for the first time.</summary>
+    internal static bool IsRegisteredFamily(string family) => RegisteredPackages(family).Packages.Count > 0;
 
     // A package full name is "Name_Version_Architecture_ResourceId_PublisherId"; its family is "Name_PublisherId".
     private static bool InFamily(string fullName, string family)
@@ -360,42 +751,78 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         return split > 0 && fullName.StartsWith(family[..split] + "_", StringComparison.OrdinalIgnoreCase) && fullName.EndsWith(family[split..], StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record Manifest(string DisplayName, string Publisher, string Folder, IReadOnlyDictionary<string, string> Executables, string Main = "", IReadOnlyDictionary<string, string>? Names = null)
+    private static string FamilyOf(string fullName)
+    {
+        var parts = fullName.Split('_');
+        return parts.Length >= 3 && parts[0].Length > 0 && parts[^1].Length > 0 ? $"{parts[0]}_{parts[^1]}" : "";
+    }
+
+    private sealed record Manifest(string DisplayName, string Publisher, string Folder, IReadOnlyDictionary<string, string> Executables, string Main = "", IReadOnlyDictionary<string, string>? Names = null,
+        IReadOnlyDictionary<string, bool>? Declares = null)
     {
         public IReadOnlyDictionary<string, string> TaskNames => Names ?? new Dictionary<string, string>();
+        /// <summary>Every startup task the package declares, and whether it starts switched on.</summary>
+        public IReadOnlyDictionary<string, bool> Declared => Declares ?? new Dictionary<string, bool>();
         // A startup task that names no program belongs to the package's main app.
         public string ExecutableFor(string taskId) => Folder.Length > 0 && (Executables.TryGetValue(taskId, out var exe) ? exe : Main) is { Length: > 0 } found ? Path.Combine(Folder, found) : "";
+    }
+
+    // What was read from a manifest stays valid for as long as the file keeps its time stamp, so only the first scan after an install or an update reads it.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Package, long Stamp), Manifest> Manifests = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Package, long Stamp), bool> StartupMarkers = new();
+
+    private static string? ManifestFile(string packageFullName, string? packageRoot)
+    {
+        if (packageFullName.Length == 0 || packageFullName.IndexOfAny(['\\', '/']) >= 0) return null;
+        var folder = !string.IsNullOrWhiteSpace(packageRoot) ? packageRoot : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps", packageFullName);
+        return Path.Combine(folder, "AppxManifest.xml");
+    }
+
+    private static bool HasStartupTask(string packageFullName, string? packageRoot)
+    {
+        if (ManifestFile(packageFullName, packageRoot) is not { } file) return false;
+        try
+        {
+            if (!File.Exists(file)) return false;
+            return StartupMarkers.GetOrAdd((packageFullName, File.GetLastWriteTimeUtc(file).Ticks), _ => File.ReadAllText(file).Contains("StartupTask", StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static Manifest ReadManifest(string packageFullName, string? packageRoot = null)
     {
         var none = new Manifest("", "", "", new Dictionary<string, string>());
-        if (packageFullName.Length == 0 || packageFullName.IndexOfAny(['\\', '/']) >= 0) return none;
+        if (ManifestFile(packageFullName, packageRoot) is not { } file) return none;
         try
         {
-            var folder = !string.IsNullOrWhiteSpace(packageRoot) ? packageRoot : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps", packageFullName);
-            var file = Path.Combine(folder, "AppxManifest.xml");
             if (!File.Exists(file)) return none;
+            var key = (packageFullName, File.GetLastWriteTimeUtc(file).Ticks);
+            if (Manifests.TryGetValue(key, out var cached)) return cached;
             XDocument? document;
             // Read strictly: a manifest holds no document type definition, and the administrator helper reads these too.
             using (var stream = File.OpenRead(file)) document = StartupGuard.ReadXml(new StreamReader(stream), 8 << 20);
             if (document is null) return none;
+            var folder = Path.GetDirectoryName(file) ?? "";
             var properties = document.Descendants().FirstOrDefault(x => x.Name.LocalName == "Properties");
             string Read(string name) => properties?.Elements().FirstOrDefault(x => x.Name.LocalName == name)?.Value ?? "";
             string Resolve(string text) => ResolveName(packageFullName, text);
             var display = Resolve(Read("DisplayName"));
+            // The name shown on the app's tile is often the one that resolves when the package's own name is only a resource reference.
+            if (display.Length == 0 && document.Descendants().FirstOrDefault(x => x.Name.LocalName == "VisualElements")?.Attribute("DisplayName")?.Value is { Length: > 0 } tile) display = Resolve(tile);
             var publisher = Resolve(Read("PublisherDisplayName"));
             var executables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var declared = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (var task in document.Descendants().Where(x => x.Name.LocalName == "StartupTask"))
             {
                 if (task.Attribute("TaskId")?.Value is not { } id) continue;
+                declared[id] = string.Equals(task.Attribute("Enabled")?.Value, "true", StringComparison.OrdinalIgnoreCase);
                 // The program is named on the task itself, or on the extension that holds it (uap5:Extension Executable="app\Tool.exe").
                 if ((task.Attribute("Executable") ?? task.Parent?.Attribute("Executable"))?.Value is { } exe) executables[id] = exe;
                 if (task.Attribute("DisplayName")?.Value is { Length: > 0 } taskName && Resolve(taskName) is { Length: > 0 } shown) names[id] = shown;
             }
             var main = document.Descendants().FirstOrDefault(x => x.Name.LocalName == "Application")?.Attribute("Executable")?.Value ?? "";
-            return new(display, publisher, folder, executables, main, names);
+            return Manifests[key] = new(display, publisher, folder, executables, main, names, declared);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return none; }
     }
@@ -404,10 +831,22 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     private static string ResolveName(string packageFullName, string text)
     {
         text = text.Trim();
-        if (text.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) && packageFullName.Length > 0) text = $"@{{{packageFullName}?{text}}}";
         if (text.Length == 0) return "";
-        var found = LoadIndirect(text);
-        return found.Length > 0 && found[0] != '@' && !found.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? found : "";
+        var candidates = new List<string>();
+        if (text.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) && packageFullName.Length > 0)
+        {
+            candidates.Add($"@{{{packageFullName}?{text}}}");
+            // A package whose resources are not in the default map (Windows Terminal's are not) only answers to the long form of a short name.
+            var name = text["ms-resource:".Length..];
+            if (name.Length > 0 && name.IndexOf('/') < 0) candidates.Add($"@{{{packageFullName}?ms-resource:///resources/{name}}}");
+        }
+        else candidates.Add(text);
+        foreach (var candidate in candidates)
+        {
+            var found = LoadIndirect(candidate);
+            if (found.Length > 0 && found[0] != '@' && !found.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) return found;
+        }
+        return "";
     }
 
     public IReadOnlyList<string> Subfolders(string folder)
@@ -446,6 +885,12 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
             using var windows = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows");
             if (windows is not null && Text(windows, "AppInit_DLLs") is { Length: > 0 } appInit)
                 settings.Add(new("Windows.AppInit", "Libraries loaded into every program (AppInit_DLLs)", appInit, "", @"HKLM\...\Windows"));
+            using var windows32 = root.OpenSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows");
+            if (windows32 is not null && Text(windows32, "AppInit_DLLs") is { Length: > 0 } appInit32)
+                settings.Add(new("Windows.AppInit32", "Libraries loaded into every 32-bit program (AppInit_DLLs)", appInit32, "", @"HKLM\...\WOW6432Node\...\Windows"));
+            using var policies = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
+            if (policies is not null && Text(policies, "Shell") is { Length: > 0 } policyShell)
+                settings.Add(new("Policies.System.Shell", "Desktop program set by policy (Shell)", policyShell, "", @"HKLM\...\Policies\System"));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
 
@@ -464,6 +909,10 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                 if (Text(windows, "Load") is { Length: > 0 } load) settings.Add(new("User.Windows.Load", "Program started for you at sign-in (Load)", load, "", @"HKCU\...\Windows", StartupScope.User));
                 if (Text(windows, "Run") is { Length: > 0 } run) settings.Add(new("User.Windows.Run", "Program started for you at sign-in (Run)", run, "", @"HKCU\...\Windows", StartupScope.User));
             }
+            // Runs in front of every command prompt that opens, so it is another place for something to start without being asked.
+            using var processor = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Command Processor");
+            if (processor is not null && Text(processor, "AutoRun") is { Length: > 0 } autoRun)
+                settings.Add(new("User.CommandProcessor.AutoRun", "Command run with every command prompt (AutoRun)", autoRun, "", @"HKCU\...\Command Processor", StartupScope.User));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         return settings;
@@ -500,7 +949,7 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         if (paths.Count < 2) return;
         try
         {
-            Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6) }, path => Describe(path));
+            Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) }, path => Describe(path));
         }
         catch (AggregateException) { }
     }
@@ -519,7 +968,24 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
     private static string Clean(string? text) => text?.Trim() ?? "";
 
-    public IReadOnlyList<UninstallEntry> InstalledPrograms() => new WindowsInstallSystem().Entries();
+    // Reading the Installed apps list means opening hundreds of registry keys, and it only names companies, so a scan or two close together share one read.
+    private static readonly long InstalledLife = (long)TimeSpan.FromMinutes(2).TotalMilliseconds;
+    private readonly object installedGate = new();
+    private IReadOnlyList<UninstallEntry>? installed;
+    private long installedAt;
+
+    public IReadOnlyList<UninstallEntry> InstalledPrograms()
+    {
+        lock (installedGate)
+        {
+            if (installed is null || Environment.TickCount64 - installedAt > InstalledLife)
+            {
+                installed = new WindowsInstallSystem().Entries();
+                installedAt = Environment.TickCount64;
+            }
+            return installed;
+        }
+    }
 
     private readonly Dictionary<string, string> packagePublishers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -540,10 +1006,15 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     public string Expand(string text) => Environment.ExpandEnvironmentVariables(text);
     public bool FileExists(string path) { try { return File.Exists(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; } }
 
+    // The PATH is split once and again only if it changes.
+    private (string Path, string[] Folders)? pathFolders;
+
     public string? FindOnPath(string name)
     {
-        var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Append(Environment.SystemDirectory);
-        foreach (var folder in folders)
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        var known = pathFolders;
+        if (known is not { } cached || cached.Path != path) pathFolders = known = (path, [.. path.Split(';', StringSplitOptions.RemoveEmptyEntries), Environment.SystemDirectory]);
+        foreach (var folder in known!.Value.Folders)
         {
             try
             {
@@ -602,21 +1073,127 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     private const uint CacheOnlyUrlRetrieval = 0x1000, RevocationCheckNone = 0x10, RevocationCheckChainExcludeRoot = 0x80;
     private const int Unavailable = 1;
 
+    private const int Revoked = unchecked((int)0x800B010C), CryptRevoked = unchecked((int)0x80092010);
+    private const int RevocationFailure = unchecked((int)0x800B010E), NoRevocationCheck = unchecked((int)0x80092012), RevocationOffline = unchecked((int)0x80092013);
+    private const int NoSignature = unchecked((int)0x800B0100), ProviderUnknown = unchecked((int)0x800B0001), SubjectFormUnknown = unchecked((int)0x800B0003);
+
+    /// <summary>
+    /// Whether a file's signature checks out, and who signed it. One look is enough for most files: it asks for revocation too, using only the lists Windows already holds, since a scan
+    /// must never wait on the network. Only when those lists are not at hand is the file looked at again without them. A file with no signature of its own may still be signed
+    /// through a Windows catalog, which is how Windows' own files and drivers are signed.
+    /// </summary>
     internal static (StartupTrust Trust, string Signer) Verify(string path)
     {
-        var (result, signer) = Check(path, revocation: false);
-        var trust = result switch
+        var (result, signer) = Check(path, revocation: true);
+        if (result is RevocationFailure or NoRevocationCheck or RevocationOffline) (result, signer) = Check(path, revocation: false);
+        return result switch
         {
-            0 => StartupTrust.Verified,
-            Unavailable => StartupTrust.Unknown,
-            unchecked((int)0x800B0100) or unchecked((int)0x800B0001) or unchecked((int)0x800B0003) => StartupTrust.Unsigned,
-            _ => StartupTrust.Invalid
+            0 => (StartupTrust.Verified, signer),
+            Unavailable => (StartupTrust.Unknown, ""),
+            Revoked or CryptRevoked => (StartupTrust.Invalid, ""),
+            NoSignature or ProviderUnknown or SubjectFormUnknown => CatalogTrust(path),
+            _ => (StartupTrust.Invalid, "")
         };
-        // A second look asks whether the certificate was revoked, using only the lists Windows already holds: a scan must never wait on the
-        // network. Only a definite answer counts; a list that is not at hand leaves the file as it was judged above.
-        if (trust == StartupTrust.Verified && Check(path, revocation: true).Result is unchecked((int)0x800B010C) or unchecked((int)0x80092010)) return (StartupTrust.Invalid, "");
-        return (trust, signer);
     }
+
+    // A file's hash looked up in the catalogs Windows has installed. SHA-256 is what current catalogs use; the older default is tried for the rest.
+    private static (StartupTrust Trust, string Signer) CatalogTrust(string path)
+    {
+        foreach (var algorithm in new string?[] { "SHA256", null })
+        {
+            var (found, result, signer) = CatalogCheck(path, algorithm);
+            if (!found) continue;
+            return result == 0 ? (StartupTrust.Verified, signer) : (StartupTrust.Invalid, "");
+        }
+        return (StartupTrust.Unsigned, "");
+    }
+
+    private static (bool Found, int Result, string Signer) CatalogCheck(string path, string? algorithm)
+    {
+        IntPtr admin = IntPtr.Zero, info = IntPtr.Zero, tag = IntPtr.Zero, catalogFile = IntPtr.Zero, member = IntPtr.Zero, hashCopy = IntPtr.Zero, catalog = IntPtr.Zero, data = IntPtr.Zero;
+        var opened = false;
+        try
+        {
+            if (!CryptCATAdminAcquireContext2(out admin, IntPtr.Zero, algorithm, IntPtr.Zero, 0)) return (false, 0, "");
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var file = handle.DangerousGetHandle();
+            uint size = 0;
+            if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, ref size, null, 0) || size is 0 or > 128) return (false, 0, "");
+            var hash = new byte[size];
+            if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, ref size, hash, 0)) return (false, 0, "");
+            var previous = IntPtr.Zero;
+            info = CryptCATAdminEnumCatalogFromHash(admin, hash, size, 0, ref previous);
+            if (info == IntPtr.Zero) return (false, 0, "");
+            var about = new CatalogInfo { Size = (uint)Marshal.SizeOf<CatalogInfo>() };
+            if (!CryptCATCatalogInfoFromContext(info, ref about, 0)) return (false, 0, "");
+
+            tag = Marshal.StringToHGlobalUni(Convert.ToHexString(hash));
+            catalogFile = Marshal.StringToHGlobalUni(about.File);
+            member = Marshal.StringToHGlobalUni(path);
+            hashCopy = Marshal.AllocHGlobal(hash.Length);
+            Marshal.Copy(hash, 0, hashCopy, hash.Length);
+            var request = new WinTrustCatalogInfo { Size = (uint)Marshal.SizeOf<WinTrustCatalogInfo>(), CatalogFile = catalogFile, MemberTag = tag, MemberFile = member, MemberHandle = file, Hash = hashCopy, HashSize = size, Admin = admin };
+            catalog = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustCatalogInfo>());
+            Marshal.StructureToPtr(request, catalog, false);
+            var trust = new WinTrustData
+            {
+                Size = (uint)Marshal.SizeOf<WinTrustData>(), UiChoice = 2, UnionChoice = ChoiceCatalog, File = catalog, StateAction = StateVerify,
+                RevocationChecks = RevokeNone, ProviderFlags = CacheOnlyUrlRetrieval | RevocationCheckNone
+            };
+            data = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustData>());
+            Marshal.StructureToPtr(trust, data, false);
+            var result = WinVerifyTrust(new IntPtr(-1), WintrustActionGenericVerifyV2, data);
+            opened = true;
+            return (true, result, result == 0 ? SignerOf(data) : "");
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException or IOException or UnauthorizedAccessException or ArgumentException) { return (false, 0, ""); }
+        finally
+        {
+            if (opened) CloseState(data);
+            foreach (var pointer in new[] { data, catalog, hashCopy, member, catalogFile, tag }) if (pointer != IntPtr.Zero) Marshal.FreeHGlobal(pointer);
+            try
+            {
+                if (info != IntPtr.Zero) CryptCATAdminReleaseCatalogContext(admin, info, 0);
+                if (admin != IntPtr.Zero) CryptCATAdminReleaseContext(admin, 0);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException) { }
+        }
+    }
+
+    private const uint ChoiceCatalog = 2;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CatalogInfo { public uint Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinTrustCatalogInfo
+    {
+        public uint Size; public uint Version; public IntPtr CatalogFile; public IntPtr MemberTag; public IntPtr MemberFile; public IntPtr MemberHandle;
+        public IntPtr Hash; public uint HashSize; public IntPtr CatalogContext; public IntPtr Admin;
+    }
+
+    [DllImport("wintrust.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptCATAdminAcquireContext2(out IntPtr admin, IntPtr subsystem, string? algorithm, IntPtr policy, uint flags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptCATAdminCalcHashFromFileHandle2(IntPtr admin, IntPtr file, ref uint size, byte[]? hash, uint flags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    private static extern IntPtr CryptCATAdminEnumCatalogFromHash(IntPtr admin, byte[] hash, uint size, uint flags, ref IntPtr previous);
+
+    [DllImport("wintrust.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptCATCatalogInfoFromContext(IntPtr info, ref CatalogInfo about, uint flags);
+
+    [DllImport("wintrust.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptCATAdminReleaseCatalogContext(IntPtr admin, IntPtr info, uint flags);
+
+    [DllImport("wintrust.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptCATAdminReleaseContext(IntPtr admin, uint flags);
 
     private static (int Result, string Signer) Check(string path, bool revocation)
     {
@@ -820,10 +1397,15 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     private static RegistryKey Hive(StartupScope scope) => RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
 
-    private static string RunKeyPath(string source, string name)
+    // The registry key and the value name an item lives under. RunOnceEx items are named "subkey\value" and live one level down; every other name must be a plain value name.
+    private static (string Key, string Value) RunTarget(StartupScope scope, string source, string name)
     {
-        if (StartupLocations.PathFor(source) is not { } path || BadName(name)) throw new InvalidOperationException("That startup item cannot be changed.");
-        return path;
+        if (StartupLocations.PathFor(source) is not { } path || !StartupLocations.Exists(source, scope)) throw new InvalidOperationException("That startup item cannot be changed.");
+        if (!StartupLocations.IsRunOnceEx(source))
+            return BadName(name) ? throw new InvalidOperationException("That startup item cannot be changed.") : (path, name);
+        // The split refuses anything that could point outside the RunOnceEx key (\"..\", more levels, control characters) and the Title and Flags values that describe a group.
+        if (StartupLocations.SplitRunOnceEx(name) is not { } parts || BadName(parts.SubKey) || BadName(parts.Value)) throw new InvalidOperationException("That startup item cannot be changed.");
+        return ($@"{path}\{parts.SubKey}", parts.Value);
     }
 
     private static void ForgetApproved(RegistryKey root, string subKey, string name)
@@ -834,13 +1416,13 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     public void RemoveRun(StartupScope scope, string source, string name)
     {
-        var path = RunKeyPath(source, name);
+        var (path, value) = RunTarget(scope, source, name);
         try
         {
             using var root = Hive(scope);
             using var key = root.OpenSubKey(path, writable: true);
-            if (key?.GetValue(name) is null) throw new InvalidOperationException("That startup item was not found.");
-            key.DeleteValue(name);
+            if (key?.GetValue(value) is null) throw new InvalidOperationException("That startup item was not found.");
+            key.DeleteValue(value);
             // A leftover on/off record would otherwise decide the fate of a different program that later uses the same name.
             if (StartupLocations.ApprovedKey(source) is { } approved) ForgetApproved(root, approved, name);
         }
@@ -849,13 +1431,13 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     public void RestoreRun(StartupScope scope, string source, string name, string command, bool expandable)
     {
-        var path = RunKeyPath(source, name);
+        var (path, value) = RunTarget(scope, source, name);
         if (command.Length == 0 || command.Length > 8192 || command.Any(char.IsControl)) throw new InvalidOperationException("That startup item cannot be put back.");
         try
         {
             using var root = Hive(scope);
             using var key = root.CreateSubKey(path, writable: true);
-            key.SetValue(name, command, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+            key.SetValue(value, command, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
         }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
@@ -963,9 +1545,15 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
     public void SetStoreTask(string family, string taskId, bool enabled)
     {
         if (family.Length == 0 || taskId.Length == 0 || family.IndexOfAny(['\\', '/']) >= 0 || taskId.IndexOfAny(['\\', '/']) >= 0) throw new InvalidOperationException("That app's startup task cannot be changed.");
-        using var key = Registry.CurrentUser.OpenSubKey($@"{WindowsStartupSystem.StoreRoot}\{family}\{taskId}", writable: true) ?? throw new InvalidOperationException("That app's startup task was not found.");
-        if (key.GetValue("State") is not int) throw new InvalidOperationException("That app's startup task was not found.");
-        key.SetValue("State", enabled ? 2 : 1, RegistryValueKind.DWord);
+        var path = $@"{WindowsStartupSystem.StoreRoot}\{family}\{taskId}";
+        // A task nobody has switched yet has no record of its own. It may be given one, but only for an app this person has installed.
+        var existing = Registry.CurrentUser.OpenSubKey(path, writable: true);
+        if (existing is not null && existing.GetValue("State") is not int) { existing.Dispose(); existing = null; }
+        using var key = existing
+            ?? (WindowsStartupSystem.IsRegisteredFamily(family) ? Registry.CurrentUser.CreateSubKey(path, writable: true) : null)
+            ?? throw new InvalidOperationException("That app's startup task was not found.");
+        // Windows 11 marks a task the person has switched on themselves, and Settings and Task Manager both read it.
+        if (enabled) key.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord);
         // Windows itself writes this as a 64-bit number of Unix seconds (a 32-bit value is what an older TidyWindow left behind).
         if (!enabled) key.SetValue("LastDisabledTime", now().ToUnixTimeSeconds(), RegistryValueKind.QWord);
     }

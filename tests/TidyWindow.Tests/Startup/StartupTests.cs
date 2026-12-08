@@ -3,6 +3,12 @@ using Xunit;
 
 namespace TidyWindow.Next.Tests;
 
+/// <summary>A scan reads its sources side by side, so the record of what was read has to take several writers.</summary>
+internal sealed class ReadLog : List<string>
+{
+    public new void Add(string item) { lock (this) base.Add(item); }
+}
+
 internal sealed class FakeStartupPc : IStartupSystem, IStartupWriter
 {
     public StartupPlaces Places { get; } = new(@"C:\Windows", @"C:\Users\me", [@"C:\Users\me\AppData\Local\Temp", @"C:\Users\me\Downloads"]);
@@ -19,14 +25,24 @@ internal sealed class FakeStartupPc : IStartupSystem, IStartupWriter
     public List<string> Writes = [];
     public bool DenyWrites;
     /// <summary>Every place and file the scan looked at, so a test can tell what a scan of one item left alone.</summary>
-    public List<string> Reads = [];
+    public ReadLog Reads = new();
 
     // What was read, so a test can tell a read of one item from a read of everything.
     public int FolderReads, TaskReads, StoreReads, RunningReads, OneFolderReads, OneTaskReads, OneStoreReads, OneRunningChecks;
     public List<string> Warmed = [];
 
     public IReadOnlyList<RunValue> RunValues() { Reads.Add("runs"); return Runs; }
-    public byte[]? Approved(StartupScope scope, string subKey, string name) => ApprovedState.GetValueOrDefault($"{scope}|{subKey}|{name}");
+    public int ApprovedReads, BatchReads;
+    /// <summary>When set, a scan can ask for a whole key's records at once, the way a real PC answers.</summary>
+    public bool BatchApproved;
+    public byte[]? Approved(StartupScope scope, string subKey, string name) { Interlocked.Increment(ref ApprovedReads); return ApprovedState.GetValueOrDefault($"{scope}|{subKey}|{name}"); }
+    public IReadOnlyDictionary<string, byte[]>? ApprovedAll(StartupScope scope, string subKey)
+    {
+        if (!BatchApproved) return null;
+        Interlocked.Increment(ref BatchReads);
+        var prefix = $"{scope}|{subKey}|";
+        return ApprovedState.Where(x => x.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToDictionary(x => x.Key[prefix.Length..], x => x.Value, StringComparer.OrdinalIgnoreCase);
+    }
     public IReadOnlyList<FolderItem> FolderItems() { Reads.Add("folder"); FolderReads++; return Folder; }
     public (IReadOnlyList<ScheduledStartup>, int) Tasks() { Reads.Add("tasks"); TaskReads++; return (TaskList, OwnedTasks); }
     public IReadOnlyList<ServiceFacts> Services() { Reads.Add("services"); return ServiceList; }
@@ -88,7 +104,7 @@ internal sealed class FakeStartupPc : IStartupSystem, IStartupWriter
     public void RestoreRun(StartupScope scope, string source, string name, string command, bool expandable)
     {
         Guard(); Writes.Add($"restore-run {scope} {source} {name} {expandable}");
-        Runs.Add(new(scope, source is "Run32" or "RunOnce32", name, command, source, expandable));
+        Runs.Add(new(scope, StartupLocations.IsWow64(source), name, command, source, expandable));
     }
     public byte[] RemoveFolderItem(StartupScope scope, string fileName)
     {
