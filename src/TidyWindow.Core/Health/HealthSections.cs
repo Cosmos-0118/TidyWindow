@@ -12,7 +12,7 @@ public sealed record HealthFact(string Label, string Value)
 {
     private static readonly HashSet<string> CodeLabels = new(StringComparer.Ordinal)
     {
-        "Build", "Computer name", "BIOS version", "IPv4", "Gateway", "Driver version", "Firmware", "Part number", "IPv4 address", "IPv6 address", "Default gateway", "DNS servers", "MAC address"
+        "Build", "Computer name", "BIOS version", "IPv4", "Gateway", "Driver version", "Firmware", "Part number", "IPv4 address", "IPv6 address", "Default gateway", "DNS servers", "MAC address", "Serial number", "Microcode"
     };
 
     /// <summary>A value people copy or compare character by character (a build, an address, a version), shown in a monospace face.</summary>
@@ -38,6 +38,9 @@ public sealed record HealthSection(HealthSectionId Id, string Title, HealthTone 
 
     /// <summary>A plain sentence under the big number, for a card with no numbers to show (not read, offline). "" for none.</summary>
     public string MetricNote { get; init; } = "";
+
+    /// <summary>The line under the card's name in the list when it has something live to say ("32 GB DDR5 · 14.4 GB in use (45%)"). "" to show the big number instead.</summary>
+    public string ListLine { get; init; } = "";
 
     /// <summary>Up to three small label-and-value columns under the big number: "In use" 14.4 GB (46%), "Speed" 4800 MT/s, "Slots" 2 of 4.</summary>
     public IReadOnlyList<HealthFact> Stats { get; init; } = [];
@@ -85,13 +88,47 @@ public static class HealthSections
     /// <summary>All the cards but the battery, in the order they are shown.</summary>
     public static IReadOnlyList<HealthSection> Build(SystemSnapshot snapshot) =>
     [
-        snapshot.System.Value is { } system ? System(system) : Unavailable(HealthSectionId.System, snapshot.System.Error),
-        snapshot.Cpu.Value is { } cpu ? Processor(cpu) : Unavailable(HealthSectionId.Processor, snapshot.Cpu.Error),
-        snapshot.Memory.Value is { } memory ? Memory(memory) : Unavailable(HealthSectionId.Memory, snapshot.Memory.Error),
-        snapshot.Graphics.Value is { } graphics ? Graphics(graphics) : Unavailable(HealthSectionId.Graphics, snapshot.Graphics.Error),
-        snapshot.Storage.Value is { } storage ? Storage(storage) : Unavailable(HealthSectionId.Storage, snapshot.Storage.Error),
-        snapshot.Network.Value is { } network ? Network(network) : Unavailable(HealthSectionId.Network, snapshot.Network.Error)
+        Build(snapshot, HealthSectionId.System), Build(snapshot, HealthSectionId.Processor), Build(snapshot, HealthSectionId.Memory),
+        Build(snapshot, HealthSectionId.Graphics), Build(snapshot, HealthSectionId.Storage), Build(snapshot, HealthSectionId.Network)
     ];
+
+    /// <summary>One card, for a live update that has changed one part and has no reason to build the others.</summary>
+    public static HealthSection Build(SystemSnapshot snapshot, HealthSectionId id) => id switch
+    {
+        HealthSectionId.System => snapshot.System.Value is { } system ? System(system) : Unavailable(id, snapshot.System.Error),
+        HealthSectionId.Processor => snapshot.Cpu.Value is { } cpu ? Processor(cpu) : Unavailable(id, snapshot.Cpu.Error),
+        HealthSectionId.Memory => snapshot.Memory.Value is { } memory ? Memory(memory) : Unavailable(id, snapshot.Memory.Error),
+        HealthSectionId.Graphics => snapshot.Graphics.Value is { } graphics ? Graphics(graphics) : Unavailable(id, snapshot.Graphics.Error),
+        HealthSectionId.Storage => snapshot.Storage.Value is { } storage ? Storage(storage) : Unavailable(id, snapshot.Storage.Error),
+        HealthSectionId.Network => snapshot.Network.Value is { } network ? Network(network) : Unavailable(id, snapshot.Network.Error),
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "The battery has its own check.")
+    };
+
+    /// <summary>Whether two cards would look the same: the same words, numbers, bars and facts. Lets a live update leave a card alone when nothing on it moved.</summary>
+    public static bool SameContent(HealthSection a, HealthSection b)
+    {
+        if (a.Id != b.Id || a.Title != b.Title || a.Tone != b.Tone || a.Status != b.Status || a.Summary != b.Summary || a.BarPercent != b.BarPercent || a.BarLabel != b.BarLabel
+            || a.Headline != b.Headline || a.Subline != b.Subline || a.Note != b.Note || a.Metric != b.Metric || a.MetricNote != b.MetricNote || a.ListLine != b.ListLine) return false;
+        if (!SameFacts(a.Stats, b.Stats) || a.Groups.Count != b.Groups.Count) return false;
+        for (var i = 0; i < a.Groups.Count; i++)
+        {
+            var x = a.Groups[i];
+            var y = b.Groups[i];
+            if (x.Title != y.Title || x.BarPercent != y.BarPercent || x.BarLabel != y.BarLabel || !SameFacts(x.Facts, y.Facts)) return false;
+        }
+        return true;
+    }
+
+    private static bool SameFacts(IReadOnlyList<HealthFact> a, IReadOnlyList<HealthFact> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++) if (a[i].Label != b[i].Label || a[i].Value != b[i].Value) return false;
+        return true;
+    }
+
+    /// <summary>Whether two headers would look the same. The cards in them (processor, memory, graphics, storage) do not move, so only the words that can are compared.</summary>
+    public static bool SameContent(PcSummary? a, PcSummary? b) =>
+        ReferenceEquals(a, b) || a is not null && b is not null && a.UptimeText == b.UptimeText && a.DeviceName == b.DeviceName && a.OsLine == b.OsLine && SameFacts(a.About, b.About);
 
     // ---- Facts ----
 
@@ -132,8 +169,13 @@ public static class HealthSections
         Add(windows, "Version", s.DisplayVersion);
         Add(windows, "Build", s.Build > 0 ? $"{s.Build}" + (s.Revision > 0 ? $".{s.Revision}" : "") : "");
         Add(windows, "Architecture", s.Architecture);
+        Add(windows, "Installed", s.InstalledOn);
+        Add(windows, "Activation", s.ActivationText);
         Add(windows, "Computer name", s.ComputerName);
         Add(windows, "Uptime", HealthFormat.Uptime(s.Uptime));
+        if (s.RestartPending) Add(windows, "Restart pending", "Yes (Windows Update)");
+        Add(windows, "Fast Startup", s.FastStartup switch { true => "On", false => "Off", null => "" });
+        Add(windows, "Power plan", s.PowerPlan);
 
         var hardware = new List<HealthFact>();
         Add(hardware, "Manufacturer", s.Manufacturer);
@@ -141,6 +183,7 @@ public static class HealthSections
         Add(hardware, "Product family", s.Family);
         Add(hardware, "Motherboard", SystemSummary.ModelName(s.BoardManufacturer, s.BoardProduct));
         Add(hardware, "Chassis", s.Chassis);
+        Add(hardware, "Serial number", s.SerialNumber);
 
         var firmware = new List<HealthFact>();
         Add(firmware, "BIOS vendor", s.BiosVendor);
@@ -149,6 +192,8 @@ public static class HealthSections
         Add(firmware, "Boot mode", s.BootMode, true);
 
         var security = new List<HealthFact> { new("Secure Boot", s.SecureBootText), new("TPM", s.TpmText) };
+        Add(security, "Memory integrity", s.MemoryIntegrity switch { true => "On", false => "Off", null => "" });
+        if (s.TestSigning) Add(security, "Test signing", "On");
 
         var groups = new List<HealthFactGroup> { Group("Windows", windows) };
         if (hardware.Count > 0) groups.Add(Group("This PC", hardware));
@@ -157,7 +202,8 @@ public static class HealthSections
 
         var os = HealthFormat.Join(s.ProductName, s.DisplayVersion, s.Build > 0 ? $"Build {s.Build}" : "");
         return new(HealthSectionId.System, TitleOf(HealthSectionId.System), tone, status,
-            HealthFormat.Join(os, s.DeviceName), null, "", headline, subline, groups, "")
+            HealthFormat.Join(os, s.DeviceName), null, "", headline, subline, groups,
+            s.FastStartup == true ? "Fast Startup is on, so Shut down saves part of Windows to disk and the uptime above keeps counting. Only Restart starts Windows from scratch and resets it." : "")
         {
             Metric = s.ProductName.Length > 0 ? s.ProductName : "Windows",
             Stats =
@@ -177,6 +223,8 @@ public static class HealthSections
         var cores = t.Cores == 0 ? "" : t.IsHybrid ? $"{t.Cores} ({t.PerformanceCores} performance + {t.EfficiencyCores} efficiency)" : t.Cores.ToString(CultureInfo.InvariantCulture);
         var facts = new List<HealthFact>();
         Add(facts, "Model", c.Name, true);
+        // Only a processor that has been sampled twice has a usage to say; before that nothing is shown, never a made-up 0%.
+        if (c.UsagePercent is { } usage) facts.Add(new("Utilization", $"{usage}%"));
         Add(facts, "Vendor", c.Vendor);
         Add(facts, "Architecture", c.Architecture);
         Add(facts, "Physical cores", cores);
@@ -187,15 +235,19 @@ public static class HealthSections
         Add(facts, "L2 cache", t.L2Bytes > 0 ? HealthFormat.Bytes(t.L2Bytes) : "");
         Add(facts, "L3 cache", t.L3Bytes > 0 ? HealthFormat.Bytes(t.L3Bytes) : "");
         Add(facts, "Socket", c.Socket);
+        Add(facts, "Sockets", t.Packages > 1 ? t.Packages.ToString(CultureInfo.InvariantCulture) : "");
         Add(facts, "Virtualization", c.Virtualization switch { true => "On in the firmware", false => "Off or not supported", null => "" }, true);
+        Add(facts, "Instruction sets", string.Join(", ", c.InstructionSets));
+        Add(facts, "Microcode", c.Microcode);
 
         var subline = HealthFormat.Join(c.CoreSummary, HealthFormat.Clock(c.BaseMhz) is { Length: > 0 } clock ? "Base clock " + clock : "");
         return new(HealthSectionId.Processor, TitleOf(HealthSectionId.Processor), HealthTone.Neutral, "Info",
             HealthFormat.Join(c.ShortName, c.CoreSummary, HealthFormat.Clock(c.BaseMhz)), null, "", c.ShortName, subline.Length > 0 ? subline : "The processor did not report its cores.",
-            [Group("Processor", facts)],
+            [Group("Processor", facts, c.UsagePercent, c.UsagePercent is { } shown ? $"{shown}% in use" : "")],
             "Cache sizes are totals across all cores, the way Task Manager counts them. The base clock is the processor's rated speed; it runs faster than that when it can.")
         {
             Metric = c.ShortName.Length > 0 ? c.ShortName : "Not reported",
+            ListLine = c.UsagePercent is { } now ? HealthFormat.Join(c.ShortName, $"{now}% in use") : "",
             Stats = StatsOf(
                 ("Cores", t.Cores == 0 ? "" : t.IsHybrid ? $"{t.Cores} ({t.PerformanceCores}P + {t.EfficiencyCores}E)" : $"{t.Cores}"),
                 ("Threads", t.Threads > 0 ? $"{t.Threads}" : ""),
@@ -214,10 +266,19 @@ public static class HealthSections
         var facts = new List<HealthFact>();
         Add(facts, "Installed", m.InstalledBytes > 0 ? HealthFormat.Bytes(m.InstalledBytes) : "", true);
         Add(facts, "Usable by Windows", m.UsableBytes > 0 ? HealthFormat.Bytes(m.UsableBytes) : "");
+        // Under 64 MB is rounding between how the firmware and Windows count, not memory a person lost.
+        Add(facts, "Hardware reserved", m.HardwareReservedBytes >= 64UL * 1024 * 1024 ? HealthFormat.Bytes(m.HardwareReservedBytes) : "");
         Add(facts, "In use", m.UsableBytes > 0 ? $"{HealthFormat.Bytes(m.UsedBytes)} ({m.LoadPercent}%)" : "");
         Add(facts, "Available", m.UsableBytes > 0 ? HealthFormat.Bytes(m.AvailableBytes) : "");
+        if (m.CommitTotalBytes > 0)
+        {
+            Add(facts, "Committed", $"{HealthFormat.Bytes(m.CommitUsedBytes)} of {HealthFormat.Bytes(m.CommitTotalBytes)}");
+            Add(facts, "Page file", m.PageFileBytes > 0 ? HealthFormat.Bytes(m.PageFileBytes) : "");
+        }
         Add(facts, "Type", m.Type);
-        Add(facts, "Configured speed", m.ConfiguredMts > 0 ? $"{m.ConfiguredMts} MT/s" : "");
+        Add(facts, "Configured speed", m.ConfiguredMts <= 0 ? "" : m.IsBelowRatedSpeed ? $"{m.ConfiguredMts} MT/s (rated {m.RatedMts} MT/s — XMP/EXPO may be off)" : $"{m.ConfiguredMts} MT/s");
+        Add(facts, "Max supported", m.MaxSupportedBytes > 0 && m.MaxSupportedBytes >= m.InstalledBytes ? HealthFormat.Bytes(m.MaxSupportedBytes) : "");
+        Add(facts, "Error correction", m.ErrorCorrection);
         Add(facts, "Slots used", m.SlotsText);
 
         var groups = new List<HealthFactGroup> { Group("Memory", facts, m.UsableBytes > 0 ? m.LoadPercent : null, barLabel) };
@@ -230,6 +291,7 @@ public static class HealthSections
             Add(module, "Type", x.Type);
             var speed = x.ConfiguredMts > 0 ? $"{x.ConfiguredMts} MT/s" + (x.SpeedMts > x.ConfiguredMts ? $" (rated {x.SpeedMts} MT/s)" : "") : x.SpeedMts > 0 ? $"{x.SpeedMts} MT/s" : "";
             Add(module, "Speed", speed);
+            Add(module, "Voltage", x.VoltageMillivolts is > 0 and < 5000 ? (x.VoltageMillivolts / 1000.0).ToString("0.##", CultureInfo.InvariantCulture) + " V" : "");
             Add(module, "Form factor", x.FormFactor);
             Add(module, "Manufacturer", x.Manufacturer);
             Add(module, "Part number", x.PartNumber);
@@ -245,6 +307,7 @@ public static class HealthSections
             "Windows can use a little less than is fitted, because some is reserved for hardware. Usage is a snapshot of this moment.")
         {
             Metric = first.Length > 0 ? first : "Not reported",
+            ListLine = m.UsableBytes > 0 ? HealthFormat.Join(first, $"{HealthFormat.Bytes(m.UsedBytes)} in use ({m.LoadPercent}%)") : "",
             Stats = StatsOf(
                 ("In use", m.UsableBytes > 0 ? $"{HealthFormat.Bytes(m.UsedBytes)} ({m.LoadPercent}%)" : ""),
                 ("Speed", m.ConfiguredMts > 0 ? $"{m.ConfiguredMts} MT/s" : ""),
@@ -272,8 +335,10 @@ public static class HealthSections
             Add(facts, "Video memory", x.DedicatedBytes >= GpuInfo.MinimumDedicated ? HealthFormat.Bytes(x.DedicatedBytes) : "");
             Add(facts, "Shared memory", x.SharedBytes > 0 ? HealthFormat.Bytes(x.SharedBytes) : "");
             Add(facts, "Driver version", x.DriverVersion);
+            Add(facts, "Driver model", x.DriverModel);
             Add(facts, "Driver date", x.DriverDate);
             Add(facts, "Driver provider", x.DriverProvider);
+            if (ReferenceEquals(x, primary)) Add(facts, "GPU scheduling", g.HardwareScheduling switch { true => "On", false => "Off", null => "" });
             groups.Add(Group(g.Gpus.Count > 1 ? $"Graphics {i + 1}" : "Graphics", facts));
         }
         for (var i = 0; i < g.Displays.Count; i++)
@@ -282,9 +347,15 @@ public static class HealthSections
             var facts = new List<HealthFact>();
             Add(facts, "Monitor", x.Name, true);
             Add(facts, "Resolution", HealthFormat.Resolution(x.Width, x.Height));
-            Add(facts, "Refresh rate", HealthFormat.RefreshRate(x.RefreshHertz));
+            var refresh = HealthFormat.RefreshRate(x.RefreshHertz);
+            // A screen on 60 Hz that can do much more is the usual "why does it feel slow" setting, so it is worth a word.
+            if (x.RefreshHertz > 0 && x.MaxRefreshHertz >= x.RefreshHertz + 10) refresh += $" (supports up to {HealthFormat.RefreshRate(x.MaxRefreshHertz)})";
+            Add(facts, "Refresh rate", refresh);
+            Add(facts, "HDR", x.HdrStatus);
+            Add(facts, "Color depth", x.BitsPerChannel > 0 ? $"{x.BitsPerChannel}-bit" : "");
+            Add(facts, "Scale", x.ScalePercent > 0 ? $"{x.ScalePercent}%" : "");
             Add(facts, "Connection", x.Connection);
-            groups.Add(Group(g.Displays.Count > 1 ? $"Display {i + 1}" : "Display", facts));
+            groups.Add(Group(g.Displays.Count > 1 ? $"Display {i + 1}" + (x.IsPrimary ? " (Primary)" : "") : "Display", facts));
         }
 
         var screen = g.Displays.FirstOrDefault();
@@ -330,6 +401,7 @@ public static class HealthSections
             Add(facts, "Used", HealthFormat.Bytes(v.UsedBytes));
             Add(facts, "Total", HealthFormat.Bytes(v.TotalBytes));
             Add(facts, "File system", v.FileSystem);
+            Add(facts, "Encryption", v.EncryptionText);
             if (v.IsLowOnSpace) facts.Add(new("Space", "Low space"));
             groups.Add(Group(HealthFormat.Join(v.Letter, v.Label), facts, v.UsedPercent, $"{HealthFormat.Bytes(v.UsedBytes)} of {HealthFormat.Bytes(v.TotalBytes)} used"));
         }
@@ -364,9 +436,10 @@ public static class HealthSections
         Add(facts, "Type", d.Kind);
         Add(facts, "Interface", d.Interface);
         Add(facts, "Capacity", d.SizeBytes > 0 ? HealthFormat.DriveSize(d.SizeBytes) : "");
+        Add(facts, "Serial number", d.SerialNumber);
         Add(facts, "Firmware", d.Firmware);
         Add(facts, "TRIM", d.TrimEnabled switch { true => "On", false => "Off", null => "" });
-        Add(facts, "Temperature", d.Temperature is { } c ? $"{c} °C" : "");
+        Add(facts, "Temperature", d.Temperature is { } c ? $"{c} °C" + (d.WarningTemperatureCelsius is { } warn && c >= warn ? $" (at warning threshold {warn} °C)" : "") : "");
         if (d.Health is { } h)
         {
             Add(facts, "Life remaining", $"{h.LifeRemaining}%" + (h.PercentageUsed > 100 ? " (rated life is used up)" : ""));
@@ -401,11 +474,24 @@ public static class HealthSections
             Add(facts, "Hardware", a.Description);
             Add(facts, "Type", a.Kind);
             Add(facts, "Link speed", a.Speed);
+            // Live speeds are there only while the connection's details are open and have been measured.
+            if (a.DownloadBitsPerSecond is { } download) Add(facts, "Download", HealthFormat.Throughput(download));
+            if (a.UploadBitsPerSecond is { } upload) Add(facts, "Upload", HealthFormat.Throughput(upload));
             Add(facts, "IPv4 address", string.Join(", ", a.IPv4));
             Add(facts, "IPv6 address", string.Join(", ", a.IPv6));
             Add(facts, "Default gateway", string.Join(", ", a.Gateways));
             Add(facts, "DNS servers", string.Join(", ", a.Dns));
+            Add(facts, "IP assignment", a.IpAssignment);
             Add(facts, "MAC address", a.Mac);
+            if (a.Wifi is { } wifi)
+            {
+                Add(facts, "Wi-Fi network", wifi.Ssid);
+                Add(facts, "Signal", wifi.SignalText);
+                Add(facts, "Wi-Fi standard", wifi.Standard);
+                Add(facts, "Band", wifi.BandText);
+                Add(facts, "Security", wifi.Security);
+            }
+            if (ReferenceEquals(a, primary) && n.ActiveVpns.Count > 0) Add(facts, "Active VPN", string.Join(", ", n.ActiveVpns));
             groups.Add(Group(n.Adapters.Count > 1 ? a.Name : "", facts));
         }
         return new(HealthSectionId.Network, TitleOf(HealthSectionId.Network), HealthTone.Good, "Connected", HealthFormat.Join(primary.Line, others), null, "",
@@ -514,6 +600,11 @@ public static class HealthSections
             Add(facts, "Cycle count", r.CycleCount is { } cycles ? cycles.ToString("N0", CultureInfo.InvariantCulture) : "");
             Add(facts, "Chemistry", r.Chemistry);
             Add(facts, "Manufacturer", r.Manufacturer);
+            Add(facts, "Manufactured", r.ManufactureDate);
+            Add(facts, "Status", r.PowerStateText);
+            Add(facts, "Charge", r.ChargePercent is { } charge ? $"{HealthFormat.Whole(charge)}%" : "");
+            Add(facts, "Power", r.PowerRateText);
+            Add(facts, "Voltage", r.VoltageText);
             groups.Add(Group(readings.Count > 1 ? $"Battery {i + 1}" : "", facts));
         }
         var percent = combined is { } c ? $"{HealthFormat.Whole(c)}% of its original capacity" : "Health unknown";

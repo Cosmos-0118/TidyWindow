@@ -81,6 +81,15 @@ public static partial class HealthFormat
         return Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero).ToString("0", Inv) + " Kbps";
     }
 
+    /// <summary>How fast data is moving now: "14.2 Mbps", "480 Kbps", "1.25 Gbps", or "Idle" below 1 Kbps. Link speeds say "866 Mbps"; this keeps a decimal, because it moves.</summary>
+    public static string Throughput(double bitsPerSecond)
+    {
+        if (double.IsNaN(bitsPerSecond) || bitsPerSecond < 1000) return "Idle";
+        if (bitsPerSecond >= 1e9) return Math.Round(bitsPerSecond / 1e9, 2, MidpointRounding.AwayFromZero).ToString("0.##", Inv) + " Gbps";
+        if (bitsPerSecond >= 999_500) return Math.Round(bitsPerSecond / 1e6, 1, MidpointRounding.AwayFromZero).ToString("0.0", Inv) + " Mbps";
+        return Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero).ToString("0", Inv) + " Kbps";
+    }
+
     /// <summary>A refresh rate in whole hertz: 59.94 reads as 60 Hz, as in Windows' own display settings.</summary>
     public static string RefreshRate(double hertz) => hertz <= 0 ? "" : Math.Round(hertz, MidpointRounding.AwayFromZero).ToString("0", Inv) + " Hz";
 

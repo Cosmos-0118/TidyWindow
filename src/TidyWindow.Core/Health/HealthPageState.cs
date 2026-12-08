@@ -3,14 +3,18 @@ namespace TidyWindow.Next.Core;
 public enum HealthLoad { NotLoaded, Loading, Loaded }
 
 /// <summary>
-/// What the Health page is doing, without any window in it: nothing read yet, reading, or read; which card's details are open. The page reads only when
-/// asked (first time the tab opens, Refresh), never on a timer, and a part that fails to read shows as unavailable instead of failing the page.
+/// What the Health page is doing, without any window in it: nothing read yet, reading, or read; which card's details are open. The page reads everything only
+/// when asked (first time the tab opens, Refresh), and a part that fails to read shows as unavailable instead of failing the page. Between those reads, the numbers
+/// that move can be patched in with <see cref="ApplyLive"/>; that never reads the PC itself and never touches a card that did not change.
 /// </summary>
 public sealed class HealthPageState(ISystemInfoReader reader, Func<DateTime>? now = null)
 {
     private readonly Func<DateTime> clock = now ?? (() => DateTime.Now);
 
     public event Action? Changed;
+
+    /// <summary>Raised after <see cref="ApplyLive"/> changed something that shows. The window redraws only the values that moved; nothing else about the page changed.</summary>
+    public event Action? LiveChanged;
 
     public HealthLoad Load { get; private set; } = HealthLoad.NotLoaded;
     public SystemSnapshot? Snapshot { get; private set; }
@@ -72,6 +76,7 @@ public sealed class HealthPageState(ISystemInfoReader reader, Func<DateTime>? no
     public bool OpenSection(HealthSectionId id, bool available = true)
     {
         if (!available || (id != HealthSectionId.Battery && Load != HealthLoad.Loaded)) return false;
+        LeaveOpen(id);
         Open = id;
         Changed?.Invoke();
         return true;
@@ -81,9 +86,73 @@ public sealed class HealthPageState(ISystemInfoReader reader, Func<DateTime>? no
     public void Back()
     {
         if (Open is null) return;
+        LeaveOpen(null);
         Open = null;
         Changed?.Invoke();
     }
+
+    /// <summary>The connection's speeds are measured only while its details are open, so they are taken off when the details close: a speed from minutes ago is not a speed.</summary>
+    private void LeaveOpen(HealthSectionId? next)
+    {
+        if (Open != HealthSectionId.Network || next == HealthSectionId.Network || Snapshot is not { } snapshot) return;
+        var cleared = snapshot.WithoutNetworkThroughput();
+        if (ReferenceEquals(cleared, snapshot)) return;
+        Snapshot = cleared;
+        Replace(HealthSectionId.Network);
+    }
+
+    private void Replace(HealthSectionId id)
+    {
+        if (Snapshot is not { } snapshot) return;
+        var sections = Sections.ToList();
+        var index = sections.FindIndex(x => x.Id == id);
+        if (index >= 0) { sections[index] = HealthSections.Build(snapshot, id); Sections = sections; }
+    }
+
+    /// <summary>
+    /// Puts live numbers into what was read: <paramref name="patch"/> changes the snapshot (see <see cref="HealthLive"/>), only the cards whose part changed are built
+    /// again, and <see cref="LiveChanged"/> is raised only when something that shows is different. Ignored before the first read and while a read is running, so a live
+    /// number never lands on top of a refresh. <see cref="SystemSnapshot.TakenAt"/> stays the time of the last full read. True when something showed a change.
+    /// </summary>
+    public bool ApplyLive(Func<SystemSnapshot, SystemSnapshot> patch)
+    {
+        if (Snapshot is not { } before || Load != HealthLoad.Loaded) return false;
+        var after = patch(before);
+        if (ReferenceEquals(after, before)) return false;
+
+        var sections = Sections.ToList();
+        var changed = false;
+        foreach (var id in Enum.GetValues<HealthSectionId>())
+        {
+            if (id == HealthSectionId.Battery || !PartChanged(before, after, id)) continue;
+            var index = sections.FindIndex(x => x.Id == id);
+            if (index < 0) continue;
+            var next = HealthSections.Build(after, id);
+            if (HealthSections.SameContent(sections[index], next)) continue;
+            sections[index] = next;
+            changed = true;
+        }
+        // The header carries the uptime, so it is rebuilt only when the system part moved.
+        var summary = !ReferenceEquals(before.System, after.System) ? HealthSections.Summary(after) : Summary;
+        if (!HealthSections.SameContent(Summary, summary)) { Summary = summary; changed = true; }
+
+        Snapshot = after;
+        if (!changed) return false;
+        Sections = sections;
+        LiveChanged?.Invoke();
+        return true;
+    }
+
+    private static bool PartChanged(SystemSnapshot a, SystemSnapshot b, HealthSectionId id) => id switch
+    {
+        HealthSectionId.System => !ReferenceEquals(a.System, b.System),
+        HealthSectionId.Processor => !ReferenceEquals(a.Cpu, b.Cpu),
+        HealthSectionId.Memory => !ReferenceEquals(a.Memory, b.Memory),
+        HealthSectionId.Graphics => !ReferenceEquals(a.Graphics, b.Graphics),
+        HealthSectionId.Storage => !ReferenceEquals(a.Storage, b.Storage),
+        HealthSectionId.Network => !ReferenceEquals(a.Network, b.Network),
+        _ => false
+    };
 
     /// <summary>The Copy specs text. Null when nothing has been read yet.</summary>
     public string? CopyText(IReadOnlyList<BatteryReading>? batteries) => Snapshot is { } snapshot ? SystemSummaryFormatter.Report(snapshot, batteries) : null;

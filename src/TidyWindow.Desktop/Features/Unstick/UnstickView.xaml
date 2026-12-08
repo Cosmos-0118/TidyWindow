@@ -28,17 +28,17 @@
         <!-- Only while searching: which tab this result comes from. -->
         <Border Visibility="{Binding GroupVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,1" VerticalAlignment="Center" ToolTipService.ToolTip="The tab this action is on"><TextBlock Text="{Binding GroupText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
         <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: asks for administrator permission the first time" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-        <Border Visibility="{Binding HintVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Whether the programs this closes are running right now">
-         <TextBlock Text="{Binding Hint}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
-        </Border>
+        <!-- Whether the programs this closes are running right now: a green pulse when they are, a quiet minus when not. The words are the tooltip. -->
+        <Grid Visibility="{Binding ActiveVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="Output" /></Viewbox></Grid>
+        <Grid Visibility="{Binding IdleVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="CircleMinus" /></Viewbox></Grid>
        </StackPanel>
 
        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
         <Button Click="RunClick" IsEnabled="{Binding CanRun}" Padding="14,7" MinWidth="96" AutomationProperties.Name="{Binding AutomationName}">
-         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock Text="{Binding ButtonText}" FontSize="12" /></StackPanel>
+         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><Viewbox Width="13" Height="13" VerticalAlignment="Center" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource TextFillColorPrimaryBrush}" local:FixIcon.Kind="Play" /></Viewbox><TextBlock Text="{Binding ButtonText}" FontSize="12" /></StackPanel>
         </Button>
         <Button Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="What it does">
-         <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+         <Viewbox Width="13" Height="13" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="2.2" local:FixIcon.Kind="{Binding Chevron}" /></Viewbox>
         </Button>
        </StackPanel>
       </Grid>
