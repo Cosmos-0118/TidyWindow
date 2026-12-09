@@ -193,7 +193,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     public Visibility ChangesVisibility => tab == BackgroundTab.Changes ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => scanned && tab != BackgroundTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyGlyph => query.Length > 0 ? "" : "";
+    public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Sleep;
     public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { BackgroundFilter.Running => "Nothing is running", BackgroundFilter.On => "Nothing is allowed", BackgroundFilter.Off => "Nothing is turned off", _ => "Nothing here on this PC" };
     public string EmptyText => query.Length > 0 ? "Try a different name or the name you saw in Task Manager." : filter switch
     {
@@ -297,7 +297,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         foreach (var name in new[]
         {
             nameof(TelemetryCount), nameof(AiCount), nameof(OptionalCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
-            nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText),
+            nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
     }

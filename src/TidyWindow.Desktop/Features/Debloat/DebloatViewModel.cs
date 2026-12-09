@@ -203,7 +203,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public Visibility RemovedVisibility => tab == DebloatTab.Removed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => scanned && tab != DebloatTab.Removed && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoRemovedVisibility => Removed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyGlyph => query.Length > 0 ? "\uE721" : "\uE73E";
+    public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Debloat;
     public string EmptyTitle => query.Length > 0 ? "No matches" : "Nothing to remove here";
     public string EmptyText => query.Length > 0 ? "Try a different word." : "This PC has none of what this list covers.";
 
@@ -275,7 +275,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         foreach (var name in new[]
         {
             nameof(MicrosoftCount), nameof(PromotedCount), nameof(AiCount), nameof(ManufacturerCount), nameof(ComponentsCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
-            nameof(ListVisibility), nameof(RemovedVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText)
+            nameof(ListVisibility), nameof(RemovedVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene)
         }) Changed(name);
     }
 

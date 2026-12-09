@@ -187,7 +187,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     public Visibility ChangesVisibility => tab == TuneTab.Changes ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => scanned && tab != TuneTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyGlyph => query.Length > 0 ? "" : "";
+    public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Sliders;
     public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { TuneFilter.On => "Nothing is on", TuneFilter.Off => "Nothing is off", _ => "Nothing here on this PC" };
     public string EmptyText => query.Length > 0 ? "Try a different word." : filter switch
     {
@@ -284,7 +284,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         foreach (var name in new[]
         {
             nameof(SpeedCount), nameof(CleanerCount), nameof(ComfortCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
-            nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText)
+            nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene)
         }) Changed(name);
     }
 

@@ -269,10 +269,8 @@
    </Border>
    <TextBlock Text="{Binding MoreRowsNote}" Visibility="{Binding MoreRowsVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Center" />
 
-   <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="24,56" Spacing="10">
-    <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-     <FontIcon Glyph="{Binding EmptyGlyph}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-    </Border>
+   <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="8">
+    <local:EmptyStateIcon Kind="{Binding Scene}" />
     <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
     <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="400" />
    </StackPanel>

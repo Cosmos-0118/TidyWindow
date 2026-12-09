@@ -125,9 +125,7 @@
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" AutomationProperties.Name="Apps"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-        <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-         <FontIcon Glyph="{Binding EmptyGlyph}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-        </Border>
+        <local:EmptyStateIcon Kind="{Binding Scene}" />
         <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
         <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
        </StackPanel>
@@ -165,9 +163,7 @@
        </ItemsRepeater.ItemTemplate>
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
       <StackPanel Grid.Row="1" Visibility="{Binding NoRemovedVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-       <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-        <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-       </Border>
+       <local:EmptyStateIcon Kind="Clear" />
        <TextBlock Text="Nothing removed yet" Style="{StaticResource EmptyTitle}" />
        <TextBlock Text="When you remove something, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>

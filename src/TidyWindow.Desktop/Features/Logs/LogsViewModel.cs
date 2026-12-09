@@ -105,6 +105,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
     public Visibility StorageWarningVisibility => log.StorageError is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ListVisibility => Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public EmptyScene Scene => log.Count == 0 ? EmptyScene.Page : EmptyScene.Search;
     public string EmptyTitle => log.Count == 0 ? "Nothing to report" : "No matching entries";
     public string EmptyDetail => log.Count == 0 ? "Installs, setup results and problems appear here. Routine activity is not recorded." : "Change the filters to see more.";
     public IReadOnlyList<ActivityEntry> Visible => Rows.Select(x => x.Entry).Reverse().ToArray();
@@ -170,7 +171,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
 
     private void Refreshed()
     {
-        foreach (var name in new[] { nameof(Summary), nameof(StorageWarning), nameof(StorageWarningVisibility), nameof(EmptyVisibility), nameof(ListVisibility), nameof(EmptyTitle), nameof(EmptyDetail) }) Changed(name);
+        foreach (var name in new[] { nameof(Summary), nameof(StorageWarning), nameof(StorageWarningVisibility), nameof(EmptyVisibility), nameof(ListVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene) }) Changed(name);
     }
 
     public void Dispose() { typing?.Cancel(); log.Written -= OnWritten; log.Cleared -= OnCleared; }

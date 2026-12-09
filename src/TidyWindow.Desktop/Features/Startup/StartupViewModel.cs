@@ -287,7 +287,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public Visibility ProtectedNoteVisibility => tab == StartupTab.Protected ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => scanned && tab != StartupTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyGlyph => query.Length > 0 ? "" : "";
+    public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Startup;
     public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { StartupFilter.Running => "Nothing is running", StartupFilter.On => "Nothing is turned on", StartupFilter.Off => "Nothing is turned off", _ => tab == StartupTab.Background ? "No background items" : "Nothing starts here" };
     public string EmptyText => query.Length > 0 ? "Try a different name, publisher or part of the command." : filter switch
     {
@@ -465,7 +465,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         foreach (var name in new[]
         {
             nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle),
-            nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText),
+            nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(CanKeepOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
     }

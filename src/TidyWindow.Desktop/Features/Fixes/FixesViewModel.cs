@@ -344,6 +344,7 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     }
 
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public EmptyScene Scene => Searching ? EmptyScene.Search : EmptyScene.Wrench;
     public string EmptyTitle => Searching ? "No matches" : filter == FixFilter.Careful ? "No careful fixes here" : "No fixes here";
     public string EmptyText => Searching
         ? filter == FixFilter.All ? "Every tab was searched. Try a different word, such as printer, internet, sound or update; small typos are forgiven." : "Every tab was searched. Try a different word, or show all fixes instead of only the " + (filter == FixFilter.Safe ? "safe" : "careful") + " ones."
@@ -369,7 +370,7 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         matches = searching ? SmartSearch.Rank(all, query, x => x.SearchFields) : [];
         Rows.Reset(searching ? Pool.ToList() : Pool.Where(x => x.Item.Group == group).ToList());
         foreach (var row in all) row.ShowGroup(searching);
-        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
+        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
     }
 
     /// <summary>Brings every row up to date with the queue: what is waiting, what is running and its latest line of output.</summary>

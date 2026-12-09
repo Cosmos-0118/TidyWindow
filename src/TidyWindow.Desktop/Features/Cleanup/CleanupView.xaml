@@ -222,7 +222,8 @@
      </ItemsControl>
     </StackPanel>
    </ScrollViewer>
-   <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="6">
+   <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+    <local:EmptyStateIcon Kind="Clean" />
     <TextBlock Text="Nothing to clean right now" Style="{StaticResource EmptyTitle}" />
     <TextBlock Text="Your caches and temporary files are already tidy." Style="{StaticResource Muted}" TextAlignment="Center" />
    </StackPanel>

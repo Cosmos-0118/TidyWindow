@@ -195,6 +195,16 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ProgramCount => allPrograms.Count == 1 ? "1 program" : $"{allPrograms.Count:N0} programs";
     public Visibility IdleVisibility => !scanned && !scanning ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The only thing found is that Windows wants a restart, and there is no repair result above it. The page centres that, instead of one row at the top of an empty screen.</summary>
+    public bool WaitingHero => scanned && !scanning && Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
+    public Visibility WaitingVisibility => WaitingHero ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FindingsVisibility => WaitingHero ? Visibility.Collapsed : Visibility.Visible;
+    private RepairRow? FirstWaiting => Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Finding.Kind == RepairKind.PendingRestart);
+    public string WaitingTitle => FirstWaiting?.Title ?? "Windows is waiting for a restart";
+    public string WaitingDetail => FirstWaiting?.Detail ?? "An update or install needs a restart to finish. New installs can fail until you restart.";
+    public string WaitingEvidence => FirstWaiting?.Evidence ?? "";
+    public Visibility WaitingEvidenceVisibility => WaitingEvidence.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public EmptyScene ProgramsScene => scanned && allPrograms.Count > 0 && query.Trim().Length > 0 ? EmptyScene.Search : EmptyScene.Shelf;
     public Visibility NoProgramsVisibility => !scanning && Programs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string NoProgramsTitle => !scanned ? "No programs listed yet" : allPrograms.Count == 0 ? "No programs found" : $"No programs match “{query.Trim()}”";
     public string NoProgramsDetail => !scanned ? "Press Scan to list what is installed." : allPrograms.Count == 0 ? "Press Scan again to refresh the list." : "Try fewer words, or tick Show hidden sub-packages.";
@@ -203,7 +213,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ScanOverlay), nameof(FixOverlay), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ScanOverlay), nameof(FixOverlay), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(WaitingTitle), nameof(WaitingDetail), nameof(WaitingEvidence), nameof(WaitingEvidenceVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
     }
 
     private IEnumerable<RepairRow> SelectedRows() => Groups.SelectMany(x => x.Rows).Where(x => x.IsSelected && x.Finding.CanFix);
@@ -314,7 +324,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
         // Best match first; names of programs, so words that merely mean the same are not used.
         var shown = SmartSearch.Rank(allPrograms, query, x => [new(x.Name, 4), new(x.Sub, 2)], related: false);
         if (keepPosition) Programs.Sync(shown, x => x.Entry.Key); else Programs.Reset(shown);
-        Changed(nameof(NoProgramsVisibility)); Changed(nameof(NoProgramsTitle)); Changed(nameof(NoProgramsDetail));
+        Changed(nameof(NoProgramsVisibility)); Changed(nameof(NoProgramsTitle)); Changed(nameof(NoProgramsDetail)); Changed(nameof(ProgramsScene));
     }
 
     /// <summary>Fixes everything ticked on the Problems tab.</summary>

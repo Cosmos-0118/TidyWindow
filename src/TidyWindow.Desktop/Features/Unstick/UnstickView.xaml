@@ -108,9 +108,7 @@
    <StackPanel Margin="0,0,0,12">
     <ItemsControl ItemsSource="{Binding Shown}" ItemTemplate="{StaticResource SectionTemplate}" IsTabStop="False" />
     <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,40" Spacing="10">
-     <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-      <FontIcon Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-     </Border>
+     <local:EmptyStateIcon Kind="Search" />
      <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
     </StackPanel>
