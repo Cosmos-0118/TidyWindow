@@ -8,7 +8,7 @@
 
    <!-- A small word with a hairline outline. -->
    <Style x:Key="Tag" TargetType="Border">
-    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="9,2" /><Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="9,2" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
    <!-- The square an icon sits in, at the left of a row or card. -->
@@ -78,7 +78,7 @@
    <!-- A test under the running screen; the one running now is lit. -->
    <DataTemplate x:Key="ChipTemplate">
     <Grid>
-     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource AccentSoftBrush}" CornerRadius="14" />
+     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource AccentSoftBrush}" CornerRadius="8" />
      <StackPanel Orientation="Horizontal" Spacing="7" Padding="12,6" Opacity="{Binding Fade}">
       <FontIcon Glyph="{Binding Glyph}" FontSize="13" VerticalAlignment="Center" />
       <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />

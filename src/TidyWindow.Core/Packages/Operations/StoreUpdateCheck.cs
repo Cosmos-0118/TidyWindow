@@ -219,18 +219,24 @@ public sealed class StoreUpdateCheck : IDisposable
     {
         var wanted = productIds.Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(x => { lock (gate) return !versions.TryGetValue(x, out var hit) || DateTimeOffset.UtcNow - hit.At >= CacheFor; }).ToArray();
-        foreach (var chunk in wanted.Chunk(BatchSize))
+        if (wanted.Length == 0) return;
+        // The catalog answers each batch on its own, so the batches are asked together instead of one after another.
+        using var limit = new SemaphoreSlim(4);
+        async Task FetchAsync(string[] chunk)
         {
+            await limit.WaitAsync(token).ConfigureAwait(false);
             try
             {
                 using var response = await client.GetAsync($"{Catalog}products?bigIds={string.Join(',', chunk)}&{Query}&catalogIds=1", token).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) continue;
+                if (!response.IsSuccessStatusCode) return;
                 using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
                 foreach (var (product, all, categories) in ParseCatalogDetails(document.RootElement))
                     lock (gate) versions[product] = (DateTimeOffset.UtcNow, all, categories);
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !token.IsCancellationRequested) { }
+            finally { limit.Release(); }
         }
+        await Task.WhenAll(wanted.Chunk(BatchSize).Select(FetchAsync)).ConfigureAwait(false);
     }
 
     /// <summary>Product id → the package families the Store lists for it, for the Store product ids WinGet's <c>msstore</c> source gave.</summary>

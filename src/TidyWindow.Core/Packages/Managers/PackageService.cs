@@ -40,11 +40,13 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
     public ActivityLog? Log { get; set; }
     private int fastPathNoted;
     /// <param name="early">Told what is installed as soon as everything that needs no WinGet process is read (Scoop and Chocolatey from disk, Windows' own list), so a page need not wait for <c>winget list</c>, which takes seconds.</param>
-    public async Task<InstalledInventory> GetInstalledAsync(IReadOnlyList<ManagerStatus> managers, CancellationToken token = default, IProgress<InstalledInventory>? early = null)
+    /// <param name="prefetched">Lists a health check already read this very moment. A ready WinGet with a list that read without an error is not asked again, which would run <c>winget list</c> twice in a row.</param>
+    public async Task<InstalledInventory> GetInstalledAsync(IReadOnlyList<ManagerStatus> managers, CancellationToken token = default, IProgress<InstalledInventory>? early = null, IReadOnlyDictionary<ManagerKind, InventoryResult>? prefetched = null)
     {
         var ready = managers.Where(x => x.Health == ManagerHealth.Ready).ToArray();
         // WinGet's list is the slow one and starts first; the rest is read from disk while it runs.
-        var wingetTask = ready.Where(x => x.Definition.Kind == ManagerKind.Winget).Select(x => ReadInstalledAsync(x, token)).ToArray();
+        var wingetTask = ready.Where(x => x.Definition.Kind == ManagerKind.Winget)
+            .Select(x => prefetched is not null && prefetched.TryGetValue(x.Definition.Kind, out var known) && known.Error is null ? Task.FromResult(known) : ReadInstalledAsync(x, token)).ToArray();
         var others = ready.Where(x => x.Definition.Kind != ManagerKind.Winget).Select(x => ReadInstalledFastAsync(x, token)).ToArray();
         var windows = await Task.Run(ReadWindows, token).ConfigureAwait(false);
         var fast = await Task.WhenAll(others).ConfigureAwait(false);

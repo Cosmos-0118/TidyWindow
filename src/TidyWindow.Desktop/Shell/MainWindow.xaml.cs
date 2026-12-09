@@ -192,6 +192,8 @@ public sealed partial class MainWindow : Window
         scout.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(scout.Error) && scout.Error.Length > 0) ReportProblem("scout-error", "Search needs attention", scout.Error); };
         LogsPage.DataContext = logs;
         InstalledPage.DataContext = installations;
+        // The status pill floats above the selection bar while it is up, and drops back to the bottom when it goes.
+        InstalledSelectionBar.OccupiedHeightChanged += (_, height) => InstalledStatusPill.BottomOffset = height;
         QueueButton.DataContext = operationQueue;
         QueuePage.DataContext = operationQueue;
         ScoutPage.DataContext = scout;
@@ -241,9 +243,7 @@ public sealed partial class MainWindow : Window
             if (ShuttingDown) return;
             await Refresh();
             if (ShuttingDown) return;
-            await terminal.RefreshAsync();
-            if (ShuttingDown) return;
-            if (page == Page.Installed) await installations.RefreshAsync();
+            await RefreshTerminalAndInstalledAsync();
         }, "starting up");
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
@@ -1137,7 +1137,12 @@ public sealed partial class MainWindow : Window
         installedFilterTimer.Stop();
         installedFilterTimer.Start();
     }
-    private void InstalledListLoaded(object sender, RoutedEventArgs e) => ListLane.Attach(InstalledList, InstalledHeader);
+    private void InstalledListLoaded(object sender, RoutedEventArgs e)
+    {
+        ListLane.Attach(InstalledList, InstalledHeader);
+        // With animations off in Windows, rows change place at once.
+        if (!SystemUi.AnimationsEnabled) InstalledList.ItemContainerTransitions?.Clear();
+    }
     private void ResultsListLoaded(object sender, RoutedEventArgs e) => ListLane.Attach(ResultsList, ResultsHeader);
     private void InstalledRowRealized(ListViewBase sender, ContainerContentChangingEventArgs args)
     { if (!args.InRecycleQueue && args.Item is InstalledRow row) installations.Realized(row); }
@@ -1275,6 +1280,13 @@ public sealed partial class MainWindow : Window
         if (!state.Follow) return;
         DispatcherQueue.TryEnqueue(() => { if (state.Follow) scroll.ChangeView(null, scroll.ScrollableHeight, null, true); });
     }
+    /// <summary>The terminal check and the installed-apps read have nothing to do with each other, so the page the person is looking at is not held up behind the terminal.</summary>
+    private async Task RefreshTerminalAndInstalledAsync()
+    {
+        if (ShuttingDown) return;
+        var terminalRead = terminal.RefreshAsync();
+        await (page == Page.Installed ? Task.WhenAll(terminalRead, installations.RefreshAsync()) : terminalRead);
+    }
     private void QueueStateChanged() => Run(QueueStateChangedAsync, "catching up after the queue finished");
     private async Task QueueStateChangedAsync()
     {
@@ -1289,8 +1301,7 @@ public sealed partial class MainWindow : Window
         {
             await RefreshScoutBackendAsync(); if (ShuttingDown) return;
             await Refresh(quiet: true); if (ShuttingDown) return;
-            await terminal.RefreshAsync(); if (ShuttingDown) return;
-            if (page == Page.Installed) await installations.RefreshAsync();
+            await RefreshTerminalAndInstalledAsync();
             if (ShuttingDown) return;
             await paths.PackagesChangedAsync(page == Page.Paths);
         }

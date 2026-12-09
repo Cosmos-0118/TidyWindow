@@ -213,8 +213,15 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private readonly ManagerUpdateCheck updateCheck = new();
 
     /// <summary>The manager's health, plus whether a newer release of it exists. The lookup is a single redirect and its failure leaves the health alone.</summary>
-    private async Task<ManagerStatus> CheckManagerAsync(ManagerKind kind) =>
-        await updateCheck.WithAvailableAsync(await health.CheckAsync(kind, token: lifetime.Token), lifetime.Token);
+    private async Task<(ManagerStatus Status, InventoryResult? Installed)> CheckManagerAsync(ManagerKind kind)
+    {
+        var (status, installed) = await health.CheckWithInventoryAsync(kind, token: lifetime.Token);
+        return (await updateCheck.WithAvailableAsync(status, lifetime.Token), installed);
+    }
+
+    /// <summary>The lists the health checks read on the way, by manager, so reading what is installed does not run <c>winget list</c> a second time.</summary>
+    private static Dictionary<ManagerKind, InventoryResult> Prefetched((ManagerStatus Status, InventoryResult? Installed)[] checks) =>
+        checks.Where(x => x.Installed is not null && x.Status.Health == ManagerHealth.Ready).ToDictionary(x => x.Status.Definition.Kind, x => x.Installed!);
 
     private bool quietRefreshing;
 
@@ -230,7 +237,9 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         Detecting = true;
         try
         {
-            var statuses = await Task.WhenAll(ManagerDefinition.All.Select(x => Task.Run(() => CheckManagerAsync(x.Kind))));
+            var checks = await Task.WhenAll(ManagerDefinition.All.Select(x => Task.Run(() => CheckManagerAsync(x.Kind))));
+            var statuses = checks.Select(x => x.Status).ToArray();
+            var prefetched = Prefetched(checks);
             foreach (var status in statuses)
             {
                 var row = Managers.Single(x => x.Definition.Kind == status.Definition.Kind);
@@ -253,7 +262,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
                     foreach (var package in Packages) UpdateInstalledState(package);
                     UpdateErrors();
                 });
-                SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token, early));
+                SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token, early, prefetched));
             }
             finally
             {
@@ -276,14 +285,15 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         try
         {
             service.ClearSearchCache();
-            var statuses = await Task.WhenAll(ManagerDefinition.All.Select(x => Task.Run(() => CheckManagerAsync(x.Kind))));
+            var checks = await Task.WhenAll(ManagerDefinition.All.Select(x => Task.Run(() => CheckManagerAsync(x.Kind))));
+            var statuses = checks.Select(x => x.Status).ToArray();
             foreach (var status in statuses)
             {
                 var row = Managers.Single(x => x.Definition.Kind == status.Definition.Kind);
                 ManagerStatusLog.Record(log, row.Status, status);
                 row.Update(status);
             }
-            SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token));
+            SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token, prefetched: Prefetched(checks)));
             foreach (var package in Packages) UpdateInstalledState(package);
             UpdateErrors();
         }

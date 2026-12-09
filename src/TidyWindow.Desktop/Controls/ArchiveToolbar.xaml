@@ -45,7 +45,7 @@
    <ItemsControl ItemsSource="{Binding Chips}" AutomationProperties.Name="How the search was read">
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate><DataTemplate>
-     <Border Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="9,2"><TextBlock Text="{Binding}" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Border>
+     <Border Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="9,2"><TextBlock Text="{Binding}" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Border>
     </DataTemplate></ItemsControl.ItemTemplate>
    </ItemsControl>
   </Grid>

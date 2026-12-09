@@ -7,7 +7,7 @@ namespace TidyWindow.Next.Desktop;
 
 public sealed class InstalledRow(ManagedPackage package) : ObservableState
 {
-    public ManagedPackage Package { get; } = package;
+    public ManagedPackage Package { get; private set; } = package;
     public string Name => Package.Name;
     // Registry programs and Store apps have no package name to show; their WinGet id is a registry path.
     public string Detail => Package.Origin == AppOrigin.Package ? $"{Package.ManagerName}{(Package.Global ? " · all users" : "")} · {Package.Id}" : Source;
@@ -65,6 +65,10 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility FolderVisibility => Package.Origin == AppOrigin.Portable && Package.InstallLocation is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
     public string FolderName => $"Open the folder of {Name}";
     private string queueStatus = "";
+    /// <summary>The Available column names a version to update to (not "Pinned", "Needs attention" or a queue state), so the page can make it stand out.</summary>
+    public bool HasUpdate => queueStatus.Length == 0 && Package.HasUpdateInfo;
+    public Visibility AvailableAccentVisibility => HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AvailableMutedVisibility => !HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.HasExternalUpdate ? Package.ExternalVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
     public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
@@ -87,7 +91,47 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         }
         if (status == queueStatus) return;
         queueStatus = status;
-        Changed(nameof(Available)); Changed(nameof(CompactDetail));
+        Changed(nameof(Available)); Changed(nameof(CompactDetail)); Changed(nameof(HasUpdate)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility));
+    }
+
+    // Everything the page shows that is worked out from the package: compared before and after an update, so only what really changed is announced.
+    private static readonly (string Name, Func<InstalledRow, object?> Read)[] Derived =
+    [
+        (nameof(Name), x => x.Name), (nameof(Detail), x => x.Detail), (nameof(Id), x => x.Id), (nameof(Glyph), x => x.Glyph), (nameof(Subtitle), x => x.Subtitle), (nameof(Source), x => x.Source),
+        (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(MoreName), x => x.MoreName),
+        (nameof(UninstallVisibility), x => x.UninstallVisibility), (nameof(FolderVisibility), x => x.FolderVisibility), (nameof(FolderName), x => x.FolderName),
+        (nameof(Available), x => x.Available), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
+        (nameof(AvailableAccentVisibility), x => x.AvailableAccentVisibility), (nameof(AvailableMutedVisibility), x => x.AvailableMutedVisibility),
+        (nameof(CanUpdate), x => x.CanUpdate), (nameof(CanUninstall), x => x.CanUninstall), (nameof(StoreVisibility), x => x.StoreVisibility), (nameof(ReleaseVisibility), x => x.ReleaseVisibility),
+        (nameof(ReleaseName), x => x.ReleaseName), (nameof(ReleaseLink), x => x.ReleaseLink), (nameof(StoreName), x => x.StoreName), (nameof(StoreLink), x => x.StoreLink),
+        (nameof(UpdateName), x => x.UpdateName), (nameof(UninstallName), x => x.UninstallName), (nameof(UpdateVisibility), x => x.UpdateVisibility)
+    ];
+
+    /// <summary>
+    /// Puts a newer read of the same app on this row. The row keeps its picture, publisher, tick and place, so the list control has nothing to rebuild; only the properties whose value
+    /// really changed are announced.
+    /// </summary>
+    /// <param name="fromSnapshot">True while the package is still the saved one from the last run.</param>
+    /// <returns>True when anything the row shows changed.</returns>
+    internal bool Update(ManagedPackage next, bool fromSnapshot = false)
+    {
+        var settled = FromSnapshot != fromSnapshot;
+        FromSnapshot = fromSnapshot;
+        if (ReferenceEquals(next, Package)) return settled;
+        var before = new object?[Derived.Length];
+        for (var i = 0; i < Derived.Length; i++) before[i] = Derived[i].Read(this);
+        var identity = (Package.Manager, Package.Id, Package.Name, Package.Global, Package.Source);
+        Package = next;
+        // The words the search looks in are the name, the id, the manager and the source: only a change of those costs the row its prepared search.
+        if ((next.Manager, next.Id, next.Name, next.Global, next.Source) != identity) search = null;
+        var changed = false;
+        for (var i = 0; i < Derived.Length; i++)
+        {
+            if (Equals(before[i], Derived[i].Read(this))) continue;
+            Changed(Derived[i].Name); changed = true;
+        }
+        if (changed) Changed(nameof(Actions));
+        return changed || settled;
     }
     private bool isSelected;
     public bool IsSelected { get => isSelected; set => Set(ref isSelected, value); }
@@ -108,7 +152,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
     private bool compact;
-    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(AvailableVisibility)); } } }
+    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
     public GridLength NameWidth => new(Compact ? 1 : 2.5, GridUnitType.Star);
     public GridLength MetadataWidth => Compact ? new(0) : new(1, GridUnitType.Star);
     public double ColumnGap => Compact ? 4 : 16;
@@ -148,11 +192,32 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public bool CanRefresh => !Refreshing && !Updating && workspace.CanRefresh;
     // A read was asked for while the package managers were still being checked (or busy): it starts by itself as soon as they are free.
     private bool waiting;
-    /// <summary>Covers the page while there is nothing to show yet, whether the read is running or only waiting for its turn.</summary>
-    public bool ShowLoading => Refreshing || waiting && !loaded;
+    /// <summary>Covers the page only while there is nothing at all to show, whether the read is running or only waiting for its turn. With apps on screen (even the saved ones) progress is the status pill's.</summary>
+    public bool ShowLoading => (Refreshing || waiting) && all.Count == 0;
     public string ProgressText => Refreshing ? "Checking installed apps and updates…" : "Waiting for your package managers…";
     public Visibility ProgressVisibility => ShowLoading ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility UpdatingVisibility => Updating ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- The status pill: what the read is doing now, and how it ended ----
+    /// <summary>The list is on screen and still being read or waiting for its turn: the pill floats over it instead of the page being covered or pushed down.</summary>
+    public bool StatusPillActive => !ShowLoading && (all.Count > 0 || loaded) && (Updating || waiting);
+    public string StatusPillText => waiting ? "Preparing package managers…" : !fullReported ? "Checking installed apps…" : "Checking for updates…";
+    private string statusPillCompletion = "";
+    /// <summary>How the last full read ended, for the pill to show for a moment: empty when it did not end cleanly (an error or a cancelled read), so "up to date" is never claimed then.</summary>
+    public string StatusPillCompletion { get => statusPillCompletion; private set => Set(ref statusPillCompletion, value); }
+    private bool statusPillHasUpdates;
+    public bool StatusPillHasUpdates { get => statusPillHasUpdates; private set => Set(ref statusPillHasUpdates, value); }
+    private int statusPillGeneration;
+    /// <summary>Counts the reads that ended with an answer for the pill, so two identical answers in a row are still two events.</summary>
+    public int StatusPillGeneration { get => statusPillGeneration; private set => Set(ref statusPillGeneration, value); }
+    // Some manager has told what is installed, beyond what the PC itself reports: from then on the wait is for the update check.
+    private bool fullReported;
+    private void Complete(bool clean)
+    {
+        var updates = clean ? all.Count(x => x.Package.HasUpdateInfo) : 0;
+        StatusPillHasUpdates = updates > 0;
+        StatusPillCompletion = !clean ? "" : updates == 0 ? "Everything is up to date" : updates == 1 ? "1 update available" : $"{updates} updates available";
+        if (clean) StatusPillGeneration++;
+    }
     public Visibility EmptyVisibility => Rows.Count == 0 && !ShowLoading ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : Errors.Length > 0 ? EmptyScene.Trouble : updatesOnly ? EmptyScene.Updates : EmptyScene.Shelf;
     public string EmptyTitle => query.Length > 0 ? "No matching apps" : Errors.Length > 0 ? "The list could not be fully checked" : EmptyTitleForFilter;
@@ -207,7 +272,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         }
         finally { selecting = false; }
         NotifySelection();
-        foreach (var name in new[] { nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(UpdatingVisibility), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(StatusPillActive), nameof(StatusPillText), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
         NotifyHeader();
     }
     internal void ApplyLayout(AdaptiveLayout layout) { compact = layout.CompactResults; foreach (var row in all) row.Compact = compact; Changed(nameof(TableHeaderVisibility)); }
@@ -265,7 +330,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         var candidates = all.Where(x => InstalledViews.Matches(x.Package, mode));
         var shown = SmartSearch.RankPrepared(candidates, query, x => x.Search, related: false).ToArray();
         // A new filter starts the list over (one reset instead of clearing and re-adding every row, which would re-measure on each step).
-        if (keepPosition) Rows.Sync(shown, x => x.Package.Key); else Rows.Reset(shown);
+        // Rows are updated in place, so the same instance is the same row: a row that only changed its text produces no collection change at all.
+        if (keepPosition) Rows.Sync(shown); else Rows.Reset(shown);
         foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene), nameof(TableHeaderVisibility), nameof(ListHeaderVisibility) }) Changed(name);
         NotifySelection();
     }
@@ -274,16 +340,39 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         if (lifetime.IsCancellationRequested) return;
         // Something finished while a read was already going, so what that read saw may be out of date: read once more when it ends.
         if (Refreshing || Updating) { if (workspace.CanRefresh) refreshAgain = true; return; }
-        if (!CanRefresh) { SetWaiting(true); return; }
+        if (!CanRefresh)
+        {
+            SetWaiting(true);
+            // The managers are still being checked (the app has only just started): the apps seen last time are shown now instead of a page that says it is waiting.
+            await ShowSavedWhileWaitingAsync();
+            return;
+        }
         SetWaiting(false);
         do { refreshAgain = false; await ReadAsync(); }
         while (refreshAgain && workspace.CanRefresh && !lifetime.IsCancellationRequested);
+    }
+
+    private bool loadingSaved;
+    private async Task ShowSavedWhileWaitingAsync()
+    {
+        if (loaded || all.Count > 0 || snapshot is null || loadingSaved) return;
+        loadingSaved = true;
+        try
+        {
+            var saved = await Task.Run(snapshot.Load, lifetime.Token);
+            // The read may have started, and shown something, while the file was being read.
+            if (saved.Count > 0 && !loaded && all.Count == 0 && !Refreshing && !Updating) ShowSaved(saved);
+        }
+        catch (OperationCanceledException) { }
+        finally { loadingSaved = false; }
     }
 
     private async Task ReadAsync()
     {
         if (lifetime.IsCancellationRequested) return;
         Errors = "";
+        Complete(clean: false);
+        fullReported = false;
         var mine = Interlocked.Increment(ref generation);
         // Nothing here is cleared before the first answer: the page shows what it already has (the last read, or the saved list from the last run) and
         // changes only what differs, instead of covering everything until every package manager has finished.
@@ -291,7 +380,14 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         try
         {
             var managers = workspace.Managers.Select(x => x.Status).Where(x => x is not null).Cast<ManagerStatus>().ToArray();
-            if (!loaded)
+            if (!loaded && all.Count > 0 && all.All(x => x.FromSnapshot))
+            {
+                // Already on screen from the wait for the managers: only the rows of a manager that cannot be read now go.
+                var ready = managers.Where(x => x.Health == ManagerHealth.Ready).Select(x => x.Definition.Kind).ToHashSet();
+                if (all.Any(x => !ready.Contains(x.Package.Manager))) { Drop(all.Where(x => !ready.Contains(x.Package.Manager)).ToList()); ApplyFilter(keepPosition: true); }
+                NotifyState();
+            }
+            else if (!loaded)
             {
                 var saved = await SavedListAsync(managers);
                 if (saved.Count > 0) ShowSaved(saved);
@@ -312,6 +408,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             loaded = true; NeedsRefresh = false;
             // Whatever is still from the saved list belongs to a manager that was not read this time, so it is gone.
             if (all.Any(x => x.FromSnapshot)) { Drop(all.Where(x => x.FromSnapshot).ToList()); ApplyFilter(keepPosition: true); }
+            // Another read is already due: what this one found is about to be replaced, so it is not announced as the answer.
+            Complete(clean: Errors.Length == 0 && !(refreshAgain && workspace.CanRefresh));
             if (snapshot is not null && inventories.Values.All(x => x.Error is null))
             {
                 var packages = all.Select(x => x.Package).ToArray();
@@ -360,7 +458,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private void ShowSaved(IReadOnlyList<ManagedPackage> saved)
     {
         all.Clear();
-        foreach (var package in saved) { var row = MakeRow(package); row.FromSnapshot = true; all.Add(row); }
+        // The saved updates are from another day and may be installed by now: only what is installed is shown until this run's read says what is out of date.
+        foreach (var package in saved) { var row = MakeRow(InstalledViews.WithoutUpdates(package)); row.FromSnapshot = true; all.Add(row); }
         SortAll();
         ApplyFilter();
         NotifyState();
@@ -371,29 +470,25 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private void Apply(ManagedInventory inventory, bool partial)
     {
         inventories[inventory.Manager] = inventory;
-        var previous = new Dictionary<string, InstalledRow>();
-        foreach (var old in all.Where(x => x.Package.Manager == inventory.Manager)) previous.TryAdd(old.Package.Key, old);
+        if (!inventory.LocalOnly) fullReported = true;
+        var previous = all.Where(x => x.Package.Manager == inventory.Manager).ToList();
+        // The first answer names a program by its registry id and WinGet's answer names it by its package id: either way it is the same row, updated where it stands.
+        // By name alone only while the list is still settling, and only when the name is that app's alone.
+        var matches = InstalledViews.MatchPrevious([.. previous.Select(x => x.Package)], inventory.Packages, index => partial || inventory.LocalOnly || previous[index].FromSnapshot);
         var reused = new HashSet<InstalledRow>();
         var current = new List<InstalledRow>(inventory.Packages.Count);
-        foreach (var listed in inventory.Packages)
+        for (var i = 0; i < inventory.Packages.Count; i++)
         {
-            var package = listed;
-            // What the page already knew about updates (from the last read in this run, not from the saved list) is kept until the real answer replaces it.
-            if (partial && previous.TryGetValue(package.Key, out var before) && !before.FromSnapshot)
-                package = package with { AvailableVersion = before.Package.AvailableVersion, StoreVersion = before.Package.StoreVersion, StoreProductId = before.Package.StoreProductId, ExternalVersion = before.Package.ExternalVersion, ExternalReleaseUrl = before.Package.ExternalReleaseUrl, Held = package.Held || before.Package.Held, Note = before.Package.Note.Length > 0 ? before.Package.Note : package.Note };
-            if (previous.TryGetValue(package.Key, out var old) && old.Package == package && reused.Add(old)) { old.FromSnapshot = false; current.Add(old); continue; }
-            // The saved list is only a first guess: a row that is not confirmed by the first real answer is a new row, not the saved one.
-            var made = MakeRow(package);
-            // A row rebuilt because its update information changed is still the same app: it keeps the person's tick.
-            // The first answer (what Windows itself reports) names a program by its registry id; WinGet's answer names the same program by its package id. The tick follows it.
-            if ((previous.TryGetValue(package.Key, out var was) || (was = previous.Values.FirstOrDefault(p => p.Package.CatalogId is { } catalog && catalog.Equals(package.Id, StringComparison.OrdinalIgnoreCase))) is not null) && was.IsSelected)
-            {
-                selecting = true;
-                try { made.IsSelected = true; }
-                finally { selecting = false; }
-            }
-            current.Add(made);
+            var listed = inventory.Packages[i];
+            if (matches[i] < 0) { current.Add(MakeRow(listed)); continue; }
+            var old = previous[matches[i]];
+            // What the page already knew about updates (from the last read in this run, not from the saved list) is kept until the real answer replaces it, unless it is already installed.
+            old.Update(partial && !old.FromSnapshot ? InstalledViews.CarryUpdates(old.Package, listed) : listed);
+            reused.Add(old); current.Add(old);
         }
+        // Only what this PC itself reports: WinGet's own packages are not in it yet, so the ones already on the page are not gone, just not told about.
+        if (inventory.LocalOnly)
+            foreach (var old in previous.Where(reused.Add)) current.Add(old);
         Drop(all.Where(x => x.Package.Manager == inventory.Manager && !reused.Contains(x)).ToList());
         all.RemoveAll(x => x.Package.Manager == inventory.Manager);
         all.AddRange(current);

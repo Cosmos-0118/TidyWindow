@@ -12,36 +12,40 @@ public sealed partial class ManagerHealthService(PackageService packages, IComma
     public static string? DefaultElevatedProblem(ManagerKind kind, string path) =>
         kind == ManagerKind.Chocolatey ? ElevatedProgram.ProtectedPathProblem(path) ?? new ManagerLocations().ChocolateyAccountProblem() : null;
 
-    public async Task<ManagerStatus> CheckAsync(ManagerKind kind, bool checkSource = false, CancellationToken token = default)
+    public async Task<ManagerStatus> CheckAsync(ManagerKind kind, bool checkSource = false, CancellationToken token = default) =>
+        (await CheckWithInventoryAsync(kind, checkSource, token).ConfigureAwait(false)).Status;
+
+    /// <summary>The same check, and the installed-package list it had to read to pass, so a caller that wants the list next does not read it a second time.</summary>
+    public async Task<(ManagerStatus Status, InventoryResult? Installed)> CheckWithInventoryAsync(ManagerKind kind, bool checkSource = false, CancellationToken token = default)
     {
         var definition = ManagerDefinition.All.Single(x => x.Kind == kind);
         var path = locator.Find(kind);
-        if (path is null) return new(definition, ManagerHealth.Missing, "", null, "Not installed on this computer.", ManagerProblem.NotInstalled);
+        if (path is null) return (new(definition, ManagerHealth.Missing, "", null, "Not installed on this computer.", ManagerProblem.NotInstalled), null);
         var status = new ManagerStatus(definition, ManagerHealth.Ready, "", path, "Ready");
-        if (elevatedProblem(kind, path) is { } refused) return status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Executable, Detail = refused };
+        if (elevatedProblem(kind, path) is { } refused) return (status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Executable, Detail = refused }, null);
         try
         {
             var version = await runner.RunAsync(packages.BuildCommand(kind, path, ["--version"], TimeSpan.FromSeconds(8)), token).ConfigureAwait(false);
-            if (version.ExitCode != 0) return Failed(status, version, ManagerProblem.Executable);
+            if (version.ExitCode != 0) return (Failed(status, version, ManagerProblem.Executable), null);
             var number = kind == ManagerKind.Scoop ? ScoopVersion(version.Output) : Regex.Match(PackageOutputParser.Clean(version.Output), @"v?\d+\.\d+(?:\.[\w.-]+)*").Value;
-            if (number.Length == 0) return status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Executable, Detail = "The manager did not return a valid version." };
+            if (number.Length == 0) return (status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Executable, Detail = "The manager did not return a valid version." }, null);
             status = status with { Version = number };
             // An executable that prints a version may still have a damaged configuration or package database.
             var local = await packages.ReadInstalledAsync(status, token).ConfigureAwait(false);
-            if (local.Error is not null) return Classify(status, local.Error, ManagerProblem.Configuration);
+            if (local.Error is not null) return (Classify(status, local.Error, ManagerProblem.Configuration), local);
             if (checkSource)
             {
                 // The source must be reached the way an install reaches it: through the manager's own command line, not through the app's feed, catalog or cache.
                 var source = await packages.ProbeSourceAsync(status, "7zip", token).ConfigureAwait(false);
-                if (source.Error is not null) return Classify(status, source.Error, ManagerProblem.Source);
+                if (source.Error is not null) return (Classify(status, source.Error, ManagerProblem.Source), local);
                 if (source.Packages.Count == 0)
-                    return status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Source, Detail = "The source returned no packages for the verification search." };
+                    return (status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Source, Detail = "The source returned no packages for the verification search." }, local);
             }
-            return status with { Detail = checkSource ? "Executable, installed-package inventory and package source verified." : "Executable and installed-package inventory verified. Sources are checked when used." };
+            return (status with { Detail = checkSource ? "Executable, installed-package inventory and package source verified." : "Executable and installed-package inventory verified. Sources are checked when used." }, local);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is TimeoutException or IOException or Win32Exception or UnauthorizedAccessException)
-        { return Classify(status, ex.Message, ManagerProblem.Executable); }
+        { return (Classify(status, ex.Message, ManagerProblem.Executable), null); }
     }
 
     /// <summary>

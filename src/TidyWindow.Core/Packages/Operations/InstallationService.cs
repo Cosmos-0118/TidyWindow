@@ -53,7 +53,8 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
 }
 /// <summary>One of several installed copies of a package, as WinGet lists it.</summary>
 public sealed record InstalledCopy(string Name, string Version);
-public sealed record ManagedInventory(ManagerKind Manager, IReadOnlyList<ManagedPackage> Packages, string? Error = null, string? UpdateError = null);
+/// <param name="LocalOnly">Only what this PC itself reports, told before WinGet's own list has been read: a list that is still missing WinGet-only packages and whose update versions are not yet checked.</param>
+public sealed record ManagedInventory(ManagerKind Manager, IReadOnlyList<ManagedPackage> Packages, string? Error = null, string? UpdateError = null, bool LocalOnly = false);
 public sealed record PackageActionResult(ActionOutcome Outcome, string Message, string Detail);
 
 /// <summary>Manages exact installed identities. Shares the install/setup operation gate.</summary>
@@ -119,7 +120,11 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 catch (Exception ex) when (ex is not OperationCanceledException) { return new LocalApps([], [ex.Message]); }
             }, token).ConfigureAwait(false);
             if (checkUpdates && localApps.Apps.Count > 0 && (listing is null || !listing.IsCompleted))
-                Report(installedReady, new(kind, InstallationOutput.WithoutPlatformComponents(localApps.Apps)));
+            {
+                // The catalog's version of an update is from an earlier look and unverified: it is shown only once WinGet and the vendors have confirmed it, never as a flash that later vanishes.
+                var early = InstallationOutput.WithoutPlatformComponents(localApps.Apps);
+                Report(installedReady, ready ? new(kind, [.. early.Select(x => x.AvailableVersion is null ? x : x with { AvailableVersion = null })], LocalOnly: true) : new(kind, early));
+            }
             string? wingetError = ready ? null : $"{manager.Definition.Name} is unavailable. Check Overview.";
             IReadOnlyList<ManagedPackage> wingetRows = [];
             if (listing is not null)
@@ -165,8 +170,12 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         var kind = manager.Definition.Kind;
         try
         {
-            // Vendors' own feeds are asked while WinGet works out its list, so they add no waiting of their own.
-            var vendorAsk = kind == ManagerKind.Winget && vendor is not null ? vendor.NewerAsync(installed, token, reportCurrent: true) : null;
+            // If WinGet's upgrade list fails, the vendor and Store lookups running beside it are stopped with it.
+            using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            // Vendors' own feeds and the Store's catalog are asked while WinGet works out its list, so they add no waiting of their own.
+            var vendorAsk = kind == ManagerKind.Winget && vendor is not null ? vendor.NewerAsync(installed, updateCts.Token, reportCurrent: true) : null;
+            // WinGet lists no update for a Store app that updates itself, and its catalog lags a vendor's release. The Store's own catalog does not.
+            var storeAsk = kind == ManagerKind.Winget && store is not null ? store.NewerAsync(installed, updateCts.Token) : null;
             IReadOnlyList<ManagedPackage> updates;
             if (kind == ManagerKind.Scoop && UseDiskReaders && ScoopRoot(manager.Executable) is { } scoopRoot)
                 updates = ScoopDisk.WithUpdates(scoopRoot, ScoopGlobal, installed).Where(x => x.AvailableVersion is not null).ToArray();
@@ -182,24 +191,31 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     _ => ScoopJson(manager, "status --local", "Name,'Installed Version','Latest Version',Info")
                 };
                 var result = kind == ManagerKind.Winget ? await packages.RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
-                if (kind == ManagerKind.Winget && result.ExitCode is unchecked((int)0x8A150014) or unchecked((int)0x8A15002B)) return new(kind, installed);
-                if (result.ExitCode != 0 && !(kind == ManagerKind.Chocolatey && result.ExitCode == 2))
-                    return new(kind, installed, UpdateError: Failure(result));
-                updates = kind == ManagerKind.Scoop ? InstallationOutput.ParseScoop(result.Output, updates: true)
-                    : InstallationOutput.ParseUpdates(kind, result.Output);
+                // WinGet has no upgrades (or no sources) to offer; the vendors' feeds and the Store's catalog may still have some.
+                if (kind == ManagerKind.Winget && result.ExitCode is unchecked((int)0x8A150014) or unchecked((int)0x8A15002B)) updates = [];
+                else
+                {
+                    if (result.ExitCode != 0 && !(kind == ManagerKind.Chocolatey && result.ExitCode == 2))
+                    {
+                        updateCts.Cancel();
+                        return new(kind, installed, UpdateError: Failure(result));
+                    }
+                    updates = kind == ManagerKind.Scoop ? InstallationOutput.ParseScoop(result.Output, updates: true)
+                        : InstallationOutput.ParseUpdates(kind, result.Output);
+                }
             }
             var reconciled = Reconcile(manager, installed, updates);
-            // A vendor's feed can be ahead of WinGet (Roblox), and a release page covers apps no package manager knows (GitHub). Applied before the Store is asked, which skips what is already settled.
+            // A vendor's feed can be ahead of WinGet (Roblox), and a release page covers apps no package manager knows (GitHub). Applied before the Store's answer, which skips what is already settled.
             if (vendorAsk is not null)
             {
                 var announced = await vendorAsk.ConfigureAwait(false);
                 if (announced.Count > 0) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).ToArray();
             }
-            // WinGet lists no update for a Store app that updates itself, and its catalog lags a vendor's release. The Store's own catalog does not.
-            if (kind == ManagerKind.Winget && store is not null)
+            if (storeAsk is not null)
             {
-                var newer = await store.NewerAsync(reconciled, token).ConfigureAwait(false);
-                if (newer.Count > 0) reconciled = reconciled.Select(app => newer.TryGetValue(app.Key, out var info)
+                var newer = await storeAsk.ConfigureAwait(false);
+                // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
+                if (newer.Count > 0) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
                     ? app with { StoreVersion = info.Version, StoreProductId = skipped.IsSkipped(app, info.Version) ? null : info.ProductId } : app).ToArray();
             }
             return new(kind, reconciled);

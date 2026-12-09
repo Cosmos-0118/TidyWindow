@@ -26,7 +26,7 @@
 
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <!-- Only while searching: which tab this result comes from. -->
-        <Border Visibility="{Binding GroupVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,1" VerticalAlignment="Center" ToolTipService.ToolTip="The tab this action is on"><TextBlock Text="{Binding GroupText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+        <Border Visibility="{Binding GroupVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,1" VerticalAlignment="Center" ToolTipService.ToolTip="The tab this action is on"><TextBlock Text="{Binding GroupText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
         <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: asks for administrator permission the first time" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
         <!-- Whether the programs this closes are running right now: a green pulse when they are, a quiet minus when not. The words are the tooltip. -->
         <Grid Visibility="{Binding ActiveVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="Output" /></Viewbox></Grid>

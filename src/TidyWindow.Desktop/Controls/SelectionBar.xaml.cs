@@ -43,6 +43,10 @@ public sealed partial class SelectionBar : UserControl
 
     public event RoutedEventHandler? ClearClick;
 
+    /// <summary>How much of the page's bottom the bar covers while it is up (its card and a small gap), 0 while it is away. Anything else that floats there rides above it.</summary>
+    public double OccupiedHeight { get; private set; }
+    public event EventHandler<double>? OccupiedHeightChanged;
+
     private readonly bool animate = SystemUi.AnimationsEnabled;
     private bool open;
     private int motion;
@@ -69,7 +73,15 @@ public sealed partial class SelectionBar : UserControl
 
     private void BarResized(object sender, SizeChangedEventArgs e) => Arrange();
 
-    private void CardResized(object sender, SizeChangedEventArgs e) => ApplyReserve();
+    private void CardResized(object sender, SizeChangedEventArgs e) { ApplyReserve(); UpdateOccupied(); }
+
+    private void UpdateOccupied()
+    {
+        var next = open ? Math.Max(Card.ActualHeight, Card.MinHeight) + 10 : 0;
+        if (next == OccupiedHeight) return;
+        OccupiedHeight = next;
+        OccupiedHeightChanged?.Invoke(this, next);
+    }
 
     private void ApplyShadow()
     {
@@ -125,6 +137,7 @@ public sealed partial class SelectionBar : UserControl
     {
         if (open == value) return;
         open = value;
+        UpdateOccupied();
         var run = ++motion;
         // The whole floater slides and fades, with no Z of its own (see the note in the XAML): only Caster is lifted.
         var visual = ElementCompositionPreview.GetElementVisual(Floater);

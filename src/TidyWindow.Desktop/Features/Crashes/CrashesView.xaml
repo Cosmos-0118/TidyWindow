@@ -35,7 +35,7 @@
         <TextBlock Text="{Binding Headline}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" MaxLines="2" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
-       <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Happened this many times within a few minutes of each other"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+       <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Happened this many times within a few minutes of each other"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
        <Button Grid.Column="3" Click="EventDetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
         <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
        </Button>
@@ -78,7 +78,7 @@
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-        <ProgressBar Value="{Binding Bar}" Minimum="0" Maximum="1" Height="3" MinHeight="3" Margin="0,5,0,0" CornerRadius="2" Foreground="{ThemeResource WarnBrush}" Background="{ThemeResource BadgeBrush}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
+        <ProgressBar Value="{Binding Bar}" Minimum="0" Maximum="1" Height="3" MinHeight="3" Margin="0,5,0,0" CornerRadius="1.5" Foreground="{ThemeResource WarnBrush}" Background="{ThemeResource BadgeBrush}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
        </StackPanel>
        <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" VerticalAlignment="Center" Height="26" IsTabStop="False" ToolTipService.ToolTip="Problems per day, oldest to newest" AutomationProperties.AccessibilityView="Raw">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -86,7 +86,7 @@
          <DataTemplate><Border Width="4" Height="{Binding Height}" Opacity="{Binding Opacity}" VerticalAlignment="Bottom" CornerRadius="1" Background="{ThemeResource MutedBrush}" ToolTipService.ToolTip="{Binding Tip}" /></DataTemplate>
         </ItemsControl.ItemTemplate>
        </ItemsControl>
-       <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center" MinWidth="36" ToolTipService.ToolTip="Crashes, times it stopped responding, and times it could not start"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
+       <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" MinWidth="36" ToolTipService.ToolTip="Crashes, times it stopped responding, and times it could not start"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
        <Button Grid.Column="4" Click="AppDetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
         <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
        </Button>

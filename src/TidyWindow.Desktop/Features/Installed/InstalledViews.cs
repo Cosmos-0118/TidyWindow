@@ -20,6 +20,67 @@ public sealed record RowAction(string Id, string Label, string Glyph);
 /// <summary>The rules behind the Installed page that do not need a window to be tested: what each filter shows, how an update is described, and what a row offers when it has no update of its own.</summary>
 public static class InstalledViews
 {
+    /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
+    public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
+        package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null };
+
+    /// <summary>
+    /// What the page already knew about updates, put on the same app's first answer (what is installed, before its check for updates) so the list does not blink while the check runs.
+    /// An update the installed version has already caught up with (the person just installed it) is not carried: it would show for the whole check.
+    /// </summary>
+    public static ManagedPackage CarryUpdates(ManagedPackage before, ManagedPackage package)
+    {
+        var available = PackageVersionComparer.IsNewer(package.Version, before.AvailableVersion) ? before.AvailableVersion : package.AvailableVersion;
+        var store = Version.TryParse(before.StoreVersion, out var storeVersion) && StoreUpdateCheck.IsNewer(package.Version, storeVersion);
+        var external = PackageVersionComparer.IsNewer(package.Version, before.ExternalVersion);
+        return package with
+        {
+            AvailableVersion = available,
+            StoreVersion = store ? before.StoreVersion : null, StoreProductId = store ? before.StoreProductId : null,
+            ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null,
+            Held = package.Held || before.Held, Note = before.Note.Length > 0 ? before.Note : package.Note
+        };
+    }
+
+    /// <summary>
+    /// Which of the rows already on the page each incoming package is, so it is updated where it stands instead of being replaced. Best evidence first: the same key; WinGet's id for a program the PC first named
+    /// by its registry id (and the other way round); then the same name, only when no other app on either side has it and <paramref name="nameMayMatch"/> allows it.
+    /// </summary>
+    /// <param name="nameMayMatch">Whether the previous package at that index may be matched by its name alone: only while the list is still settling, never between two settled reads.</param>
+    /// <returns>For each incoming package, the index of the previous one it is (each at most once), or -1.</returns>
+    public static int[] MatchPrevious(IReadOnlyList<ManagedPackage> previous, IReadOnlyList<ManagedPackage> incoming, Func<int, bool> nameMayMatch)
+    {
+        var result = new int[incoming.Count];
+        Array.Fill(result, -1);
+        var taken = new bool[previous.Count];
+        void Pass(Func<ManagedPackage, string?> incomingKey, Func<ManagedPackage, string?> previousKey, StringComparer comparer)
+        {
+            var lookup = new Dictionary<string, int>(comparer);
+            for (var p = 0; p < previous.Count; p++)
+                if (!taken[p] && previousKey(previous[p]) is { Length: > 0 } key) lookup.TryAdd(key, p);
+            for (var i = 0; i < incoming.Count; i++)
+            {
+                if (result[i] >= 0 || incomingKey(incoming[i]) is not { Length: > 0 } key || !lookup.TryGetValue(key, out var p) || taken[p]) continue;
+                result[i] = p; taken[p] = true;
+            }
+        }
+        Pass(x => x.Key, x => x.Key, StringComparer.Ordinal);
+        // The first answer names a program by its registry id and WinGet's names it by its package id; the row carries the one it was matched to.
+        Pass(x => x.Id, x => x.CatalogId, StringComparer.OrdinalIgnoreCase);
+        Pass(x => x.CatalogId, x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var before = previous.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
+        var after = incoming.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
+        var beforeCount = before.Where(x => x.Length > 0).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+        var afterCount = after.Where(x => x.Length > 0).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            if (result[i] >= 0 || after[i].Length == 0 || afterCount[after[i]] != 1 || beforeCount.GetValueOrDefault(after[i]) != 1) continue;
+            var p = Array.IndexOf(before, after[i]);
+            if (p < 0 || taken[p] || !nameMayMatch(p)) continue;
+            result[i] = p; taken[p] = true;
+        }
+        return result;
+    }
     public static bool Matches(ManagedPackage package, InstalledFilterMode mode) => mode switch
     {
         InstalledFilterMode.Updates => package.HasUpdateInfo,
