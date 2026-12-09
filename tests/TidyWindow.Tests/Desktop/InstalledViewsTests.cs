@@ -38,6 +38,53 @@ public sealed class InstalledViewsTests
     }
 
     [Fact]
+    public void TheAvailableColumnSaysAVersionOrInAWordWhyThereIsNone()
+    {
+        Assert.Equal(("—", null), (InstalledViews.AvailableStatus(Current), InstalledViews.AvailableTooltip(Current)));
+        Assert.Equal(("2.57.0", "Update to 2.57.0 using WinGet"), (InstalledViews.AvailableStatus(Git), InstalledViews.AvailableTooltip(Git)));
+        Assert.Equal(("Pinned", "Pinned in package manager"), (InstalledViews.AvailableStatus(Pinned), InstalledViews.AvailableTooltip(Pinned)));
+
+        var store = Winget(@"MSIX\Clip_1.0.0.0_x64__abc123", "Clip", "1.0.0.0") with { StoreVersion = "1.1.0.0", StoreProductId = "9NBLGGH4NNS1" };
+        Assert.Equal("1.1.0.0", InstalledViews.AvailableStatus(store));
+        Assert.Contains("Microsoft Store", InstalledViews.AvailableTooltip(store));
+
+        var external = Winget("Vendor.Ext") with { ExternalVersion = "5.0", ExternalReleaseUrl = "https://github.com/vendor/ext/releases/tag/5.0" };
+        Assert.Equal("5.0", InstalledViews.AvailableStatus(external));
+        Assert.Contains("5.0", InstalledViews.AvailableTooltip(external));
+    }
+
+    [Theory]
+    [InlineData("Valve.Steam", "Steam updates itself automatically when opened.")]
+    [InlineData("MSYS2.MSYS2", "MSYS2 is a rolling release updated with pacman -Syu, not its installer.")]
+    public void AnAppThatUpdatesItselfIsNotFlaggedAndExplainsHowItUpdates(string id, string note)
+    {
+        var app = Winget(id, "Env") with { Note = note, NoteKind = PackageNoteKind.SelfManaged };
+        Assert.Equal(("Updates itself", note), (InstalledViews.AvailableStatus(app), InstalledViews.AvailableTooltip(app)));
+        // Even a saved row that lost its note (see WithoutUpdates) is recognized at once.
+        var saved = InstalledViews.WithoutUpdates(app);
+        Assert.Equal(("Updates itself", note), (InstalledViews.AvailableStatus(saved), InstalledViews.AvailableTooltip(saved)));
+    }
+
+    [Fact]
+    public void APreReleaseAndAnUpdateOnlyTheAppCanApplyHaveTheirOwnWordsAndExplanation()
+    {
+        var pre = Winget("Vendor.Nightly", "Nightly", "0.1.15-nightly.1") with { Note = "0.1.15-nightly.1 is a pre-release build, so TidyWindow does not offer the older release 0.1.15.", NoteKind = PackageNoteKind.PreRelease };
+        Assert.Equal(("Pre-release", pre.Note), (InstalledViews.AvailableStatus(pre), InstalledViews.AvailableTooltip(pre)));
+
+        var inApp = Winget("Vendor.Tool") with { Note = "WinGet can’t apply the 2.0 update. Update it from the app itself.", NoteKind = PackageNoteKind.UpdateInApp };
+        Assert.Equal(("Update in app", inApp.Note), (InstalledViews.AvailableStatus(inApp), InstalledViews.AvailableTooltip(inApp)));
+    }
+
+    [Fact]
+    public void OnlyARealProblemTheManagerReportedNeedsAttention()
+    {
+        var failed = new ManagedPackage(ManagerKind.Scoop, "tool", "tool", "1.0", Note: "Install failed", NoteKind: PackageNoteKind.Attention);
+        Assert.Equal(("Needs attention", "Install failed"), (InstalledViews.AvailableStatus(failed), InstalledViews.AvailableTooltip(failed)));
+        var healthy = new ManagedPackage(ManagerKind.Scoop, "tool", "tool", "1.0", Global: true);
+        Assert.Equal(("—", null), (InstalledViews.AvailableStatus(healthy), InstalledViews.AvailableTooltip(healthy)));
+    }
+
+    [Fact]
     public void TheUpdatePathSaysWhoUpdatesTheApp()
     {
         Assert.Equal("Update to 2.57.0 using WinGet", InstalledViews.UpdatePath(Git));

@@ -277,6 +277,33 @@ public sealed class InstalledSmoothnessTests : IDisposable
     }
 
     [Fact]
+    public void ANoteIsCarriedOnlyWhileTheInstalledVersionIsTheOneItWasWrittenAbout()
+    {
+        var before = Chrome("1.0") with { Note = "Held back.", NoteKind = PackageNoteKind.UpdateInApp };
+
+        var same = InstalledViews.CarryUpdates(before, Chrome("1.0"));
+        Assert.Equal(("Held back.", PackageNoteKind.UpdateInApp), (same.Note, same.NoteKind));
+
+        // The person updated it meanwhile: the old explanation no longer applies.
+        var newer = InstalledViews.CarryUpdates(before, Chrome("2.0"));
+        Assert.Equal(("", PackageNoteKind.None), (newer.Note, newer.NoteKind));
+    }
+
+    [Fact]
+    public void ASavedRowDropsTheNoteOfAnEarlierRunButTheSavedFileKeepsIt()
+    {
+        var saved = Chrome("1.0") with { Note = "Old pre-release note.", NoteKind = PackageNoteKind.PreRelease };
+        var shown = InstalledViews.WithoutUpdates(saved);
+        Assert.Equal(("", PackageNoteKind.None), (shown.Note, shown.NoteKind));
+
+        var path = Path.Combine(folder, "noted.json");
+        var snapshot = new InstalledSnapshot(path);
+        snapshot.Save([saved]);
+        var loaded = Assert.Single(new InstalledSnapshot(path).Load());
+        Assert.Equal(("Old pre-release note.", PackageNoteKind.PreRelease), (loaded.Note, loaded.NoteKind));
+    }
+
+    [Fact]
     public void ASavedRowShowsNoUpdateFromAnEarlierRunButTheSavedFileKeepsThem()
     {
         var saved = Chrome("142.0", "143.0") with { StoreVersion = "2.0.0.0", StoreProductId = "9PLM9XGG6VKS", ExternalVersion = "5.0", ExternalReleaseUrl = "https://example.com/r" };

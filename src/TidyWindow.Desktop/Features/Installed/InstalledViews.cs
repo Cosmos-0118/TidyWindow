@@ -22,7 +22,7 @@ public static class InstalledViews
 {
     /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
     public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
-        package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null };
+        package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Note = "", NoteKind = PackageNoteKind.None };
 
     /// <summary>
     /// What the page already knew about updates, put on the same app's first answer (what is installed, before its check for updates) so the list does not blink while the check runs.
@@ -33,14 +33,34 @@ public static class InstalledViews
         var available = PackageVersionComparer.IsNewer(package.Version, before.AvailableVersion) ? before.AvailableVersion : package.AvailableVersion;
         var store = Version.TryParse(before.StoreVersion, out var storeVersion) && StoreUpdateCheck.IsNewer(package.Version, storeVersion);
         var external = PackageVersionComparer.IsNewer(package.Version, before.ExternalVersion);
+        // A note belongs to the version it was written about: once the installed version changes, it is stale.
+        var note = before.Note.Length > 0 && package.Version.Equals(before.Version, StringComparison.OrdinalIgnoreCase);
         return package with
         {
             AvailableVersion = available,
             StoreVersion = store ? before.StoreVersion : null, StoreProductId = store ? before.StoreProductId : null,
             ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null,
-            Held = package.Held || before.Held, Note = before.Note.Length > 0 ? before.Note : package.Note
+            Held = package.Held || before.Held,
+            Note = note ? before.Note : package.Note, NoteKind = note ? before.NoteKind : package.NoteKind
         };
     }
+
+    /// <summary>The Available column: a version to update to, or in a word why there is none ("Pinned", "Updates itself", "Pre-release", "Update in app"). "Needs attention" is kept for a real problem the package manager reported.</summary>
+    public static string AvailableStatus(ManagedPackage package)
+    {
+        if (package.Held) return "Pinned";
+        if (package.AvailableVersion is { Length: > 0 } available) return available;
+        if (package.HasStoreUpdate) return package.StoreVersion!;
+        if (package.HasExternalUpdate) return package.ExternalVersion!;
+        if (package.NoteKind == PackageNoteKind.SelfManaged || SelfManagedEnvironments.Find(package) is not null) return "Updates itself";
+        if (package.NoteKind == PackageNoteKind.PreRelease) return "Pre-release";
+        if (package.NoteKind == PackageNoteKind.UpdateInApp) return "Update in app";
+        if (package.Note.Length > 0) return "Needs attention";
+        return "—";
+    }
+
+    /// <summary>The tooltip of the Available column: the update path in words, or null (never an empty string, which would show an empty box) when there is nothing to say.</summary>
+    public static string? AvailableTooltip(ManagedPackage package) => UpdatePath(package) is { Length: > 0 } tip ? tip : null;
 
     /// <summary>
     /// Which of the rows already on the page each incoming package is, so it is updated where it stands instead of being replaced. Best evidence first: the same key; WinGet's id for a program the PC first named

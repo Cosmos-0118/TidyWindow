@@ -9,11 +9,25 @@ public enum ActionOutcome { Completed, RestartRequired, Unverified, Failed }
 /// <summary>Where an installed app came from. WinGet also lists what it did not install: registry programs and Store apps, which it can still uninstall.</summary>
 /// <remarks><see cref="Portable"/> is a program found on disk (a folder under the user's profile, a Start menu shortcut) that has no uninstall entry anywhere: it can be opened and checked against WinGet's catalog, never uninstalled by guesswork. A game the Epic Games Launcher installed (<c>EPIC\</c>) is treated the same way: the launcher, not WinGet, removes and updates it.</remarks>
 public enum AppOrigin { Package, WindowsProgram, StoreApp, Portable }
+/// <summary>Why a package carries a <see cref="ManagedPackage.Note"/>, so the page can tell an app that is fine from one that needs a look.</summary>
+public enum PackageNoteKind
+{
+    /// <summary>No note.</summary>
+    None,
+    /// <summary>The package manager reported a problem (Scoop's "Install failed", "Deprecated").</summary>
+    Attention,
+    /// <summary>An environment or launcher that updates itself (Steam, MSYS2, Rustup): nothing is wrong, the note says how it updates.</summary>
+    SelfManaged,
+    /// <summary>A pre-release build that is not offered the older stable release.</summary>
+    PreRelease,
+    /// <summary>An update WinGet cannot apply: the app has to update itself.</summary>
+    UpdateInApp
+}
 public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name, string Version,
     string? AvailableVersion = null, bool Global = false, bool Held = false, string Note = "", string Source = "", string? StoreVersion = null,
     IReadOnlyList<InstalledCopy>? Copies = null, InstalledCopy? OnlyCopy = null, bool AllCopies = false, string? StoreProductId = null,
     string? CatalogId = null, string? InstallLocation = null, string? Publisher = null, string? UninstallString = null, string? UpdateUrl = null, string? ProductCode = null, bool VersionUnknown = false,
-    string? ExternalVersion = null, string? ExternalReleaseUrl = null)
+    string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None)
 {
     /// <summary>The WinGet package this app was verified to be (see <see cref="WingetCatalogIndex"/>) when WinGet itself did not tie it to one: a registry program, Store app or portable app that the catalog knows.</summary>
     public bool IsCorrelated => CatalogId is { Length: > 0 };
@@ -237,7 +251,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             return info.Authoritative && app.AvailableVersion is not null ? app with { AvailableVersion = null } : app;
         // An authoritative feed replaces WinGet's offer even when that looks numerically larger (1.6.3.172 against 0.750.0.7502041).
         if (!info.Authoritative && app.AvailableVersion is { Length: > 0 } listed && !PackageVersionComparer.IsNewer(listed, info.Version)) return app;
-        return app with { AvailableVersion = info.Version, Note = "" };
+        return app with { AvailableVersion = info.Version, Note = "", NoteKind = PackageNoteKind.None };
     }
 
     private ManagedPackage[] Reconcile(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, IReadOnlyList<ManagedPackage> updates)
@@ -247,17 +261,17 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         return installed.Select(app =>
         {
             // WinGet still offers these a newer installer, which only works on a fresh machine: it is never shown or applied, and the page says how the environment updates itself.
-            if (kind == ManagerKind.Winget && SelfManagedEnvironments.Find(app) is { } environment) return app with { AvailableVersion = null, Note = environment.Note };
+            if (kind == ManagerKind.Winget && SelfManagedEnvironments.Find(app) is { } environment) return app with { AvailableVersion = null, Note = environment.Note, NoteKind = PackageNoteKind.SelfManaged };
             // Scoop status has no scope column. Reconcile by name AND installed version;
             // list supplies global scope and hold state for the actual command.
             var update = updatesById[app.Id].FirstOrDefault(x => kind != ManagerKind.Scoop || x.Version == app.Version);
             if (update is null) return app;
             // A pre-release build is never offered the stable release of the same or an older number: that is a downgrade.
             if (update.AvailableVersion is { Length: > 0 } stable && PreReleaseGuard.WouldDowngrade(app.Version, stable))
-                return app with { Note = $"{app.Version} is a pre-release build, so TidyWindow does not offer the older release {stable}." };
+                return app with { Note = $"{app.Version} is a pre-release build, so TidyWindow does not offer the older release {stable}.", NoteKind = PackageNoteKind.PreRelease };
             // An app with an updater of its own (Edge) is updated through it, so a version WinGet once rejected is not hidden.
             if (update.AvailableVersion is { Length: > 0 } latest && !(NativeUpdate.Handles(app) && updateRecovery?.Native is not null) && skipped.IsSkipped(app, latest))
-                return app with { Note = $"{manager.Definition.Name} can’t apply the {latest} update. Update it from the app itself." };
+                return app with { Note = $"{manager.Definition.Name} can’t apply the {latest} update. Update it from the app itself.", NoteKind = PackageNoteKind.UpdateInApp };
             if (update.AvailableVersion is { Length: > 0 } offered)
             {
                 // WinGet could not read the installed version, but Windows' own records could: when they say it is already this version, there is nothing to update.
@@ -701,8 +715,12 @@ public static partial class InstallationOutput
             var info = Field("Info");
             var version = Field(updates ? "Installed Version" : "Version");
             var latest = updates ? Field("Latest Version") : "";
+            // "Global install" and "Held package" are already Global and Held: only what is left ("Install failed", "Deprecated") is something to look at.
+            var note = string.Join(", ", info.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Where(x => !x.Equals("Global install", StringComparison.OrdinalIgnoreCase) && !x.Equals("Held package", StringComparison.OrdinalIgnoreCase)));
             result.Add(new(ManagerKind.Scoop, name, name, version, latest.Length == 0 ? null : latest,
-                info.Contains("Global install", StringComparison.OrdinalIgnoreCase), info.Contains("Held package", StringComparison.OrdinalIgnoreCase), info));
+                info.Contains("Global install", StringComparison.OrdinalIgnoreCase), info.Contains("Held package", StringComparison.OrdinalIgnoreCase), note,
+                NoteKind: note.Length > 0 ? PackageNoteKind.Attention : PackageNoteKind.None));
         }
         return result;
     }

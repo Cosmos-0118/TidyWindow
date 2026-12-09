@@ -18,7 +18,7 @@ public sealed class InstalledSnapshot(string path)
     internal sealed record Stored(int Format, List<Entry> Apps);
     internal sealed record Entry(ManagerKind Manager, string Id, string Name, string Version, string? Available, bool Global, bool Held, string Note, string Source, string? StoreVersion = null, string? StoreProductId = null,
         string? CatalogId = null, string? Publisher = null, string? InstallLocation = null, string? UpdateUrl = null, bool VersionUnknown = false,
-        string? ExternalVersion = null, string? ExternalReleaseUrl = null);
+        string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None);
 
     public IReadOnlyList<ManagedPackage> Load()
     {
@@ -32,7 +32,7 @@ public sealed class InstalledSnapshot(string path)
                 .Where(x => Enum.IsDefined(x.Manager) && !string.IsNullOrWhiteSpace(x.Id) && !string.IsNullOrWhiteSpace(x.Name))
                 .Select(x => new ManagedPackage(x.Manager, x.Id, x.Name, x.Version ?? "", x.Available, x.Global, x.Held, x.Note ?? "", x.Source ?? "", x.StoreVersion, StoreProductId: x.StoreProductId,
                     CatalogId: x.CatalogId, InstallLocation: x.InstallLocation, Publisher: x.Publisher, UpdateUrl: x.UpdateUrl, VersionUnknown: x.VersionUnknown,
-                    ExternalVersion: x.ExternalVersion, ExternalReleaseUrl: x.ExternalReleaseUrl))
+                    ExternalVersion: x.ExternalVersion, ExternalReleaseUrl: x.ExternalReleaseUrl, NoteKind: Enum.IsDefined(x.NoteKind) ? x.NoteKind : PackageNoteKind.None))
                 .ToArray();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return []; }
@@ -44,7 +44,7 @@ public sealed class InstalledSnapshot(string path)
         try
         {
             var stored = new Stored(Format, packages.Select(x => new Entry(x.Manager, x.Id, x.Name, x.Version, x.AvailableVersion, x.Global, x.Held, x.Note, x.Source, x.StoreVersion, x.StoreProductId,
-                x.CatalogId, x.Publisher, x.InstallLocation, x.UpdateUrl, x.VersionUnknown, x.ExternalVersion, x.ExternalReleaseUrl)).ToList());
+                x.CatalogId, x.Publisher, x.InstallLocation, x.UpdateUrl, x.VersionUnknown, x.ExternalVersion, x.ExternalReleaseUrl, x.NoteKind)).ToList());
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(stored, Options));

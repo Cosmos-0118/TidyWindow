@@ -65,12 +65,14 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility FolderVisibility => Package.Origin == AppOrigin.Portable && Package.InstallLocation is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
     public string FolderName => $"Open the folder of {Name}";
     private string queueStatus = "";
-    /// <summary>The Available column names a version to update to (not "Pinned", "Needs attention" or a queue state), so the page can make it stand out.</summary>
+    /// <summary>The Available column names a version to update to (not "Pinned", "Updates itself", "Pre-release", "Update in app", "Needs attention" or a queue state), so the page can make it stand out.</summary>
     public bool HasUpdate => queueStatus.Length == 0 && Package.HasUpdateInfo;
     public Visibility AvailableAccentVisibility => HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AvailableMutedVisibility => !HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.HasExternalUpdate ? Package.ExternalVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
+    public string Available => queueStatus.Length > 0 ? queueStatus : InstalledViews.AvailableStatus(Package);
+    /// <summary>Why the Available column says what it does (who updates the app): the tooltip of the column. Null while a queue state is shown.</summary>
+    public string? AvailableTip => queueStatus.Length > 0 ? null : InstalledViews.AvailableTooltip(Package);
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed { get; private set; }
     public Visibility FailedVisibility => Failed ? Visibility.Visible : Visibility.Collapsed;
@@ -91,7 +93,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         }
         if (status == queueStatus) return;
         queueStatus = status;
-        Changed(nameof(Available)); Changed(nameof(CompactDetail)); Changed(nameof(HasUpdate)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility));
+        Changed(nameof(Available)); Changed(nameof(AvailableTip)); Changed(nameof(CompactDetail)); Changed(nameof(HasUpdate)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility));
     }
 
     // Everything the page shows that is worked out from the package: compared before and after an update, so only what really changed is announced.
@@ -100,7 +102,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         (nameof(Name), x => x.Name), (nameof(Detail), x => x.Detail), (nameof(Id), x => x.Id), (nameof(Glyph), x => x.Glyph), (nameof(Subtitle), x => x.Subtitle), (nameof(Source), x => x.Source),
         (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(MoreName), x => x.MoreName),
         (nameof(UninstallVisibility), x => x.UninstallVisibility), (nameof(FolderVisibility), x => x.FolderVisibility), (nameof(FolderName), x => x.FolderName),
-        (nameof(Available), x => x.Available), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
+        (nameof(Available), x => x.Available), (nameof(AvailableTip), x => x.AvailableTip), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
         (nameof(AvailableAccentVisibility), x => x.AvailableAccentVisibility), (nameof(AvailableMutedVisibility), x => x.AvailableMutedVisibility),
         (nameof(CanUpdate), x => x.CanUpdate), (nameof(CanUninstall), x => x.CanUninstall), (nameof(StoreVisibility), x => x.StoreVisibility), (nameof(ReleaseVisibility), x => x.ReleaseVisibility),
         (nameof(ReleaseName), x => x.ReleaseName), (nameof(ReleaseLink), x => x.ReleaseLink), (nameof(StoreName), x => x.StoreName), (nameof(StoreLink), x => x.StoreLink),

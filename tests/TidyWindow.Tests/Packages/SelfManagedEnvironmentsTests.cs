@@ -217,6 +217,7 @@ public sealed class SelfManagedEnvironmentsTests : IDisposable
         var app = Assert.Single(inventory.Packages, x => x.Id == id);
         Assert.Null(app.AvailableVersion);
         Assert.Equal(SelfManagedEnvironments.FindById(id)!.Note, app.Note);
+        Assert.Equal(PackageNoteKind.SelfManaged, app.NoteKind);
         Assert.False(app.CanQueueUpdate);
         Assert.Empty(runner.TargetedUpgrades);
     }
@@ -232,9 +233,10 @@ public sealed class SelfManagedEnvironmentsTests : IDisposable
         Assert.Null(linked.AvailableVersion);
         Assert.Equal("MSYS2.MSYS2", linked.CatalogId);
         Assert.Equal(MsysNote, linked.Note);
+        Assert.Equal(PackageNoteKind.SelfManaged, linked.NoteKind);
         Assert.False(linked.CanQueueUpdate);
         // Without a catalog match the note is still given; an ordinary program still gets its update.
-        Assert.Equal(MsysNote, LocalInventory.Correlated(arp, null).Note);
+        Assert.Equal((MsysNote, PackageNoteKind.SelfManaged), (LocalInventory.Correlated(arp, null).Note, LocalInventory.Correlated(arp, null).NoteKind));
         var tool = Winget(@"ARP\User\X64\Tool", "Tool", "1.0");
         Assert.Equal("2.0", LocalInventory.Correlated(tool, new CatalogMatch("Vendor.Tool", "Tool", "2.0", "name")).AvailableVersion);
     }

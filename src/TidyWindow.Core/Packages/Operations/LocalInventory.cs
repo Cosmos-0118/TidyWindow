@@ -114,10 +114,10 @@ public sealed class LocalInventory(IAppxInventory? appx = null, Func<WingetCatal
     internal static ManagedPackage Correlated(ManagedPackage app, CatalogMatch? match)
     {
         if (match is null || !PackageOutputParser.IsSafeId(match.Id))
-            return SelfManagedEnvironments.Find(app) is { } own ? app with { Note = own.Note } : app;
+            return SelfManagedEnvironments.Find(app) is { } own ? app with { Note = own.Note, NoteKind = PackageNoteKind.SelfManaged } : app;
         // The catalog's newer installer is never offered to an environment that updates itself (MSYS2 refuses to install over its folder): the page says how it updates instead.
         if ((SelfManagedEnvironments.FindById(match.Id) ?? SelfManagedEnvironments.Find(app)) is { } environment)
-            return app with { CatalogId = match.Id, AvailableVersion = null, Note = environment.Note };
+            return app with { CatalogId = match.Id, AvailableVersion = null, Note = environment.Note, NoteKind = PackageNoteKind.SelfManaged };
         var update = PackageVersionComparer.IsPlausibleUpdate(app.Version, match.LatestVersion) ? match.LatestVersion : null;
         return app with { CatalogId = match.Id, AvailableVersion = update };
     }

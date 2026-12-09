@@ -630,6 +630,7 @@ public sealed class UpdateRecoveryTests : IDisposable
         var app = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
         Assert.Null(app.AvailableVersion);
         Assert.Contains("pre-release", app.Note);
+        Assert.Equal(PackageNoteKind.PreRelease, app.NoteKind);
         Assert.DoesNotContain("--ignore", app.Note);
 
         runner.Version = "0.1.13";
