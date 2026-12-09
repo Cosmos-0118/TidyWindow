@@ -314,7 +314,8 @@
          </DataTemplate></ListView.ItemTemplate>
         </ListView>
        </Grid>
-       <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24">
+       <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
+        <local:EmptyStateIcon Kind="{Binding Scene}" />
         <TextBlock Text="{Binding SearchSummary}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
        </StackPanel>
@@ -405,7 +406,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Grid.RowSpan="2" Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24">
+      <StackPanel Grid.RowSpan="2" Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
+       <local:EmptyStateIcon Kind="{Binding Scene}" />
        <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
@@ -509,8 +511,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="6">
-       <local:ScoutIdleArt Visibility="{Binding IdleVisibility}" Margin="0,0,0,14" />
+      <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="{Binding Scene}" />
        <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
@@ -569,8 +571,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" MaxWidth="380" Padding="24">
-       <local:QueueIdleArt Margin="0,0,0,14" />
+      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="380" Padding="24">
+       <local:EmptyStateIcon Kind="Queue" />
        <TextBlock Text="Your queue is empty" Style="{StaticResource EmptyTitle}" />
        <TextBlock Text="Add installs or updates. Select an operation here to see its output." Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
@@ -656,7 +658,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24">
+      <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
+       <local:EmptyStateIcon Kind="{Binding Scene}" />
        <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>

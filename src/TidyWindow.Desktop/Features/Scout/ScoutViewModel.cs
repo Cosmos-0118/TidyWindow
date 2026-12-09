@@ -75,6 +75,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public string Status { get => status; private set => Set(ref status, value); }
     /// <summary>The resting picture shows only before anything has been searched, never over a result, an error or a no-match message.</summary>
     public Visibility IdleVisibility => query.Length == 0 && Error.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public EmptyScene Scene => Error.Length > 0 ? EmptyScene.Trouble : query.Length == 0 ? EmptyScene.Scout : EmptyScene.Search;
     public string EmptyTitle => query.Length == 0 ? (backend.Indexing ? "Preparing instant search" : "Find files and folders") : Error.Length > 0 ? "Search needs attention" : "No matching items";
     public string EmptyDetail => query.Length == 0 ? (Indexed ? "Type a name, or add a filter like kind:pdf." : "Searching your user folder. Choose another folder any time.")
         : Error.Length > 0 ? "Open Logs for details, or choose a folder." : Notice.Length > 0 ? Notice : "Try another name or loosen the filters.";
@@ -84,7 +85,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public Visibility NoticeVisibility => Notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     private string error = "";
     /// <summary>A real failure only: the search threw, the index worker failed, or a location could not be opened. The shell turns each new value into a warning toast, so ordinary states never go here.</summary>
-    public string Error { get => error; private set { if (Set(ref error, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(IdleVisibility)); Changed(nameof(EmptyTitle)); Changed(nameof(EmptyDetail)); } } }
+    public string Error { get => error; private set { if (Set(ref error, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(IdleVisibility)); Changed(nameof(EmptyTitle)); Changed(nameof(EmptyDetail)); Changed(nameof(Scene)); } } }
     public Visibility ErrorVisibility => Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public ScoutViewModel(ScoutService service, ActivityLog log, Action<Action> post) { this.service = service; this.log = log; this.post = post; }
     public async Task CheckBackendAsync()
@@ -104,7 +105,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     }
     private void NotifyBackend()
     {
-        foreach (var name in new[] { nameof(SetupVisibility), nameof(SetupLabel), nameof(CanSetup), nameof(NeedsInstallation), nameof(NeedsBackendCheck), nameof(EmptyDetail), nameof(EmptyTitle) }) Changed(name);
+        foreach (var name in new[] { nameof(SetupVisibility), nameof(SetupLabel), nameof(CanSetup), nameof(NeedsInstallation), nameof(NeedsBackendCheck), nameof(EmptyDetail), nameof(EmptyTitle), nameof(Scene) }) Changed(name);
     }
     public void SetInstallationPending(bool value) { if (installing == value) return; installing = value; NotifyBackend(); }
     /// <param name="text">What the person typed, filters included.</param>
@@ -117,7 +118,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
         query = string.Join(' ', text.Trim(), tokens.Trim()).Trim(); root = folder; kind = type;
         Chips.Reset(ScoutFilter.Parse(text).Chips.ToList()); filtering = text.Trim().Length > 0 || tokens.Trim().Length > 0;
         Changed(nameof(ChipsVisibility)); Changed(nameof(ClearVisibility));
-        Error = ""; Notice = ""; Rows.Reset([]); Changed(nameof(IdleVisibility)); Changed(nameof(EmptyTitle)); Changed(nameof(EmptyDetail));
+        Error = ""; Notice = ""; Rows.Reset([]); Changed(nameof(IdleVisibility)); Changed(nameof(EmptyTitle)); Changed(nameof(EmptyDetail)); Changed(nameof(Scene));
         if (query.Length == 0) { Searching = false; Status = ""; return; }
         // A whole-computer search with no index falls back to the user folder instead of failing.
         var fallback = !Indexed && root is null;

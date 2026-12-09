@@ -221,7 +221,7 @@
        </Border>
        <TextBlock Visibility="{Binding RestartVisibility}" Text="Restart Windows to finish. Some of what was repaired only takes effect after a restart." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
       </StackPanel>
-      <ItemsControl ItemsSource="{Binding Groups}" IsEnabled="{Binding CanScan}" AutomationProperties.Name="Problems found">
+      <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding FindingsVisibility}" IsEnabled="{Binding CanScan}" AutomationProperties.Name="Problems found">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
         <StackPanel Spacing="8">
@@ -257,19 +257,24 @@
         </StackPanel>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
-      <!-- Placeholders: sit below the options, so they never cover them. Same look as the Search page. -->
-      <StackPanel Visibility="{Binding IdleVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24,32">
-       <local:RepairIdleArt Margin="0,0,0,14" />
-       <TextBlock Text="Look for leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Press Scan to find installs and uninstalls that were cancelled or crashed." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
-      </StackPanel>
-      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24,32">
-       <local:RepairIdleArt Margin="0,0,0,14" />
-       <TextBlock Text="No leftovers found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Installs and uninstalls should work normally. If one app still fails, look for it under All programs." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
-      </StackPanel>
      </StackPanel>
     </ScrollViewer>
+    <StackPanel Visibility="{Binding IdleVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
+     <local:EmptyStateIcon Kind="Sweep" />
+     <TextBlock Text="Look for leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock Text="Press Scan to find installs and uninstalls that were cancelled or crashed." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
+     <local:EmptyStateIcon Kind="Clear" />
+     <TextBlock Text="No leftovers found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock Text="Installs and uninstalls should work normally. If one app still fails, look for it under All programs." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding WaitingVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
+     <local:EmptyStateIcon Kind="Restart" />
+     <TextBlock Text="{Binding WaitingTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock Text="{Binding WaitingDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+     <TextBlock Text="{Binding WaitingEvidence}" Visibility="{Binding WaitingEvidenceVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.8" TextAlignment="Center" TextWrapping="Wrap" />
+    </StackPanel>
    </Grid>
 
    <!-- Tab 2: every program, for removing one entry by hand -->
@@ -303,7 +308,8 @@
         </Border>
        </DataTemplate></ListView.ItemTemplate>
       </ListView>
-      <StackPanel Visibility="{Binding NoProgramsVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="6" Padding="24">
+      <StackPanel Visibility="{Binding NoProgramsVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
+       <local:EmptyStateIcon Kind="{Binding ProgramsScene}" />
        <TextBlock Text="{Binding NoProgramsTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding NoProgramsDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
@@ -323,12 +329,13 @@
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
-      <StackPanel Visibility="{Binding UndoState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="6">
-       <local:RepairIdleArt Margin="0,0,0,14" />
+      <StackPanel Visibility="{Binding UndoState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Undo" />
        <TextBlock Text="Nothing to undo yet" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="When you repair something, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
-      <StackPanel Visibility="{Binding UndoState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="6">
+      <StackPanel Visibility="{Binding UndoState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Search" />
        <TextBlock Text="{Binding UndoState.NoMatchText}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="Try fewer words, another date range, or search by what was changed." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
        <Button Click="ClearUndoSearchClick" Content="Clear search and filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />
@@ -358,12 +365,13 @@
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
-      <StackPanel Visibility="{Binding QuarantineState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="6">
-       <local:RepairIdleArt Margin="0,0,0,14" />
+      <StackPanel Visibility="{Binding QuarantineState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Crate" />
        <TextBlock Text="Nothing in quarantine" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="Folders and shortcuts that a repair removes will wait here until you decide." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
-      <StackPanel Visibility="{Binding QuarantineState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="6">
+      <StackPanel Visibility="{Binding QuarantineState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Search" />
        <TextBlock Text="{Binding QuarantineState.NoMatchText}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="Try fewer words, another date range, or search by path." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
        <Button Click="ClearQuarantineSearchClick" Content="Clear search and filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />

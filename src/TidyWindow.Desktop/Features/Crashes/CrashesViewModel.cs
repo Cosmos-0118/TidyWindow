@@ -264,7 +264,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
 
     public Visibility EmptyVisibility => loaded && ActiveCount == 0 ? Visibility.Visible : Visibility.Collapsed;
     private bool Unfiltered => ParsedQuery.IsEmpty && filter == CrashFilter.All;
-    public string EmptyGlyph => merged.Count == 0 || Unfiltered ? "" : "";
+    public EmptyScene Scene => merged.Count > 0 && !Unfiltered ? EmptyScene.Search : EmptyScene.Shield;
     public string EmptyTitle => merged.Count == 0 ? "No crashes found"
         : !Unfiltered ? "Nothing matches"
         : tab switch { CrashTab.Apps => "No app crashes in this time range", CrashTab.Windows => "No Windows problems in this time range", _ => "Nothing recorded in this time range" };
@@ -454,7 +454,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         {
             nameof(AppsTab), nameof(WindowsTab), nameof(TimelineTab), nameof(TabTitle), nameof(TabNote),
             nameof(AppsVisibility), nameof(WindowsVisibility), nameof(TimelineVisibility), nameof(FilterVisibility), nameof(SortVisibility), nameof(InsightsVisibility),
-            nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText), nameof(MoreRowsNote), nameof(MoreRowsVisibility), nameof(Understood), nameof(UnderstoodVisibility), nameof(Overlay)
+            nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(MoreRowsNote), nameof(MoreRowsVisibility), nameof(Understood), nameof(UnderstoodVisibility), nameof(Overlay)
         }) Changed(name);
         LoadIcons();
     }

@@ -175,7 +175,13 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     public bool SourceBusy { get => sourceBusy; private set { if (Set(ref sourceBusy, value)) Changed(nameof(SourceBusyVisibility)); } }
     public Visibility SourceBusyVisibility => SourceBusy ? Visibility.Visible : Visibility.Collapsed;
     private string searchSummary = "Search for an app";
-    public string SearchSummary { get => searchSummary; private set => Set(ref searchSummary, value); }
+    public string SearchSummary { get => searchSummary; private set { if (Set(ref searchSummary, value)) Changed(nameof(Scene)); } }
+    public EmptyScene Scene => SearchSummary switch
+    {
+        "Search for an app" => EmptyScene.Parcel,
+        "Search needs attention" or "Search could not be completed" or "No available sources" or "Package managers are still being checked" => EmptyScene.Trouble,
+        _ => EmptyScene.Search,
+    };
     private string emptyDetail = "Enter a name or package ID.";
     public string EmptyDetail { get => emptyDetail; private set => Set(ref emptyDetail, value); }
     public Visibility EmptyVisibility => Packages.Count == 0 && !Searching ? Visibility.Visible : Visibility.Collapsed;

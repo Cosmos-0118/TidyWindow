@@ -138,10 +138,11 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public Visibility ProgressVisibility => ShowLoading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UpdatingVisibility => Updating ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => Rows.Count == 0 && !ShowLoading ? Visibility.Visible : Visibility.Collapsed;
+    public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : Errors.Length > 0 ? EmptyScene.Trouble : updatesOnly ? EmptyScene.Updates : EmptyScene.Shelf;
     public string EmptyTitle => query.Length > 0 ? "No matching apps" : Errors.Length > 0 ? "The list could not be fully checked" : updatesOnly ? "No available updates" : "No packages to manage";
     public string EmptyDetail => Errors.Length > 0 ? "Open Logs for details, then refresh to try again." : query.Length > 0 || updatesOnly ? "Change your search or filter to see more apps." : "Packages from WinGet, Chocolatey and Scoop appear here. Check Overview if a manager needs attention.";
     private string errors = "";
-    public string Errors { get => errors; private set { Set(ref errors, value); Changed(nameof(ErrorVisibility)); } }
+    public string Errors { get => errors; private set { if (Set(ref errors, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(Scene)); } } }
     public Visibility ErrorVisibility => Errors.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     private readonly IconService icons;
     private readonly PublisherService publishers;
@@ -220,7 +221,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         var shown = SmartSearch.RankPrepared(candidates, query, x => x.Search, related: false).ToArray();
         // A new filter starts the list over (one reset instead of clearing and re-adding every row, which would re-measure on each step).
         if (keepPosition) Rows.Sync(shown, x => x.Package.Key); else Rows.Reset(shown);
-        foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(TableHeaderVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene), nameof(TableHeaderVisibility) }) Changed(name);
         NotifySelection();
     }
     public async Task RefreshAsync()

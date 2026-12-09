@@ -240,9 +240,7 @@
     </Border>
 
     <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
-     <Border Width="44" Height="44" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" HorizontalAlignment="Center">
-      <FontIcon Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
-     </Border>
+     <local:EmptyStateIcon Kind="{Binding Scene}" />
      <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" MaxWidth="360" />
     </StackPanel>

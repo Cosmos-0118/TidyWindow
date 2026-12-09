@@ -30,5 +30,6 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixIconPaths.cs" Link="Desktop/FixIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupDetails.cs" Link="Desktop/CleanupDetails.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Controls/PixelScene.cs" Link="Desktop/PixelScene.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Controls/EmptyScene.cs" Link="Desktop/EmptyScene.cs" />
   </ItemGroup>
 </Project>
