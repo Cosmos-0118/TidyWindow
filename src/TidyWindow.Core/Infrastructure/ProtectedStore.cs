@@ -77,9 +77,36 @@ public sealed class ProtectedStore
 
     public bool Exists(string id) => Prepare(create: false) && File.Exists(FileFor(id));
 
+    /// <summary>Every copy in this area that can be trusted. A file that administrators do not own is moved aside, as in <see cref="Load{T}"/>, and skipped.</summary>
+    public IReadOnlyList<T> LoadAll<T>() where T : class
+    {
+        var found = new List<T>();
+        bool ready;
+        try { ready = Prepare(create: false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return found; }
+        if (!ready || !Directory.Exists(Folder)) return found;
+        string[] files;
+        try { files = Directory.GetFiles(Folder, "*.json"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return found; }
+        foreach (var file in files)
+        {
+            if (enforce && OperatingSystem.IsWindows() && !IsOurFile(file)) { try { MoveAside(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } continue; }
+            try
+            {
+                var envelope = JsonSerializer.Deserialize<Envelope<T>>(File.ReadAllText(file), Json);
+                // A file is kept under the hash of its id, so a file whose name does not match what it says it holds is somebody else's.
+                if (envelope?.Value is { } value && string.Equals(Path.GetFileName(file), FileName(envelope.Id), StringComparison.OrdinalIgnoreCase)) found.Add(value);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { }
+        }
+        return found;
+    }
+
     private static string Normalize(string id) => id.Trim().ToLowerInvariant();
 
-    private string FileFor(string id) => Path.Combine(Folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(id)))) + ".json");
+    private string FileFor(string id) => Path.Combine(Folder, FileName(id));
+
+    private static string FileName(string id) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(id)))) + ".json";
 
     /// <summary>Makes sure both folders are ones administrators own. Returns false when they do not exist and were not to be made.</summary>
     private bool Prepare(bool create)

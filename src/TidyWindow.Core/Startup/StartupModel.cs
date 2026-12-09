@@ -156,7 +156,8 @@ public enum StartupAction { Toggle, Remove, Restore, Add }
 
 /// <param name="Add">For <see cref="StartupAction.Add"/>: what to add. Only this description travels; whoever applies it builds the command, shortcut or task from it.</param>
 public sealed record StartupRequest(string Id, bool Enable, int RestoreStart = 2, bool RestoreDelayed = false, StartupAction Action = StartupAction.Toggle, StartupVault? Vault = null, StartupAddSpec? Add = null);
-public sealed record StartupOutcome(bool Ok, string? Error = null, StartupEntry? Entry = null, StartupVault? Vault = null);
+/// <param name="Lock">For a "Keep off" request: where the rule stands after it, or why this install cannot keep the item off.</param>
+public sealed record StartupOutcome(bool Ok, string? Error = null, StartupEntry? Entry = null, StartupVault? Vault = null, StartupLockStatus? Lock = null);
 
 /// <summary>Applies one change and checks it took. Implemented on this PC and, with administrator rights, by the helper.</summary>
 public interface IStartupChanger

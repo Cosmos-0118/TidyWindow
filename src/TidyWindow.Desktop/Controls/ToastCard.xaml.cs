@@ -76,7 +76,7 @@ public sealed partial class ToastCard : UserControl
     {
         if (e.PropertyName == nameof(ToastItem.Closing) && item is { Closing: true }) Exit();
         else if (e.PropertyName == nameof(ToastItem.Kind)) { UpdateMark(); UpdateActions(); }
-        else if (e.PropertyName is nameof(ToastItem.Detail) or nameof(ToastItem.ActionLabel)) UpdateActions();
+        else if (e.PropertyName is nameof(ToastItem.Detail) or nameof(ToastItem.ActionLabel) or nameof(ToastItem.SecondLabel)) UpdateActions();
     }
 
     // ----- Surface & status glyph -----
@@ -186,8 +186,8 @@ public sealed partial class ToastCard : UserControl
         MoreButton.Visibility = canExpand || expanded ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.Visibility = item.Detail.Length > 0 && (canExpand || expanded || item.Kind == ToastKind.Warning) ? Visibility.Visible : Visibility.Collapsed;
         // On its own, "Show more" is pulled left by its padding so its text lines up with the message; next to a button it just follows it.
-        MoreButton.Margin = item.ActionVisibility == Visibility.Visible ? new Thickness(0) : new Thickness(-8, 0, 0, 0);
-        ActionsRow.Visibility = item.ActionVisibility == Visibility.Visible || MoreButton.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        MoreButton.Margin = item.ActionVisibility == Visibility.Visible || item.SecondVisibility == Visibility.Visible ? new Thickness(0) : new Thickness(-8, 0, 0, 0);
+        ActionsRow.Visibility = item.ActionVisibility == Visibility.Visible || item.SecondVisibility == Visibility.Visible || MoreButton.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void MoreClick(object sender, RoutedEventArgs e)
@@ -241,6 +241,12 @@ public sealed partial class ToastCard : UserControl
     {
         if (item is null) return;
         try { await item.RunAsync(); }
+        catch (Exception) { /* already reported; nothing a card could add */ }
+    }
+    private async void SecondActionClick(object sender, RoutedEventArgs e)
+    {
+        if (item is null) return;
+        try { await item.RunSecondAsync(); }
         catch (Exception) { /* already reported; nothing a card could add */ }
     }
     private void DismissClick(object sender, RoutedEventArgs e) => item?.Dismiss();

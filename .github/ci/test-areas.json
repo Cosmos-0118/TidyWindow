@@ -61,7 +61,7 @@
     "Paths": { "dependsOn": ["Infrastructure"] },
     "Repair": { "dependsOn": ["Infrastructure", "Packages", "Fixes", "Icons", "Startup", "Scout"], "testsUse": ["Infrastructure"] },
     "Scout": { "source": ["src/TidyWindow.Core/Scout/**", "src/TidyWindow.SearchHost/**"], "dependsOn": ["Packages", "Repair"] },
-    "Startup": { "dependsOn": ["Infrastructure", "Packages", "Icons", "Repair", "Cleanup"] },
+    "Startup": { "source": ["src/TidyWindow.Core/Startup/**", "src/TidyWindow.Guard/**"], "dependsOn": ["Infrastructure", "Packages", "Icons", "Repair", "Cleanup"] },
     "Terminal": { "dependsOn": ["Packages"] },
     "Tune": { "dependsOn": ["Infrastructure"] },
     "Unstick": { "dependsOn": ["Cleanup", "Fixes", "Lab", "Packages", "Paths", "Tune"] },

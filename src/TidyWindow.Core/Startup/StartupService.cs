@@ -289,16 +289,21 @@ public sealed class StartupHistory(string folder)
 }
 
 /// <summary>Chooses who makes a change: this process when it can, the administrator helper (after one permission prompt) when it must.</summary>
-public sealed class StartupService(IStartupChanger user, IStartupChanger machine, Func<Task> unlock, StartupHistory history, Func<DateTimeOffset>? clock = null)
+public sealed class StartupService(IStartupChanger user, IStartupChanger machine, Func<Task> unlock, StartupHistory history, Func<DateTimeOffset>? clock = null, StartupLockService? locks = null)
 {
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
 
     public StartupHistory History => history;
 
+    /// <summary>"Keep off", or null where it is not set up. Anything that turns an item back on, or takes it away, ends its rule first: the person's last word wins.</summary>
+    public StartupLockService? Locks => locks;
+
     /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
     public async Task<StartupOutcome> SetAsync(StartupEntry entry, bool enable)
     {
         if (!entry.CanChange) return new(false, entry.Reason);
+        // A rule that keeps this item off would switch it straight off again, so it goes first. A Windows-wide rule is removed in the same permission prompt as the change itself.
+        if (enable && locks is not null) await ForgetRuleAsync(locks, entry.Id).ConfigureAwait(false);
         var remembered = history.Get(entry.Id);
         var request = new StartupRequest(entry.Id, enable, remembered?.ServiceStart ?? 2, remembered?.ServiceDelayed ?? false);
         var outcome = await SendAsync(request).ConfigureAwait(false);
@@ -346,6 +351,8 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
     public async Task<StartupOutcome> RemoveAsync(StartupEntry entry)
     {
         if (!entry.CanRemove) return new(false, entry.CanChange ? "That kind of item cannot be removed from startup." : entry.Reason);
+        // Removing an item that was being kept off ends that rule: it can be kept removed from the Turned off tab once it is out.
+        if (locks is not null) await ForgetRuleAsync(locks, entry.Id).ConfigureAwait(false);
         var outcome = await SendAsync(new(entry.Id, false, Action: StartupAction.Remove)).ConfigureAwait(false);
         // The copy is saved before anything else can go wrong: it is the only way back.
         if (outcome.Ok && outcome.Vault is { } vault) history.Add(new(entry.Id, entry.Name, entry.Kind, entry.Scope, now(), Removed: true, Vault: vault));
@@ -357,9 +364,18 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
     public async Task<StartupOutcome> RestoreAsync(StartupChange change)
     {
         if (change.Vault is not { } vault) { history.Remove(change.Id); return new(false, "There is no saved copy of this item."); }
+        // A rule that keeps this item removed would take it out again the moment it is back.
+        if (locks is not null) await ForgetRuleAsync(locks, change.Id).ConfigureAwait(false);
         var outcome = await SendAsync(new(change.Id, true, Action: StartupAction.Restore, Vault: vault)).ConfigureAwait(false);
         if (outcome.Ok) history.Remove(change.Id);
         return outcome;
+    }
+
+    // A rule that cannot be ended must not stop the person from turning their item back on: the watcher would only turn it off again, which is shown on the row.
+    private static async Task ForgetRuleAsync(StartupLockService locks, string id)
+    {
+        try { await locks.ClearAsync(id).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
     }
 
     private async Task<StartupOutcome> SendAsync(StartupRequest request)
@@ -394,7 +410,7 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
     }
 }
 
-public sealed record StartupMessage(string Op, StartupRequest? Request = null);
+public sealed record StartupMessage(string Op, StartupRequest? Request = null, StartupLockRequest? Lock = null);
 
 /// <summary>
 /// The elevated side of the startup manager. It rebuilds the item from the PC itself and applies the same rules as the app, so it only ever
@@ -405,13 +421,18 @@ public static class StartupHost
     public const string Command = "--startup";
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
-    public static async Task<int> RunAsync(string[] args, IStartupChanger? changer = null, Func<bool>? isAdministrator = null, TimeSpan? idle = null)
+    public static async Task<int> RunAsync(string[] args, IStartupChanger? changer = null, Func<bool>? isAdministrator = null, TimeSpan? idle = null, IStartupLockChanger? locker = null)
     {
         if (args.Length < 2 || args[0] != Command) return 64;
         if (changer is null)
         {
             if (!OperatingSystem.IsWindows()) return 66;
-            changer = new LocalStartupChanger(new WindowsStartupSystem(), new WindowsStartupWriter(), new ProtectedStore("startup"));
+            var pc = new WindowsStartupSystem();
+            var pcWriter = new WindowsStartupWriter();
+            var vault = new ProtectedStore("startup");
+            changer = new LocalStartupChanger(pc, pcWriter, vault);
+            // The guard program sits beside this helper. Whether that folder is one only administrators can change decides whether a task may run it as SYSTEM.
+            locker ??= new LocalStartupLockChanger(pc, pcWriter, ProtectedStartupLockStore.ForThisPc(), vault, new WindowsStartupTaskScheduler(), Path.Combine(AppContext.BaseDirectory, "TidyWindow.Guard.exe"));
         }
         isAdministrator ??= () => OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
         using var pipe = await HelperPipe.TryConnectAsync(args[1]).ConfigureAwait(false);
@@ -450,6 +471,14 @@ public static class StartupHost
                     catch (UnauthorizedAccessException) { outcome = new(false, "Windows refused the change even with administrator permission. This may be a service that belongs to an app package."); }
                     await Reply(outcome).ConfigureAwait(false);
                     break;
+                // "Keep off" for Windows-wide items. The op alone says what to do; the request only names the item.
+                case "lock-set" or "lock-remove" or "lock-resume" when admin && locker is not null && message.Lock is { } lockRequest:
+                    var action = message.Op switch { "lock-set" => StartupLockAction.Set, "lock-remove" => StartupLockAction.Remove, _ => StartupLockAction.Resume };
+                    StartupOutcome lockOutcome;
+                    try { lockOutcome = locker.Change(lockRequest with { Action = action }); }
+                    catch (UnauthorizedAccessException ex) { lockOutcome = new(false, "Windows refused the change even with administrator permission. " + ex.Message); }
+                    await Reply(lockOutcome).ConfigureAwait(false);
+                    break;
                 default: await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); break;
             }
         }
@@ -457,7 +486,7 @@ public static class StartupHost
 }
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each change over a private pipe.</summary>
-public sealed class StartupSession(Func<string, Task> launch) : IStartupChanger, IDisposable
+public sealed class StartupSession(Func<string, Task> launch) : IStartupChanger, IStartupLockChanger, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private readonly object gate = new();
@@ -500,7 +529,12 @@ public sealed class StartupSession(Func<string, Task> launch) : IStartupChanger,
         }
     }
 
-    public StartupOutcome Change(StartupRequest request)
+    public StartupOutcome Change(StartupRequest request) => Send(new StartupMessage("set", request));
+
+    StartupOutcome IStartupLockChanger.Change(StartupLockRequest request) =>
+        Send(new StartupMessage(request.Action switch { StartupLockAction.Set => "lock-set", StartupLockAction.Remove => "lock-remove", _ => "lock-resume" }, Lock: request));
+
+    private StartupOutcome Send(StartupMessage message)
     {
         lock (gate)
         {
@@ -508,7 +542,7 @@ public sealed class StartupSession(Func<string, Task> launch) : IStartupChanger,
             StartupOutcome? reply;
             try
             {
-                writer.WriteLine(JsonSerializer.Serialize(new StartupMessage("set", request), Json));
+                writer.WriteLine(JsonSerializer.Serialize(message, Json));
                 reply = JsonSerializer.Deserialize<StartupOutcome>(reader.ReadLine() ?? "", Json);
             }
             catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)

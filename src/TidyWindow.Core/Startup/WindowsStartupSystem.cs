@@ -1365,11 +1365,15 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
 /// <summary>The only writes the startup manager makes: Explorer's on/off record, a task's Enabled flag, a service's start type, and a Store app's startup state.</summary>
 [SupportedOSPlatform("windows")]
-public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = null) : IStartupWriter
+public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = null, Func<StartupScope, RegistryKey>? hives = null, Func<StartupScope, string>? folders = null) : IStartupWriter
 {
     private static readonly string[] ApprovedKeys = ["Run", "Run32", "StartupFolder"];
     private static readonly string[] ReservedNames = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
+
+    // The registry hive and Startup folder of a scope. Tests hand in a scratch key and folder; on a real PC they are the real ones.
+    private RegistryKey Hive(StartupScope scope) => hives?.Invoke(scope) ?? RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
+    private string StartupFolderOf(StartupScope scope) => folders?.Invoke(scope) ?? Environment.GetFolderPath(scope == StartupScope.User ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.CommonStartup);
 
     // A registry value name as the scan read it: no path separators, nothing unprintable, and no longer than a name has any reason to be.
     private static bool BadName(string name) => string.IsNullOrWhiteSpace(name) || name.Length > 260 || name.IndexOfAny(['\\', '/']) >= 0 || name.Any(char.IsControl);
@@ -1379,7 +1383,7 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (Array.IndexOf(ApprovedKeys, subKey) < 0 || BadName(name)) throw new InvalidOperationException("That startup item cannot be changed.");
         try
         {
-            using var root = RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var root = Hive(scope);
             using var key = root.CreateSubKey($@"{WindowsStartupSystem.ApprovedPath}\{subKey}", writable: true);
             key.SetValue(name, StartupApproved.Make(enabled, now()), RegistryValueKind.Binary);
         }
@@ -1459,8 +1463,6 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     private const int LargestShortcut = StartupGuard.LargestFolderItem;
 
-    private static RegistryKey Hive(StartupScope scope) => RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
-
     // The registry key and the value name an item lives under. RunOnceEx items are named "subkey\value" and live one level down; every other name must be a plain value name.
     private static (string Key, string Value) RunTarget(StartupScope scope, string source, string name)
     {
@@ -1502,6 +1504,14 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
             using var root = Hive(scope);
             using var key = root.CreateSubKey(path, writable: true);
             key.SetValue(value, command, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+            // A stale "off" record from before the item was taken out would switch it off again the moment it is put back. Putting it back means it should run.
+            if (StartupLocations.ApprovedKey(source) is { } approved)
+                ClearOffRecords(scope, approved, name, () =>
+                {
+                    using var user = Hive(StartupScope.User);
+                    using var own = user.OpenSubKey(path);
+                    return own?.GetValue(value) is not null;
+                });
         }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
@@ -1512,7 +1522,8 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         var (path, name) = setting;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+            using var user = Hive(StartupScope.User);
+            using var key = user.OpenSubKey(path, writable: true);
             if (key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string { Length: > 0 } value) throw new InvalidOperationException("That setting was not found.");
             var expandable = key.GetValueKind(name) == RegistryValueKind.ExpandString;
             key.DeleteValue(name);
@@ -1528,15 +1539,16 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (value.Length == 0 || value.Length > 8192) throw new InvalidOperationException("That setting cannot be put back.");
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(path, writable: true);
+            using var user = Hive(StartupScope.User);
+            using var key = user.CreateSubKey(path, writable: true);
             key.SetValue(name, value, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
         }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
 
-    private static string FolderFile(StartupScope scope, string fileName)
+    private string FolderFile(StartupScope scope, string fileName)
     {
-        var folder = Environment.GetFolderPath(scope == StartupScope.User ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.CommonStartup);
+        var folder = StartupFolderOf(scope);
         // A plain file name: one Windows would not quietly rewrite (a trailing dot or space is dropped, CON and friends are devices) and that stays inside the folder.
         if (string.IsNullOrEmpty(folder) || fileName.Length == 0 || fileName.Length > 255 || Path.GetFileName(fileName) != fileName || fileName.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
             || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || fileName.EndsWith('.') || fileName.EndsWith(' ') || ReservedNames.Contains(fileName.Split('.')[0], StringComparer.OrdinalIgnoreCase))
@@ -1569,8 +1581,8 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         try
         {
             // Made new or not at all: a file or link that has appeared at this name in the meantime is neither overwritten nor followed.
-            using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            stream.Write(contents);
+            using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.Write(contents);
+            ClearOffRecords(scope, "StartupFolder", fileName, () => File.Exists(Path.Combine(StartupFolderOf(StartupScope.User), fileName)));
         }
         catch (IOException) when (File.Exists(file)) { }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
@@ -1581,7 +1593,7 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     // A leftover record under this name would switch a brand-new item off. A machine-wide item can also have been switched off for this person only; that record goes too,
     // unless this person has an item of their own by the same name, which the record then belongs to.
-    private static void ClearOffRecords(StartupScope scope, string subKey, string name, Func<bool> userHasOwn)
+    private void ClearOffRecords(StartupScope scope, string subKey, string name, Func<bool> userHasOwn)
     {
         using (var root = Hive(scope)) ForgetApproved(root, subKey, name);
         if (scope != StartupScope.Machine || userHasOwn()) return;
@@ -1642,7 +1654,7 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
                 }
                 finally { try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
             }
-            ClearOffRecords(scope, "StartupFolder", fileName, () => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), fileName)));
+            ClearOffRecords(scope, "StartupFolder", fileName, () => File.Exists(Path.Combine(StartupFolderOf(StartupScope.User), fileName)));
         }
         catch (IOException ex) when (File.Exists(file) && ex is not FileNotFoundException and not DirectoryNotFoundException) { throw new InvalidOperationException($"\"{Path.GetFileNameWithoutExtension(fileName)}\" is already in the Startup folder.", ex); }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
@@ -1707,11 +1719,14 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (family.Length == 0 || taskId.Length == 0 || family.IndexOfAny(['\\', '/']) >= 0 || taskId.IndexOfAny(['\\', '/']) >= 0) throw new InvalidOperationException("That app's startup task cannot be changed.");
         var path = $@"{WindowsStartupSystem.StoreRoot}\{family}\{taskId}";
         // A task nobody has switched yet has no record of its own. It may be given one, but only for an app this person has installed.
-        var existing = Registry.CurrentUser.OpenSubKey(path, writable: true);
+        using var user = Hive(StartupScope.User);
+        var existing = user.OpenSubKey(path, writable: true);
         if (existing is not null && existing.GetValue("State") is not int) { existing.Dispose(); existing = null; }
         using var key = existing
-            ?? (WindowsStartupSystem.IsRegisteredFamily(family) ? Registry.CurrentUser.CreateSubKey(path, writable: true) : null)
+            ?? (WindowsStartupSystem.IsRegisteredFamily(family) ? user.CreateSubKey(path, writable: true) : null)
             ?? throw new InvalidOperationException("That app's startup task was not found.");
+        // 2 is on and 1 is off by the person. Never 3 (off by policy): Windows then greys the switch out and the person cannot turn it back on.
+        key.SetValue("State", enabled ? 2 : 1, RegistryValueKind.DWord);
         // Windows 11 marks a task the person has switched on themselves, and Settings and Task Manager both read it.
         if (enabled) key.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord);
         // Windows itself writes this as a 64-bit number of Unix seconds (a 32-bit value is what an older TidyWindow left behind).

@@ -84,6 +84,9 @@
    <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
     <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
    </Style>
+   <Style x:Key="ErrorStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource ErrorBrush}" />
+   </Style>
    <Style x:Key="GoodStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
     <Setter Property="Stroke" Value="{ThemeResource GoodBrush}" />
    </Style>

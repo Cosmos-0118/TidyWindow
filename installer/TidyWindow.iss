@@ -74,6 +74,9 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingD
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; WorkingDir: "{app}"
 
 [Run]
+; An upgrade closes the Startup guard so its file can be replaced, and nothing restarts it until the next sign-in. If the person uses Keep off, its task is started again
+; here. Nothing happens (and nothing is shown) when there is no such task.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""\TidyWindow\Startup Guard"""; Flags: runhidden nowait runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: postinstall skipifsilent nowait runasoriginaluser
 
 [InstallDelete]
@@ -102,6 +105,19 @@ begin
     ((CompareText(RegisteredInstallFolder(HKLM), Folder) = 0) or (CompareText(RegisteredInstallFolder(HKCU), Folder) = 0));
 end;
 
+// Keep off makes two scheduled tasks that start the Startup guard (CleanHost\TidyWindow.Guard.exe): one for the person and, for an all-users install, one that runs as SYSTEM.
+// Setup did not make them, so it removes them itself, on every uninstall and whether or not the person keeps their settings and undo data: a task that points at a
+// program that is gone only fails at every sign-in, and a SYSTEM task must never outlive the protected folder its program was run from. The guard is also ended first, so its file can be deleted.
+procedure RemoveGuardTasks;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/End /TN "\TidyWindow\Startup Guard"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "\TidyWindow\Startup Guard" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "\TidyWindow\Startup Guard (Machine)" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM TidyWindow.Guard.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 // The app keeps its settings, logs and the copies it needs to undo changes in one folder per account, and the administrator helper
 // keeps the copies it trusts when it puts something back under ProgramData. Uninstalling keeps both unless the person says otherwise,
 // because deleting them also deletes the way back from cleanups, repairs and tweaks.
@@ -109,6 +125,8 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   UserData, SharedData, Folders, Note: string;
 begin
+  if CurUninstallStep = usUninstall then
+    RemoveGuardTasks;
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then
     Exit;
   // An all-users uninstall runs with administrator rights, so the local application data folder is then the one of the account that
