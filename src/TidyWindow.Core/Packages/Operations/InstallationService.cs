@@ -27,7 +27,8 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     string? AvailableVersion = null, bool Global = false, bool Held = false, string Note = "", string Source = "", string? StoreVersion = null,
     IReadOnlyList<InstalledCopy>? Copies = null, InstalledCopy? OnlyCopy = null, bool AllCopies = false, string? StoreProductId = null,
     string? CatalogId = null, string? InstallLocation = null, string? Publisher = null, string? UninstallString = null, string? UpdateUrl = null, string? ProductCode = null, bool VersionUnknown = false,
-    string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None)
+    string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None,
+    string? DisplayIcon = null, string? PackageFamilyName = null)
 {
     /// <summary>The WinGet package this app was verified to be (see <see cref="WingetCatalogIndex"/>) when WinGet itself did not tie it to one: a registry program, Store app or portable app that the catalog knows.</summary>
     public bool IsCorrelated => CatalogId is { Length: > 0 };
@@ -687,6 +688,7 @@ public static partial class InstallationOutput
             Version = version, VersionUnknown = unknown,
             InstallLocation = winget.InstallLocation ?? local.InstallLocation, Publisher = winget.Publisher ?? local.Publisher,
             UninstallString = winget.UninstallString ?? local.UninstallString, UpdateUrl = winget.UpdateUrl ?? local.UpdateUrl, ProductCode = winget.ProductCode ?? local.ProductCode,
+            DisplayIcon = winget.DisplayIcon ?? local.DisplayIcon, PackageFamilyName = winget.PackageFamilyName ?? local.PackageFamilyName,
             CatalogId = winget.CatalogId ?? (winget.Origin == AppOrigin.Package ? null : local.CatalogId),
             AvailableVersion = carryUpdate ? winget.AvailableVersion ?? local.AvailableVersion : winget.AvailableVersion
         };

@@ -48,6 +48,9 @@ public static class StartupAppFilter
 
     /// <summary>True for a Store app's id, which names its package family and then the app inside it.</summary>
     public static bool IsStoreAppId(string appId) => appId.Contains('!') && appId.Contains('_') && !appId.Contains('\\');
+
+    /// <summary>The package family a Store app's id names (the part before the <c>!</c>), or "" for an id that is not one.</summary>
+    public static string FamilyOf(string appId) => IsStoreAppId(appId) ? appId[..appId.IndexOf('!')] : "";
 }
 
 /// <summary>Reads the Start menu and the Store apps on this PC.</summary>

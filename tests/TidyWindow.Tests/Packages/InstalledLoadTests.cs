@@ -114,7 +114,7 @@ public sealed class InstalledLoadTests : IDisposable
     {
         var path = Path.Combine(folder, "apps.json");
         Directory.CreateDirectory(folder);
-        File.WriteAllText(path, """{"Format":2,"Apps":[{"Manager":"Winget","Id":"","Name":"x","Version":"1"},{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
+        File.WriteAllText(path, """{"Format":3,"Apps":[{"Manager":"Winget","Id":"","Name":"x","Version":"1"},{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
 
         var loaded = new InstalledSnapshot(path).Load();
 
@@ -127,7 +127,7 @@ public sealed class InstalledLoadTests : IDisposable
     {
         var path = Path.Combine(folder, "apps.json");
         Directory.CreateDirectory(folder);
-        File.WriteAllText(path, """{"Format":2,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"},{"Manager":"Nope","Id":"C","Name":"C","Version":"1"}]}""");
+        File.WriteAllText(path, """{"Format":3,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"},{"Manager":"Nope","Id":"C","Name":"C","Version":"1"}]}""");
 
         Assert.Empty(new InstalledSnapshot(path).Load());
     }

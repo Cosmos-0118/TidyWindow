@@ -146,6 +146,33 @@ public sealed class LocalInventoryTests : IDisposable
         Assert.Equal(AppOrigin.StoreApp, read.Apps.Single(x => x.Name == "Notepad").Origin);
     }
 
+    [Fact]
+    public void TheIconFactsOfAProgramAndAStoreAppSurviveTheLocalRead()
+    {
+        var thing = new InstalledApp(null, null, "Unknown Thing", "1.0", Publisher: "Nobody", ArpId: @"ARP\Machine\X64\Thing", DisplayIcon: @"C:\Thing\thing.exe,0");
+        var appx = new FakeAppx([new("Microsoft.WindowsNotepad", "Notepad", "Microsoft", "Microsoft.WindowsNotepad_8wekyb3d8bbwe", "Microsoft.WindowsNotepad_11.2607.14.0_x64__8wekyb3d8bbwe", "11.2607.14.0", true, false, @"C:\WindowsApps\notepad")]);
+        var read = new LocalInventory(appx, () => WingetCatalogIndex.Open(ChromeIndex())) { ReadRegistry = () => ([thing], []), ScanPortable = false }.Read();
+
+        Assert.Equal(@"C:\Thing\thing.exe,0", read.Apps.Single(x => x.Name == "Unknown Thing").DisplayIcon);
+        Assert.Equal("Microsoft.WindowsNotepad_8wekyb3d8bbwe", read.Apps.Single(x => x.Name == "Notepad").PackageFamilyName);
+    }
+
+    [Fact]
+    public void AMergedRowInheritsTheIconFactsOnlyWindowsKnowsAndKeepsWingetsOwn()
+    {
+        var winget = new[] { Winget("Git.Git", "Git", "2.56.0"), Winget("Acme.Tool", "Acme Tool", "1.0") with { DisplayIcon = @"C:\own.ico" } };
+        var local = new[]
+        {
+            Winget(@"ARP\Machine\X64\Git_is1", "Git", "2.56.0", "") with { DisplayIcon = @"C:\Program Files\Git\git.exe,0", PackageFamilyName = "Git_fam" },
+            Winget(@"ARP\Machine\X64\Acme", "Acme Tool", "1.0", "") with { DisplayIcon = @"C:\other.ico" }
+        };
+        var merged = InstallationOutput.MergeWindowsApps(winget, local);
+
+        var git = merged.Single(x => x.Id == "Git.Git");
+        Assert.Equal((@"C:\Program Files\Git\git.exe,0", "Git_fam"), (git.DisplayIcon, git.PackageFamilyName));
+        Assert.Equal(@"C:\own.ico", merged.Single(x => x.Id == "Acme.Tool").DisplayIcon);
+    }
+
     private string ChromeIndex()
     {
         var path = Path.Combine(folder, "chrome.db");
@@ -395,7 +422,8 @@ public sealed class LocalInventoryTests : IDisposable
         var snapshot = new InstalledSnapshot(Path.Combine(folder, "installed.json"));
         snapshot.Save([Winget(@"ARP\Machine\X86\Google Chrome", "Google Chrome", "142.0", "") with
         {
-            CatalogId = "Google.Chrome", Publisher = "Google LLC", InstallLocation = @"C:\Chrome", UpdateUrl = "https://www.google.com/chrome/", VersionUnknown = true, AvailableVersion = "143.0"
+            CatalogId = "Google.Chrome", Publisher = "Google LLC", InstallLocation = @"C:\Chrome", UpdateUrl = "https://www.google.com/chrome/", VersionUnknown = true, AvailableVersion = "143.0",
+            DisplayIcon = @"C:\Chrome\chrome.exe,0", PackageFamilyName = "Google.Chrome_abc"
         }]);
 
         var loaded = Assert.Single(snapshot.Load());
@@ -403,6 +431,11 @@ public sealed class LocalInventoryTests : IDisposable
         Assert.Equal(("Google.Chrome", "Google LLC", @"C:\Chrome", "https://www.google.com/chrome/", true, "143.0"),
             (loaded.CatalogId, loaded.Publisher, loaded.InstallLocation, loaded.UpdateUrl, loaded.VersionUnknown, loaded.AvailableVersion));
         Assert.True(loaded.Updatable);
+        // What the icon is found from is kept too, so a row restored from the saved list can already show its picture.
+        Assert.Equal((@"C:\Chrome\chrome.exe,0", "Google.Chrome_abc"), (loaded.DisplayIcon, loaded.PackageFamilyName));
+        // A list saved before those facts were kept (format 2) is read as no list at all.
+        File.WriteAllText(Path.Combine(folder, "two.json"), """{"Format":2,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
+        Assert.Empty(new InstalledSnapshot(Path.Combine(folder, "two.json")).Load());
         // An older saved list (format 1) is read as no list at all.
         File.WriteAllText(Path.Combine(folder, "old.json"), """{"Format":1,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
         Assert.Empty(new InstalledSnapshot(Path.Combine(folder, "old.json")).Load());

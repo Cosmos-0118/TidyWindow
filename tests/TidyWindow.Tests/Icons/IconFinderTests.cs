@@ -13,6 +13,12 @@ internal sealed class FakeIconPc : IIconSystem
     public Dictionary<string, string> ProductIcons = new(StringComparer.OrdinalIgnoreCase);
     public List<UninstallIconFact> Installed = [];
     public List<string> Shortcuts = [];
+    public Dictionary<string, ShortcutFact> LinkFacts = new(StringComparer.OrdinalIgnoreCase);
+    public List<ShellAppFact> Apps = [];
+    public Dictionary<string, string> PackagePaths = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> FullNames = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Indirect = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, AppExecLinkFact> Aliases = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly (string Variable, string Value)[] Variables =
     [
@@ -24,8 +30,10 @@ internal sealed class FakeIconPc : IIconSystem
     public bool FileExists(string path) => Present.Contains(path);
     public string? FindOnPath(string fileName) => OnPath.GetValueOrDefault(fileName);
     public string? AppPath(string fileName) => Registered.GetValueOrDefault(fileName);
-    public (string Target, string Icon) Shortcut(string path) => Links.GetValueOrDefault(path);
-    public IReadOnlyList<string> Subfolders(string folder) => Present.Select(Path.GetDirectoryName).Where(x => x is not null && string.Equals(Path.GetDirectoryName(x), folder, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()!;
+    public ShortcutFact Shortcut(string path) => LinkFacts.TryGetValue(path, out var fact) ? fact : Links.TryGetValue(path, out var link) ? new(link.Target ?? "", link.Icon ?? "") : new("", "");
+    // Every folder above a file counts as a folder, so a file two levels down has its parent listed under the grandparent.
+    public IReadOnlyList<string> Subfolders(string folder) => Present.SelectMany(x => { var all = new List<string>(); for (var up = Path.GetDirectoryName(x); !string.IsNullOrEmpty(up); up = Path.GetDirectoryName(up)) all.Add(up); return all; })
+        .Where(x => string.Equals(Path.GetDirectoryName(x), folder, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public IReadOnlyList<string> Files(string folder, string pattern)
     {
         var wildcard = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace(@"\*", ".*") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -35,6 +43,11 @@ internal sealed class FakeIconPc : IIconSystem
     public IReadOnlyList<UninstallIconFact> Programs() => Installed;
     public IReadOnlyList<string> StartMenu() => Shortcuts;
     public string ProductIcon(string productCode) => ProductIcons.GetValueOrDefault(productCode) ?? "";
+    public IReadOnlyList<ShellAppFact> ShellApps() => Apps;
+    public string? PackagePath(string familyOrFullName) => PackagePaths.GetValueOrDefault(familyOrFullName);
+    public string? PackageFullName(string familyName) => FullNames.GetValueOrDefault(familyName);
+    public string? ResolveIndirectString(string indirect) => Indirect.GetValueOrDefault(indirect);
+    public AppExecLinkFact? AppExecLink(string path) => Aliases.GetValueOrDefault(path);
 
     public FakeIconPc Has(params string[] paths) { foreach (var path in paths) Present.Add(path); return this; }
 }
@@ -127,14 +140,14 @@ public sealed class IconFinderTests
     private const string Exe = @"C:\Program Files\Acme\acme.exe";
 
     private static IReadOnlyList<IconRef> Find(FakeIconPc pc, IconQuery query, bool dark = true) => new IconFinder(pc, () => dark).Find(query);
-    private static IconRef[] Real(IReadOnlyList<IconRef> icons) => icons.Where(x => x.Source != IconSource.FileType).ToArray();
+    private static IconRef[] Real(IReadOnlyList<IconRef> icons) => icons.Where(x => x.Source is not (IconSource.FileType or IconSource.ShellItem)).ToArray();
 
     [Fact]
     public void TheProgramTheCommandStartsComesFirstAndTheFileTypeIsTheLastResort()
     {
         var pc = new FakeIconPc().Has(Exe);
         var icons = Find(pc, new("Acme", $@"""{Exe}"" --tray", Exe));
-        Assert.Equal([new IconRef(Exe, 0, IconSource.Program), new IconRef(Exe, 0, IconSource.FileType)], icons);
+        Assert.Equal([new IconRef(Exe, 0, IconSource.Program), new IconRef(Exe, 0, IconSource.ShellItem), new IconRef(Exe, 0, IconSource.FileType)], icons);
         Assert.True(IconFinder.IsSpecific(icons));
     }
 
@@ -144,7 +157,7 @@ public sealed class IconFinderTests
         var pc = new FakeIconPc().Has(Exe, @"C:\Program Files\Acme\acme.ico");
         pc.Installed.Add(new("Acme", @"C:\Program Files\Acme\acme.ico", @"C:\Program Files\Acme"));
         var icons = Find(pc, new("Acme", "", Exe));
-        Assert.Equal([IconSource.Program, IconSource.DisplayIcon, IconSource.FileType], icons.Select(x => x.Source));
+        Assert.Equal([IconSource.Program, IconSource.DisplayIcon, IconSource.ShellItem, IconSource.FileType], icons.Select(x => x.Source));
         Assert.Equal(@"C:\Program Files\Acme\acme.ico", icons[1].Path);
     }
 
@@ -190,7 +203,7 @@ public sealed class IconFinderTests
         var pc = new FakeIconPc().Has(lnk, Exe, @"C:\Program Files\Acme\logo.ico");
         pc.Links[lnk] = (Exe, @"C:\Program Files\Acme\logo.ico,0");
         var icons = Find(pc, new("Acme", "", lnk));
-        Assert.Equal([IconSource.Shortcut, IconSource.Program, IconSource.FileType], icons.Select(x => x.Source));
+        Assert.Equal([IconSource.Shortcut, IconSource.Program, IconSource.ShellItem, IconSource.FileType], icons.Select(x => x.Source));
         Assert.Equal(Exe, icons[2].Path);
     }
 
@@ -289,7 +302,7 @@ public sealed class IconFinderTests
         var root = @"C:\Users\me\AppData\Local\Discord";
         var pc = new FakeIconPc().Has($@"{root}\Update.exe", $@"{root}\app-1.0.9\Discord.exe", $@"{root}\app-1.0.10\Discord.exe");
         var icons = Find(pc, new("Discord", $@"""{root}\Update.exe"" --processStart Discord.exe"));
-        Assert.Equal($@"{root}\app-1.0.9\Discord.exe", icons[0].Path);
+        Assert.Equal($@"{root}\app-1.0.10\Discord.exe", icons[0].Path);
         Assert.Equal($@"{root}\Update.exe", icons[1].Path);
     }
 
@@ -317,7 +330,7 @@ public sealed class IconFinderTests
         pc.Installed.Add(new("Spot 2.3.1 (x64 edition)", @"C:\Apps\Spot\spot.ico", ""));
         pc.Installed.Add(new("Another", @"C:\Apps\Other\x.ico", ""));
         var icons = Find(pc, new("Spot", @"""D:\Elsewhere\spot.exe"""));
-        Assert.Equal([IconSource.Program, IconSource.DisplayIcon, IconSource.FileType], icons.Select(x => x.Source));
+        Assert.Equal([IconSource.Program, IconSource.DisplayIcon, IconSource.ShellItem, IconSource.FileType], icons.Select(x => x.Source));
     }
 
     [Fact]

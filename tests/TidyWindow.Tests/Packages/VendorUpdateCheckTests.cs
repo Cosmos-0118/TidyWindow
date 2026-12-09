@@ -1045,7 +1045,7 @@ public sealed class VendorUpdateCheckTests : IDisposable
 
         Assert.Equal(("2.0.0", "https://github.com/o/r/releases/tag/v2.0.0"), (loaded.ExternalVersion, loaded.ExternalReleaseUrl));
         // A list saved before these fields existed loads with none.
-        File.WriteAllText(path, """{"Format":2,"Apps":[{"Manager":"Winget","Id":"X","Name":"X","Version":"1","Available":null,"Global":false,"Held":false,"Note":"","Source":""}]}""");
+        File.WriteAllText(path, """{"Format":3,"Apps":[{"Manager":"Winget","Id":"X","Name":"X","Version":"1","Available":null,"Global":false,"Held":false,"Note":"","Source":""}]}""");
         Assert.Null(Assert.Single(snapshot.Load()).ExternalVersion);
     }
 

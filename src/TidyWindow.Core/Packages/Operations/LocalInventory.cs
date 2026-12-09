@@ -49,13 +49,13 @@ public sealed class LocalInventory(IAppxInventory? appx = null, Func<WingetCatal
         foreach (var program in registry.Where(x => x.ArpId is not null && PackageOutputParser.IsWindowsId(x.ArpId)))
         {
             var package = new ManagedPackage(ManagerKind.Winget, program.ArpId!, program.Name, program.Version, Source: "", InstallLocation: program.InstallLocation, Publisher: program.Publisher,
-                UninstallString: program.QuietUninstallString ?? program.UninstallString, UpdateUrl: program.UpdateUrl, ProductCode: program.ProductCode, VersionUnknown: program.Version.Length == 0);
+                UninstallString: program.QuietUninstallString ?? program.UninstallString, UpdateUrl: program.UpdateUrl, ProductCode: program.ProductCode, VersionUnknown: program.Version.Length == 0, DisplayIcon: program.DisplayIcon);
             pending.Add((package, new(program.Name, program.Publisher, program.Version, program.ProductCode, program.UpgradeCode, RegistryKey: program.ArpId, InstallLocation: program.InstallLocation, UninstallString: program.QuietUninstallString ?? program.UninstallString)));
         }
 
         foreach (var package in store.Where(x => !x.SystemSigned && PackageOutputParser.IsWindowsId(x.Id)))
         {
-            var app = new ManagedPackage(ManagerKind.Winget, package.Id, package.DisplayName, package.Version, InstallLocation: package.InstallLocation, Publisher: package.Publisher);
+            var app = new ManagedPackage(ManagerKind.Winget, package.Id, package.DisplayName, package.Version, InstallLocation: package.InstallLocation, Publisher: package.Publisher, PackageFamilyName: package.FamilyName);
             pending.Add((app, new(package.DisplayName, package.Publisher, package.Version, PackageFamilyName: package.FamilyName)));
         }
 
