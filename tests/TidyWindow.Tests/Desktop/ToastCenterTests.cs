@@ -103,6 +103,26 @@ public sealed class ToastCenterTests
     }
 
     [Fact]
+    public async Task AMessageCanOfferTwoWaysForwardAndEachButtonRunsItsOwnAction()
+    {
+        using var center = new ToastCenter(ui.Enqueue, new ActivityLog());
+        var ran = new List<string>();
+        center.Show("k", ToastKind.Info, "It turned itself back on", "", "Turn off again", () => { ran.Add("first"); return Task.CompletedTask; }, 12, "Turn off & keep off", () => { ran.Add("second"); return Task.CompletedTask; });
+        var item = center.Items[0];
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, item.ActionVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, item.SecondVisibility);
+        Assert.Equal("Turn off & keep off", item.SecondLabel);
+
+        await item.RunSecondAsync();
+
+        Assert.Equal(["second"], ran);
+        Assert.True(item.Closing);
+        // Showing the message again without a second button takes the button away.
+        center.Show("other", ToastKind.Info, "Plain", "", "Undo", () => Task.CompletedTask);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, center.Items.Single(x => x.Key == "other").SecondVisibility);
+    }
+
+    [Fact]
     public async Task ACancelledActionIsNotAFailure()
     {
         var log = new ActivityLog();

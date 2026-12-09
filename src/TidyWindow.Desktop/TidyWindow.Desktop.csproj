@@ -31,11 +31,17 @@
          The runtime's createdump.exe is likewise left out of those two folders; the app's own copy stays. -->
     <ProjectReference Include="../TidyWindow.SearchHost/TidyWindow.SearchHost.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;PublishDir;TargetFramework;PublishTrimmed;PublishSingleFile;PublishAot;PublishReadyToRun" />
     <ProjectReference Include="../TidyWindow.CleanHost/TidyWindow.CleanHost.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;PublishDir;TargetFramework;PublishTrimmed;PublishSingleFile;PublishAot;PublishReadyToRun" />
+    <!-- The Startup guard ("Keep off") is a third small helper. It ships inside CleanHost/ so it shares that folder's runtime and its Program Files permissions, which is what lets a SYSTEM task run it safely. -->
+    <ProjectReference Include="../TidyWindow.Guard/TidyWindow.Guard.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;PublishDir;TargetFramework;PublishTrimmed;PublishSingleFile;PublishAot;PublishReadyToRun" />
   </ItemGroup>
   <Target Name="CopyCleanHost" AfterTargets="Build">
     <ItemGroup><CleanHostFiles Include="$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/**" Exclude="$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/*.pdb;$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/createdump.exe" /></ItemGroup>
     <RemoveDir Directories="$(OutDir)CleanHost" />
     <Copy SourceFiles="@(CleanHostFiles)" DestinationFiles="@(CleanHostFiles->'$(OutDir)CleanHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyStartupGuard" AfterTargets="CopyCleanHost">
+    <ItemGroup><GuardFiles Include="$(ArtifactsDir)guard/$(Configuration)/$(ScoutRuntimeMode)/TidyWindow.Guard.exe;$(ArtifactsDir)guard/$(Configuration)/$(ScoutRuntimeMode)/TidyWindow.Guard.dll;$(ArtifactsDir)guard/$(Configuration)/$(ScoutRuntimeMode)/TidyWindow.Guard.deps.json;$(ArtifactsDir)guard/$(Configuration)/$(ScoutRuntimeMode)/TidyWindow.Guard.runtimeconfig.json" /></ItemGroup>
+    <Copy SourceFiles="@(GuardFiles)" DestinationFolder="$(OutDir)CleanHost" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="PublishCleanHost" AfterTargets="Publish">
     <PropertyGroup>
@@ -49,6 +55,19 @@
     </ItemGroup>
     <RemoveDir Directories="$(PublishDir)CleanHost" />
     <Copy SourceFiles="@(CleanHostPublishedFiles)" DestinationFiles="@(CleanHostPublishedFiles->'$(PublishDir)CleanHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishStartupGuard" AfterTargets="PublishCleanHost">
+    <PropertyGroup>
+      <GuardPublishDir>$(ArtifactsDir)guard-publish/$(Configuration)/$(ScoutRuntimeMode)/</GuardPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="../TidyWindow.Guard/TidyWindow.Guard.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);SelfContained=$(SelfContained);PublishDir=$(GuardPublishDir)"
+             RemoveProperties="OutDir;OutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;PublishReadyToRun;WindowsAppSDKSelfContained;UseWinUI;RuntimeIdentifier;TargetFramework;Platform;PublishTrimmed;PublishSingleFile;PublishAot" />
+    <!-- Only the guard's own four files: the self-contained runtime beside them is already in CleanHost/, put there by the CleanHost publish above. -->
+    <ItemGroup>
+      <GuardPublishedFiles Include="$(GuardPublishDir)TidyWindow.Guard.exe;$(GuardPublishDir)TidyWindow.Guard.dll;$(GuardPublishDir)TidyWindow.Guard.deps.json;$(GuardPublishDir)TidyWindow.Guard.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GuardPublishedFiles)" DestinationFolder="$(PublishDir)CleanHost" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyScoutWorker" AfterTargets="Build">
     <ItemGroup><ScoutWorkerFiles Include="$(ArtifactsDir)scout-worker/$(Configuration)/$(ScoutRuntimeMode)/**" Exclude="$(ArtifactsDir)scout-worker/$(Configuration)/$(ScoutRuntimeMode)/*.pdb;$(ArtifactsDir)scout-worker/$(Configuration)/$(ScoutRuntimeMode)/createdump.exe" /></ItemGroup>

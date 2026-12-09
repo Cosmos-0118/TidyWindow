@@ -31,7 +31,10 @@ public sealed record RunValue(StartupScope Scope, bool Wow64, string Name, strin
 public sealed record FolderItem(StartupScope Scope, string FileName, string FullPath, string Target, string Arguments);
 /// <param name="AtUnlock">It runs when the person unlocks the PC.</param>
 /// <param name="Recurring">A task from outside Windows' own folder that runs on a schedule or when the PC is idle (an updater or a monitor).</param>
-public sealed record ScheduledStartup(string Path, string Name, string Description, string Author, bool Enabled, string Program, string Arguments, bool AtLogon, bool AtBoot, string RunAs, bool AtUnlock = false, bool Recurring = false);
+/// <param name="DelaySeconds">How long after the trigger it waits, for a sign-in, unlock or boot trigger that has a delay (0 when there is none).</param>
+/// <param name="Elevated">It runs with the highest rights its account has, without asking.</param>
+public sealed record ScheduledStartup(string Path, string Name, string Description, string Author, bool Enabled, string Program, string Arguments, bool AtLogon, bool AtBoot, string RunAs, bool AtUnlock = false, bool Recurring = false,
+    int DelaySeconds = 0, bool Elevated = false);
 /// <param name="Triggered">Windows can also start it when an event happens (a network arriving, a device plugged in), whatever its start type says.</param>
 /// <param name="ServiceDll">For a service that runs inside a shared Windows host process, the library that actually holds it.</param>
 public sealed record ServiceFacts(string Name, string DisplayName, string Description, string ImagePath, int Type, int Start, bool Delayed, string Account, IReadOnlyList<string> DependsOn,
@@ -105,6 +108,10 @@ public interface IStartupSystem
     void Warm(IReadOnlyCollection<string> paths) { }
     /// <summary>Whether a process is running from exactly this file.</summary>
     bool IsRunning(string exePath) => RunningImages().Contains(exePath);
+    /// <summary>The id (SID) of the account this process runs as, or "" when it is not known. A task made for one person names them.</summary>
+    string CurrentUserId => "";
+    /// <summary>Whether a folder exists. The default asks <see cref="Describe"/>, which treats a folder as something that exists.</summary>
+    bool DirectoryExists(string path) => Describe(path).Exists;
 }
 
 /// <summary>
@@ -129,6 +136,15 @@ public interface IStartupWriter
     /// <returns>The value's text and whether it held %variables%, read before it was cleared.</returns>
     (string Value, bool Expandable) ClearSetting(string id);
     void RestoreSetting(string id, string value, bool expandable);
+
+    // Adding a startup item. Each of these only ever creates: an item that already has the name is refused, never replaced. A writer that cannot add says so.
+
+    /// <summary>Creates a Run-style value, and clears any leftover "off" record from Explorer for that name so the new item starts out on.</summary>
+    void AddRun(StartupScope scope, string source, string name, string command, bool expandable) => throw new NotSupportedException("This writer cannot add startup items.");
+    /// <summary>Creates a shortcut in the Startup folder, and clears any leftover "off" record for that name.</summary>
+    void AddFolderItem(StartupScope scope, string fileName, StartupShortcut shortcut) => throw new NotSupportedException("This writer cannot add startup items.");
+    /// <summary>Registers a new task (it fails if the path is taken). The path is always under TidyWindow's own task folder.</summary>
+    void AddTask(string path, string xml) => throw new NotSupportedException("This writer cannot add startup items.");
 }
 
 /// <summary>Everything needed to put a removed startup item back. <see cref="Data"/> is the shortcut's bytes (base64) or the task's XML.</summary>
@@ -136,10 +152,12 @@ public interface IStartupWriter
 public sealed record StartupVault(StartupKind Kind, StartupScope Scope, string Source, string Key, string Command = "", bool Expandable = false, string Data = "");
 
 
-public enum StartupAction { Toggle, Remove, Restore }
+public enum StartupAction { Toggle, Remove, Restore, Add }
 
-public sealed record StartupRequest(string Id, bool Enable, int RestoreStart = 2, bool RestoreDelayed = false, StartupAction Action = StartupAction.Toggle, StartupVault? Vault = null);
-public sealed record StartupOutcome(bool Ok, string? Error = null, StartupEntry? Entry = null, StartupVault? Vault = null);
+/// <param name="Add">For <see cref="StartupAction.Add"/>: what to add. Only this description travels; whoever applies it builds the command, shortcut or task from it.</param>
+public sealed record StartupRequest(string Id, bool Enable, int RestoreStart = 2, bool RestoreDelayed = false, StartupAction Action = StartupAction.Toggle, StartupVault? Vault = null, StartupAddSpec? Add = null);
+/// <param name="Lock">For a "Keep off" request: where the rule stands after it, or why this install cannot keep the item off.</param>
+public sealed record StartupOutcome(bool Ok, string? Error = null, StartupEntry? Entry = null, StartupVault? Vault = null, StartupLockStatus? Lock = null);
 
 /// <summary>Applies one change and checks it took. Implemented on this PC and, with administrator rights, by the helper.</summary>
 public interface IStartupChanger

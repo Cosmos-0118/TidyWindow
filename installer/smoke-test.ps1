@@ -28,7 +28,7 @@ function Wait-Gone([string]$Path, [int]$TimeoutSeconds = 30) {
 
 try {
     Invoke-Installer (Resolve-Path $Setup).Path ($quiet + "/DIR=`"$dir`"") 'Setup'
-    foreach ($path in 'TidyWindow.Next.exe', 'TidyWindow.Next.pri', 'Shell\MainWindow.xbf', 'CleanHost\TidyWindow.CleanHost.exe', 'ScoutHost\TidyWindow.SearchHost.exe', 'unins000.exe') {
+    foreach ($path in 'TidyWindow.Next.exe', 'TidyWindow.Next.pri', 'Shell\MainWindow.xbf', 'CleanHost\TidyWindow.CleanHost.exe', 'CleanHost\TidyWindow.Guard.exe', 'CleanHost\TidyWindow.Guard.dll', 'CleanHost\TidyWindow.Guard.deps.json', 'CleanHost\TidyWindow.Guard.runtimeconfig.json', 'ScoutHost\TidyWindow.SearchHost.exe', 'unins000.exe') {
         if (-not (Test-Path (Join-Path $dir $path))) { throw "Not installed: $path" }
     }
     Write-Host "Installed to $dir"
@@ -70,7 +70,7 @@ try {
 }
 finally {
     # Leave nothing behind after a failure: no app process, no registered install, no scratch folder.
-    foreach ($process in Get-Process -Name 'TidyWindow.Next', 'TidyWindow.CleanHost', 'TidyWindow.SearchHost' -ErrorAction SilentlyContinue) {
+    foreach ($process in Get-Process -Name 'TidyWindow.Next', 'TidyWindow.CleanHost', 'TidyWindow.SearchHost', 'TidyWindow.Guard' -ErrorAction SilentlyContinue) {
         $path = $null
         try { $path = $process.Path } catch { }
         if ($path -and $path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase)) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }

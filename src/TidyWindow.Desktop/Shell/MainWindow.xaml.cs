@@ -137,7 +137,15 @@ public sealed partial class MainWindow : Window
         var startupSystem = new WindowsStartupSystem();
         startupSession = StartupSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
         var startupHistory = new StartupHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup"));
-        startup = new(startupSystem, new StartupService(new LocalStartupChanger(startupSystem, new WindowsStartupWriter()), startupSession, () => startupSession.OpenAsync(), startupHistory), log, toasts);
+        // Adding something that needs administrator rights goes to the helper straight away instead of waiting for Windows to refuse it here.
+        static bool IsAdministrator() { using var identity = System.Security.Principal.WindowsIdentity.GetCurrent(); return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
+        var startupWriter = new WindowsStartupWriter();
+        // "Keep off": a person's own rules live in their profile and are watched by a hidden guard that exists only while there is a rule; Windows-wide ones go through the same helper, after the same prompt.
+        var startupLocks = new StartupLockService(startupSystem, startupWriter, new FileStartupLockStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup")),
+            ProtectedStartupLockStore.ForThisPc(), startupSession, () => startupSession.OpenAsync(), new WindowsStartupTaskScheduler(), new WindowsGuardSignal(startupSystem.CurrentUserId),
+            Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.Guard.exe"));
+        startup = new(startupSystem, new StartupService(new LocalStartupChanger(startupSystem, startupWriter, isAdministrator: IsAdministrator), startupSession, () => startupSession.OpenAsync(), startupHistory, locks: startupLocks), log, toasts,
+            appCatalog: new WindowsStartupAppCatalog(startupSystem), pickFile: PickFileAsync, pickFolder: PickFolderAsync);
         // The same goes for the services, scheduled tasks and Windows settings behind Quiet Windows.
         var quietSystem = new WindowsBackgroundSystem();
         var quietCatalog = BackgroundCatalog.Load();
@@ -597,6 +605,8 @@ public sealed partial class MainWindow : Window
     {
         if (pageShown && next == page) { if (next == Page.Install) SearchBox.Focus(FocusState.Programmatic); return; }
         page = next; pageShown = true;
+        // The Startup page watches the places startup items live in, but only while it is the page on screen.
+        startup.SetPageActive(next == Page.Startup);
         UpdateHealthLiveState();
         if (next == Page.Scout) scoutStatusTimer.Start(); else scoutStatusTimer.Stop();
         // Cheap work first, so the sidebar answers the click before anything else happens.
@@ -933,6 +943,23 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             log.Write(ActivityLevel.Warning, ActivityArea.App, "The folder picker could not open", ex.Message);
+            return null;
+        }
+    }
+
+    private async Task<string?> PickFileAsync(IReadOnlyList<string> types)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            foreach (var type in types) picker.FileTypeFilter.Add(type);
+            if (types.Count == 0) picker.FileTypeFilter.Add("*");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            return (await picker.PickSingleFileAsync())?.Path;
+        }
+        catch (Exception ex)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The file picker could not open", ex.Message);
             return null;
         }
     }

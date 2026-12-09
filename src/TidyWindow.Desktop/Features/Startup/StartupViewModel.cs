@@ -21,6 +21,8 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     private bool busy, expanded, reverted;
     private ImageSource? icon;
     private IReadOnlyList<StartupFact>? facts;
+    private StartupLockRule? rule;
+    private StartupLockStatus? lockStatus;
 
     public StartupEntry Entry => current;
     public string Id => current.Id;
@@ -28,10 +30,37 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.Enabled; set { } }
     public bool CanToggle => current.CanToggle && !busy && pageBusy?.Invoke() != true;
-    public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); } } }
+    public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); } } }
     public bool CanRemove => current.CanRemove && !busy && pageBusy?.Invoke() != true;
     /// <summary>The page started or finished a change; the switch follows.</summary>
-    public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); }
+    public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); }
+
+    // ---- Keep off ----
+    public bool KeptOff => rule is not null;
+    public bool Paused => rule is not null && lockStatus?.State == StartupLockState.Conflict;
+    /// <summary>Offered on a row that is switched off and can be switched, and is not already being kept off.</summary>
+    public Visibility KeepOffVisibility => current.CanChange && current.CanToggle && !current.Enabled && rule is null ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanKeepOff => KeepOffVisibility == Visibility.Visible && !busy && pageBusy?.Invoke() != true;
+    public Visibility StopKeepingVisibility => rule is not null ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanStopKeeping => rule is not null && !busy && pageBusy?.Invoke() != true;
+    public Visibility KeptBadgeVisibility => rule is not null && !Paused ? Visibility.Visible : Visibility.Collapsed;
+    public string KeptBadge => StartupLockText.Badge(lockStatus);
+    public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
+    public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
+    public bool CanResume => Paused && !busy && pageBusy?.Invoke() != true;
+    public string KeepOffName => $"Keep {Name} off";
+    public string StopKeepingName => $"Stop keeping {Name} off";
+    public string ResumeName => $"Resume keeping {Name} off";
+
+    public void SetLock(StartupLockRule? ruleNow, StartupLockStatus? status)
+    {
+        rule = ruleNow; lockStatus = ruleNow is null ? null : status;
+        foreach (var name in new[]
+        {
+            nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(StopKeepingVisibility), nameof(CanStopKeeping), nameof(KeptBadgeVisibility), nameof(KeptBadge),
+            nameof(PausedVisibility), nameof(PausedText), nameof(CanResume)
+        }) Changed(name);
+    }
     /// <summary>TidyWindow turned this off and something since (an app update, Windows) turned it back on.</summary>
     public bool Reverted { get => reverted; set { if (Set(ref reverted, value)) Changed(nameof(RevertedVisibility)); } }
     public Visibility RevertedVisibility => reverted && current.Enabled ? Visibility.Visible : Visibility.Collapsed;
@@ -137,7 +166,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
         {
             nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(NoteVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim), nameof(Facts),
             nameof(RevealPath), nameof(FolderVisibility), nameof(CarefulVisibility), nameof(MissingVisibility), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
-            nameof(ProtectedVisibility), nameof(LockVisibility), nameof(AdminVisibility), nameof(RevertedVisibility)
+            nameof(ProtectedVisibility), nameof(LockVisibility), nameof(AdminVisibility), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
         }) Changed(name);
     }
 }
@@ -160,7 +189,7 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public StartupChange Change { get; } = change;
     /// <summary>The button waits while the page is making another change, so two cannot run at once and one be lost.</summary>
     public bool CanTurnBackOn => pageBusy?.Invoke() != true;
-    public void PageBusyChanged() => Changed(nameof(CanTurnBackOn));
+    public void PageBusyChanged() { Changed(nameof(CanTurnBackOn)); Changed(nameof(CanKeepOff)); Changed(nameof(CanResume)); }
     public string Name => Change.Name;
     public string When => Change.When.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
     public string Kind => Change.Kind switch
@@ -179,18 +208,61 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public string ActionText => Change.Removed ? "Put back" : "Turn back on";
     public string ActionTip => Change.Removed ? "Put this back where it was, so it starts with Windows again" : "Start this with Windows again";
     public string AutomationName => Change.Removed ? $"Put {Name} back" : $"Turn {Name} back on";
+
+    // ---- Keep off ----
+    private StartupLockRule? rule;
+    private StartupLockStatus? lockStatus;
+    public bool KeptOff => rule is not null;
+    public bool Paused => rule is not null && lockStatus?.State == StartupLockState.Conflict;
+    /// <summary>A removed item can be kept removed when it came from a Run key or a Startup folder; an item that is only switched off can be kept off unless it is a sign-in setting.</summary>
+    private bool Keepable => Change.Removed ? Change.Vault is { Kind: StartupKind.RunKey or StartupKind.StartupFolder } : Change.Kind != StartupKind.WindowsSetting;
+    public Visibility KeepOffVisibility => Keepable && rule is null ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanKeepOff => KeepOffVisibility == Visibility.Visible && pageBusy?.Invoke() != true;
+    public Visibility KeptBadgeVisibility => rule is not null && !Paused ? Visibility.Visible : Visibility.Collapsed;
+    public string KeptBadge => StartupLockText.Badge(lockStatus);
+    public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
+    public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
+    public bool CanResume => Paused && pageBusy?.Invoke() != true;
+    public string KeepOffText => Change.Removed ? "Keep removed" : "Keep off";
+    public string KeepOffTip => Change.Removed ? "If it comes back, take it out again" : "If it switches itself back on, switch it off again";
+    public string KeepOffName => $"Keep {Name} off";
+    public string ResumeName => $"Resume keeping {Name} off";
+
+    public void SetLock(StartupLockRule? ruleNow, StartupLockStatus? status)
+    {
+        rule = ruleNow; lockStatus = ruleNow is null ? null : status;
+        foreach (var name in new[] { nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(KeptBadgeVisibility), nameof(KeptBadge), nameof(PausedVisibility), nameof(PausedText), nameof(CanResume) }) Changed(name);
+    }
 }
 
-public sealed class StartupViewModel(IStartupSystem system, StartupService service, ActivityLog log, ToastCenter toasts, IconService? iconService = null) : ObservableState, IDisposable
+public sealed class StartupViewModel(IStartupSystem system, StartupService service, ActivityLog log, ToastCenter toasts, IconService? iconService = null,
+    IStartupAppCatalog? appCatalog = null, Func<IReadOnlyList<string>, Task<string?>>? pickFile = null, Func<Task<string?>>? pickFolder = null) : ObservableState, IDisposable
 {
+    /// <summary>Stands in where the installed apps cannot be listed: the other ways to add an item still work.</summary>
+    private sealed class NoApps : IStartupAppCatalog
+    {
+        public IReadOnlyList<StartupApp> Apps() => [];
+        public StartupApp? ReadShortcut(string path) => null;
+    }
+
     private readonly CancellationTokenSource lifetime = new();
     private readonly IconService icons = iconService ?? IconService.Shared;
     private bool scanning, scanned, working, listening;
-    private string query = "", checkedAt = "", summary = "";
+    private string query = "", checkedAt = "";
     private StartupTab tab = StartupTab.Apps;
     private StartupFilter filter = StartupFilter.All;
     private IReadOnlyList<StartupRow> all = [];
     private int hiddenTasks, hiddenServices;
+    // The open page watches the places startup items live in, and the delayed re-check after a switch-off catches an app that flips itself straight back on.
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    private readonly Dictionary<string, CancellationTokenSource> verifying = new(StringComparer.OrdinalIgnoreCase);
+    private StartupLiveWatcher? watcher;
+    private bool pageActive, liveDirty, liveRunning;
+    private readonly HashSet<string> pausedShown = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, (StartupLockRule Rule, StartupLockStatus Status)> locks = new Dictionary<string, (StartupLockRule, StartupLockStatus)>();
+
+    /// <summary>How long after a switch-off the item is read again. Long enough for a running app to notice and switch itself back on.</summary>
+    public TimeSpan VerifyDelay { get; init; } = TimeSpan.FromSeconds(2.5);
 
     /// <summary>The rows of the open tab, already narrowed by the search and the On/Off filter.</summary>
     public BulkObservableCollection<StartupRow> Rows { get; } = new();
@@ -199,6 +271,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
     public bool CanScan => !Busy;
+    public bool CanAddItem => !Busy && scanned;
     public bool CanRestore => !Busy && Changes.Count > 0;
     public string ScanLabel => scanning ? "Checking…" : "Refresh";
     public string CheckedText => checkedAt;
@@ -242,19 +315,6 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
 
     public string HiddenNote => $"These belong to Windows or to security software, so they cannot be changed here. Also left out: {hiddenTasks:N0} Windows tasks and {hiddenServices:N0} Windows services.";
 
-    /// <summary>One line on how much starts with Windows, shown above the list. Worked out when the list changes, not every time it is drawn.</summary>
-    public string Summary => summary;
-
-    private void RefreshSummary()
-    {
-        if (!scanned) { summary = ""; return; }
-        var mine = all.Where(x => x.Entry.CanChange).ToList();
-        var running = mine.Count(x => x.Entry.Running);
-        var on = mine.Count(x => x.Entry.Enabled);
-        var safe = mine.Count(IsSafe);
-        summary = $"{running:N0} running now · {on:N0} of {mine.Count:N0} start with Windows · {safe:N0} safe to turn off";
-    }
-
     // Switched on, can be switched, and nothing but start-up time is at stake. A Careful item is never part of this.
     private static bool IsSafe(StartupRow row) => row.Entry.Enabled && row.Entry.CanToggle && row.Entry.Risk == StartupRisk.Optional;
 
@@ -264,8 +324,41 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public Visibility RevertedVisibility => RevertedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string RevertedTitle => RevertedCount == 1 ? "1 item turned itself back on" : $"{RevertedCount:N0} items turned themselves back on";
     public bool CanTurnOffAgain => !Busy && RevertedCount > 0;
+    /// <summary>"Turn off & keep off" is offered wherever "Turn off again" is, once this build has a watcher to keep things off with.</summary>
+    public bool CanKeepOffAgain => CanTurnOffAgain && Locks is not null;
+    public Visibility KeepOffAgainVisibility => Locks is not null ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>What "Turn off safe items" would switch off in the open tab: switched on, can be changed, and not marked Careful. The search and filter do not narrow it, so the person always sees the whole set.</summary>
+    // Rules paused by the circuit breaker because the app kept turning itself back on. Surfaced via a compact critical warning button in the page header (and opened in a pop-up) so it stays clutter-free across every tab.
+    public sealed record ConflictItem(string Id, string Name, string Kind, string Detail, int BlockedCount, bool Running);
+
+    private IReadOnlyList<(StartupLockRule Rule, StartupLockStatus Status)> ConflictLocks =>
+        locks.Values.Where(x => x.Status.State == StartupLockState.Conflict).OrderBy(x => x.Rule.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    public int ConflictCount => ConflictLocks.Count;
+    public Visibility ConflictVisibility => ConflictCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string ConflictButtonName => ConflictCount == 1 ? "1 startup conflict — open details" : $"{ConflictCount:N0} startup conflicts — open details";
+    public string ConflictTitle => StartupLockText.ConflictBannerTitle(ConflictLocks.Select(x => x.Rule.Name).ToList());
+    public string ConflictButtonTip => ConflictCount == 0 ? "" : $"{ConflictTitle}. Click to review.";
+    public string ConflictNote => StartupLockText.ConflictBannerNote(ConflictCount);
+    public string ConflictResumeLabel => ConflictCount == 1 ? "Resume" : "Resume all";
+    public bool CanResumeConflicts => !Busy && ConflictCount > 0 && Locks is not null;
+
+    /// <summary>Every conflicting item ready for the header pop-up, with live Running status when the row is in the current scan.</summary>
+    public IReadOnlyList<ConflictItem> ConflictItems => ConflictLocks.Select(x =>
+    {
+        var row = all.FirstOrDefault(r => string.Equals(r.Id, x.Rule.Id, StringComparison.OrdinalIgnoreCase));
+        var kind = x.Rule.Kind switch
+        {
+            StartupKind.ScheduledTask => "Scheduled task",
+            StartupKind.Service => "Background service",
+            StartupKind.StoreApp => "Microsoft Store app",
+            StartupKind.StartupFolder => "Startup folder",
+            StartupKind.WindowsSetting => "Windows setting",
+            _ => "Startup entry"
+        };
+        var running = row?.Entry.Running ?? x.Status.RunningWhenPaused;
+        var detail = StartupLockText.Conflict(x.Rule.Name, x.Status) ?? "";
+        return new ConflictItem(x.Rule.Id, x.Rule.Name, kind, detail, x.Status.BlockedCount, running);
+    }).ToList();
     public IReadOnlyList<StartupRow> SafeRows => tab is StartupTab.Apps or StartupTab.Background
         ? (tab == StartupTab.Apps ? Apps() : Background()).Where(IsSafe).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
         : [];
@@ -282,9 +375,11 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private IEnumerable<StartupRow> Locked() => all.Where(x => !x.Entry.CanChange);
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanRestore), nameof(CanTurnOffAgain), nameof(CanTurnOffSafe), nameof(ScanLabel), nameof(ScanOverlay), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanAddItem), nameof(CanRestore), nameof(CanTurnOffAgain), nameof(CanKeepOffAgain), nameof(CanResumeConflicts), nameof(CanTurnOffSafe), nameof(ScanLabel), nameof(ScanOverlay), nameof(EmptyVisibility) }) Changed(name);
         foreach (var row in all) row.PageBusyChanged();
         foreach (var change in Changes) change.PageBusyChanged();
+        // What the watcher saw while a change was being made is looked at now.
+        if (!Busy && liveDirty && pageActive) { liveDirty = false; _ = RefreshLiveAsync(); }
     }
 
     // Expected failures are explained by their message; anything else keeps its stack for the log.
@@ -297,25 +392,29 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         try
         {
             // The saved history is read, and tidied against what the scan finds, off the interface thread.
-            var (scan, kept, problem) = await Task.Run(() =>
+            var (scan, kept, problem, keeping) = await Task.Run(() =>
             {
                 var saved = service.History.All();
                 var services = saved.Where(x => x.Kind == StartupKind.Service).Select(x => x.Id.Split('|')[^1]).ToList();
                 var found = StartupScan.Run(system, services);
+                var keeping = ReadLocks();
                 // Anything gone from this PC no longer counts as turned off by TidyWindow. An item that was removed is expected to be gone; if it is back (put back by hand or reinstalled),
                 // the saved copy is no longer needed. An item turned off that is on again (an app's update, Windows) is kept, and pointed out, so it can be turned off again.
                 var drop = new List<string>();
                 foreach (var change in saved)
                 {
                     var present = found.Entries.FirstOrDefault(x => string.Equals(x.Id, change.Id, StringComparison.OrdinalIgnoreCase));
+                    // An item that is being kept removed is expected to turn up again, and its saved copy is what a later put-back uses.
+                    if (keeping.TryGetValue(change.Id, out var keptRule) && keptRule.Rule.KeepRemoved) continue;
                     if (change.Removed ? present is not null : present is null) drop.Add(change.Id);
                 }
                 string? trouble = null;
                 try { service.History.RemoveMany(drop); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { trouble = ex.Message; }
-                return (found, saved.Where(x => !drop.Contains(x.Id)).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase), trouble);
+                return (found, saved.Where(x => !drop.Contains(x.Id)).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase), trouble, keeping);
             }, lifetime.Token);
             if (problem is not null) log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup history could not be tidied", problem);
+            locks = keeping;
 
             // Rows that are already on the page are kept and updated, so an open details card or a loaded icon stays as it is.
             var known = new Dictionary<string, StartupRow>(StringComparer.OrdinalIgnoreCase);
@@ -334,20 +433,15 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             scanned = true;
             foreach (var row in all) row.Reverted = row.Entry.Enabled && kept.TryGetValue(row.Id, out var change) && !change.Removed;
             checkedAt = $"Checked {DateTime.Now:h:mm tt}";
+            ApplyLocks();
             ApplyFilter(keepPosition: true);
             RefreshChanges();
+            if (pageActive) StartWatching();
             foreach (var name in new[] { nameof(HiddenNote), nameof(CheckedText) }) Changed(name);
             if (!listening) { IconService.DarkChanged += ReloadIcons; listening = true; }
             _ = LoadIconsAsync(all);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup scan finished", $"{scan.Entries.Count} items; {scan.Entries.Count(x => x.CanChange && x.Enabled)} can be turned off.");
-            var back = all.Where(x => x.Reverted && x.Entry.Enabled).ToList();
-            if (back.Count > 0)
-            {
-                var title = back.Count == 1 ? $"{back[0].Name} turned itself back on" : $"{back.Count} items turned themselves back on";
-                const string why = "Something, such as an app update or Windows, switched them back on.";
-                if (RevertedRows.Count > 0) toasts.Show("startup-reverted", ToastKind.Info, title, why, "Turn off again", TurnOffAgainAsync, 12);
-                else toasts.Show("startup-reverted", ToastKind.Info, title, why, seconds: 12);
-            }
+            ShowReverted(all.Where(x => x.Reverted && x.Entry.Enabled).ToList());
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -368,13 +462,21 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query,
             x => [new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Command, 1)], related: false);
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
-        RefreshSummary();
         foreach (var name in new[]
         {
-            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
+            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText),
-            nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
+            nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(CanKeepOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
+    }
+
+    private void ShowReverted(IReadOnlyList<StartupRow> back)
+    {
+        if (back.Count == 0) return;
+        var title = back.Count == 1 ? $"{back[0].Name} turned itself back on" : $"{back.Count} items turned themselves back on";
+        const string why = "Something, such as an app update or Windows, switched them back on.";
+        if (RevertedRows.Count > 0) toasts.Show("startup-reverted", ToastKind.Info, title, why, "Turn off again", TurnOffAgainAsync, 12, "Turn off & keep off", TurnOffAndKeepOffAsync);
+        else toasts.Show("startup-reverted", ToastKind.Info, title, why, seconds: 12);
     }
 
     /// <summary>Reads the saved history off the interface thread, then shows it. A newer call wins, so quick revisits never apply stale rows.</summary>
@@ -386,7 +488,8 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     {
         var mine = ++changeRefreshes;
         IReadOnlyList<StartupChange> saved;
-        try { saved = await Task.Run(() => service.History.All()); }
+        IReadOnlyDictionary<string, (StartupLockRule Rule, StartupLockStatus Status)> held;
+        try { (saved, held) = await Task.Run(() => (service.History.All(), ReadLocks())); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             log.Write(ActivityLevel.Warning, ActivityArea.App, "The saved changes could not be read", ex.Message);
@@ -397,7 +500,371 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var remembered = saved.Where(x => x.Removed || all.FirstOrDefault(r => string.Equals(r.Id, x.Id, StringComparison.OrdinalIgnoreCase)) is not { Entry.Enabled: true }).Select(x => new ChangeRow(x, () => Busy)).ToList();
         foreach (var change in remembered) if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { Icon: { } image }) change.SetIcon(image);
         Changes.Reset(remembered);
+        locks = held;
+        ApplyLocks();
         foreach (var name in new[] { nameof(ChangesCount), nameof(NoChangesVisibility), nameof(CanRestore) }) Changed(name);
+    }
+
+    // ---- Keep off ----
+
+    /// <summary>"Keep off", or null where this build has no watcher to keep things off with.</summary>
+    private StartupLockService? Locks => service.Locks;
+
+    private IReadOnlyDictionary<string, (StartupLockRule Rule, StartupLockStatus Status)> ReadLocks()
+    {
+        var none = new Dictionary<string, (StartupLockRule, StartupLockStatus)>(StringComparer.OrdinalIgnoreCase);
+        if (Locks is not { } keeper) return none;
+        try { foreach (var (rule, status) in keeper.Snapshot()) none[rule.Id] = (rule, status); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off could not be read", ex.Message); }
+        return none;
+    }
+
+    // Marks every row and Turned off entry that has a rule, and says once (in the log and a message) when a rule is paused because an app will not stay off.
+    private void ApplyLocks()
+    {
+        foreach (var row in all)
+        {
+            if (locks.TryGetValue(row.Id, out var held)) row.SetLock(held.Rule, held.Status);
+            else row.SetLock(null, null);
+        }
+        foreach (var change in Changes)
+        {
+            if (locks.TryGetValue(change.Change.Id, out var held)) change.SetLock(held.Rule, held.Status);
+            else change.SetLock(null, null);
+        }
+        foreach (var (id, held) in locks)
+        {
+            if (held.Status.State != StartupLockState.Conflict) { pausedShown.Remove(id); continue; }
+            if (!pausedShown.Add(id)) continue;
+            var text = StartupLockText.Conflict(held.Rule.Name, held.Status) ?? "";
+            var targetId = id;
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {text} Blocked {held.Status.BlockedCount:N0} times in all.");
+            toasts.Show("startup-paused", ToastKind.Warning, $"{held.Rule.Name} keeps turning itself back on", text, "Show", () => { ShowConflict(targetId); return Task.CompletedTask; }, 20);
+        }
+        foreach (var name in new[] { nameof(ConflictCount), nameof(ConflictVisibility), nameof(ConflictButtonName), nameof(ConflictTitle), nameof(ConflictButtonTip), nameof(ConflictNote), nameof(ConflictResumeLabel), nameof(CanResumeConflicts) }) Changed(name);
+    }
+
+    private async Task RefreshLocksAsync()
+    {
+        try { locks = await Task.Run(ReadLocks); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        ApplyLocks();
+        Changed(nameof(CanTurnOffAgain));
+    }
+
+    /// <summary>Keeps an item that is switched off from being switched back on. Asks for administrator permission only for a Windows-wide item.</summary>
+    public async Task<bool> KeepOffAsync(StartupRow row)
+    {
+        if (Busy || Locks is null) return false;
+        working = true; row.Busy = true; Notify();
+        var kept = false;
+        try { kept = await KeepOffCoreAsync(row.Entry, row.Name, toast: true); }
+        finally { row.Busy = false; working = false; Notify(); await RefreshLocksAsync(); }
+        return kept;
+    }
+
+    /// <summary>The same from the Turned off list: an item taken out of startup is kept removed, one that is only switched off is kept off.</summary>
+    public async Task<bool> KeepOffAsync(ChangeRow change)
+    {
+        if (Busy || Locks is not { } keeper) return false;
+        if (!change.Change.Removed)
+        {
+            if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { } known) return await KeepOffAsync(known);
+            StartupEntry? found;
+            try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
+            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, $"{change.Name} could not be kept off", ToastCenter.Flat(ex.Message)); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
+            if (found is null) { toasts.Show("startup", ToastKind.Info, $"{change.Name} is no longer on this PC", "There is nothing to keep off."); return false; }
+            return await KeepOffAsync(AddOrUpdate(found));
+        }
+        working = true; Notify();
+        var kept = false;
+        try
+        {
+            var outcome = await keeper.KeepRemovedAsync(change.Change);
+            kept = ReportKept(outcome, change.Name, removed: true);
+        }
+        catch (OperationCanceledException) { Declined(); }
+        catch (Exception ex) { Failed(change.Name, ex); }
+        finally { working = false; Notify(); await RefreshLocksAsync(); }
+        return kept;
+    }
+
+    private async Task<bool> KeepOffCoreAsync(StartupEntry entry, string name, bool toast = false)
+    {
+        try
+        {
+            var outcome = await Locks!.KeepOffAsync(entry);
+            return ReportKept(outcome, name, removed: false, quiet: !toast);
+        }
+        catch (OperationCanceledException) { Declined(); return false; }
+        catch (Exception ex) { Failed(name, ex); return false; }
+    }
+
+    private bool ReportKept(StartupOutcome outcome, string name, bool removed, bool quiet = false)
+    {
+        if (outcome.Ok)
+        {
+            if (!quiet) toasts.Show("startup-keep", ToastKind.Success, removed ? $"{name} will be kept removed" : $"{name} will be kept off", "If it comes back or switches itself back on, TidyWindow puts it right again. Stop this any time from its details.", seconds: 10);
+            log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item kept off", name);
+            return true;
+        }
+        var why = outcome.Error ?? "Windows did not accept the change.";
+        toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, $"{name} could not be kept off", ToastCenter.Flat(why), seconds: 15);
+        log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be kept off", $"{name}: {outcome.Lock?.Note ?? why}");
+        return false;
+    }
+
+    private void Declined()
+    {
+        toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
+    }
+
+    private void Failed(string name, Exception ex)
+    {
+        toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be kept off", ToastCenter.Flat(ex.Message));
+        log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be kept off", Detail(ex));
+    }
+
+    /// <summary>Stops keeping an item off. It stays as it is now (off or removed); the person can turn it back on whenever they like.</summary>
+    public async Task<bool> StopKeepingOffAsync(string id, string name)
+    {
+        if (Busy || Locks is not { } keeper) return false;
+        working = true; Notify();
+        var done = false;
+        try
+        {
+            var outcome = await keeper.ClearAsync(id);
+            done = outcome.Ok;
+            if (done) toasts.Show("startup-keep", ToastKind.Success, $"{name} is no longer kept off", "It stays as it is now. You can turn it back on any time.", seconds: 8);
+            else toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be released", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+        }
+        catch (OperationCanceledException) { Declined(); }
+        catch (Exception ex) { Failed(name, ex); }
+        finally { working = false; Notify(); await RefreshLocksAsync(); }
+        return done;
+    }
+
+    /// <summary>Moves to the tab and clears any search or filter that would hide a conflicting item.</summary>
+    public void ShowFirstConflict()
+    {
+        if (ConflictLocks.FirstOrDefault() is { Rule: { } rule }) ShowConflict(rule.Id);
+    }
+
+    /// <summary>Moves straight to one conflicting item (either its live row or its Turned off entry for a kept-removed item).</summary>
+    public void ShowConflict(string id)
+    {
+        if (all.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is { } row)
+        {
+            var target = !row.Entry.CanChange ? StartupTab.Protected
+                : row.Entry.Kind is StartupKind.ScheduledTask or StartupKind.Service ? StartupTab.Background
+                : StartupTab.Apps;
+            if (query.Length > 0) Query = "";
+            if (filter != StartupFilter.All) Filter = StartupFilter.All;
+            Tab = target;
+            return;
+        }
+        if (Changes.Any(x => string.Equals(x.Change.Id, id, StringComparison.OrdinalIgnoreCase))) Tab = StartupTab.Changes;
+    }
+
+    /// <summary>Starts keeping an item off again after TidyWindow paused because it kept coming back. The count of how often it came back starts from nothing.</summary>
+    public Task<bool> ResumeAsync(StartupRow row) => ResumeByIdAsync(row.Id, row.Name, row);
+
+    /// <summary>Starts keeping a removed or turned-off item off again from the Turned off tab.</summary>
+    public Task<bool> ResumeAsync(ChangeRow change) => ResumeByIdAsync(change.Change.Id, change.Name, all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Starts keeping one conflicting item off again from the conflicts pop-up.</summary>
+    public Task<bool> ResumeByIdAsync(string id, string name) => ResumeByIdAsync(id, name, all.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task<bool> ResumeByIdAsync(string id, string name, StartupRow? row)
+    {
+        if (Busy || Locks is not { } keeper) return false;
+        working = true; if (row is not null) row.Busy = true; Notify();
+        var done = false;
+        try
+        {
+            var outcome = await keeper.ResumeAsync(id);
+            done = outcome.Ok;
+            if (done) { pausedShown.Remove(id); toasts.Show("startup-keep", ToastKind.Success, $"Keeping {name} off again", seconds: 8); }
+            else toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be resumed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+            log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Keep off resumed" : "Keep off could not be resumed", $"{name}: {outcome.Error}".TrimEnd(' ', ':'));
+        }
+        catch (OperationCanceledException) { Declined(); }
+        catch (Exception ex) { Failed(name, ex); }
+        finally { if (row is not null) row.Busy = false; working = false; Notify(); await RefreshLocksAsync(); }
+        return done;
+    }
+
+    /// <summary>Resumes every paused Keep-off rule in one go.</summary>
+    public async Task ResumeAllConflictsAsync()
+    {
+        var paused = ConflictLocks;
+        if (Busy || Locks is not { } keeper || paused.Count == 0) return;
+        if (paused.Count == 1) { await ResumeByIdAsync(paused[0].Rule.Id, paused[0].Rule.Name, all.FirstOrDefault(x => string.Equals(x.Id, paused[0].Rule.Id, StringComparison.OrdinalIgnoreCase))); return; }
+        working = true;
+        var rows = paused.Select(x => all.FirstOrDefault(r => string.Equals(r.Id, x.Rule.Id, StringComparison.OrdinalIgnoreCase))).Where(x => x is not null).ToList();
+        foreach (var r in rows) r!.Busy = true;
+        Notify();
+        var done = 0; var declined = false; var failed = new List<string>();
+        try
+        {
+            foreach (var (rule, _) in paused)
+            {
+                if (declined && rule.Scope == StartupScope.Machine && !rule.UserShadowMachine) continue;
+                try
+                {
+                    var outcome = await keeper.ResumeAsync(rule.Id);
+                    if (outcome.Ok) { done++; pausedShown.Remove(rule.Id); }
+                    else failed.Add($"{rule.Name}: {outcome.Error ?? "Windows did not accept the change."}");
+                }
+                catch (OperationCanceledException) { declined = true; }
+                catch (Exception ex) { failed.Add($"{rule.Name}: {ex.Message}"); }
+            }
+        }
+        finally
+        {
+            foreach (var r in rows) r!.Busy = false;
+            working = false; Notify(); await RefreshLocksAsync();
+        }
+        if (declined) toasts.Show("startup-keep", ToastKind.Info, "Administrator permission was declined", done > 0 ? $"Resumed {done:N0} before that. The rest that need it were left paused." : "Nothing was changed.", seconds: 12);
+        else if (failed.Count == 0) toasts.Show("startup-keep", ToastKind.Success, $"Keeping {done:N0} items off again", seconds: 8);
+        else toasts.Show("startup-keep", ToastKind.Warning, $"Resumed {done:N0} of {paused.Count:N0}", ToastCenter.Flat(string.Join(" ", failed)), seconds: 15);
+        log.Write(failed.Count == 0 && !declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, "Keep off resumed", $"{done} of {paused.Count}.{(declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Failed: " + string.Join(", ", failed) : "")}");
+    }
+    // ---- Live watching and the re-check after a switch-off ----
+
+    /// <summary>The page is shown or hidden. Only while it is shown are the places startup items live in watched, and the list catches up with whatever changed while it was away.</summary>
+    public void SetPageActive(bool active)
+    {
+        if (pageActive == active) return;
+        pageActive = active;
+        if (!active) { StopWatching(); return; }
+        if (scanned) { StartWatching(); _ = RefreshLiveAsync(); }
+    }
+
+    private void StartWatching()
+    {
+        if (!OperatingSystem.IsWindows() || lifetime.IsCancellationRequested) return;
+        try
+        {
+            StopWatching();
+            var live = new StartupLiveWatcher();
+            live.Changed += LiveChanged;
+            live.Watch(StartupWatchPlan.ForPage(all.Select(x => x.Entry), Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup)), Locks?.StatusFile);
+            watcher = live;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup could not be watched", ex.Message);
+        }
+    }
+
+    private void StopWatching()
+    {
+        var live = watcher;
+        watcher = null;
+        if (live is null) return;
+        live.Changed -= LiveChanged;
+        live.Dispose();
+    }
+
+    // Raised on a thread-pool thread once a burst of changes has settled; the list is only touched on the interface thread.
+    private void LiveChanged()
+    {
+        if (!pageActive || lifetime.IsCancellationRequested) return;
+        // Only the interface thread may touch the list. Without a dispatcher there is nowhere safe to run, so the change waits for the next refresh.
+        ui?.TryEnqueue(() => { if (pageActive && !lifetime.IsCancellationRequested) _ = RefreshLiveAsync(); });
+    }
+
+    /// <summary>
+    /// Reads again each listed item that something other than a scheduled task's definition can change, and shows what it finds. It never starts while a change or a scan is under way (it runs afterwards instead),
+    /// and it reads only those items, one at a time, so the page stays as it is.
+    /// </summary>
+    public async Task RefreshLiveAsync()
+    {
+        if (!scanned || lifetime.IsCancellationRequested) return;
+        if (Busy || liveRunning) { liveDirty = true; return; }
+        liveRunning = true;
+        try
+        {
+            var rows = all.Where(x => x.Entry.Kind is StartupKind.RunKey or StartupKind.StartupFolder or StartupKind.StoreApp or StartupKind.Service || x.KeptOff).ToList();
+            var (found, saved, held) = await Task.Run(() =>
+            {
+                var entries = new List<(string Id, StartupEntry? Entry)>(rows.Count);
+                foreach (var row in rows) entries.Add((row.Id, StartupScan.Find(system, row.Id)));
+                return (entries, service.History.All(), ReadLocks());
+            }, lifetime.Token);
+            if (Busy || !scanned || lifetime.IsCancellationRequested) { liveDirty = true; return; }
+            var back = new List<StartupRow>();
+            var turnedOff = saved.Where(x => !x.Removed).Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (id, entry) in found)
+            {
+                if (entry is null || all.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } row) continue;
+                var wasOn = row.Entry.Enabled;
+                if (row.Entry != entry) row.Update(entry);
+                // Turned off here earlier and on again now: flagged, and offered to be turned off again.
+                var reverted = entry.Enabled && turnedOff.Contains(id);
+                if (reverted && !row.Reverted && !wasOn) back.Add(row);
+                row.Reverted = reverted;
+            }
+            locks = held;
+            ApplyLocks();
+            ApplyFilter(keepPosition: true);
+            RefreshChanges();
+            ShowReverted(back);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup could not be checked again", ex.Message);
+        }
+        finally { liveRunning = false; }
+    }
+
+    // Reads the items again a moment after they were switched off: an app that is running can switch itself straight back on, and this is how that is caught at once.
+    private void ScheduleVerify(IReadOnlyList<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            CancelVerify(id);
+            var source = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            verifying[id] = source;
+            _ = VerifyAsync(id, source);
+        }
+    }
+
+    private void CancelVerify(string id)
+    {
+        if (!verifying.Remove(id, out var source)) return;
+        source.Cancel();
+        source.Dispose();
+    }
+
+    private void CancelVerify(IEnumerable<string> ids) { foreach (var id in ids) CancelVerify(id); }
+
+    private async Task VerifyAsync(string id, CancellationTokenSource source)
+    {
+        var token = source.Token;
+        try
+        {
+            await Task.Delay(VerifyDelay, token);
+            var entry = await Task.Run(() => StartupScan.Find(system, id), token);
+            // Switched again, or the page went away, while this was reading.
+            if (token.IsCancellationRequested || entry is not { Enabled: true } || all.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } row) return;
+            row.Update(entry);
+            row.Reverted = true;
+            ApplyFilter(keepPosition: true);
+            RefreshChanges();
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item switched itself back on", $"{row.Name} turned itself back on within moments of being turned off.");
+            ShowReverted(all.Where(x => x.Reverted && x.Entry.Enabled).ToList());
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be checked again", ex.Message);
+        }
+        finally { if (verifying.TryGetValue(id, out var current) && ReferenceEquals(current, source)) { verifying.Remove(id); source.Dispose(); } }
     }
 
     // Real icons make an unfamiliar list readable at a glance. They arrive a moment after the list, a few at a time, and a row without one keeps its glyph.
@@ -433,12 +900,16 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var changed = false;
         try
         {
+            CancelVerify(row.Id);
             var outcome = await service.SetAsync(row.Entry, enable);
             if (outcome.Ok && outcome.Entry is { } after)
             {
                 row.Update(after); changed = true;
                 // Whatever it was before, it is what the person chose now.
                 row.Reverted = false;
+                // Turning it back on ended its Keep off rule first; the row and the Turned off list stop showing it as kept.
+                if (enable) { locks = locks.Where(x => !string.Equals(x.Key, row.Id, StringComparison.OrdinalIgnoreCase)).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase); row.SetLock(null, null); }
+                else ScheduleVerify([row.Id]);
                 var note = !enable && row.Entry.Running ? " It is running now, so this takes effect the next time you start Windows." : "";
                 if (enable) toasts.Show("startup", ToastKind.Success, $"{row.Name} will start with Windows");
                 // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
@@ -519,6 +990,19 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     /// <summary>Turns off again everything that turned itself back on, in one go. The person turned them off before, so they are not asked about one by one.</summary>
     public Task TurnOffAgainAsync() => TurnOffManyAsync(RevertedRows, "turned off again");
 
+    /// <summary>The same, and keeps them off: if one switches itself back on, TidyWindow switches it off again (and stops, politely, if it will not stay off).</summary>
+    public async Task TurnOffAndKeepOffAsync()
+    {
+        var rows = RevertedRows;
+        await TurnOffManyAsync(rows, "turned off");
+        if (Locks is null) return;
+        var kept = 0;
+        foreach (var row in rows.Where(x => !x.Entry.Enabled && !x.KeptOff).ToList())
+            if (await KeepOffCoreAsync(row.Entry, row.Name)) kept++;
+        if (kept > 0) toasts.Show("startup-keep", ToastKind.Success, kept == 1 ? "1 item will be kept off" : $"{kept} items will be kept off", "If one switches itself back on, TidyWindow switches it off again. Stop it any time from the item's details.", seconds: 12);
+        await RefreshLocksAsync();
+    }
+
     /// <summary>Turns off the safe items of the open tab. The page has already shown the person exactly which ones (<see cref="SafeRows"/>).</summary>
     public Task TurnOffSafeAsync(IReadOnlyList<StartupRow> rows) => TurnOffManyAsync(rows, "turned off");
 
@@ -538,6 +1022,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         finally
         {
             // Show what Windows really did, even if the batch stopped part-way: the outcome carries the item as it is now, and an item that was never tried is read again.
+            CancelVerify(todo.Select(x => x.Id));
             foreach (var row in todo)
             {
                 var result = batch?.Results.FirstOrDefault(x => x.Entry.Id == row.Id);
@@ -552,6 +1037,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             }
             working = false;
             RefreshChanges(); Notify(); ApplyFilter(keepPosition: true);
+            ScheduleVerify(todo.Where(x => batch?.Results.Any(r => r.Entry.Id == x.Id && r.Outcome.Ok) == true).Select(x => x.Id).ToList());
         }
         if (batch is { } done) Report(done, todo.Count, what);
     }
@@ -565,6 +1051,64 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         else if (failed.Count == 0) toasts.Show("startup", ToastKind.Success, title, "Find them under Turned off to undo.", seconds: 12);
         else toasts.Show("startup", ToastKind.Warning, $"{done} of {asked} {what}", ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Startup items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Name)) + "." : "")}");
+    }
+
+    /// <summary>The "Add startup item" window's model, wired to this page's PC, icons, file pickers and list.</summary>
+    public AddStartupViewModel CreateAddViewModel() => new(system, appCatalog ?? new NoApps(), icons, () => all.Select(x => x.Entry).ToList(), AddItemAsync,
+        pickFile ?? (_ => Task.FromResult<string?>(null)), pickFolder ?? (() => Task.FromResult<string?>(null)));
+
+    /// <summary>
+    /// Adds an item to startup and shows it. It comes back with the outcome, so only that one row is added to the list; the page then moves to the tab it belongs in and clears
+    /// anything (the On/Off filter, a search) that would hide it. A failure is returned for the window to show, so the person can fix it without starting again.
+    /// </summary>
+    public async Task<StartupAddResult> AddItemAsync(StartupAddSpec spec)
+    {
+        if (Busy) return new(false, "Another change is still being made. Wait a moment and try again.", null);
+        working = true; Notify();
+        StartupAddResult result;
+        try
+        {
+            var outcome = await service.AddAsync(spec);
+            if (outcome.Ok && outcome.Entry is { } entry)
+            {
+                var row = AddOrUpdate(entry);
+                row.Reverted = false;
+                result = new(true, null, row);
+                toasts.Show("startup", ToastKind.Success, $"{row.Name} will start with Windows", $"Added: {entry.Location}. You can switch it off or remove it from this page any time.", seconds: 10);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item added", $"{row.Name} ({row.Kind}): {entry.Command}");
+            }
+            else
+            {
+                var why = outcome.Error ?? "Windows did not accept the change.";
+                result = new(false, why, null);
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be added", $"{spec.Name}: {why}");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            result = new(false, "Administrator permission was declined, so nothing was added.", null);
+            log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
+        }
+        catch (Exception ex)
+        {
+            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : "The item could not be added. " + ex.Message, null);
+            log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be added", Detail(ex));
+        }
+        finally { working = false; Notify(); }
+        if (result.Row is { } added) Reveal(added);
+        return result;
+    }
+
+    // Shows a new item where it belongs, even when the page was looking at another tab, or filtered or searched it out of sight.
+    private void Reveal(StartupRow row)
+    {
+        var home = !row.Entry.CanChange ? StartupTab.Protected : row.Entry.Kind is StartupKind.ScheduledTask or StartupKind.Service ? StartupTab.Background : StartupTab.Apps;
+        tab = home; Changed(nameof(Tab));
+        ApplyFilter();
+        if (!Rows.Contains(row) && filter != StartupFilter.All) { filter = StartupFilter.All; Changed(nameof(Filter)); ApplyFilter(); }
+        if (!Rows.Contains(row) && query.Length > 0) { query = ""; Changed(nameof(Query)); ApplyFilter(); }
+        if (!row.Expanded) row.ToggleDetails();
+        _ = LoadIconAsync(row);
     }
 
     /// <summary>Takes an item out of startup. A copy is kept, so it can be put back from the Turned off tab.</summary>
@@ -706,5 +1250,13 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         }
     }
 
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose()
+    {
+        IconService.DarkChanged -= ReloadIcons;
+        StopWatching();
+        lifetime.Cancel();
+        foreach (var pending in verifying.Values) pending.Dispose();
+        verifying.Clear();
+        lifetime.Dispose();
+    }
 }

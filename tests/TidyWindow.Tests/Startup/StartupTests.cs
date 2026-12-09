@@ -142,6 +142,42 @@ internal sealed class FakeStartupPc : IStartupSystem, IStartupWriter
         Guard(); Writes.Add($"restore-setting {id} {expandable}");
         Settings.Add(new(id, id, value, "", "HKCU", StartupScope.User));
     }
+
+    // ---- Adding items: like Windows, these create and never replace ----
+    public string UserId = "S-1-5-21-1-2-3-1001";
+    public string CurrentUserId => UserId;
+    public HashSet<string> Directories = new(StringComparer.OrdinalIgnoreCase);
+    public bool DirectoryExists(string path) => Directories.Contains(path);
+    public Dictionary<string, StartupShortcut> Shortcuts = new(StringComparer.OrdinalIgnoreCase);
+
+    public void AddRun(StartupScope scope, string source, string name, string command, bool expandable)
+    {
+        Guard();
+        if (Runs.Any(x => x.Scope == scope && x.Where == source && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException($"Something named \"{name}\" already starts with Windows.");
+        Writes.Add($"add-run {scope} {source} {name} {expandable}");
+        Runs.Add(new(scope, StartupLocations.IsWow64(source), name, command, source, expandable));
+        if (StartupLocations.ApprovedKey(source) is { } approved) ApprovedState.Remove($"{scope}|{approved}|{name}");
+    }
+
+    public void AddFolderItem(StartupScope scope, string fileName, StartupShortcut shortcut)
+    {
+        Guard();
+        if (Folder.Any(x => x.Scope == scope && string.Equals(x.FileName, fileName, StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException($"\"{fileName}\" is already in the Startup folder.");
+        Writes.Add($"add-folder {scope} {fileName}");
+        Shortcuts[fileName] = shortcut;
+        // An Internet shortcut names only an address, which is how the real scan reads one.
+        Folder.Add(shortcut.IsInternet ? new(scope, fileName, $@"C:\Startup\{fileName}", "", shortcut.Target) : new(scope, fileName, $@"C:\Startup\{fileName}", shortcut.Target, shortcut.Arguments));
+        ApprovedState.Remove($"{scope}|StartupFolder|{fileName}");
+    }
+
+    public void AddTask(string path, string xml)
+    {
+        Guard();
+        if (TaskList.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException($"A task named \"{path}\" already exists.");
+        Writes.Add($"add-task {path}");
+        TaskXml[path] = xml;
+        if (OperatingSystem.IsWindows() && WindowsStartupSystem.ReadTaskXml(path, xml) is { } read) TaskList.Add(read);
+    }
 }
 
 public sealed class StartupScanTests

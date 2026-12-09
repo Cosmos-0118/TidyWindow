@@ -159,7 +159,14 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
     internal static (string Target, string Arguments) Shortcut(string file)
     {
-        string target = "", arguments = "";
+        var (target, arguments, _) = ShortcutDetails(file);
+        return (target, arguments);
+    }
+
+    /// <summary>What a shortcut starts, with what and from which folder. Empty text for anything it cannot read.</summary>
+    internal static (string Target, string Arguments, string WorkingDirectory) ShortcutDetails(string file)
+    {
+        string target = "", arguments = "", folder = "";
         ShellLink? link = null;
         try
         {
@@ -170,14 +177,17 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
             shell.GetPath(path, path.Capacity, IntPtr.Zero, 0);
             var args = new StringBuilder(2048);
             shell.GetArguments(args, args.Capacity);
+            var work = new StringBuilder(1024);
+            shell.GetWorkingDirectory(work, work.Capacity);
             target = path.ToString();
             arguments = args.ToString();
+            folder = work.ToString();
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or IOException or UnauthorizedAccessException) { }
         finally { if (link is not null) Marshal.FinalReleaseComObject(link); }
         // A shortcut an installer advertises names no file, or only the installer's cache, until Windows Installer is asked where the component really is.
         if ((target.Length == 0 || target.Contains(@"\Windows\Installer\", StringComparison.OrdinalIgnoreCase)) && AdvertisedTarget(file) is { Length: > 0 } real) target = real;
-        return (target, arguments);
+        return (target, arguments, folder);
     }
 
     private static string AdvertisedTarget(string file)
@@ -195,6 +205,24 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
             return state is 3 or 4 && found.Length > 3 && found[1] == ':' && found[2] == '\\' ? found : "";
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException) { return ""; }
+    }
+
+    /// <summary>Writes a shell shortcut. Used only for a shortcut TidyWindow itself builds into the Startup folder.</summary>
+    internal static void SaveShortcut(string file, StartupShortcut shortcut)
+    {
+        ShellLink? link = null;
+        try
+        {
+            link = new ShellLink();
+            var shell = (IShellLinkW)link;
+            shell.SetPath(shortcut.Target);
+            if (shortcut.Arguments.Length > 0) shell.SetArguments(shortcut.Arguments);
+            if (shortcut.WorkingDirectory.Length > 0) shell.SetWorkingDirectory(shortcut.WorkingDirectory);
+            if (shortcut.Description.Length > 0) shell.SetDescription(shortcut.Description);
+            shell.SetShowCmd(shortcut.ShowCmd is 3 or 7 ? shortcut.ShowCmd : 1);
+            ((IPersistFile)link).Save(file, true);
+        }
+        finally { if (link is not null) Marshal.FinalReleaseComObject(link); }
     }
 
     private static (string Target, string Arguments) InternetShortcut(string file)
@@ -432,16 +460,22 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         string description = "", author = "", program = "", arguments = "", userId = "", groupId = "";
         var enabled = true;
         var execs = 0;
-        bool logon = false, boot = false, unlock = false, recurring = false;
+        bool logon = false, boot = false, unlock = false, recurring = false, elevated = false;
         // The trigger being read: its kind, whether it is switched on, and the details that decide what it means.
         string trigger = "", stateChange = "", subscription = "";
         var triggerOn = true;
+        // The shortest wait among the sign-in, boot and unlock triggers that are on, in seconds (-1 until one is seen).
+        var delay = -1;
+        var triggerDelay = 0;
 
         void EndTrigger()
         {
             if (trigger.Length == 0) return;
             // A trigger that is switched off never fires, whatever it is for.
             if (triggerOn)
+            {
+                if (trigger is "LogonTrigger" or "BootTrigger" or "SessionStateChangeTrigger" && (trigger != "SessionStateChangeTrigger" || stateChange is "SessionUnlock" or "ConsoleConnect" or "RemoteConnect"))
+                    delay = delay < 0 ? triggerDelay : Math.Min(delay, triggerDelay);
                 switch (trigger)
                 {
                     case "LogonTrigger": logon = true; break;
@@ -456,7 +490,8 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                     // Windows' own maintenance runs on schedules all day; only other companies' tasks (updaters, monitors) are of interest. A schedule that is switched on counts, repeating or not.
                     case "CalendarTrigger" or "TimeTrigger" or "IdleTrigger": recurring |= !inWindows; break;
                 }
-            trigger = stateChange = subscription = ""; triggerOn = true;
+            }
+            trigger = stateChange = subscription = ""; triggerOn = true; triggerDelay = 0;
         }
 
         try
@@ -485,10 +520,11 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                         EndTrigger();
                         trigger = name;
                         break;
-                    case 3 when section == "Triggers" && name is "Enabled" or "StateChange" or "Subscription":
+                    case 3 when section == "Triggers" && name is "Enabled" or "StateChange" or "Subscription" or "Delay":
                         text = ReadText(reader);
                         if (name == "Enabled") triggerOn = !text.Equals("false", StringComparison.OrdinalIgnoreCase);
                         else if (name == "StateChange") stateChange = text.Trim();
+                        else if (name == "Delay") triggerDelay = Seconds(text);
                         else subscription = text;
                         break;
                     case 2 when section == "RegistrationInfo" && name is "Author" or "Description":
@@ -499,9 +535,11 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
                         enabled = !ReadText(reader).Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
                         text = "";
                         break;
-                    case 3 when section == "Principals" && names[2] == "Principal" && name is "UserId" or "GroupId":
+                    case 3 when section == "Principals" && names[2] == "Principal" && name is "UserId" or "GroupId" or "RunLevel":
                         text = ReadText(reader).Trim();
-                        if (name == "UserId") userId = text; else groupId = text;
+                        if (name == "UserId") userId = text;
+                        else if (name == "GroupId") groupId = text;
+                        else elevated = text.Equals("HighestAvailable", StringComparison.OrdinalIgnoreCase);
                         break;
                     case 2 when section == "Actions" && name == "Exec":
                         execs++;
@@ -522,8 +560,23 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         if (!logon && !boot && !unlock && !recurring) return null;
         var split = path.LastIndexOf('\\');
         var runAs = userId.Length > 0 ? userId : groupId;
-        return new(path, path[(split + 1)..], description, author, enabled, program, arguments, logon, boot, runAs, unlock, recurring);
+        return new(path, path[(split + 1)..], description, author, enabled, program, arguments, logon, boot, runAs, unlock, recurring, Math.Max(delay, 0), elevated);
     }
+
+    /// <summary>A Task Scheduler duration such as PT30S, PT2M or PT1H30M, in whole seconds (0 when it is not one).</summary>
+    internal static int Seconds(string duration)
+    {
+        var match = DurationText().Match(duration.Trim());
+        if (!match.Success) return 0;
+        long total = 0;
+        long Part(string group) => match.Groups[group].Success ? long.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        try { total = checked(Part("d") * 86400 + Part("h") * 3600 + Part("m") * 60 + Part("s")); }
+        catch (OverflowException) { return 0; }
+        return (int)Math.Min(total, int.MaxValue);
+    }
+
+    [GeneratedRegex(@"^P(?:(?<d>\d{1,6})D)?(?:T(?:(?<h>\d{1,6})H)?(?:(?<m>\d{1,6})M)?(?:(?<s>\d{1,6})S)?)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex DurationText();
 
     private static string ReadText(System.Xml.XmlReader reader) => reader.IsEmptyElement ? ReadEmpty(reader) : reader.ReadElementContentAsString();
 
@@ -932,7 +985,8 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         try
         {
             var file = new FileInfo(path);
-            if (!file.Exists) return new(false, "", "", "", StartupTrust.Unknown);
+            // A shortcut can open a folder, and a folder that is there is not a missing file.
+            if (!file.Exists) return Directory.Exists(path) ? new(true, "", "", "", StartupTrust.Unknown) : new(false, "", "", "", StartupTrust.Unknown);
             if (Fresh(path, file, out var hit)) return hit.Facts;
             var info = FileVersionInfo.GetVersionInfo(path);
             var (trust, signer) = Verify(path);
@@ -1004,6 +1058,16 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     }
 
     public string Expand(string text) => Environment.ExpandEnvironmentVariables(text);
+    public bool DirectoryExists(string path) { try { return Directory.Exists(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; } }
+
+    public string CurrentUserId
+    {
+        get
+        {
+            try { return System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? ""; }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { return ""; }
+        }
+    }
     public bool FileExists(string path) { try { return File.Exists(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; } }
 
     // The PATH is split once and again only if it changes.
@@ -1301,11 +1365,15 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
 
 /// <summary>The only writes the startup manager makes: Explorer's on/off record, a task's Enabled flag, a service's start type, and a Store app's startup state.</summary>
 [SupportedOSPlatform("windows")]
-public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = null) : IStartupWriter
+public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = null, Func<StartupScope, RegistryKey>? hives = null, Func<StartupScope, string>? folders = null) : IStartupWriter
 {
     private static readonly string[] ApprovedKeys = ["Run", "Run32", "StartupFolder"];
     private static readonly string[] ReservedNames = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
+
+    // The registry hive and Startup folder of a scope. Tests hand in a scratch key and folder; on a real PC they are the real ones.
+    private RegistryKey Hive(StartupScope scope) => hives?.Invoke(scope) ?? RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
+    private string StartupFolderOf(StartupScope scope) => folders?.Invoke(scope) ?? Environment.GetFolderPath(scope == StartupScope.User ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.CommonStartup);
 
     // A registry value name as the scan read it: no path separators, nothing unprintable, and no longer than a name has any reason to be.
     private static bool BadName(string name) => string.IsNullOrWhiteSpace(name) || name.Length > 260 || name.IndexOfAny(['\\', '/']) >= 0 || name.Any(char.IsControl);
@@ -1315,7 +1383,7 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (Array.IndexOf(ApprovedKeys, subKey) < 0 || BadName(name)) throw new InvalidOperationException("That startup item cannot be changed.");
         try
         {
-            using var root = RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var root = Hive(scope);
             using var key = root.CreateSubKey($@"{WindowsStartupSystem.ApprovedPath}\{subKey}", writable: true);
             key.SetValue(name, StartupApproved.Make(enabled, now()), RegistryValueKind.Binary);
         }
@@ -1395,8 +1463,6 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
 
     private const int LargestShortcut = StartupGuard.LargestFolderItem;
 
-    private static RegistryKey Hive(StartupScope scope) => RegistryKey.OpenBaseKey(scope == StartupScope.User ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
-
     // The registry key and the value name an item lives under. RunOnceEx items are named "subkey\value" and live one level down; every other name must be a plain value name.
     private static (string Key, string Value) RunTarget(StartupScope scope, string source, string name)
     {
@@ -1438,6 +1504,14 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
             using var root = Hive(scope);
             using var key = root.CreateSubKey(path, writable: true);
             key.SetValue(value, command, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+            // A stale "off" record from before the item was taken out would switch it off again the moment it is put back. Putting it back means it should run.
+            if (StartupLocations.ApprovedKey(source) is { } approved)
+                ClearOffRecords(scope, approved, name, () =>
+                {
+                    using var user = Hive(StartupScope.User);
+                    using var own = user.OpenSubKey(path);
+                    return own?.GetValue(value) is not null;
+                });
         }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
@@ -1448,7 +1522,8 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         var (path, name) = setting;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+            using var user = Hive(StartupScope.User);
+            using var key = user.OpenSubKey(path, writable: true);
             if (key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string { Length: > 0 } value) throw new InvalidOperationException("That setting was not found.");
             var expandable = key.GetValueKind(name) == RegistryValueKind.ExpandString;
             key.DeleteValue(name);
@@ -1464,15 +1539,16 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (value.Length == 0 || value.Length > 8192) throw new InvalidOperationException("That setting cannot be put back.");
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(path, writable: true);
+            using var user = Hive(StartupScope.User);
+            using var key = user.CreateSubKey(path, writable: true);
             key.SetValue(name, value, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
         }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
 
-    private static string FolderFile(StartupScope scope, string fileName)
+    private string FolderFile(StartupScope scope, string fileName)
     {
-        var folder = Environment.GetFolderPath(scope == StartupScope.User ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.CommonStartup);
+        var folder = StartupFolderOf(scope);
         // A plain file name: one Windows would not quietly rewrite (a trailing dot or space is dropped, CON and friends are devices) and that stays inside the folder.
         if (string.IsNullOrEmpty(folder) || fileName.Length == 0 || fileName.Length > 255 || Path.GetFileName(fileName) != fileName || fileName.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
             || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || fileName.EndsWith('.') || fileName.EndsWith(' ') || ReservedNames.Contains(fileName.Split('.')[0], StringComparer.OrdinalIgnoreCase))
@@ -1505,13 +1581,109 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         try
         {
             // Made new or not at all: a file or link that has appeared at this name in the meantime is neither overwritten nor followed.
-            using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            stream.Write(contents);
+            using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.Write(contents);
+            ClearOffRecords(scope, "StartupFolder", fileName, () => File.Exists(Path.Combine(StartupFolderOf(StartupScope.User), fileName)));
         }
         catch (IOException) when (File.Exists(file)) { }
         catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
     }
 
+
+    // ---- Adding an item: every one of these creates and never replaces, and clears a leftover "off" record so the newcomer starts out on ----
+
+    // A leftover record under this name would switch a brand-new item off. A machine-wide item can also have been switched off for this person only; that record goes too,
+    // unless this person has an item of their own by the same name, which the record then belongs to.
+    private void ClearOffRecords(StartupScope scope, string subKey, string name, Func<bool> userHasOwn)
+    {
+        using (var root = Hive(scope)) ForgetApproved(root, subKey, name);
+        if (scope != StartupScope.Machine || userHasOwn()) return;
+        using var user = Hive(StartupScope.User);
+        ForgetApproved(user, subKey, name);
+    }
+
+    public void AddRun(StartupScope scope, string source, string name, string command, bool expandable)
+    {
+        if (source is not (StartupLocations.Run or StartupLocations.RunOnce)) throw new InvalidOperationException("Items can only be added to the Run and RunOnce keys.");
+        var (path, value) = RunTarget(scope, source, name);
+        if (command.Length == 0 || command.Length > StartupAddBuilder.MaxCommand || command.Any(char.IsControl)) throw new InvalidOperationException("That command cannot be used.");
+        try
+        {
+            using (var root = Hive(scope))
+            {
+                using var key = root.CreateSubKey(path, writable: true);
+                // A value name is not case sensitive, so "Spotify" and "spotify" are the same item.
+                if (key.GetValue(value) is not null) throw new InvalidOperationException($"Something named \"{name}\" already starts with Windows.");
+                key.SetValue(value, command, expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+            }
+            if (StartupLocations.ApprovedKey(source) is { } approved)
+                ClearOffRecords(scope, approved, name, () =>
+                {
+                    using var user = Hive(StartupScope.User);
+                    using var own = user.OpenSubKey(path);
+                    return own?.GetValue(value) is not null;
+                });
+        }
+        catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
+    }
+
+    public void AddFolderItem(StartupScope scope, string fileName, StartupShortcut shortcut)
+    {
+        var file = FolderFile(scope, fileName);
+        var extension = Path.GetExtension(fileName);
+        if (!(shortcut.IsInternet ? extension.Equals(".url", StringComparison.OrdinalIgnoreCase) : extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) || shortcut.Target.Length == 0
+            || shortcut.Target.Any(char.IsControl) || shortcut.Arguments.Any(char.IsControl) || shortcut.WorkingDirectory.Any(char.IsControl))
+            throw new InvalidOperationException("That startup item cannot be added.");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            if (File.Exists(file)) throw new InvalidOperationException($"\"{Path.GetFileNameWithoutExtension(fileName)}\" is already in the Startup folder.");
+            if (shortcut.IsInternet)
+            {
+                // Made new or not at all: a file that has appeared at this name in the meantime is neither overwritten nor followed.
+                using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                stream.Write(new UTF8Encoding(false).GetBytes($"[InternetShortcut]\r\nURL={shortcut.Target}\r\n"));
+            }
+            else
+            {
+                // Built where nobody is watching, then moved in without replacing anything.
+                var temp = Path.Combine(Path.GetTempPath(), $"tidywindow-{Guid.NewGuid():N}.lnk");
+                try
+                {
+                    WindowsStartupSystem.SaveShortcut(temp, shortcut);
+                    File.Move(temp, file);
+                }
+                finally { try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+            }
+            ClearOffRecords(scope, "StartupFolder", fileName, () => File.Exists(Path.Combine(StartupFolderOf(StartupScope.User), fileName)));
+        }
+        catch (IOException ex) when (File.Exists(file) && ex is not FileNotFoundException and not DirectoryNotFoundException) { throw new InvalidOperationException($"\"{Path.GetFileNameWithoutExtension(fileName)}\" is already in the Startup folder.", ex); }
+        catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException(ex.Message, ex); }
+    }
+
+    public void AddTask(string path, string xml)
+    {
+        var folder = StartupAddBuilder.TaskFolder;
+        // Only a task straight under TidyWindow's own folder: nothing here can reach Windows' tasks or anyone else's.
+        if (StartupGuard.TaskPathProblem(path) is not null || !path.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase) || path.IndexOf('\\', folder.Length + 1) >= 0)
+            throw new InvalidOperationException("That task cannot be added.");
+        if (xml.Length == 0 || xml.Length > StartupGuard.LargestTaskDefinition) throw new InvalidOperationException("That task cannot be added.");
+        try
+        {
+            dynamic service = Connect();
+            dynamic target;
+            try { target = service.GetFolder(folder); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException || (ex is COMException com && (uint)com.HResult == 0x80070002))
+            {
+                dynamic root = service.GetFolder("\\");
+                target = root.CreateFolder(folder[1..]);
+            }
+            // 2 = create only: a task with this name is never replaced. The definition names who it runs as, so no account is passed.
+            target.RegisterTask(path[(folder.Length + 1)..], xml, 2, null, null, 0, null);
+        }
+        catch (COMException ex) when ((uint)ex.HResult == 0x80070005) { throw new UnauthorizedAccessException(ex.Message, ex); }
+        catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException ex) when (ex.Message.Contains("0x80070005", StringComparison.Ordinal) || ex.Message.Contains("denied", StringComparison.OrdinalIgnoreCase)) { throw new UnauthorizedAccessException(ex.Message, ex); }
+        catch (Exception ex) when ((uint)ex.HResult is 0x800700B7 or 0x80070050) { throw new InvalidOperationException($"A task named \"{path[(folder.Length + 1)..]}\" already exists.", ex); }
+    }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.\- ]{1,256}$")]
     private static partial Regex ServiceName();
@@ -1547,11 +1719,14 @@ public sealed partial class WindowsStartupWriter(Func<DateTimeOffset>? clock = n
         if (family.Length == 0 || taskId.Length == 0 || family.IndexOfAny(['\\', '/']) >= 0 || taskId.IndexOfAny(['\\', '/']) >= 0) throw new InvalidOperationException("That app's startup task cannot be changed.");
         var path = $@"{WindowsStartupSystem.StoreRoot}\{family}\{taskId}";
         // A task nobody has switched yet has no record of its own. It may be given one, but only for an app this person has installed.
-        var existing = Registry.CurrentUser.OpenSubKey(path, writable: true);
+        using var user = Hive(StartupScope.User);
+        var existing = user.OpenSubKey(path, writable: true);
         if (existing is not null && existing.GetValue("State") is not int) { existing.Dispose(); existing = null; }
         using var key = existing
-            ?? (WindowsStartupSystem.IsRegisteredFamily(family) ? Registry.CurrentUser.CreateSubKey(path, writable: true) : null)
+            ?? (WindowsStartupSystem.IsRegisteredFamily(family) ? user.CreateSubKey(path, writable: true) : null)
             ?? throw new InvalidOperationException("That app's startup task was not found.");
+        // 2 is on and 1 is off by the person. Never 3 (off by policy): Windows then greys the switch out and the person cannot turn it back on.
+        key.SetValue("State", enabled ? 2 : 1, RegistryValueKind.DWord);
         // Windows 11 marks a task the person has switched on themselves, and Settings and Task Manager both read it.
         if (enabled) key.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord);
         // Windows itself writes this as a 64-bit number of Unix seconds (a 32-bit value is what an older TidyWindow left behind).

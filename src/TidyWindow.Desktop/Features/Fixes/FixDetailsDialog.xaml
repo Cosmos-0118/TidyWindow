@@ -31,7 +31,7 @@
   </ResourceDictionary>
  </ContentDialog.Resources>
 
- <Grid x:Name="DialogRoot" Background="{ThemeResource ElevatedBrush}" Padding="22,18,22,16" RowSpacing="14" UseLayoutRounding="True">
+ <Grid x:Name="DialogRoot" KeyboardAcceleratorPlacementMode="Hidden" Background="{ThemeResource ElevatedBrush}" Padding="22,18,22,16" RowSpacing="14" UseLayoutRounding="True">
   <Grid.KeyboardAccelerators>
    <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked" />
   </Grid.KeyboardAccelerators>

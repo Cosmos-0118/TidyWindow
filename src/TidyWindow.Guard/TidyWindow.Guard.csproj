@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- WinExe, not Exe: Task Scheduler starts this with the person's own token, and a console program would flash a console window even for a hidden task. -->
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0</TargetFramework><RuntimeIdentifier>win-x64</RuntimeIdentifier><PlatformTarget>x64</PlatformTarget><AssemblyName>TidyWindow.Guard</AssemblyName><GuardRuntimeMode Condition="'$(SelfContained)' == 'true'">self-contained</GuardRuntimeMode><GuardRuntimeMode Condition="'$(GuardRuntimeMode)' == ''">framework-dependent</GuardRuntimeMode><OutputPath>$(ArtifactsDir)guard/$(Configuration)/$(GuardRuntimeMode)/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../TidyWindow.Core/TidyWindow.Core.csproj" /></ItemGroup>
+</Project>

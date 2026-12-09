@@ -7,12 +7,15 @@ public sealed class ToastItem : ObservableState
 {
     private readonly Action<ToastItem> close;
     private readonly Action<ToastItem, Exception> failed;
-    private Func<Task>? action;
+    private Func<Task>? action, secondAction;
 
     /// <param name="failed">Told when the action throws, so a button on a toast can never end the app from the click that pressed it.</param>
-    public ToastItem(string key, ToastKind kind, string title, string detail, string actionLabel, Func<Task>? action, Action<ToastItem> close, Action<ToastItem, Exception> failed, double seconds, Func<long> now)
+    /// <param name="secondLabel">An optional second button, for a message that offers two ways forward.</param>
+    public ToastItem(string key, ToastKind kind, string title, string detail, string actionLabel, Func<Task>? action, Action<ToastItem> close, Action<ToastItem, Exception> failed, double seconds, Func<long> now,
+        string secondLabel = "", Func<Task>? secondAction = null)
     {
         Key = key; this.close = close; this.failed = failed; Kind = kind; Title = title; Detail = detail; ActionLabel = actionLabel; this.action = action;
+        SecondLabel = secondLabel; this.secondAction = secondAction;
         Countdown = new(TimeSpan.FromSeconds(seconds), now);
     }
 
@@ -21,6 +24,7 @@ public sealed class ToastItem : ObservableState
     public string Title { get; private set; }
     public string Detail { get; private set; }
     public string ActionLabel { get; private set; }
+    public string SecondLabel { get; private set; }
     public Countdown Countdown { get; }
     /// <summary>How long the toast stays before it goes away on its own; 0 means until it is dismissed.</summary>
     public double Seconds => Countdown.Total.TotalSeconds;
@@ -43,6 +47,7 @@ public sealed class ToastItem : ObservableState
     public Visibility TimerVisibility => Seconds > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DetailVisibility => Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ActionVisibility => action is not null && ActionLabel.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SecondVisibility => secondAction is not null && SecondLabel.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Spoken by screen readers when the toast appears.</summary>
     public string Announcement => Detail.Length > 0 ? Title + ". " + Detail : Title;
     /// <summary>What copying puts on the clipboard.</summary>
@@ -52,13 +57,13 @@ public sealed class ToastItem : ObservableState
     public void Hold(string reason, bool on) { if (Countdown.Hold(reason, on)) HoldChanged?.Invoke(); }
 
     /// <summary>The same message came up again, or the thing it is about changed: show the new text in the same toast and give it its full time again.</summary>
-    internal void Renew(ToastKind kind, string title, string detail, string actionLabel, Func<Task>? run, double seconds)
+    internal void Renew(ToastKind kind, string title, string detail, string actionLabel, Func<Task>? run, double seconds, string secondLabel = "", Func<Task>? runSecond = null)
     {
         var same = Kind == kind && Title == title && Detail == detail;
-        Kind = kind; Title = title; Detail = detail; ActionLabel = actionLabel; action = run;
+        Kind = kind; Title = title; Detail = detail; ActionLabel = actionLabel; action = run; SecondLabel = secondLabel; secondAction = runSecond;
         if (same) Count++; else Count = 1;
         Countdown.Restart(TimeSpan.FromSeconds(seconds));
-        foreach (var name in new[] { nameof(Kind), nameof(Title), nameof(Detail), nameof(ActionLabel), nameof(TimerVisibility), nameof(DetailVisibility), nameof(ActionVisibility), nameof(Announcement), nameof(CopyText) })
+        foreach (var name in new[] { nameof(Kind), nameof(Title), nameof(Detail), nameof(ActionLabel), nameof(TimerVisibility), nameof(DetailVisibility), nameof(ActionVisibility), nameof(SecondLabel), nameof(SecondVisibility), nameof(Announcement), nameof(CopyText) })
             Changed(name);
         Renewed?.Invoke(same);
     }
@@ -66,9 +71,13 @@ public sealed class ToastItem : ObservableState
     public void Dismiss() => close(this);
 
     /// <summary>Takes the toast away and runs its action. What the action throws is reported through the center, never to the caller.</summary>
-    public async Task RunAsync()
+    public Task RunAsync() => RunAsync(action);
+
+    /// <summary>The same for the second button.</summary>
+    public Task RunSecondAsync() => RunAsync(secondAction);
+
+    private async Task RunAsync(Func<Task>? run)
     {
-        var run = action;
         close(this);
         if (run is null) return;
         try { await run(); }
