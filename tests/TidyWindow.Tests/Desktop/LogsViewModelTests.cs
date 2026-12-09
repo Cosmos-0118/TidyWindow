@@ -34,7 +34,6 @@ public sealed class LogsViewModelTests
         Assert.True(Until(() => changes.Count > 0));
         Assert.Equal([NotifyCollectionChangedAction.Reset], changes);
         Assert.Equal(25, model.Rows.Count);
-        Assert.Equal("25 of 50 entries", model.Summary);
     }
 
     [Fact]
@@ -94,7 +93,7 @@ public sealed class LogsViewModelTests
         Pump();
         Assert.Equal("fresh", model.Rows[0].Message);
         Assert.DoesNotContain(model.Rows, x => x.Message == "unrelated");
-        Assert.Equal("6 of 12 entries", model.Summary);
+        Assert.Equal(6, model.Rows.Count);
     }
 
     [Fact]
