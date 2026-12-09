@@ -7,41 +7,58 @@ namespace TidyWindow.Next.Core;
 /// </summary>
 public static class ChildProcesses
 {
-    private static readonly object Gate = new();
-    private static int active;
-    private static TaskCompletionSource idle = Done();
+    private static readonly ChildProcessTracker Shared = new();
 
     /// <summary>How many supervised programs are running right now.</summary>
-    public static int Active { get { lock (Gate) return active; } }
+    public static int Active => Shared.Active;
 
     /// <summary>Marks one program as supervised until the returned lease is disposed. Take it before starting the program and keep it until the program has ended.</summary>
-    public static IDisposable Begin()
+    public static IDisposable Begin() => Shared.Begin();
+
+    /// <summary>Completes when no supervised program is left, or after <paramref name="limit"/>. True when none is left.</summary>
+    public static Task<bool> WaitIdleAsync(TimeSpan limit) => Shared.WaitIdleAsync(limit);
+}
+
+/// <summary>The counting behind <see cref="ChildProcesses"/>. Its own instances let tests check leases without the programs other tests start at the same time.</summary>
+public sealed class ChildProcessTracker
+{
+    private readonly object gate = new();
+    private int active;
+    private TaskCompletionSource idle = Done();
+
+    public int Active { get { lock (gate) return active; } }
+
+    public IDisposable Begin()
     {
-        lock (Gate)
+        lock (gate)
         {
             if (active++ == 0) idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
-        return new Lease();
+        return new Lease(this);
     }
 
-    /// <summary>Completes when no supervised program is left, or after <paramref name="limit"/>. True when none is left.</summary>
-    public static async Task<bool> WaitIdleAsync(TimeSpan limit)
+    public async Task<bool> WaitIdleAsync(TimeSpan limit)
     {
-        Task waiting; lock (Gate) waiting = idle.Task;
+        Task waiting; lock (gate) waiting = idle.Task;
         try { await waiting.WaitAsync(limit).ConfigureAwait(false); return true; }
         catch (TimeoutException) { return false; }
     }
 
+    private void Release()
+    {
+        lock (gate) { if (--active == 0) idle.TrySetResult(); }
+    }
+
     private static TaskCompletionSource Done() { var source = new TaskCompletionSource(); source.SetResult(); return source; }
 
-    private sealed class Lease : IDisposable
+    private sealed class Lease(ChildProcessTracker owner) : IDisposable
     {
         private int released;
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref released, 1) == 1) return;
-            lock (Gate) { if (--active == 0) idle.TrySetResult(); }
+            owner.Release();
         }
     }
 }

@@ -87,11 +87,16 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public string CurrentVersionText => "v" + updates.CurrentVersion;
     public string InstallKind => installed ? "Installed with Setup" : "Portable copy";
     public string LatestVersionText => result?.LatestRelease is { } latest ? "v" + latest.Version : "—";
-    public string StatusTag => result?.UpdateAvailable == true ? "Update available"
-        : result is { LatestRelease: { } found } && found.Version == updates.CurrentVersion && error.Length == 0 ? "Up to date"
-        : error.Length > 0 ? "Couldn't check"
-        : phase == Phase.Checking ? "Checking"
-        : "Not checked";
+    public string Headline => phase switch
+    {
+        Phase.Checking => "Checking for updates",
+        Phase.Downloading => result?.LatestRelease is { } target ? $"Downloading TidyWindow {target.Version}" : "Downloading the update",
+        _ when result is { UpdateAvailable: true, LatestRelease: { } next } => $"TidyWindow {next.Version} is available",
+        _ when error.Length > 0 => "Couldn't check for updates",
+        _ when result?.LatestRelease is not null => "TidyWindow is up to date",
+        _ => "Updates"
+    };
+    public Visibility UpdateVisibility => result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public string StatusDetail => phase switch
     {
         Phase.Checking => "Checking GitHub for a newer release…",
@@ -99,9 +104,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         _ when error.Length > 0 => error,
         _ when note.Length > 0 => note,
         _ when result?.LatestRelease is null && result is not null => "No TidyWindow 5 release was found on GitHub.",
-        _ when result is { UpdateAvailable: true } => installed
-            ? "A newer release is ready. Setup replaces this copy and keeps your settings."
-            : "A newer release is ready. Download the ZIP, or run Setup if you want a Start menu entry.",
+        _ when result is { UpdateAvailable: true } => "",
         _ when result is { LatestRelease: { } found } && found.Version == updates.CurrentVersion => checkedAt is DateTimeOffset stamp
             ? $"This is the latest release. Checked {stamp.ToLocalTime():t}."
             : "This is the latest release.",
@@ -111,10 +114,11 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public Visibility StatusGoodVisibility => result is { UpdateAvailable: false, LatestRelease: { } found } && found.Version == updates.CurrentVersion && error.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusWarnVisibility => result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusMutedVisibility => StatusGoodVisibility == Visibility.Collapsed && StatusWarnVisibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility NormalDetailVisibility => phase == Phase.Idle && error.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility NormalDetailVisibility => (phase == Phase.Idle && error.Length > 0) || StatusDetail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ErrorVisibility => error.Length > 0 && phase == Phase.Idle ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckingVisibility => phase == Phase.Checking ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility CheckVisibility => phase == Phase.Idle ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CheckVisibility => phase == Phase.Idle && result?.UpdateAvailable != true ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RecheckVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CancelVisibility => phase == Phase.Downloading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ProgressVisibility => phase == Phase.Downloading ? Visibility.Visible : Visibility.Collapsed;
     public string DownloadText => result?.LatestRelease is { } latest ? $"Update to v{latest.Version}" : "Update";
@@ -122,10 +126,8 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public Visibility InstallerSecondaryVisibility => CanInstall && !installed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ZipVisibility => phase == Phase.Idle && !installed && result is { UpdateAvailable: true, LatestRelease.PortableAsset: not null } ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasePageVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ActionsVisibility => phase == Phase.Downloading || result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ActionButtonsVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public string ReleasePageUrl => result?.LatestRelease?.HtmlUrl is { Length: > 0 } url ? url : SettingsLinks.ReleasesUrl;
-    public string ProgressTitle => downloadingZip ? "Downloading the portable ZIP…" : "Downloading the installer…";
     public double DownloadFraction => meter.Fraction;
     public bool DownloadIndeterminate => meter.Indeterminate;
     public string DownloadProgressText => meter.Progress();
@@ -350,11 +352,11 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         if (disposed) return;
         foreach (var name in new[]
         {
-            nameof(CurrentVersionText), nameof(InstallKind), nameof(LatestVersionText), nameof(StatusTag), nameof(StatusDetail),
+            nameof(CurrentVersionText), nameof(InstallKind), nameof(LatestVersionText), nameof(Headline), nameof(UpdateVisibility), nameof(StatusDetail),
             nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatusMutedVisibility),
-            nameof(NormalDetailVisibility), nameof(ErrorVisibility), nameof(CheckingVisibility), nameof(CheckVisibility), nameof(CancelVisibility),
+            nameof(NormalDetailVisibility), nameof(ErrorVisibility), nameof(CheckingVisibility), nameof(CheckVisibility), nameof(RecheckVisibility), nameof(CancelVisibility),
             nameof(ProgressVisibility), nameof(DownloadText), nameof(InstallerPrimaryVisibility), nameof(InstallerSecondaryVisibility),
-            nameof(ZipVisibility), nameof(ReleasePageVisibility), nameof(ActionsVisibility), nameof(ActionButtonsVisibility), nameof(ReleasePageUrl), nameof(ProgressTitle),
+            nameof(ZipVisibility), nameof(ReleasePageVisibility), nameof(ActionButtonsVisibility), nameof(ReleasePageUrl),
             nameof(DownloadFraction), nameof(DownloadIndeterminate), nameof(DownloadProgressText), nameof(DownloadPaceText), nameof(DownloadPercentText),
             nameof(ReleasesLoadingVisibility), nameof(ReleasesEmptyVisibility), nameof(ReleasesListVisibility), nameof(ReleasesEmptyTitle), nameof(ReleasesEmptyDetail)
         }) Changed(name);
