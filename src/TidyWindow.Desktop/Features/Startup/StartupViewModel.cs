@@ -117,7 +117,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     /// <summary>Shown while the real icon loads, and kept when the item has none: what kind of thing it is.</summary>
     public string Glyph => StartupGlyph.For(current.Kind);
-    public IconQuery IconQuery => new(current.Name, current.Command, current.ExePath);
+    public IconQuery IconQuery => IconHints.ForStartup(current);
 
     public bool Expanded => expanded;
     public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;

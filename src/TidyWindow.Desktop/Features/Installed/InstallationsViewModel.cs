@@ -485,7 +485,10 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             if (matches[i] < 0) { current.Add(MakeRow(listed)); continue; }
             var old = previous[matches[i]];
             // What the page already knew about updates (from the last read in this run, not from the saved list) is kept until the real answer replaces it, unless it is already installed.
+            var iconBefore = old.IconQuery.Key;
             old.Update(partial && !old.FromSnapshot ? InstalledViews.CarryUpdates(old.Package, listed) : listed);
+            // A row that showed a plain glyph while little was known about it (saved list, then Windows, then WinGet) asks again once its new facts give the icon a better place to look.
+            if (InstalledViews.IconNeedsReload(old.DetailsRequested, old.Icon is not null, iconBefore, old.IconQuery.Key)) _ = LoadRowAsync(old);
             reused.Add(old); current.Add(old);
         }
         // Only what this PC itself reports: WinGet's own packages are not in it yet, so the ones already on the page are not gone, just not told about.

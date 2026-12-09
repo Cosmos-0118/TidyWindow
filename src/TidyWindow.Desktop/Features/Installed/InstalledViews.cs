@@ -20,6 +20,9 @@ public sealed record RowAction(string Id, string Label, string Glyph);
 /// <summary>The rules behind the Installed page that do not need a window to be tested: what each filter shows, how an update is described, and what a row offers when it has no update of its own.</summary>
 public static class InstalledViews
 {
+    /// <summary>A row whose picture was already asked for and came back empty looks again when what is known about it changed (the saved list, then Windows, then WinGet each know more), because the new facts may point at the real icon.</summary>
+    public static bool IconNeedsReload(bool requested, bool hasIcon, string keyBefore, string keyNow) => requested && !hasIcon && keyBefore != keyNow;
+
     /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
     public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
         package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Note = "", NoteKind = PackageNoteKind.None };

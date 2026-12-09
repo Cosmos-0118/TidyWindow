@@ -304,33 +304,8 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         foreach (var name in new[] { nameof(RemovedCount), nameof(NoRemovedVisibility), nameof(CanPutAllBack) }) Changed(name);
     }
 
-    /// <summary>
-    /// What to look at to draw an item's picture: a Store app's package folder (its logo is in the manifest), or the program of OneDrive and Edge.
-    /// Packages are tried in the order the catalog lists them, so an item that covers many apps shows its main one. Recall has no picture of its own.
-    /// </summary>
-    public static IconQuery? IconQueryFor(DebloatEntry entry)
-    {
-        var item = entry.Item;
-        switch (item.Kind)
-        {
-            case DebloatKind.Appx:
-                foreach (var pattern in item.Packages)
-                {
-                    if (entry.Packages.FirstOrDefault(x => x.InstallLocation.Length > 0 && DebloatGuard.Matches(pattern, x.Name)) is { } package) return new(package.Name, InstallLocation: package.InstallLocation);
-                    if (entry.Provisioned.FirstOrDefault(x => x.InstallLocation.Length > 0 && DebloatGuard.Matches(pattern, x.DisplayName)) is { } staged) return new(staged.DisplayName, InstallLocation: staged.InstallLocation);
-                }
-                return null;
-            case DebloatKind.OneDrive:
-                return FirstExisting(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft OneDrive", "OneDrive.exe"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "OneDrive", "OneDrive.exe")) is { } oneDrive ? new(item.Name, ExePath: oneDrive) : null;
-            case DebloatKind.Edge:
-                return FirstExisting(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe")) is { } edge ? new(item.Name, ExePath: edge) : null;
-            default:
-                return null;
-        }
-    }
-
-    private static string? FirstExisting(params string[] paths) => paths.FirstOrDefault(File.Exists);
+    /// <summary>What to look at to draw an item's picture: a Store app's package, or the program of OneDrive and Edge. See <see cref="IconHints.ForDebloat"/>.</summary>
+    public static IconQuery? IconQueryFor(DebloatEntry entry) => IconHints.ForDebloat(entry);
 
     private void ReloadIcons() => _ = LoadIconsAsync(all, everyRow: true);
 

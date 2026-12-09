@@ -25,7 +25,7 @@ public sealed class AppChoice(StartupApp app, bool already, string note) : Obser
     public ImageSource? Icon => icon;
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     public string Glyph => StartupGlyph.For(App.Kind == StartupAppKind.Store ? StartupKind.StoreApp : StartupKind.RunKey);
-    public IconQuery IconQuery => App.Kind == StartupAppKind.Store ? new(App.Name) : new(App.Name, $"\"{App.Target}\"", App.Target);
+    public IconQuery IconQuery => IconHints.ForApp(App);
 }
 
 /// <summary>

@@ -18,7 +18,7 @@ public sealed class IconService(IconFinder finder, IIconReader reader) : IDispos
 {
     /// <summary>Large enough to stay sharp at 200% scaling on a 24 px icon.</summary>
     private const int Size = 48;
-    private static readonly string[] ImageFiles = [".png", ".jpg", ".jpeg", ".bmp"];
+    private static readonly string[] ImageFiles = [".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff"];
 
     private static volatile bool dark = true;
     private static readonly Lazy<IconService> shared = new(() => new(new IconFinder(new WindowsIconSystem(), () => dark), new WindowsIconReader()));
@@ -85,10 +85,28 @@ public sealed class IconService(IconFinder finder, IIconReader reader) : IDispos
     {
         try
         {
-            if (icon.Source == IconSource.FileType || Array.IndexOf(ImageFiles, Path.GetExtension(icon.Path).ToLowerInvariant()) < 0) return reader.Read(icon, Size);
-            return await DecodeAsync(icon.Path).ConfigureAwait(false);
+            var isImage = icon.Source is not (IconSource.FileType or IconSource.ShellApp or IconSource.ShellItem) && Array.IndexOf(ImageFiles, Path.GetExtension(icon.Path).ToLowerInvariant()) >= 0;
+            if (isImage) return await DecodeAsync(icon.Path).ConfigureAwait(false);
+            if (reader.Read(icon, Size) is { } read) return read;
+            // An icon file with PNG pictures inside, or a picture with no extension (Windows Installer keeps product icons that way), is something the imaging component reads by what the file holds, not what it is called.
+            return icon.Source is IconSource.FileType or IconSource.ShellApp || !LooksLikeImage(icon.Path) ? null : await DecodeAsync(icon.Path).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException) { return null; }
+        // The imaging component reports a file it cannot read in ways of its own; that is no reason to stop looking at the other places.
+        catch (Exception) { return null; }
+    }
+
+    // Judged by the first bytes, so a program or library is never read whole just to find out it is not a picture.
+    private static bool LooksLikeImage(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> head = stackalloc byte[12];
+            if (stream.Read(head) < 12) return false;
+            return head is [0x89, 0x50, 0x4E, 0x47, ..] || head is [0, 0, 1, 0, ..] || head is [0xFF, 0xD8, 0xFF, ..] || head is [(byte)'B', (byte)'M', ..] || head is [(byte)'G', (byte)'I', (byte)'F', ..]
+                || head is [(byte)'R', (byte)'I', (byte)'F', (byte)'F', _, _, _, _, (byte)'W', (byte)'E', (byte)'B', (byte)'P'] || head is [(byte)'I', (byte)'I', 0x2A, 0, ..] || head is [(byte)'M', (byte)'M', 0, 0x2A, ..];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
     }
 
     // A Store app's logo is a PNG; it is read as bytes because the package folder is not one a StorageFile may always open.
@@ -103,7 +121,10 @@ public sealed class IconService(IconFinder finder, IIconReader reader) : IDispos
         var width = Math.Max(1, (int)Math.Round(decoder.PixelWidth * scale)); var height = Math.Max(1, (int)Math.Round(decoder.PixelHeight * scale));
         var transform = new BitmapTransform { ScaledWidth = (uint)width, ScaledHeight = (uint)height, InterpolationMode = BitmapInterpolationMode.Fant };
         var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform, ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-        return new(width, height, data.DetachPixelData());
+        var bgra = data.DetachPixelData();
+        // A picture of nothing but clear pixels is not worth showing: the next place to look may have the real one.
+        for (var i = 3; i < bgra.Length; i += 4) if (bgra[i] != 0) return new(width, height, bgra);
+        return null;
     }
 
     private static ImageSource Draw(IconBitmap bitmap)
