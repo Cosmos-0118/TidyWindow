@@ -18,8 +18,20 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     private sealed class Host : IUninstallHost
     {
         public bool IsAdministrator { get; set; }
-        public Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token) => Task.FromResult(ClosedPrograms.None);
+        public Func<string, IReadOnlyList<string>> Running { get; set; } = _ => [];
+        public Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token) => throw new InvalidOperationException("Nothing may be closed: Discord would drop a voice call.");
         public string ReadHead(string path, int bytes) => "";
+        public IReadOnlyList<string> RunningProgramsIn(string folder) => Running(folder);
+    }
+
+    private sealed class Recorder(int exitCode = 0) : ICommandRunner
+    {
+        public List<CommandSpec> Commands { get; } = [];
+        public Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command);
+            return Task.FromResult(new CommandResult(exitCode, "started", ""));
+        }
     }
 
     private sealed class NoRunner : ICommandRunner
@@ -30,11 +42,11 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     private static readonly Dictionary<string, string[]> Nothing = [];
 
     private static NativeUpdate Native(IEnumerable<string> existing, Func<string, (InstallerSignature, string)>? verify = null, bool admin = false, Func<string, bool>? link = null,
-        Dictionary<string, string[]>? subFolders = null, Dictionary<string, string[]>? files = null)
+        Dictionary<string, string[]>? subFolders = null, Dictionary<string, string[]>? files = null, ICommandRunner? runner = null, Func<string, IReadOnlyList<string>>? running = null)
     {
         var folders = new Dictionary<string, string[]>(subFolders ?? Nothing, StringComparer.OrdinalIgnoreCase);
         var programs = new Dictionary<string, string[]>(files ?? Nothing, StringComparer.OrdinalIgnoreCase);
-        return new(new NoRunner(), new Host { IsAdministrator = admin })
+        return new(runner ?? new NoRunner(), new Host { IsAdministrator = admin, Running = running ?? (_ => []) })
         {
             ProgramFiles = PF, ProgramFilesX86 = X86, CommonProgramFiles = PF + @"\Common Files", LocalAppData = Local, AppData = Roaming,
             FileExists = existing.ToHashSet(StringComparer.OrdinalIgnoreCase).Contains, FolderExists = _ => true,
@@ -137,9 +149,6 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     // ---- Squirrel apps TidyWindow knows by id ----
 
     [Theory]
-    [InlineData("Discord.Discord", "Discord", "Discord.exe", "Discord Inc.", "Discord Inc.")]
-    [InlineData("Discord.Discord.PTB", "DiscordPTB", "DiscordPTB.exe", "Discord Inc.", "Discord Inc.")]
-    [InlineData("Discord.Discord.Canary", "DiscordCanary", "DiscordCanary.exe", "Discord Inc.", "Discord Inc.")]
     [InlineData("GitHub.GitHubDesktop", "GitHubDesktop", "GitHubDesktop.exe", "GitHub, Inc.", "GitHub")]
     [InlineData("SlackTechnologies.Slack", "slack", "slack.exe", "Slack Technologies, LLC", "Slack Technologies")]
     [InlineData("SlackTechnologies.Slack", "slack", "slack.exe", "Salesforce, Inc.", "Salesforce")]
@@ -218,6 +227,193 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
         var (plan, note) = await Native([update], SignedBy("Discord Inc."), link: path => path == update).PlanAsync(App("Discord.Discord"), false, default);
         Assert.Null(plan);
         Assert.Contains("link", note);
+    }
+
+    // ---- Discord: updated by being started cold ----
+
+    private static readonly string[] DiscordIds = ["Discord.Discord", "Discord.Discord.PTB", "Discord.Discord.Canary", "Discord.Discord.x86", "Discord.Discord.x64", "Discord.Discord.arm64", "Discord.Discord.PTB.arm64",
+        @"ARP\User\X64\Discord", @"ARP\User\X64\DiscordPTB", @"ARP\Machine\X86\DiscordCanary"];
+
+    [Fact]
+    public void EveryDiscordIdIsHandledAndNothingLikeItIs()
+    {
+        foreach (var id in DiscordIds) { Assert.True(NativeUpdate.Handles(id), id); Assert.True(App(id).HasNativeUpdater, id); }
+        foreach (var id in new[] { "Discord.Discord.Nightly", "Discord.Discord.PTB.Canary", "Discord.Discord.PTB.Nightly", @"ARP\User\X64\DiscordNightly", @"ARP\User\X64\Discord Helper", "Discord.Other" })
+        { Assert.False(NativeUpdate.Handles(id), id); Assert.False(App(id).HasNativeUpdater, id); }
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord", "Discord", "Discord.exe", "Discord’s own updater")]
+    [InlineData("Discord.Discord.PTB", "DiscordPTB", "DiscordPTB.exe", "Discord PTB’s own updater")]
+    [InlineData("Discord.Discord.Canary", "DiscordCanary", "DiscordCanary.exe", "Discord Canary’s own updater")]
+    [InlineData("Discord.Discord.x86", "Discord", "Discord.exe", "Discord’s own updater")]
+    [InlineData("Discord.Discord.PTB.arm64", "DiscordPTB", "DiscordPTB.exe", "Discord PTB’s own updater")]
+    [InlineData(@"ARP\User\X64\Discord", "Discord", "Discord.exe", "Discord’s own updater")]
+    [InlineData(@"ARP\User\X64\DiscordPTB", "DiscordPTB", "DiscordPTB.exe", "Discord PTB’s own updater")]
+    [InlineData(@"ARP\Machine\X86\DiscordCanary", "DiscordCanary", "DiscordCanary.exe", "Discord Canary’s own updater")]
+    public async Task DiscordsLauncherInTheChannelsFolderIsPreferredToUpdateExeAndStartedWithoutArguments(string id, string folderName, string exe, string engine)
+    {
+        var launcher = $@"{Local}\{folderName}\{exe}";
+        var (plan, note) = await Native([$@"{Local}\{folderName}\Update.exe", launcher], SignedBy("Discord Inc.")).PlanAsync(App(id), interactive: false, default);
+
+        Assert.Null(note);
+        Assert.NotNull(plan);
+        Assert.Equal((engine, launcher), (plan.Engine, plan.FileName));
+        Assert.Empty(plan.Arguments);
+        Assert.False(plan.Elevate);
+        Assert.True(plan.Background);
+        // Started cold, it updates in the background and the window shows: the version has not changed when the launcher returns.
+        Assert.False(plan.InProcessWaits);
+        Assert.NotNull(plan.InProcess);
+        // In the person's profile, so the signature is held and checked again right before it starts.
+        Assert.Equal("Discord Inc.", plan.SignedBy);
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord", "Discord", "Discord.exe")]
+    [InlineData("Discord.Discord.PTB", "DiscordPTB", "DiscordPTB.exe")]
+    [InlineData("Discord.Discord.Canary", "DiscordCanary", "DiscordCanary.exe")]
+    public async Task WithoutALauncherInTheFolderDiscordIsStartedThroughSquirrelsUpdateExe(string id, string folderName, string exe)
+    {
+        var update = $@"{Local}\{folderName}\Update.exe";
+        var (plan, note) = await Native([update], SignedBy("Discord Inc.")).PlanAsync(App(id), false, default);
+
+        Assert.Null(note);
+        Assert.Equal(update, plan!.FileName);
+        Assert.Equal(["--processStart", exe], plan.Arguments);
+        Assert.Equal("Discord Inc.", plan.SignedBy);
+        Assert.NotNull(plan.InProcess);
+        Assert.False(plan.InProcessWaits);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\x\AppData\Local\Discord\app-1.0.9272", @"C:\Users\x\AppData\Local\Discord")]
+    [InlineData(@"C:\Users\x\AppData\Local\Discord\app-1.0.9272\", @"C:\Users\x\AppData\Local\Discord")]
+    [InlineData(@"""D:\Apps\Discord\app-1.0.9272""", @"D:\Apps\Discord")]
+    [InlineData(@"D:\Apps\Discord", @"D:\Apps\Discord")]
+    public async Task TheLauncherIsInTheFolderTheRegistryNamesOrAboveItsVersionFolderNeverInsideIt(string location, string root)
+    {
+        // The client itself (Discord.exe in app-<version>) is not the launcher: started, it only hands over to a running copy or opens the version it is.
+        var launcher = root + @"\Discord.exe";
+        var (plan, note) = await Native([launcher, root + @"\app-1.0.9272\Discord.exe", root + @"\app-1.0.9272\Update.exe"], SignedBy("Discord Inc.")).PlanAsync(App("Discord.Discord", location), false, default);
+
+        Assert.Null(note);
+        Assert.Equal(launcher, plan!.FileName);
+        Assert.Empty(plan.Arguments);
+    }
+
+    [Fact]
+    public async Task ALauncherNextToTheRegistryFolderIsPreferredOverTheStandardFolder()
+    {
+        var own = @"D:\Apps\Discord\Discord.exe";
+        var (plan, _) = await Native([own, $@"{Local}\Discord\Discord.exe"], SignedBy("Discord Inc.")).PlanAsync(App("Discord.Discord", @"D:\Apps\Discord\app-1.0.9272"), false, default);
+        Assert.Equal(own, plan!.FileName);
+    }
+
+    [Fact]
+    public async Task WithNeitherALauncherNorUpdateExeDiscordIsLeftToWinget()
+    {
+        // Only the client inside a version folder exists.
+        var (plan, note) = await Native([$@"{Local}\Discord\app-1.0.9272\Discord.exe"]).PlanAsync(App("Discord.Discord"), false, default);
+        Assert.Null(plan);
+        Assert.Contains("Discord", note);
+        Assert.Contains("was not found", note);
+        Assert.Contains("WinGet", note);
+    }
+
+    [Theory]
+    [InlineData(InstallerSignature.Unsigned, "")]
+    [InlineData(InstallerSignature.Revoked, "Discord Inc.")]
+    [InlineData(InstallerSignature.Unchecked, "Discord Inc.")]
+    [InlineData(InstallerSignature.Invalid, "Discord Inc.")]
+    [InlineData(InstallerSignature.Valid, "Somebody Else Ltd.")]
+    [InlineData(InstallerSignature.Valid, "")]
+    public async Task ADiscordLauncherThatIsNotValidlySignedByDiscordIsNeverRun(InstallerSignature signature, string signer)
+    {
+        var (plan, note) = await Native([$@"{Local}\Discord\Discord.exe"], SignedBy(signer, signature)).PlanAsync(App("Discord.Discord"), false, default);
+        Assert.Null(plan);
+        Assert.Contains("TidyWindow did not run", note);
+        Assert.Contains("WinGet instead", note);
+    }
+
+    [Fact]
+    public async Task ADiscordLauncherInTheProfileIsNeverRunByAnAdministratorOrWhenItIsALink()
+    {
+        var launcher = $@"{Local}\Discord\Discord.exe";
+        Assert.Null((await Native([launcher], SignedBy("Discord Inc."), admin: true).PlanAsync(App("Discord.Discord"), false, default)).Plan);
+        var (plan, note) = await Native([launcher], SignedBy("Discord Inc."), link: path => path == launcher).PlanAsync(App("Discord.Discord"), false, default);
+        Assert.Null(plan);
+        Assert.Contains("link", note);
+    }
+
+    [Fact]
+    public async Task DiscordThatIsRunningIsNotStartedAgainAndNothingIsClosed()
+    {
+        // A second start only hands over to the running copy (which never looks for an update), so it would change nothing; the tray icon counts as running.
+        var runner = new Recorder();
+        var asked = new List<string>();
+        var native = Native([$@"{Local}\Discord\Discord.exe"], SignedBy("Discord Inc."), runner: runner, running: folder => { asked.Add(folder); return ["Discord.exe", "Discord.exe"]; });
+        var (plan, _) = await native.PlanAsync(App("Discord.Discord", $@"{Local}\Discord\app-1.0.9272"), false, default);
+
+        var result = await plan!.InProcess!(null, default);
+
+        Assert.Equal(-1, result!.ExitCode);
+        Assert.Equal("", result.Output);
+        Assert.Contains("Discord is currently running (including in the system tray)", result.Error);
+        Assert.Contains("Quit Discord completely from the tray icon and try updating again.", result.Error);
+        Assert.Empty(runner.Commands);
+        // The folder asked about is the channel's own, not the version folder inside it.
+        Assert.Equal([$@"{Local}\Discord"], asked);
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord", "Discord", "DiscordPTB")]
+    [InlineData("Discord.Discord.PTB", "DiscordPTB", "DiscordCanary")]
+    [InlineData("Discord.Discord.Canary", "DiscordCanary", "Discord")]
+    public async Task OnlyTheSameChannelsRunningCopyBlocksTheUpdate(string id, string folderName, string otherFolder)
+    {
+        var runner = new Recorder();
+        var channelRoot = $@"{Local}\{folderName}";
+        Func<string, IReadOnlyList<string>> running = folder => folder.Equals($@"{Local}\{otherFolder}", StringComparison.OrdinalIgnoreCase) ? ["Other.exe"] : [];
+        var (plan, _) = await Native([$@"{channelRoot}\{(folderName + ".exe")}"], SignedBy("Discord Inc."), runner: runner, running: running).PlanAsync(App(id), false, default);
+
+        var result = await plan!.InProcess!(null, default);
+
+        Assert.Equal(0, result!.ExitCode);
+        Assert.Equal(channelRoot + @"\" + folderName + ".exe", Assert.Single(runner.Commands).FileName);
+    }
+
+    [Fact]
+    public async Task DiscordThatIsNotRunningIsStartedColdThroughItsLauncher()
+    {
+        var runner = new Recorder();
+        var launcher = $@"{Local}\Discord\Discord.exe";
+        var (plan, _) = await Native([launcher], SignedBy("Discord Inc."), runner: runner).PlanAsync(App("Discord.Discord"), false, default);
+        var progress = new Progress<CommandOutput>();
+
+        var result = await plan!.InProcess!(progress, default);
+
+        Assert.Equal(0, result!.ExitCode);
+        var command = Assert.Single(runner.Commands);
+        Assert.Equal(launcher, command.FileName);
+        Assert.Empty(command.Arguments);
+        Assert.True(command.MayShowInstaller);
+        Assert.False(command.Elevate);
+        Assert.Same(progress, command.Progress);
+    }
+
+    [Fact]
+    public async Task DiscordThatIsNotRunningIsStartedThroughUpdateExeWhenThatIsAllThereIs()
+    {
+        var runner = new Recorder();
+        var update = $@"{Local}\DiscordPTB\Update.exe";
+        var (plan, _) = await Native([update], SignedBy("Discord Inc."), runner: runner).PlanAsync(App("Discord.Discord.PTB"), false, default);
+
+        await plan!.InProcess!(null, default);
+
+        var command = Assert.Single(runner.Commands);
+        Assert.Equal(update, command.FileName);
+        Assert.Equal(["--processStart", "DiscordPTB.exe"], command.Arguments);
     }
 
     // ---- Any other Squirrel app, found by its uninstall entry ----

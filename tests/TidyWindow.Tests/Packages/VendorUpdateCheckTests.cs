@@ -369,26 +369,230 @@ public sealed class VendorUpdateCheckTests : IDisposable
         </rss>
         """;
 
+    // Discord's own updater asks updates.discord.com with the install_id it keeps in <discord folder>\installer.db; the rollout of a release depends on that id. Tests never read this PC's Discord.
+    private VendorUpdateCheck DiscordCheck(HttpMessageHandler handler, string architecture = "x64") => new(handler) { LocalAppData = folder, Architecture = architecture };
+
+    private static string DiscordFeed(string channel, string arch, string? installId = null) =>
+        $"https://updates.discord.com/distributions/app/manifests/latest?channel={channel}&platform=win&arch={arch}" + (installId is null ? "" : "&install_id=" + installId);
+
+    // A real installer.db: key_values(key, value). installId is stored as is (a JSON string, as Discord writes it), so a test can store a bad one.
+    private void DiscordDb(string discordFolder, string? installId, params string[] hostKeys)
+    {
+        var root = Path.Combine(folder, discordFolder);
+        Directory.CreateDirectory(root);
+        using var db = SqliteDb.Create(Path.Combine(root, "installer.db"));
+        db.Execute("CREATE TABLE key_values(key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)");
+        if (installId is not null) db.Execute($"INSERT INTO key_values VALUES('install_id', '{installId}')");
+        foreach (var key in hostKeys) db.Execute($"INSERT INTO key_values VALUES('{key}', '{{}}')");
+    }
+
+    private const string Uuid = "e74b3eb7-45b0-472a-a692-b023b6e48c1c";
+    private const string UuidJson = "\"" + Uuid + "\"";
+
     [Theory]
     [InlineData("Discord.Discord", "stable")]
     [InlineData("Discord.Discord.PTB", "ptb")]
     [InlineData("Discord.Discord.Canary", "canary")]
-    public async Task DiscordIsReadFromItsManifestOfItsChannelAndIsADirectUpdate(string id, string channel)
+    public async Task WithoutAnInstallIdDiscordIsReadFromUpdatesDiscordComAndOnlyOffersAnUpdate(string id, string channel)
     {
         var handler = new Fake(_ => Json(DiscordJson));
-        using var check = new VendorUpdateCheck(handler);
+        using var check = DiscordCheck(handler);
         var discord = Pkg(id, "1.0.9200");
 
         var info = Assert.Single(await check.NewerAsync([discord])).Value;
 
+        // Not authoritative: the manifest asked without the PC's install_id shows the newest build even to a PC the rollout has not reached.
         Assert.Equal(("1.0.9272", null, true, false), (info.Version, info.ReleaseUrl, info.Direct, info.Authoritative));
-        Assert.Equal($"https://discord.com/api/updates/distributions/app/manifests/latest?channel={channel}&platform=win&arch=x64", Assert.Single(handler.Requests).Url);
+        Assert.Equal(DiscordFeed(channel, "x64"), Assert.Single(handler.Requests).Url);
         var updated = InstallationService.WithVendorUpdate(discord, info);
         Assert.Equal(("1.0.9272", true), (updated.AvailableVersion, updated.HasNativeUpdater));
-        // WinGet already at the vendor's number keeps its own offer; a current Discord gets nothing.
+        // WinGet already at the vendor's number keeps its own offer; a current Discord gets nothing (even when asked to report current ones).
         Assert.Equal(discord with { AvailableVersion = "1.0.9272" }, InstallationService.WithVendorUpdate(discord with { AvailableVersion = "1.0.9272" }, info));
-        using var current = new VendorUpdateCheck(new Fake(_ => Json(DiscordJson)));
-        Assert.Empty(await current.NewerAsync([Pkg(id, "1.0.9272")]));
+        using var current = DiscordCheck(new Fake(_ => Json(DiscordJson)));
+        Assert.Empty(await current.NewerAsync([Pkg(id, "1.0.9272")], reportCurrent: true));
+        Assert.Empty(await current.NewerAsync([Pkg(id, "1.0.9272") with { AvailableVersion = "1.0.9272" }]));
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord", "Discord", "stable")]
+    [InlineData("Discord.Discord.PTB", "DiscordPTB", "ptb")]
+    [InlineData("Discord.Discord.Canary", "DiscordCanary", "canary")]
+    public async Task TheInstallIdOfThePcIsSentAndMakesTheAnswerTheFinalWord(string id, string folderName, string channel)
+    {
+        DiscordDb(folderName, UuidJson, $"host/app/{channel}/win/x64");
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+
+        var info = Assert.Single(await check.NewerAsync([Pkg(id, "1.0.9200")])).Value;
+
+        Assert.Equal(("1.0.9272", true, true), (info.Version, info.Direct, info.Authoritative));
+        Assert.Equal(DiscordFeed(channel, "x64", Uuid), Assert.Single(handler.Requests).Url);
+    }
+
+    [Fact]
+    public async Task WhenThisPcsRolloutIsStillOnTheInstalledVersionWingetsEarlyOfferIsCleared()
+    {
+        // The rollout gives this PC 1.0.9271; WinGet (and the website's manifest) already advertise 1.0.9272, which Discord would undo at its next start.
+        DiscordDb("Discord", UuidJson, "host/app/stable/win/x64");
+        const string Rollout = """{"full":{"host_version":[1,0,9271]}}""";
+        using var check = DiscordCheck(new Fake(_ => Json(Rollout)));
+        var offered = Pkg("Discord.Discord", "1.0.9271") with { AvailableVersion = "1.0.9272" };
+
+        var info = Assert.Single(await check.NewerAsync([offered])).Value;
+
+        Assert.True(info.Authoritative);
+        Assert.Null(InstallationService.WithVendorUpdate(offered, info).AvailableVersion);
+        // Asked while WinGet is still working (no offer on the app yet), a current Discord is still answered, so the offer can be cleared once it arrives.
+        Assert.Single(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9271")], reportCurrent: true));
+        Assert.Empty(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9271")]));
+        // A Discord that is ahead of the rollout (a forced install of the newer one) is current too, not an update.
+        var ahead = Pkg("Discord.Discord", "1.0.9272") with { AvailableVersion = "1.0.9272" };
+        var answer = Assert.Single(await check.NewerAsync([ahead])).Value;
+        Assert.Null(InstallationService.WithVendorUpdate(ahead, answer).AvailableVersion);
+    }
+
+    [Fact]
+    public async Task WhenThisPcsRolloutHasReachedANewerVersionItIsOfferedInPlaceOfWingets()
+    {
+        DiscordDb("Discord", UuidJson, "host/app/stable/win/x64");
+        using var check = DiscordCheck(new Fake(_ => Json(DiscordJson)));
+        var discord = Pkg("Discord.Discord", "1.0.9271") with { AvailableVersion = "1.0.9270" };
+
+        var updated = InstallationService.WithVendorUpdate(discord, Assert.Single(await check.NewerAsync([discord])).Value);
+
+        Assert.Equal("1.0.9272", updated.AvailableVersion);
+    }
+
+    [Theory]
+    [InlineData("\"not-a-guid\"")]
+    [InlineData("12345")]
+    [InlineData("not json")]
+    [InlineData("\"\"")]
+    [InlineData("null")]
+    public async Task AnInstallIdThatIsNotAGuidIsIgnored(string stored)
+    {
+        DiscordDb("Discord", stored, "host/app/stable/win/x64");
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+
+        var info = Assert.Single(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")])).Value;
+
+        Assert.False(info.Authoritative);
+        Assert.Equal(DiscordFeed("stable", "x64"), Assert.Single(handler.Requests).Url);
+    }
+
+    [Fact]
+    public async Task ADiscordWithoutAnInstallerDbOrWithoutTheTableOnlyOffersAnUpdate()
+    {
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+        Assert.False(Assert.Single(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")])).Value.Authoritative);
+
+        // A file that is not Discord's database (another schema) says nothing either.
+        Directory.CreateDirectory(Path.Combine(folder, "DiscordPTB"));
+        using (var db = SqliteDb.Create(Path.Combine(folder, "DiscordPTB", "installer.db"))) db.Execute("CREATE TABLE other(a TEXT)");
+        Assert.False(Assert.Single(await check.NewerAsync([Pkg("Discord.Discord.PTB", "1.0.9200")])).Value.Authoritative);
+        Assert.All(handler.Requests, request => Assert.DoesNotContain("install_id", request.Url));
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord.x86", "x86")]
+    [InlineData("Discord.Discord.x64", "x64")]
+    [InlineData("Discord.Discord.arm64", "arm64")]
+    [InlineData("Discord.Discord.PTB.arm64", "arm64")]
+    public async Task AnArchitectureInTheIdIsTheOneAskedAbout(string id, string arch)
+    {
+        // Even when the PC is another processor and the file names a different one.
+        DiscordDb(id.Contains("PTB") ? "DiscordPTB" : "Discord", UuidJson, "host/app/stable/win/x64", "host/app/ptb/win/x64");
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler, architecture: arch == "arm64" ? "x64" : "arm64");
+
+        await check.NewerAsync([Pkg(id, "1.0.9200")]);
+
+        Assert.Equal(DiscordFeed(id.Contains("PTB") ? "ptb" : "stable", arch, Uuid), Assert.Single(handler.Requests).Url);
+    }
+
+    [Theory]
+    [InlineData("arm64", new[] { "host/app/stable/win/x64" }, "x64")]
+    [InlineData("arm64", new[] { "host/app/stable/win/x64", "host/app/stable/win/arm64" }, "arm64")]
+    [InlineData("x64", new[] { "host/app/stable/win/arm64", "host/app/stable/win/x64" }, "x64")]
+    [InlineData("arm64", new[] { "host/app/stable/win/x86", "host/app/stable/win/x64" }, "arm64")]
+    [InlineData("arm64", new[] { "host/app/ptb/win/x64" }, "arm64")]
+    [InlineData("x64", new string[0], "x64")]
+    public async Task WithoutAnArchitectureInTheIdTheOneDiscordRecordedIsUsedThenThePcs(string pc, string[] keys, string expected)
+    {
+        // x64 Discord on an ARM64 PC records x64 alone; with several recorded, the PC's own wins.
+        DiscordDb("Discord", UuidJson, keys);
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler, pc);
+
+        await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")]);
+
+        Assert.Equal(DiscordFeed("stable", expected, Uuid), Assert.Single(handler.Requests).Url);
+    }
+
+    [Theory]
+    [InlineData(@"ARP\User\X64\Discord", "Discord", "stable")]
+    [InlineData(@"ARP\User\X64\DiscordPTB", "DiscordPTB", "ptb")]
+    [InlineData(@"ARP\Machine\X64\DiscordCanary", "DiscordCanary", "canary")]
+    public async Task ADiscordFoundOnlyInTheRegistryIsAskedAboutToo(string id, string folderName, string channel)
+    {
+        DiscordDb(folderName, UuidJson, $"host/app/{channel}/win/x64");
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+
+        var info = Assert.Single(await check.NewerAsync([new ManagedPackage(ManagerKind.Winget, id, "Discord", "1.0.9200")])).Value;
+
+        Assert.True(info.Authoritative);
+        Assert.Equal(DiscordFeed(channel, "x64", Uuid), Assert.Single(handler.Requests).Url);
+    }
+
+    [Theory]
+    [InlineData("Discord.Discord.Nightly")]
+    [InlineData(@"ARP\User\X64\DiscordNightly")]
+    [InlineData(@"ARP\User\X64\Discord Helper")]
+    [InlineData("Discord.Discord.PTB.Canary")]
+    public async Task AnythingElseIsNotAskedToDiscord(string id)
+    {
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+        Assert.Empty(await check.NewerAsync([new ManagedPackage(ManagerKind.Winget, id, "Discord", "1.0.9200")]));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task TheFolderTheRegistryNamesIsWhereTheInstallIdIsReadFromAndEachChannelAsksWithItsOwn()
+    {
+        const string Other = "3f2c1b0a-9d8e-4f7a-8b6c-5d4e3f2a1b0c";
+        DiscordDb(@"Custom\Discord", UuidJson, "host/app/stable/win/x64");
+        DiscordDb("DiscordPTB", "\"" + Other + "\"", "host/app/ptb/win/x64");
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = DiscordCheck(handler);
+        var stable = Pkg("Discord.Discord", "1.0.9200") with { InstallLocation = Path.Combine(folder, "Custom", "Discord", "app-1.0.9200") };
+
+        var found = await check.NewerAsync([stable, Pkg("Discord.Discord.PTB", "1.0.9200")]);
+
+        Assert.Equal(2, found.Count);
+        Assert.Equal([DiscordFeed("ptb", "x64", Other), DiscordFeed("stable", "x64", Uuid)], handler.Requests.Select(x => x.Url).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task TheInstallStateIsReadThroughTheReplaceableHookSoTestsNeverTouchThePcsDiscord()
+    {
+        var asked = new List<(string Path, string Channel, string Arch)>();
+        var handler = new Fake(_ => Json(DiscordJson));
+        Directory.CreateDirectory(Path.Combine(folder, "Discord"));
+        File.WriteAllText(Path.Combine(folder, "Discord", "installer.db"), "");
+        using var check = new VendorUpdateCheck(handler)
+        {
+            LocalAppData = folder, Architecture = "arm64",
+            ReadDiscordInstallState = (path, channel, arch) => { asked.Add((path, channel, arch)); return (Uuid, "x86"); }
+        };
+
+        await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")]);
+
+        Assert.Equal((Path.Combine(folder, "Discord", "installer.db"), "stable", "arm64"), Assert.Single(asked));
+        Assert.Equal(DiscordFeed("stable", "x86", Uuid), Assert.Single(handler.Requests).Url);
     }
 
     [Theory]
@@ -407,7 +611,7 @@ public sealed class VendorUpdateCheckTests : IDisposable
     public async Task ADiscordManifestThatIsNotAListOfWholeNumbersSaysNothing(string json)
     {
         Assert.Null(VendorUpdateCheck.DiscordVersion(json));
-        using var check = new VendorUpdateCheck(new Fake(_ => Json(json)));
+        using var check = DiscordCheck(new Fake(_ => Json(json)));
         Assert.Empty(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")]));
     }
 

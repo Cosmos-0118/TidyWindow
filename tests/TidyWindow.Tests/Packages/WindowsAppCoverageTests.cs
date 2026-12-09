@@ -89,9 +89,10 @@ public sealed class WindowsAppCoverageTests(ITestOutputHelper output)
     public void WindowsAppsUninstallByExactIdWithoutASourceAndCannotUpdate()
     {
         var service = new InstallationService(new PackageService(new NoRunner(), new Locator()), new NoRunner(), new Locator());
-        var discord = new ManagedPackage(ManagerKind.Winget, @"ARP\User\X64\Discord", "Discord", "1");
+        // A program Windows lists that WinGet never tied to a package and that has no updater of its own (Discord has one: see HeadfulAndSquirrelNativeUpdateTests).
+        var discord = new ManagedPackage(ManagerKind.Winget, @"ARP\User\X64\Zorp", "Zorp", "1");
         var command = service.ActionCommand(Ready(), discord, PackageAction.Uninstall);
-        Assert.Equal(["uninstall", "--id", @"ARP\User\X64\Discord", "--exact", "--accept-source-agreements", "--disable-interactivity"], command.Arguments);
+        Assert.Equal(["uninstall", "--id", @"ARP\User\X64\Zorp", "--exact", "--accept-source-agreements", "--disable-interactivity"], command.Arguments);
         Assert.Throws<InvalidOperationException>(() => service.ActionCommand(Ready(), discord with { AvailableVersion = "2" }, PackageAction.Update));
     }
 

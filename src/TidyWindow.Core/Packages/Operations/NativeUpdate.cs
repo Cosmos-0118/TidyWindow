@@ -198,12 +198,9 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     /// <summary>A Squirrel.Windows app TidyWindow knows by its WinGet id: its name, its folder under <c>%LOCALAPPDATA%</c> (where its <c>Update.exe</c> lives), its main program and the companies that sign it.</summary>
     private sealed record SquirrelApp(string Name, string Folder, string Exe, string[] Publishers);
 
-    // Squirrel installs per user: Update.exe sits in the app's folder and the app itself in its newest app-<version> folder. Discord's channels each have a folder and an Update.exe of their own.
+    // Squirrel installs per user: Update.exe sits in the app's folder and the app itself in its newest app-<version> folder. (Discord is no longer one of these: see Discord.)
     private static readonly Dictionary<string, SquirrelApp> KnownSquirrels = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Discord.Discord"] = new("Discord", "Discord", "Discord.exe", ["Discord Inc."]),
-        ["Discord.Discord.PTB"] = new("Discord PTB", "DiscordPTB", "DiscordPTB.exe", ["Discord Inc."]),
-        ["Discord.Discord.Canary"] = new("Discord Canary", "DiscordCanary", "DiscordCanary.exe", ["Discord Inc."]),
         ["GitHub.GitHubDesktop"] = new("GitHub Desktop", "GitHubDesktop", "GitHubDesktop.exe", ["GitHub"]),
         ["SlackTechnologies.Slack"] = new("Slack", "slack", "slack.exe", ["Slack Technologies", "Salesforce"]),
         ["Postman.Postman"] = new("Postman", "Postman", "Postman.exe", ["Postman"]),
@@ -250,10 +247,10 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     /// </summary>
     public static bool Handles(string id) =>
         VisualStudioId().IsMatch(id) || RobloxId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || BrowserFor(id) is not null || OperaId().IsMatch(id)
-        || VsCodeUpdater.Handles(id) || FirefoxId().IsMatch(id) || ThunderbirdId().IsMatch(id) || KnownSquirrels.ContainsKey(id) || Headfuls.ContainsKey(id);
+        || VsCodeUpdater.Handles(id) || FirefoxId().IsMatch(id) || ThunderbirdId().IsMatch(id) || KnownSquirrels.ContainsKey(id) || Headfuls.ContainsKey(id) || DiscordApp.Handles(id);
 
     /// <summary>Whether TidyWindow has an updater of the app's own for it: one it knows by the app's package id (<see cref="Handles(string)"/>), or the app is a Squirrel.Windows app (<see cref="IsSquirrel"/>).</summary>
-    public static bool Handles(ManagedPackage app) => Handles(app.UpdateId) || IsSquirrel(app);
+    public static bool Handles(ManagedPackage app) => Handles(app.UpdateId) || DiscordApp.Match(app) is not null || IsSquirrel(app);
 
     /// <summary>
     /// Whether the app is a Squirrel.Windows install WinGet or the registry lists: its uninstall command is <c>Update.exe --uninstall</c>. Read from the command alone, nothing on disk is touched. A Store app and a
@@ -293,6 +290,8 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         // A registry program WinGet never tied to a package (ARP\Machine\X86\Google Chrome) has its package id in CatalogId once the catalog proved who it is; either way the same engine is meant.
         var id = app.UpdateId;
         if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.Portable || !Handles(app)) return (null, null);
+        // Discord has an updater of its own kind, whatever the key it was found by.
+        if (DiscordApp.Match(app) is { } discord) return Discord(app, discord);
         // Not an app TidyWindow knows by its id: a Squirrel app found by its uninstall entry.
         if (!Handles(id)) return GenericSquirrel(app);
         if (RobloxId().Match(id) is { Success: true } roblox) return Roblox(app, roblox.Groups["winget"].Success ? roblox.Groups["winget"].Value.Equals("RobloxStudio", StringComparison.OrdinalIgnoreCase) : roblox.Groups["arp"].Value.Equals("studio", StringComparison.OrdinalIgnoreCase), interactive);
@@ -455,6 +454,34 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         if (file is null) return (null, $"{squirrel.Name}’s own updater ({Updater}) was not found, so TidyWindow used WinGet.");
         if (RefusedUserScoped(file, $"{squirrel.Name}’s updater", squirrel.Publishers, out var publisher) is { } refused) return (null, refused);
         return (new($"{squirrel.Name}’s own updater", file, ["--processStart", squirrel.Exe], Elevate: false, Background: true, SignedBy: publisher), null);
+    }
+
+    /// <summary>
+    /// Discord (and its PTB and Canary channels) updates itself when it is <b>started cold</b>: its launcher (<c>Discord.exe</c> in the channel's folder, which reads <c>install-state/app.toml</c>; older installs have Squirrel's
+    /// <c>Update.exe --processStart</c>) asks <c>updates.discord.com</c> with this PC's <c>install_id</c>, applies what it is given, and starts the new version. When Discord is already running, even only in the tray, the launcher
+    /// only hands over to the running copy, which never checks for an update: nothing would change. So nothing is started then, and the person is told to quit Discord; WinGet is not tried either (it would install a version
+    /// the PC's rollout has not reached, and Discord would put the older one back at its next start). The launcher is signature-checked and held like any updater in the person's profile.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) Discord(ManagedPackage app, DiscordTarget discord)
+    {
+        const string Updater = "Update.exe";
+        string? root = null, file = null; string[] arguments = [];
+        foreach (var candidate in DiscordApp.Roots(app.InstallLocation, discord, LocalAppData))
+        {
+            if (FileExists(Path.Combine(candidate, discord.Exe))) { (root, file, arguments) = (candidate, Path.Combine(candidate, discord.Exe), []); break; }
+            if (FileExists(Path.Combine(candidate, Updater))) { (root, file, arguments) = (candidate, Path.Combine(candidate, Updater), ["--processStart", discord.Exe]); break; }
+        }
+        if (root is null || file is null) return (null, $"{discord.Name}’s own updater ({discord.Exe}) was not found, so TidyWindow used WinGet.");
+        if (RefusedUserScoped(file, $"{discord.Name}’s updater", ["Discord Inc."], out var publisher) is { } refused) return (null, refused);
+        var (folder, launcher, switches, name) = (root, file, arguments, discord.Name);
+        return (new NativeUpdatePlan($"{name}’s own updater", launcher, switches, false, Background: true, SignedBy: publisher)
+        {
+            InProcessMethod = "its launcher",
+            InProcessWaits = false,
+            InProcess = async (progress, token) => host.RunningProgramsIn(folder).Count > 0
+                ? new CommandResult(-1, "", $"{name} is currently running (including in the system tray). Quit {name} completely from the tray icon and try updating again.")
+                : await runner.RunAsync(new CommandSpec(launcher, switches, PackageService.OperationTimeout) { Progress = progress, MayShowInstaller = true }, token).ConfigureAwait(false)
+        }, null);
     }
 
     // Programs in an app-<version> folder that are part of the app but are not the app: they are never the program Update.exe is asked to start.

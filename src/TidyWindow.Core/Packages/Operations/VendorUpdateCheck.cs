@@ -47,6 +47,10 @@ public sealed partial class VendorUpdateCheck : IDisposable
     public Func<string, bool> FileExists { get; init; } = File.Exists;
     /// <summary>The processor the PC's builds are for, <c>x64</c> or <c>arm64</c>: which Edge release and which VS Code build the feeds are asked about. Replaceable in tests.</summary>
     public string Architecture { get; init; } = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
+    /// <summary>The current user's local application data folder, where Discord keeps its files. Replaceable in tests.</summary>
+    public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    /// <summary>What Discord's own updater stored in its <c>installer.db</c> (path, channel, the processor to prefer): the per-PC <c>install_id</c> and the processor the channel is installed for. Replaceable in tests, so they never read this PC's Discord.</summary>
+    internal Func<string, string, string, (string? InstallId, string? Arch)> ReadDiscordInstallState { get; init; } = DiscordApp.ReadInstallState;
 
     /// <param name="handler">Tests replace the network. Redirects are never followed by the default handler: the redirect itself is the answer.</param>
     public VendorUpdateCheck(HttpMessageHandler? handler = null)
@@ -100,9 +104,6 @@ public sealed partial class VendorUpdateCheck : IDisposable
     [GeneratedRegex(@"^Microsoft\.VisualStudioCode(?<insiders>\.Insiders)?$", RegexOptions.IgnoreCase)]
     private static partial Regex VsCodeId();
 
-    [GeneratedRegex(@"^Discord\.Discord(?:\.(?<channel>PTB|Canary))?$", RegexOptions.IgnoreCase)]
-    private static partial Regex DiscordId();
-
     // Only Stable has an appcast: Snapshot has none to ask.
     [GeneratedRegex(@"^Vivaldi\.Vivaldi$", RegexOptions.IgnoreCase)]
     private static partial Regex VivaldiId();
@@ -134,7 +135,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
 
     private static string WithoutEsr(string version) => EsrTail().Replace(version.Trim(), "");
 
-    /// <summary>The public feed for a Chrome, Edge, Firefox, Thunderbird, VS Code, Cursor, Windsurf, Discord, Vivaldi, Signal, Notion, GitHub Desktop, Telegram Desktop or Obsidian package (by its WinGet id or verified catalog id), or null for any other app.</summary>
+    /// <summary>The public feed for a Chrome, Edge, Firefox, Thunderbird, VS Code, Cursor, Windsurf, Vivaldi, Signal, Notion, GitHub Desktop, Telegram Desktop or Obsidian package (by its WinGet id or verified catalog id), or null for any other app.</summary>
     private Feed? FeedFor(ManagedPackage app)
     {
         var id = app.UpdateId;
@@ -169,12 +170,6 @@ public sealed partial class VendorUpdateCheck : IDisposable
             // VS Code's update service names the latest build of the setup program for this processor, which is also what TidyWindow installs: a version it lists is one that can be installed.
             var quality = code.Groups["insiders"].Success ? "insider" : "stable";
             return new($"https://update.code.visualstudio.com/api/update/win32-{Architecture}-user/{quality}/latest", VsCodeUpdateVersion, null, Direct: true);
-        }
-        if (DiscordId().Match(id) is { Success: true } discord)
-        {
-            // Discord's own update manifest for the channel; Discord updates itself (NativeUpdate), so a newer version is a real, installable update.
-            var channel = discord.Groups["channel"].Success ? discord.Groups["channel"].Value.ToLowerInvariant() : "stable";
-            return new($"https://discord.com/api/updates/distributions/app/manifests/latest?channel={channel}&platform=win&arch=x64", DiscordVersion, null, Direct: true);
         }
         if (VivaldiId().IsMatch(id)) return new(VivaldiFeed, VivaldiVersion, null, Direct: true);
         // Cursor's and Windsurf's own update services; both are updated by TidyWindow itself (VsCodeUpdater), which installs only what these services list.
@@ -339,6 +334,21 @@ public sealed partial class VendorUpdateCheck : IDisposable
                             lock (found) found.Add((current, new(text, null, Direct: true, Authoritative: true)));
                     }));
                 }
+                else if (DiscordApp.Match(app) is { } discord)
+                {
+                    // Discord rolls a release out to a share of the PCs, by the install_id its updater sends: only that answer says which version this PC will keep, so it is the final word.
+                    var current = app;
+                    fed.Add(app.Key);
+                    work.Add(Guarded(limit, async () =>
+                    {
+                        var (url, authoritative) = DiscordFeedFor(current, discord);
+                        var body = await CachedAsync("feed:" + url, () => FetchTextAsync(url, budget.Token), budget.Token).ConfigureAwait(false);
+                        if (body is null || DiscordVersion(body) is not { } version) return;
+                        // Without the install_id the manifest shows the newest build, even to a PC the rollout has not reached, so it can only offer; with it, a current answer also clears WinGet's early offer.
+                        if (authoritative ? reportCurrent || current.AvailableVersion is { Length: > 0 } || PackageVersionComparer.IsNewer(current.Version, version) : PackageVersionComparer.IsNewer(current.Version, version))
+                            lock (found) found.Add((current, new(version, null, Direct: true, Authoritative: authoritative)));
+                    }));
+                }
                 else if (FeedFor(app) is { } publicFeed)
                 {
                     // Not authoritative: WinGet's own answer wins unless the vendor is ahead of it (see InstallationService.WithVendorUpdate). One request serves every app on the same feed.
@@ -399,6 +409,25 @@ public sealed partial class VendorUpdateCheck : IDisposable
         var studio = (m.Groups["winget"].Success ? m.Groups["winget"].Value : m.Groups["arp"].Value).EndsWith("studio", StringComparison.OrdinalIgnoreCase);
         if (!studio) return "WindowsPlayer";
         return app.InstallLocation is { Length: > 0 } where && Path.IsPathFullyQualified(where) && FileExists(Path.Combine(where, "RobloxStudioBeta.exe")) ? "WindowsStudio64" : null;
+    }
+
+    /// <summary>
+    /// Discord's update manifest for this PC: the address its own updater asks (<c>updates.discord.com</c>) with the <c>install_id</c> it stored in <c>installer.db</c>. Authoritative only with that id: the answer then is the version this PC
+    /// will really run (the manifest the website serves, and the same address without an id, ignore the staged rollout).
+    /// </summary>
+    private (string Url, bool Authoritative) DiscordFeedFor(ManagedPackage app, DiscordTarget discord)
+    {
+        var preferred = discord.Arch ?? Architecture;
+        string? installId = null, stored = null;
+        foreach (var root in DiscordApp.Roots(app.InstallLocation, discord, LocalAppData))
+        {
+            var database = Path.Combine(root, "installer.db");
+            if (!FileExists(database)) continue;
+            (installId, stored) = ReadDiscordInstallState(database, discord.Channel, preferred);
+            break;
+        }
+        var url = $"https://updates.discord.com/distributions/app/manifests/latest?channel={discord.Channel}&platform=win&arch={discord.Arch ?? stored ?? Architecture}";
+        return installId is null ? (url, false) : (url + "&install_id=" + installId, true);
     }
 
     private async Task Guarded(SemaphoreSlim limit, Func<Task> run)

@@ -403,11 +403,14 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                         try { progress?.Report(new($"Updating {app.Name} with {found.Engine}…", CommandOutputKind.Notice)); } catch { /* A display failure must not stop the update. */ }
                         // An app's own in-process way (a browser's COM interface: it waits for the update and does not obey the scheduler's cooldown; VS Code's update service) goes first. Without one, its command line runs.
                         var direct = found.InProcess is { } inProcess ? await inProcess(progress, token).ConfigureAwait(false) : null;
+                        // A refusal before anything started (a negative code, no output, only a reason): the reason says it, and there is no installer exit code to report.
+                        var notStarted = direct is { ExitCode: < 0, Output.Length: 0, Error.Length: > 0 };
                         if (direct is not null)
                         {
                             nativeResult = direct;
                             plan = found.InProcessWaits ? found with { Background = false } : found;
-                            trailLines.Add($"Asked {found.Engine} to update {app.Name} through {found.InProcessMethod ?? "its own updater"}; it returned {direct.ExitCode}.");
+                            trailLines.Add(notStarted ? $"Did not start {found.Engine}: {direct.Error.Trim()}"
+                                : $"Asked {found.Engine} to update {app.Name} through {found.InProcessMethod ?? "its own updater"}; it returned {direct.ExitCode}.");
                         }
                         else if (string.IsNullOrEmpty(found.FileName)) trailLines.Add($"{found.Engine} could not be used here and has no program to run, so TidyWindow used WinGet.");
                         else
@@ -418,7 +421,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                             plan = found;
                             trailLines.Add($"Ran {found.Engine} ({found.FileName}); it returned {nativeResult.ExitCode}.");
                         }
-                        if (nativeResult is { ExitCode: not (0 or 1641 or 3010) } && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
+                        if (!notStarted && nativeResult is { ExitCode: not (0 or 1641 or 3010) } && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
                             nativeResult = nativeResult with { Output = (nativeResult.Output + $"\nInstaller failed with exit code: {nativeResult.ExitCode}").Trim() };
                     }
                     catch (InvalidOperationException ex) { trailLines.Add($"Did not run {found.Engine}: {ex.Message} TidyWindow used WinGet instead."); }

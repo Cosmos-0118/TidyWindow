@@ -21,6 +21,8 @@ public interface IUninstallHost
     Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token);
     /// <summary>The first bytes of a file as text, to tell which installer built an uninstaller. Empty when the file cannot be read.</summary>
     string ReadHead(string path, int bytes);
+    /// <summary>Executable names of the processes running from inside <paramref name="folder"/> (a read-only look: nothing is closed), or none.</summary>
+    IReadOnlyList<string> RunningProgramsIn(string folder) => [];
     /// <summary>The program to run when <paramref name="fileName"/> is to run with administrator rights, and the reason it must not be, if any: see <see cref="ElevatedProgram"/>.</summary>
     (string FileName, string? Problem) Elevated(string fileName) => ElevatedProgram.Resolve(fileName);
 }
@@ -500,6 +502,24 @@ public sealed class WindowsUninstallHost : IUninstallHost
             return Encoding.Latin1.GetString(buffer, 0, read);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    public IReadOnlyList<string> RunningProgramsIn(string folder)
+    {
+        if (Normalize(folder) is not { } root || IsProtected(root)) return [];
+        var prefix = root + "\\";
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses())
+        {
+            try
+            {
+                if (process.Id != Environment.ProcessId && process.MainModule?.FileName is { } path && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) names.Add(Path.GetFileName(path));
+            }
+            // Processes of other users and protected processes cannot be inspected, and are not an app's.
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
+            finally { process.Dispose(); }
+        }
+        return [.. names];
     }
 
     public async Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token)
