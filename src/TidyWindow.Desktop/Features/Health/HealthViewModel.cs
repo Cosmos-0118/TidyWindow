@@ -615,14 +615,14 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     // ---- Reading ----
 
     /// <summary>The first read, when the Health tab opens. Later opens show what was read; Refresh reads again.</summary>
-    public Task EnsureLoadedAsync() =>
+    public Task EnsureLoadedAsync() => disposed ? Task.CompletedTask :
         // A laptop's battery is checked at the same time, so its health and what it is doing now are there without another click.
         Task.WhenAll(ReadAsync(() => page.EnsureLoadedAsync(cancel.Token)), hasBattery && Battery.NeverChecked ? CheckBatteryAsync() : Task.CompletedTask);
 
     /// <summary>Reads everything again, battery included when this PC has one. A second request while one runs is ignored.</summary>
     public async Task RefreshAsync()
     {
-        if (!CanRefresh) return;
+        if (disposed || !CanRefresh) return;
         await Task.WhenAll(ReadAsync(() => page.RefreshAsync(cancel.Token)), Battery.CanCheck ? CheckBatteryAsync() : Task.CompletedTask);
     }
 
@@ -851,6 +851,5 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         page.Changed -= PageChanged;
         page.LiveChanged -= LiveApplied;
         cancel.Cancel();
-        cancel.Dispose();
     }
 }

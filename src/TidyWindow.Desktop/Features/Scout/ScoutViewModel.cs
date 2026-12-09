@@ -112,6 +112,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     /// <param name="tokens">The drop-down choices, as filters to add to the text (kind:image size:large…).</param>
     public async Task SearchAsync(string text, string? folder, ScoutItemKind type, bool debounce = true, bool directFolder = false, string tokens = "")
     {
+        if (lifetime.IsCancellationRequested) return;
         var current = ++generation;
         searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = searchCancellation.Token;
@@ -159,6 +160,6 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public void RefreshFolder() => service.RefreshFolder();
     public void ReportError(string message) { Cancel(); Error = message; Status = "Search needs attention"; }
     public void Cancel() { ++generation; searchCancellation?.Cancel(); Searching = false; Status = "Search stopped"; }
-    public void Dispose() { lifetime.Cancel(); searchCancellation?.Cancel(); service.Dispose(); searchCancellation?.Dispose(); lifetime.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = null; service.Dispose(); }
     private sealed class SearchProgress(Action<ScoutResult> action) : IProgress<ScoutResult> { public void Report(ScoutResult value) => action(value); }
 }

@@ -113,9 +113,8 @@ public sealed class ToastCenter : IDisposable
                 post(() => { foreach (var item in Items.Where(x => !x.Closing && x.Countdown.Expired).ToList()) Close(item); });
             }
         }
+        // lifetime is never disposed: a plain CancellationTokenSource holds no unmanaged resources, and Close(item) can still read its token after the loop ends.
         catch (OperationCanceledException) { }
-        // Only once the loop is done with the token: disposing it from Dispose, while the loop could be about to read it, threw.
-        finally { lifetime.Dispose(); }
     }
 
     public void Dispose() => lifetime.Cancel();

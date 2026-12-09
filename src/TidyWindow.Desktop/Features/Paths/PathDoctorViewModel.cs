@@ -441,9 +441,9 @@ public sealed class PathDoctorViewModel(PathDoctor doctor, PathDoctor machineDoc
         else Toast("result", ToastKind.Success, result.Message);
         if (result.Changed) log.Write(ActivityLevel.Success, ActivityArea.App, "Path Doctor changed your PATH", result.Message);
         Notify();
+        if (lifetime.IsCancellationRequested) return;
         await RefreshAsync();
-
     }
 
-    public void Dispose() { lifetime.Cancel(); session.Close(); lifetime.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); session.Close(); }
 }

@@ -492,5 +492,5 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         await ScanAsync();
     }
 
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); }
 }

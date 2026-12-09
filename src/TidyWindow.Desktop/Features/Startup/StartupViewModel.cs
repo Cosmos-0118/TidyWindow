@@ -824,6 +824,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     // Reads the items again a moment after they were switched off: an app that is running can switch itself straight back on, and this is how that is caught at once.
     private void ScheduleVerify(IReadOnlyList<string> ids)
     {
+        if (lifetime.IsCancellationRequested) return;
         foreach (var id in ids)
         {
             CancelVerify(id);
@@ -1255,8 +1256,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         IconService.DarkChanged -= ReloadIcons;
         StopWatching();
         lifetime.Cancel();
-        foreach (var pending in verifying.Values) pending.Dispose();
+        foreach (var pending in verifying.Values) { pending.Cancel(); pending.Dispose(); }
         verifying.Clear();
-        lifetime.Dispose();
     }
 }

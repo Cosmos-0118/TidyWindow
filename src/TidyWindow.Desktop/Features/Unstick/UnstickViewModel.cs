@@ -216,5 +216,6 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         if (row.Action.Targets.Count > 0) row.SetActive(await Task.Run(() => runner.IsActive(row.Action)).ConfigureAwait(true));
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); adminTurn.Dispose(); }
+    // Neither is disposed: a cancelled token source and a semaphore nobody takes a wait handle from hold no OS resources, and an admin action still running on shutdown must be able to Release() in its finally.
+    public void Dispose() => lifetime.Cancel();
 }

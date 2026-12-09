@@ -382,21 +382,23 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     public async Task RunCheckAsync()
     {
-        if (running || asking) return;
+        if (running || asking || disposed) return;
         if (NeedsFlashWarning && AskFlash is { } ask)
         {
             asking = true;
             bool? calm;
             try { calm = await ask(); }
             finally { asking = false; }
-            if (calm is null) return;
+            if (calm is null || disposed) return;
             ChooseCalm(calm.Value);
         }
         Tab = LabTab.Check;
         SetActiveTest(-1);
         Running = true; Progress = 0; ProgressTitle = "Getting ready"; ProgressLeft = $"About {ExpectedSeconds} seconds";
-        checking = new CancellationTokenSource();
-        var token = checking.Token;
+        // Scoped to this check: disposed when it ends, and Dispose() only cancels it, so the two cannot dispose it twice or read a disposed token.
+        using var cts = new CancellationTokenSource();
+        checking = cts;
+        var token = cts.Token;
         // The all-core test runs an above-normal thread on every core, which leaves a normal thread no time at all, so the page would freeze until it
         // ends. The page's thread only draws a few pixels a frame, so lifting it above the tests costs them next to nothing. Put back when the check ends.
         var uiPriority = Thread.CurrentThread.Priority;
@@ -432,7 +434,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         finally
         {
             Thread.CurrentThread.Priority = uiPriority;
-            checking?.Dispose(); checking = null;
+            if (ReferenceEquals(checking, cts)) checking = null;
             Running = false; Progress = 0; SetActiveTest(-1);
         }
     }
@@ -624,5 +626,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         Apps.Sync(rows, x => (x.App.Id, x.App.StartTicks));
     }
 
-    public void Dispose() { checking?.Cancel(); checking?.Dispose(); }
+    private bool disposed;
+
+    public void Dispose() { disposed = true; checking?.Cancel(); }
 }

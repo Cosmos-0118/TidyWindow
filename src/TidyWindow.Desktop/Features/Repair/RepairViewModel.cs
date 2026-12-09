@@ -610,5 +610,5 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
 
     public Task ResolveAsync(QuarantineRow row, bool keep) => ResolveAsync([row], keep);
 
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); }
 }

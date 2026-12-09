@@ -42,6 +42,7 @@ public sealed class AddFolderViewModel(PathFinder finder, PathSnapshot snapshot)
 
     public async Task ScanAsync()
     {
+        if (lifetime.IsCancellationRequested) return;
         try { all = await Task.Run(() => finder.Scan(snapshot, lifetime.Token), lifetime.Token); }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all = []; }
@@ -90,5 +91,5 @@ public sealed class AddFolderViewModel(PathFinder finder, PathSnapshot snapshot)
         Selected = typedPath ? Results.FirstOrDefault() : Results.FirstOrDefault(x => string.Equals(x.Folder, keep, StringComparison.OrdinalIgnoreCase));
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); }
 }

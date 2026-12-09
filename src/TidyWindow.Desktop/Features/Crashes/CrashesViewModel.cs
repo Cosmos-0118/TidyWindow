@@ -530,6 +530,5 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         IconService.DarkChanged -= ReloadIcons;
         pending?.Cancel();
         lifetime.Cancel();
-        lifetime.Dispose();
     }
 }
