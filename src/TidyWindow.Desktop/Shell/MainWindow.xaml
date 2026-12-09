@@ -285,20 +285,17 @@
       <Grid>
        <Grid Visibility="{Binding ResultsVisibility}">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <local:SelectionBar Grid.Row="1" Margin="0,0,0,6" SelectAllLabel="Select all shown" IsAllSelected="{Binding AllSelected}" CanSelect="{Binding CanSelect}" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" SelectAllClick="SelectAllResultsClick" ClearClick="ClearResultsSelectionClick">
-         <local:SelectionBar.Actions>
-          <Button Content="Install selected" Click="InstallSelectedClick" IsEnabled="{Binding CanInstallSelected}" FontSize="12" Padding="10,6" AutomationProperties.Name="Install the selected apps" />
-         </local:SelectionBar.Actions>
-        </local:SelectionBar>
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Padding="12,8" Visibility="{Binding SourceStatusVisibility}" AutomationProperties.LiveSetting="Polite">
          <ProgressRing Width="14" Height="14" IsActive="True" Visibility="{Binding SourceBusyVisibility}" VerticalAlignment="Center" />
          <TextBlock Text="{Binding SourceStatus}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" />
         </StackPanel>
-        <Border x:Name="ResultsHeader" Grid.Row="3" Visibility="{Binding ResultsHeaderVisibility}" Height="36" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+        <!-- The header stays on a narrow window too, so the select-all tick is always in reach; only the column names that no longer fit go. -->
+        <Border x:Name="ResultsHeader" Grid.Row="3" Height="36" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
          <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="85" /></Grid.ColumnDefinitions>
+          <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllResultsClick" AutomationProperties.Name="Select all shown" />
           <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="2" Text="Version" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="3" Text="Source" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Text="Version" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="3" Text="Source" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
          </Grid>
         </Border>
         <ListView x:Name="ResultsList" Loaded="ResultsListLoaded" Grid.Row="4" ItemsSource="{Binding Packages}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Package search results">
@@ -319,6 +316,13 @@
           </Border>
          </DataTemplate></ListView.ItemTemplate>
         </ListView>
+        <local:SelectionBar Grid.Row="4" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=ResultsList}" ClearClick="ClearResultsSelectionClick">
+         <local:SelectionBar.Actions>
+          <Button Click="InstallSelectedClick" IsEnabled="{Binding CanInstallSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Install the selected apps">
+           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock Text="Install" FontSize="12" /></StackPanel>
+          </Button>
+         </local:SelectionBar.Actions>
+        </local:SelectionBar>
        </Grid>
        <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
         <local:EmptyStateIcon Kind="{Binding Scene}" />
@@ -330,7 +334,7 @@
      </Grid>
     </Grid>
     <Grid x:Name="InstalledPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
-     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <local:PageHeader Title="Installed apps" InfoSummary="Every app on this PC, from Windows and your package managers, and which have updates." InfoNote="Windows’ own list is read first, then WinGet, Chocolatey and Scoop. Scoop checks against your current local buckets.">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
@@ -343,7 +347,9 @@
        </StackPanel>
       </local:PageHeader.Actions>
      </local:PageHeader>
-     <Grid Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
+     <!-- Search and filter, with the "checking for changes" note under them while it runs. Choosing several is done from the list header and the floating bar, so no row is kept for it here. -->
+     <StackPanel Grid.Row="1" Spacing="10">
+     <Grid ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="InstalledFilterColumn" Width="Auto" /></Grid.ColumnDefinitions>
       <TextBox x:Name="InstalledSearch" PlaceholderText="Find an installed app" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="InstalledFilterChanged" AutomationProperties.Name="Find an installed app" />
@@ -351,29 +357,22 @@
        <ComboBoxItem Content="All apps" /><ComboBoxItem Content="Updates available" /><ComboBoxItem Content="Managed &amp; updatable" /><ComboBoxItem Content="Other installed apps" />
       </ComboBox>
      </Grid>
-     <StackPanel Grid.Row="2" Spacing="10">
       <StackPanel Spacing="6" Visibility="{Binding UpdatingVisibility}">
        <ProgressBar IsIndeterminate="True" />
        <TextBlock Text="Checking for changes. You can keep updating and uninstalling meanwhile." FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
       </StackPanel>
-      <local:SelectionBar x:Name="InstalledSelection" IsAllSelected="{Binding AllSelected}" CanSelect="{Binding CanSelect}" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" SelectAllClick="SelectAllInstalledClick" ClearClick="ClearInstalledSelectionClick">
-       <local:SelectionBar.Actions>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Content="Update selected" Click="UpdateSelectedClick" IsEnabled="{Binding CanUpdateSelected}" FontSize="12" Padding="10,6" />
-         <Button Content="Uninstall selected" Click="UninstallSelectedClick" IsEnabled="{Binding CanUninstallSelected}" FontSize="12" Padding="10,6" />
-        </StackPanel>
-       </local:SelectionBar.Actions>
-      </local:SelectionBar>
      </StackPanel>
-     <Grid Grid.Row="3">
+     <Grid Grid.Row="2">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Border x:Name="InstalledHeader" Visibility="{Binding TableHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
+      <!-- The header stays on a narrow window too, so the select-all tick is always in reach; only the column names that no longer fit go. -->
+      <Border x:Name="InstalledHeader" Visibility="{Binding ListHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
        <Grid ColumnSpacing="16">
         <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="2.5*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="244" /></Grid.ColumnDefinitions>
+        <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllInstalledClick" AutomationProperties.Name="Select all shown" />
         <TextBlock Grid.Column="1" Text="App" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="Source" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="3" Text="Installed" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="4" Text="Available" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="Source" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="Installed" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Text="Available" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
        </Grid>
       </Border>
       <ListView x:Name="InstalledList" Loaded="InstalledListLoaded" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" ContainerContentChanging="InstalledRowRealized" AutomationProperties.Name="Installed packages">
@@ -428,6 +427,19 @@
        <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
       <local:LoadingOverlay Grid.RowSpan="2" IsActive="{Binding ShowLoading}" Text="{Binding ProgressText}" />
+      <!-- After the overlay, so the ticked apps can still be updated or uninstalled while the list is being read again. -->
+      <local:SelectionBar Grid.Row="1" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=InstalledList}" ClearClick="ClearInstalledSelectionClick">
+       <local:SelectionBar.Actions>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+         <Button Click="UpdateSelectedClick" IsEnabled="{Binding CanUpdateSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Update the selected apps">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74A;" FontSize="12" /><TextBlock Text="Update" FontSize="12" /></StackPanel>
+         </Button>
+         <Button Click="UninstallSelectedClick" IsEnabled="{Binding CanUninstallSelected}" Padding="14,7" AutomationProperties.Name="Uninstall the selected apps">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Uninstall" FontSize="12" /></StackPanel>
+         </Button>
+        </StackPanel>
+       </local:SelectionBar.Actions>
+      </local:SelectionBar>
      </Grid>
     </Grid>
     <Grid x:Name="ScoutPage" Visibility="Collapsed" RowSpacing="16">

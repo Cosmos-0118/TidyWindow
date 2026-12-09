@@ -67,7 +67,7 @@ public static class InstalledViews
         var actions = new List<RowAction>();
         // The command is only copied: pacman.exe is unsigned and can end its own terminal, so TidyWindow never runs it in the background.
         if (SelfManagedEnvironments.Find(package) is { Command: { Length: > 0 } command }) actions.Add(new("copy-update-cmd", $"Copy “{command}”", ""));
-        if (package.ExternalLink is not null) actions.Add(new("release", "Get update (open the release page)", ""));
+        if (package.ExternalLink is not null) actions.Add(new("release", "Get update (open the release page)", ""));
         // The app's own updater is always worth running for an app that keeps itself current, even when no newer version was found.
         if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", "Check for updates (run its updater)", ""));
         if (package.Origin == AppOrigin.StoreApp && !package.CanUpdateFromStore) actions.Add(new("store", "Open in Microsoft Store", ""));

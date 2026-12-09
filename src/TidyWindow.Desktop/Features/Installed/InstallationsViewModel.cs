@@ -135,6 +135,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private bool loaded;
     public BulkObservableCollection<InstalledRow> Rows { get; } = [];
     public Visibility TableHeaderVisibility => !compact && Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The header row itself, with the select-all tick, stays on a narrow window; only its column names (<see cref="TableHeaderVisibility"/>) go.</summary>
+    public Visibility ListHeaderVisibility => Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool NeedsRefresh { get; set; } = true;
     /// <summary>The first read, with nothing to show yet: this is the only time the page is covered and its buttons are off.</summary>
     public bool Refreshing { get => refreshing; private set { Set(ref refreshing, value); NotifyState(); } }
@@ -264,7 +266,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         var shown = SmartSearch.RankPrepared(candidates, query, x => x.Search, related: false).ToArray();
         // A new filter starts the list over (one reset instead of clearing and re-adding every row, which would re-measure on each step).
         if (keepPosition) Rows.Sync(shown, x => x.Package.Key); else Rows.Reset(shown);
-        foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene), nameof(TableHeaderVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene), nameof(TableHeaderVisibility), nameof(ListHeaderVisibility) }) Changed(name);
         NotifySelection();
     }
     public async Task RefreshAsync()

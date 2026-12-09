@@ -6,6 +6,11 @@ namespace TidyWindow.Next.Desktop;
 /// <summary>The search, filters and sort above a long list. Its data context is the list's <see cref="ArchiveState"/>.</summary>
 public sealed partial class ArchiveToolbar : UserControl
 {
+    public static readonly DependencyProperty LeadProperty = DependencyProperty.Register(nameof(Lead), typeof(object), typeof(ArchiveToolbar), new PropertyMetadata(null));
+
+    /// <summary>Shown before the "how much is shown" line, such as a select-all tick for a list whose rows can be ticked.</summary>
+    public object? Lead { get => GetValue(LeadProperty); set => SetValue(LeadProperty, value); }
+
     public ArchiveToolbar() => InitializeComponent();
 
     private ArchiveState? State => DataContext as ArchiveState;

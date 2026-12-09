@@ -50,10 +50,12 @@
    </ItemsControl>
   </Grid>
 
-  <Grid ColumnSpacing="12" MinHeight="24">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-   <HyperlinkButton Grid.Column="1" Click="ClearClick" Visibility="{Binding ClearVisibility}" Padding="4,0" FontSize="12" Content="Clear search and filters" />
+  <!-- No column spacing: the lead is usually empty and must not push the line over; it brings its own margin when it is there. -->
+  <Grid MinHeight="24">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <ContentPresenter Content="{x:Bind Lead, Mode=OneWay}" VerticalAlignment="Center" />
+   <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+   <HyperlinkButton Grid.Column="2" Margin="12,0,0,0" Click="ClearClick" Visibility="{Binding ClearVisibility}" Padding="4,0" FontSize="12" Content="Clear search and filters" />
   </Grid>
  </StackPanel>
 </UserControl>

@@ -97,30 +97,19 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
 
-  <!-- Search on top; below it the selection bar with the actions for the ticked apps -->
-  <StackPanel Grid.Row="2" Spacing="10" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
-   <Grid ColumnSpacing="12">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-    <TextBox x:Name="SearchBox" PlaceholderText="Search apps" TextChanged="QueryChanged" AutomationProperties.Name="Search apps" VerticalAlignment="Center" />
-    <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-   </Grid>
-   <local:SelectionBar ShowSelectAll="False" ActionsAlwaysShown="True" Count="{Binding SelectedCount}" ClearClick="ClearClick">
-    <local:SelectionBar.Actions>
-     <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" AutomationProperties.Name="Select the suggested apps" ToolTipService.ToolTip="Ticks apps almost nobody uses. Anything marked Careful is never ticked.">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE762;" FontSize="12" /><TextBlock Text="Select suggested" FontSize="12" /></StackPanel>
-      </Button>
-      <Button Click="RemoveClick" IsEnabled="{Binding CanRemoveOrStop}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Remove the selected apps">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="{Binding RemoveLabel}" FontSize="12" /></StackPanel>
-      </Button>
-     </StackPanel>
-    </local:SelectionBar.Actions>
-   </local:SelectionBar>
-  </StackPanel>
+  <!-- Search, how many were found, and "Select suggested" on one line. What to do with the ticked apps floats over the list instead of taking a row. -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox x:Name="SearchBox" PlaceholderText="Search apps" TextChanged="QueryChanged" AutomationProperties.Name="Search apps" VerticalAlignment="Center" />
+   <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
+   <Button Grid.Column="3" Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Select the suggested apps" ToolTipService.ToolTip="Ticks apps almost nobody uses. Anything marked Careful is never ticked.">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE762;" FontSize="12" /><TextBlock Text="Select suggested" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
 
   <ScrollViewer x:Name="TabBody" Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
-    <StackPanel Visibility="{Binding ListVisibility}" Spacing="10" Margin="0,0,0,12">
+    <StackPanel x:Name="ListBody" Visibility="{Binding ListVisibility}" Spacing="10" Margin="0,0,0,12">
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" AutomationProperties.Name="Apps"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
@@ -173,5 +162,16 @@
   </ScrollViewer>
 
   <local:LoadingOverlay Grid.Row="3" IsActive="{Binding WorkOverlay}" Heading="{Binding WorkHeading}" Counter="{Binding WorkCounter}" Text="{Binding WorkText}" Steps="{Binding Progress}" />
+
+  <!-- After the overlay, so "Stop after this one" stays in reach while apps are being removed. -->
+  <Grid Grid.Row="3" VerticalAlignment="Bottom" Visibility="{Binding ListVisibility}">
+   <local:SelectionBar Count="{Binding SelectedCount}" KeepOpen="{Binding Removing}" Reserve="{Binding ElementName=ListBody}" ClearClick="ClearClick">
+    <local:SelectionBar.Actions>
+     <Button Click="RemoveClick" IsEnabled="{Binding CanRemoveOrStop}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Remove the selected apps">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="{Binding RemoveLabel}" FontSize="12" /></StackPanel>
+     </Button>
+    </local:SelectionBar.Actions>
+   </local:SelectionBar>
+  </Grid>
  </Grid>
 </UserControl>
