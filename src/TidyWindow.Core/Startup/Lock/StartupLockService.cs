@@ -175,17 +175,14 @@ public sealed class StartupLockService(IStartupSystem system, IStartupWriter wri
 
     private async Task<StartupOutcome> SendAsync(StartupLockRequest request)
     {
+        // Opens the helper when it is not running; a helper that is already open is reused without a second prompt.
+        await unlock().ConfigureAwait(false);
         try { return await Task.Run(() => machine.Change(request)).ConfigureAwait(false); }
-        catch (UnauthorizedAccessException)
+        catch (IOException)
         {
+            // The helper leaves by itself after five idle minutes, and the app only finds out when it next uses it. Ask again, once.
             await unlock().ConfigureAwait(false);
-            try { return await Task.Run(() => machine.Change(request)).ConfigureAwait(false); }
-            catch (IOException)
-            {
-                // The helper leaves by itself after five idle minutes; ask again, once.
-                await unlock().ConfigureAwait(false);
-                return await Task.Run(() => machine.Change(request)).ConfigureAwait(false);
-            }
+            return await Task.Run(() => machine.Change(request)).ConfigureAwait(false);
         }
     }
 }

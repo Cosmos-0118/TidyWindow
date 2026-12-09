@@ -479,12 +479,26 @@ public static partial class CleanupPaths
         try { full = Normalize(folder); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
         var root = Path.GetPathRoot(full);
         if (string.IsNullOrEmpty(root) || string.Equals(full, Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)) return false;
+        // The installer's datastore (_Instances, _Channels) and package cache: nothing may be cleaned from it, not even a file or a folder deep inside.
+        if (InVisualStudioDatastore(full)) return false;
         var filesOnly = !rule.Recurse && rule.Masks.Length > 0 && rule.Masks.All(mask => mask != "*" && mask != "*.*");
         // Such a rule only ever touches matching files directly in the folder, never anything below it.
         if (filesOnly) return true;
         foreach (var guarded in protectedPaths)
             if (full.Equals(guarded, StringComparison.OrdinalIgnoreCase) || IsInside(guarded, full)) return false;
         return true;
+    }
+
+    /// <summary>
+    /// Visual Studio Installer's <c>Microsoft\VisualStudio\Packages</c> (in ProgramData, or in the user's local data), or anything inside it. Deleting from it is unsupported:
+    /// it breaks the installer, vswhere and the install source of modify, repair and uninstall.
+    /// </summary>
+    internal static bool InVisualStudioDatastore(string full)
+    {
+        var parts = full.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i + 2 < parts.Length; i++)
+            if (parts[i].Equals("Microsoft", StringComparison.OrdinalIgnoreCase) && parts[i + 1].Equals("VisualStudio", StringComparison.OrdinalIgnoreCase) && parts[i + 2].Equals("Packages", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     /// <summary>Folders that must never be cleaned as a whole, and never contain a cleanable folder's parent.</summary>
@@ -496,6 +510,9 @@ public static partial class CleanupPaths
         var windows = context.Variable("WINDIR") ?? context.Variable("SystemRoot");
         Add(profile); Add(windows); Add(context.Variable("LOCALAPPDATA")); Add(context.Variable("APPDATA")); Add(context.Variable("PROGRAMDATA"));
         Add(context.Variable("ProgramFiles")); Add(context.Variable("ProgramFiles(x86)")); Add(context.Variable("ProgramW6432"));
+        // Their insides are refused by IsSafeRoot; listing them here also refuses a rule that would take them along as part of a parent.
+        foreach (var name in new[] { "PROGRAMDATA", "LOCALAPPDATA" })
+            if (context.Variable(name) is { Length: > 0 } baseFolder && Path.IsPathRooted(baseFolder)) Add(Path.Combine(baseFolder, "Microsoft", "VisualStudio", "Packages"));
         if (!string.IsNullOrWhiteSpace(profile) && Path.IsPathRooted(profile))
         {
             Add(Path.GetDirectoryName(Normalize(profile)));

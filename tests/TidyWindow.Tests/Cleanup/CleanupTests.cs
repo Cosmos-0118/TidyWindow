@@ -95,6 +95,37 @@ public sealed class CleanupTests : IDisposable
     }
 
     [Fact]
+    public void NoCatalogRuleTargetsVisualStudiosInstallerDatastore()
+    {
+        foreach (var rule in CleanupCatalog.Load())
+            Assert.DoesNotContain(rule.Paths, path => path.Replace('/', '\\').Contains(@"Microsoft\VisualStudio\Packages", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(@"ProgramData\Microsoft\VisualStudio\Packages", false)]
+    [InlineData(@"ProgramData\Microsoft\VisualStudio\Packages\_Instances", false)]
+    [InlineData(@"ProgramData\Microsoft\VisualStudio\Packages\_Channels\abc", false)]
+    [InlineData(@"ProgramData\Microsoft\VisualStudio", false)]
+    [InlineData(@"Users\me\AppData\Local\Microsoft\VisualStudio\Packages", false)]
+    [InlineData(@"Users\me\AppData\Local\Microsoft\VisualStudio\Packages\_Instances", false)]
+    [InlineData(@"Users\me\AppData\Local\Microsoft\VisualStudio", false)]
+    [InlineData(@"Users\me\AppData\Local\Microsoft\VisualStudio\18.0_abc\ComponentModelCache", true)]
+    [InlineData(@"ProgramData\Microsoft\WDF", true)]
+    [InlineData(@"ProgramData\Other\Packages", true)]
+    public void TheGuardNeverLetsARuleReachVisualStudiosInstallerDatastore(string relative, bool allowed)
+    {
+        var protectedPaths = CleanupPaths.Protected(Context());
+        Assert.Equal(allowed, CleanupPaths.IsSafeRoot(Path.Combine(root, relative), Rule("vs", ["x"]), protectedPaths));
+    }
+
+    [Fact]
+    public void EvenANamedFileRuleCannotCleanFilesInsideVisualStudiosInstallerDatastore()
+    {
+        var rule = Rule("vs-files", ["x"], files: "*.msi", recurse: false);
+        Assert.False(CleanupPaths.IsSafeRoot(Path.Combine(root, "ProgramData", "Microsoft", "VisualStudio", "Packages", "_Instances"), rule, CleanupPaths.Protected(Context())));
+    }
+
+    [Fact]
     public void TheGuardRefusesDrivesAndAnythingThatContainsAProtectedFolder()
     {
         var rule = Rule("bad", ["x"]);
@@ -642,7 +673,7 @@ public sealed class CleanupTests : IDisposable
     public void ReviewRulesAreNeverPreselectedForEverythingThatCouldCostTheUserAnything()
     {
         var rules = CleanupCatalog.Load().ToDictionary(x => x.Id);
-        foreach (var id in new[] { "nuget-packages", "gradle", "visual-studio-installer", "ai-model-cache", "maven", "go-modules", "pnpm", "driver-packages", "upgrade-leftovers", "prefetch", "ide-caches" })
+        foreach (var id in new[] { "nuget-packages", "gradle", "ai-model-cache", "maven", "go-modules", "pnpm", "driver-packages", "upgrade-leftovers", "prefetch", "ide-caches" })
             Assert.Equal(CleanupLevel.Review, rules[id].Level);
         foreach (var rule in rules.Values.Where(x => x.Admin && x.Action == CleanupAction.DiskCleanup)) Assert.Equal(CleanupLevel.Review, rule.Level);
     }
