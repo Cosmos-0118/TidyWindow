@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -444,20 +445,28 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     {
         // While Visual Studio is being installed or changed, its folder is full and not yet registered.
         if (InstallerBusy() || new[] { "vs_installer", "vs_installershell", "setup", "vs_setup_bootstrapper", "devenv" }.Any(x => Process.GetProcessesByName(x).Length > 0)) return [];
-        var records = VisualStudioRecords();
+        return OrphanStudioFolders(Environment.GetEnvironmentVariable, ConfiguredPackageCaches());
+    }
+
+    /// <summary>Visual Studio instance folders that hold files but that none of the installer's instance records names. Nothing is called leftover when those records cannot be found or read.</summary>
+    internal static IReadOnlyList<string> OrphanStudioFolders(Func<string, string?> env, IEnumerable<string> configuredCaches)
+    {
+        var machine = configuredCaches.Prepend(env("ProgramData") is { Length: > 0 } data ? Path.Combine(data, "Microsoft", "VisualStudio", "Packages") : "");
+        var user = env("LocalAppData") is { Length: > 0 } local ? new[] { Path.Combine(local, "Microsoft", "VisualStudio", "Packages") } : [];
+        var records = VisualStudioRecords(machine, user);
         if (records is null) return [];
         // The Programs list is not asked: a half-removed Visual Studio keeps its "Visual Studio Community" entry there, and its installer goes by its own instance records alone.
         var found = new List<string>();
-        foreach (var root in new[] { Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)") }.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var root in new[] { env("ProgramFiles"), env("ProgramFiles(x86)") }.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var studio = Path.Combine(root!, "Microsoft Visual Studio");
             try
             {
                 foreach (var folder in Directory.EnumerateDirectories(studio).SelectMany(version => Directory.EnumerateDirectories(version)))
                 {
-                    if (RepairFolders.Classify(folder) != FolderKind.ProgramFolder || (new DirectoryInfo(folder).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if (RepairFolders.Classify(folder, env) != FolderKind.ProgramFolder || (new DirectoryInfo(folder).Attributes & FileAttributes.ReparsePoint) != 0) continue;
                     if (!Directory.EnumerateFileSystemEntries(folder).Any()) continue;
-                    if (records.Contains(folder, StringComparison.OrdinalIgnoreCase) || records.Contains(folder.Replace("\\", "\\\\"), StringComparison.OrdinalIgnoreCase)) continue;
+                    if (records.Names(folder)) continue;
                     found.Add(folder);
                 }
             }
@@ -466,18 +475,80 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         return found;
     }
 
-    /// <summary>Everything Visual Studio's installer has saved about the instances it has set up (their paths included), or null when it cannot be read, so that nothing is ever called leftover on a guess.</summary>
-    private static string? VisualStudioRecords()
+    /// <summary>Where the installer was told to keep its package cache and instance records instead of the default (the CachePath policy or setting, in either registry view).</summary>
+    private static IEnumerable<string> ConfiguredPackageCaches()
     {
-        var text = new StringBuilder();
-        foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
+        var found = new List<string>();
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            foreach (var key in new[] { @"SOFTWARE\Policies\Microsoft\VisualStudio\Setup", @"SOFTWARE\Microsoft\VisualStudio\Setup" })
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var setup = root.OpenSubKey(key);
+                    if (setup?.GetValue("CachePath") is string { Length: > 0 } path && Environment.ExpandEnvironmentVariables(path) is { } expanded && Path.IsPathRooted(expanded)) found.Add(expanded);
+                }
+                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        return found;
+    }
+
+    /// <summary>What Visual Studio's installer has saved about the instances it has set up.</summary>
+    internal sealed class StudioRecords
+    {
+        private readonly HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
+        private readonly StringBuilder unparsed = new();
+
+        public void Add(string json)
         {
-            var instances = Path.Combine(root, "Microsoft", "VisualStudio", "Packages", "_Instances");
-            if (!Directory.Exists(instances)) continue;
-            try { foreach (var file in Directory.EnumerateFiles(instances, "state*.json", SearchOption.AllDirectories)) text.AppendLine(File.ReadAllText(file)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+            var before = paths.Count;
+            try { using var document = JsonDocument.Parse(json); Collect(document.RootElement); }
+            catch (JsonException) { }
+            // A file that is not the expected JSON is searched as plain text instead.
+            if (paths.Count == before) unparsed.AppendLine(json);
         }
-        return text.ToString();
+
+        private void Collect(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                        if (property.Value.ValueKind == JsonValueKind.String && property.Name.Equals("installationPath", StringComparison.OrdinalIgnoreCase)) AddPath(property.Value.GetString());
+                        else Collect(property.Value);
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in element.EnumerateArray()) Collect(item);
+                    break;
+            }
+        }
+
+        private void AddPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try { paths.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
+
+        public bool Names(string folder)
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (paths.Contains(full)) return true;
+            var text = unparsed.ToString();
+            return text.Contains(full, StringComparison.OrdinalIgnoreCase) || text.Contains(full.Replace("\\", "\\\\"), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// The instance records of Visual Studio's installer, or null when they cannot be relied on, so that nothing is ever called leftover on a guess: a machine-wide
+    /// <c>_Instances</c> folder (the default or the configured cache) has to exist and be readable. The per-user one holds update metadata only, and counts as an extra source, never as the proof.
+    /// </summary>
+    internal static StudioRecords? VisualStudioRecords(IEnumerable<string> machinePackages, IEnumerable<string> userPackages)
+    {
+        var machine = machinePackages.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => Path.Combine(x, "_Instances")).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+        if (machine.Count == 0) return null;
+        var records = new StudioRecords();
+        foreach (var instances in machine.Concat(userPackages.Select(x => Path.Combine(x, "_Instances")).Where(Directory.Exists)))
+            try { foreach (var file in Directory.EnumerateFiles(instances, "state*.json", SearchOption.AllDirectories)) records.Add(File.ReadAllText(file)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        return records;
     }
 
     public string? RollbackFolder()

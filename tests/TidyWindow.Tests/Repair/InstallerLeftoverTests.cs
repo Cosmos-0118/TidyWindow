@@ -592,4 +592,101 @@ public sealed class InstallerLeftoverTests : IDisposable
         Assert.True(Directory.Exists(outside));
         Assert.Null(editor.SetAside(Path.Combine(allowedRoot, "Missing"), Vault(root)));
     }
+
+    // ---- Visual Studio folders the installer has no record of ----
+
+    private string Pc(string name) => Path.Combine(folder, name);
+
+    private Func<string, string?> PcEnv(string pc) => name => name.ToLowerInvariant() switch
+    {
+        "programfiles" => Path.Combine(pc, "Program Files"),
+        "programdata" => Path.Combine(pc, "ProgramData"),
+        "localappdata" => Path.Combine(pc, "Local"),
+        "systemroot" or "windir" => Path.Combine(pc, "Windows"),
+        _ => null
+    };
+
+    private static string Studio(string pc, string edition = "Community") => Path.Combine(pc, "Program Files", "Microsoft Visual Studio", "18", edition);
+
+    private static void MakeStudio(string path)
+    {
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "devenv.exe"), "x");
+    }
+
+    private static void Record(string packages, string id, string json)
+    {
+        var instance = Path.Combine(packages, "_Instances", id);
+        Directory.CreateDirectory(instance);
+        File.WriteAllText(Path.Combine(instance, "state.json"), json);
+    }
+
+    private static string State(string path) => "{ \"installationPath\": " + System.Text.Json.JsonSerializer.Serialize(path) + ", \"channelId\": \"VisualStudio.18.Release\" }";
+
+    private static string MachinePackages(string pc) => Path.Combine(pc, "ProgramData", "Microsoft", "VisualStudio", "Packages");
+    private static string UserPackages(string pc) => Path.Combine(pc, "Local", "Microsoft", "VisualStudio", "Packages");
+
+    [Fact]
+    public void AVisualStudioFolderThatTheMachineInstanceRecordsNameIsNotLeftover()
+    {
+        var pc = Pc("vs1");
+        MakeStudio(Studio(pc));
+        Record(MachinePackages(pc), "abc123", State(Studio(pc)));
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+    }
+
+    [Fact]
+    public void AVisualStudioFolderRecordedUnderACustomCachePathIsNotLeftover()
+    {
+        var pc = Pc("vs2");
+        var custom = Path.Combine(pc, "D", "VSCache");
+        MakeStudio(Studio(pc));
+        Record(custom, "abc123", State(Studio(pc)));
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), [custom]));
+        // Without being told about the custom cache, no machine records exist and nothing is guessed.
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+    }
+
+    [Fact]
+    public void NothingIsCalledLeftoverWhenTheMachineInstanceRecordsAreMissing()
+    {
+        var pc = Pc("vs3");
+        MakeStudio(Studio(pc));
+        MakeStudio(Studio(pc, "Professional"));
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+        Assert.Null(WindowsInstallSystem.VisualStudioRecords([MachinePackages(pc)], [UserPackages(pc)]));
+
+        // The per-user folder only holds update metadata: it is no proof that a machine folder is leftover.
+        Record(UserPackages(pc), "abc123", "{ \"updateDate\": \"2026-10-29\" }");
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+        Assert.Null(WindowsInstallSystem.VisualStudioRecords([MachinePackages(pc)], [UserPackages(pc)]));
+    }
+
+    [Fact]
+    public void AFolderThatNoExistingMachineRecordNamesIsStillLeftover()
+    {
+        var pc = Pc("vs4");
+        MakeStudio(Studio(pc));
+        MakeStudio(Studio(pc, "Professional"));
+        Directory.CreateDirectory(Path.Combine(Studio(pc, "Enterprise")));
+
+        Directory.CreateDirectory(Path.Combine(MachinePackages(pc), "_Instances"));
+        Assert.Equal([Studio(pc), Studio(pc, "Professional")], WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []).Order(StringComparer.OrdinalIgnoreCase));
+
+        Record(MachinePackages(pc), "abc123", State(Studio(pc, "Professional")));
+        Assert.Equal([Studio(pc)], WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRecordedInstallationPathMatchesWhateverWayItIsWritten(bool brokenJson)
+    {
+        var pc = Pc(brokenJson ? "vs5b" : "vs5a");
+        MakeStudio(Studio(pc));
+        // A trailing slash and another letter case; or text that is not JSON at all, where the escaped path is found as plain text.
+        var recorded = (Studio(pc) + @"\").ToUpperInvariant();
+        Record(MachinePackages(pc), "abc123", brokenJson ? "{ \"installationPath\": \"" + Studio(pc).Replace("\\", "\\\\") + "\", " : State(recorded));
+        Assert.Empty(WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
+    }
 }

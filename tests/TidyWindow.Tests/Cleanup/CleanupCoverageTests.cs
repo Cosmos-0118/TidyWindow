@@ -25,6 +25,7 @@ public sealed class CleanupCoverageTests(ITestOutputHelper output)
     [
         @"\Packages\*\LocalCache",   // Store apps keep real data here as well as cache
         @"\Package Cache",           // installer sources Windows needs for repair and uninstall
+        @"\Microsoft\VisualStudio\Packages", // Visual Studio Installer's _Instances / _Channels datastore and MSI package cache: deleting it breaks the installer, vswhere and repairs
         @"\.cache",                  // tool runtimes and downloaded models
         @"\plugins\cache",           // installed plugin bundles (for example Codex's): deleting them uninstalls the plugins until they are fetched again
         @"\Documents\",              // the user's projects
@@ -241,7 +242,7 @@ public sealed class CleanupCoverageTests(ITestOutputHelper output)
             $@"{local}\Microsoft\Windows\INetCache", $@"{local}\Microsoft\Windows\WER", $@"{local}\CrashDumps", $@"{data}\Microsoft\Windows\WER", $@"{data}\USOShared\Logs",
             $@"{local}\npm-cache", $@"{roaming}\npm-cache", $@"{profile}\scoop\cache", $@"{profile}\scoop\persist\nodejs-lts\cache", $@"{local}\Yarn\Cache", $@"{local}\pnpm\store", $@"{local}\pip\Cache", $@"{local}\pypoetry\Cache", $@"{local}\uv\cache",
             $@"{local}\NuGet\v3-cache", $@"{local}\NuGet\plugins-cache", $@"{profile}\.nuget\packages", $@"{profile}\.gradle\caches", $@"{profile}\.m2\repository", $@"{profile}\.cargo\registry", $@"{profile}\.cargo\git", $@"{local}\go-build", $@"{profile}\go\pkg\mod\cache",
-            $@"{profile}\.chocolatey\http-cache", $@"{data}\chocolatey\logs", $@"{data}\Microsoft\VisualStudio\Packages", $@"{local}\D3DSCache", $@"{local}\NVIDIA\DXCache", $@"{local}\NVIDIA\GLCache", $@"{data}\NVIDIA Corporation\NV_Cache", $@"{local}\AMD\DxCache", $@"{local}\Steam\htmlcache",
+            $@"{profile}\.chocolatey\http-cache", $@"{data}\chocolatey\logs", $@"{local}\D3DSCache", $@"{local}\NVIDIA\DXCache", $@"{local}\NVIDIA\GLCache", $@"{data}\NVIDIA Corporation\NV_Cache", $@"{local}\AMD\DxCache", $@"{local}\Steam\htmlcache",
             $@"{local}\Spotify\Data", $@"{local}\Microsoft\OneDrive\logs", $@"{local}\Microsoft\Edge\User Data\component_crx_cache", $@"{local}\LocalLow\Microsoft\CryptnetUrlCache"
         ];
         foreach (var path in known) yield return (path, "known");
