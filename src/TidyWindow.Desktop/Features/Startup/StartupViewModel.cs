@@ -248,7 +248,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private readonly CancellationTokenSource lifetime = new();
     private readonly IconService icons = iconService ?? IconService.Shared;
     private bool scanning, scanned, working, listening;
-    private string query = "", checkedAt = "", summary = "";
+    private string query = "", checkedAt = "";
     private StartupTab tab = StartupTab.Apps;
     private StartupFilter filter = StartupFilter.All;
     private IReadOnlyList<StartupRow> all = [];
@@ -314,19 +314,6 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     };
 
     public string HiddenNote => $"These belong to Windows or to security software, so they cannot be changed here. Also left out: {hiddenTasks:N0} Windows tasks and {hiddenServices:N0} Windows services.";
-
-    /// <summary>One line on how much starts with Windows, shown above the list. Worked out when the list changes, not every time it is drawn.</summary>
-    public string Summary => summary;
-
-    private void RefreshSummary()
-    {
-        if (!scanned) { summary = ""; return; }
-        var mine = all.Where(x => x.Entry.CanChange).ToList();
-        var running = mine.Count(x => x.Entry.Running);
-        var on = mine.Count(x => x.Entry.Enabled);
-        var safe = mine.Count(IsSafe);
-        summary = $"{running:N0} running now · {on:N0} of {mine.Count:N0} start with Windows · {safe:N0} safe to turn off";
-    }
 
     // Switched on, can be switched, and nothing but start-up time is at stake. A Careful item is never part of this.
     private static bool IsSafe(StartupRow row) => row.Entry.Enabled && row.Entry.CanToggle && row.Entry.Risk == StartupRisk.Optional;
@@ -475,10 +462,9 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query,
             x => [new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Command, 1)], related: false);
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
-        RefreshSummary();
         foreach (var name in new[]
         {
-            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
+            nameof(AppsCount), nameof(BackgroundCount), nameof(ProtectedCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyGlyph), nameof(EmptyTitle), nameof(EmptyText),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(CanKeepOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
