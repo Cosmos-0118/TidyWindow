@@ -20,16 +20,6 @@ public static class SearchScopes
     };
 }
 
-/// <summary>One category button above the starter list. <see cref="Category"/> is null for "All".</summary>
-public sealed class CategoryChip(string? category, string label) : ObservableState
-{
-    public string? Category { get; } = category;
-    public string Label { get; } = label;
-    private bool isActive = category is null;
-    public bool IsActive { get => isActive; set => Set(ref isActive, value); }
-    public string Name => $"Show {Label} apps";
-}
-
 /// <summary>
 /// The apps ticked for "Install selected", in the order they were ticked. It outlives the list: an app ticked in one search stays ticked when the next search shows something else,
 /// and is counted as hidden until it is shown again, so one batch can be gathered from the essentials and from several searches.

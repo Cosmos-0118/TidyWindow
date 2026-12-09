@@ -27,13 +27,6 @@ public sealed class InstalledViewsTests
         Assert.Equal([@"ARP\Machine\X64\Tool"], Ids(InstalledFilterMode.Other));
     }
 
-    [Theory]
-    [InlineData(0, 0, "No apps yet")]
-    [InlineData(1, 0, "1 app · up to date")]
-    [InlineData(148, 5, "148 apps · 5 updates available")]
-    [InlineData(148, 1, "148 apps · 1 update available")]
-    public void TheSummaryCountsAppsAndUpdates(int apps, int updates, string expected) => Assert.Equal(expected, InstalledViews.Summary(apps, updates));
-
     [Fact]
     public void UpdateAllQueuesEveryUpdateTidyWindowCanInstallAndNothingElse()
     {

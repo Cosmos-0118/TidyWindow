@@ -285,21 +285,6 @@
       <Grid>
        <Grid Visibility="{Binding ResultsVisibility}">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <!-- Before anything is searched the list is a short curated set of essentials, filtered by these buttons; it uses the same rows, ticks and queue as search results. -->
-        <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10" Visibility="{Binding StarterVisibility}">
-         <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,0">
-          <TextBlock Text="Essentials" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBlock Text="Popular apps, ready to install. Search any time for more." Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-         </StackPanel>
-         <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False">
-          <ItemsControl ItemsSource="{Binding Categories}" IsTabStop="False" AutomationProperties.Name="Essentials categories">
-           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" Padding="0,0,0,6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-           <ItemsControl.ItemTemplate><DataTemplate>
-            <ToggleButton Content="{Binding Label}" IsChecked="{Binding IsActive, Mode=OneWay}" Click="StarterChipClick" FontSize="12" Padding="12,5" CornerRadius="999" AutomationProperties.Name="{Binding Name}" />
-           </DataTemplate></ItemsControl.ItemTemplate>
-          </ItemsControl>
-         </ScrollViewer>
-        </StackPanel>
         <local:SelectionBar Grid.Row="1" Margin="0,0,0,6" SelectAllLabel="Select all shown" IsAllSelected="{Binding AllSelected}" CanSelect="{Binding CanSelect}" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" SelectAllClick="SelectAllResultsClick" ClearClick="ClearResultsSelectionClick">
          <local:SelectionBar.Actions>
           <Button Content="Install selected" Click="InstallSelectedClick" IsEnabled="{Binding CanInstallSelected}" FontSize="12" Padding="10,6" AutomationProperties.Name="Install the selected apps" />
@@ -367,7 +352,6 @@
       </ComboBox>
      </Grid>
      <StackPanel Grid.Row="2" Spacing="10">
-      <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
       <StackPanel Spacing="6" Visibility="{Binding UpdatingVisibility}">
        <ProgressBar IsIndeterminate="True" />
        <TextBlock Text="Checking for changes. You can keep updating and uninstalling meanwhile." FontSize="12" Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />

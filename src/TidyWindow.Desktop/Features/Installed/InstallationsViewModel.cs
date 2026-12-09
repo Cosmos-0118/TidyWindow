@@ -220,8 +220,6 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public bool CanUpdateAll => UpdatableCount > 0 && workspace.CanQueue;
     public string UpdateAllLabel => $"Update all ({UpdatableCount})";
     public Visibility UpdateAllVisibility => UpdatableCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>"148 apps · 5 updates available".</summary>
-    public string Summary => InstalledViews.Summary(all.Count, all.Count(x => x.Package.HasUpdateInfo));
     /// <summary>Queues every app that has an update, including ones the search or filter is hiding: "all" means all.</summary>
     public void UpdateAll()
     {
@@ -241,7 +239,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         row.IsSelected = false;
     }
     private void NotifyHeader()
-    { foreach (var name in new[] { nameof(UpdatableCount), nameof(CanUpdateAll), nameof(UpdateAllLabel), nameof(UpdateAllVisibility), nameof(Summary) }) Changed(name); }
+    { foreach (var name in new[] { nameof(UpdatableCount), nameof(CanUpdateAll), nameof(UpdateAllLabel), nameof(UpdateAllVisibility) }) Changed(name); }
     public void ClearSelection()
     {
         selecting = true;

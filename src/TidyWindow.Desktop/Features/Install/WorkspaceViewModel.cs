@@ -478,7 +478,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         SearchSummary = "Search for an app"; EmptyDetail = "Enter a name or package ID.";
         var existing = Packages.ToDictionary(x => x.Package.Key);
         var rows = new List<PackageRow>();
-        foreach (var package in StarterCatalog.Packages(starterCategory))
+        foreach (var package in StarterCatalog.Packages(null))
         {
             var row = existing.GetValueOrDefault(package.Key) ?? NewRow(package);
             row.Compact = compactResults;
@@ -491,20 +491,8 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     }
 
     private bool isStarter;
-    /// <summary>Nothing is searched: the list shows the curated essentials, with their category chips above it.</summary>
-    public bool IsStarter { get => isStarter; private set { if (Set(ref isStarter, value)) { Changed(nameof(StarterVisibility)); } } }
-    public Visibility StarterVisibility => IsStarter ? Visibility.Visible : Visibility.Collapsed;
-    private string? starterCategory;
-    /// <summary>The category chips: "All" and each category of <see cref="StarterCatalog"/>.</summary>
-    public IReadOnlyList<CategoryChip> Categories { get; } = [new(null, "All"), .. StarterCatalog.Categories.Select(x => new CategoryChip(x, x))];
-
-    public void SetStarterCategory(string? category)
-    {
-        starterCategory = category is not null && StarterCatalog.Categories.Contains(category) ? category : null;
-        foreach (var chip in Categories) chip.IsActive = chip.Category == starterCategory;
-        if (IsStarter) ShowStarter();
-    }
-
+    /// <summary>Nothing is searched: the list shows the curated essentials.</summary>
+    public bool IsStarter { get => isStarter; private set => Set(ref isStarter, value); }
     private PackageRow NewRow(Package package)
     {
         var row = new PackageRow(package) { IsSelected = selection.Contains(package.Key) };

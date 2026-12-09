@@ -1390,13 +1390,6 @@ public sealed partial class MainWindow : Window
     }, "clearing the logs");
     /// <summary>What the source box asks for: all sources, WinGet's catalog, the Microsoft Store (WinGet's second source), Chocolatey or Scoop.</summary>
     private SearchScope Filter => SearchScopes.FromIndex(SourceFilter.SelectedIndex);
-    private void StarterChipClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: CategoryChip chip }) return;
-        model.SetStarterCategory(chip.Category);
-        // A click turns the button over by itself; show what the page says instead.
-        if (sender is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton toggle) toggle.IsChecked = chip.IsActive;
-    }
     private void SelectAllResultsClick(object sender, RoutedEventArgs e) => model.SelectAll(model.AllSelected != true);
     private void ClearResultsSelectionClick(object sender, RoutedEventArgs e) => model.ClearSelection();
     private void InstallSelectedClick(object sender, RoutedEventArgs e) => Run(async () =>

@@ -28,10 +28,6 @@ public static class InstalledViews
         _ => true
     };
 
-    /// <summary>The line under the page title: how many apps, and how many have an update.</summary>
-    public static string Summary(int apps, int updates) =>
-        apps == 0 ? "No apps yet" : $"{apps} app{(apps == 1 ? "" : "s")} · " + (updates == 0 ? "up to date" : $"{updates} update{(updates == 1 ? "" : "s")} available");
-
     /// <summary>What "Update all" queues: apps with an update TidyWindow can install, not pinned ones, and not ones whose only update is in the Microsoft Store's own page.</summary>
     public static IReadOnlyList<ManagedPackage> Updatable(IEnumerable<ManagedPackage> packages) =>
         packages.Where(x => x.CanQueueUpdate && !(x.AvailableVersion is null && x.HasStoreUpdate && !x.CanUpdateFromStore)).ToArray();

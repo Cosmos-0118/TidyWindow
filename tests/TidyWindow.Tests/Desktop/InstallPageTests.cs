@@ -166,15 +166,6 @@ public sealed class InstallPageTests
     [InlineData(1, 1, true)]
     public void TheSelectAllTickIsAllNoneOrSome(int selectable, int ticked, bool? expected) => Assert.Equal(expected, InstallSelection.TickState(selectable, ticked));
 
-    [Fact]
-    public void TheCategoryButtonsStartOnAllAndEachNamesItsCategory()
-    {
-        var chip = new CategoryChip(null, "All");
-        Assert.True(chip.IsActive);
-        Assert.False(new CategoryChip("Media", "Media").IsActive);
-        Assert.Equal("Show Media apps", new CategoryChip("Media", "Media").Name);
-    }
-
     private sealed class NoRunner : ICommandRunner
     {
         public Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No command should run.");
