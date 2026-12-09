@@ -1,25 +1,43 @@
 using System.Collections.Concurrent;
 using System.IO.Enumeration;
+using System.Threading.Channels;
 
 namespace TidyWindow.Next.Core;
 
 /// <summary>
 /// Measures what each rule would remove without touching anything. Every folder is split into its top-level
 /// subfolders and the pieces are walked in parallel; one allocation-free pass per piece counts files and bytes.
-/// A rule's finding is reported the moment its last piece finishes, so the list fills in while the scan runs.
+/// A rule's finding is reported the moment its last piece finishes, so the list fills in while the scan runs: rules that need no search are
+/// scanning straight away, the slow search for Chromium apps in the profile runs beside them, and its folders join the scan when it is done.
+/// A few workers (see <see cref="CleanupLoad"/>) each switch to Windows' background mode once, so a small machine stays usable.
 /// </summary>
 public sealed class CleanupScanner(CleanupContext context)
 {
     public async Task<IReadOnlyList<CleanupFinding>> ScanAsync(IReadOnlyList<CleanupRule> rules, IProgress<CleanupFinding>? progress = null, CancellationToken cancellationToken = default)
     {
         var findings = new CleanupFinding?[rules.Count];
-        var running = new Lazy<IReadOnlySet<string>>(context.RunningProcesses);
-        var pieces = new ConcurrentBag<Piece>();
-        var now = context.Now();
-        var options = new ParallelOptions { MaxDegreeOfParallelism = context.Parallelism, CancellationToken = cancellationToken };
-        // Reading folders on a spinning disk with dozens of walkers only adds seeking, and a small machine feels it. Decided once the folders are known.
-        var background = false;
+        await Task.Run(() => Scan(rules, findings, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return findings.Select((finding, index) => finding ?? new CleanupFinding(rules[index], [], 0, 0, 0, false)).ToArray();
+    }
 
+    private void Scan(IReadOnlyList<CleanupRule> rules, CleanupFinding?[] findings, IProgress<CleanupFinding>? progress, CancellationToken cancellationToken)
+    {
+        var load = CleanupLoad.ForContext(context);
+        var workers = Math.Max(1, load.Workers);
+        var background = load.Background;
+        var running = new Lazy<IReadOnlySet<string>>(context.RunningProcesses);
+        var now = context.Now();
+        using var stopSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var token = stopSource.Token;
+        var errors = new ConcurrentQueue<Exception>();
+        var queue = Channel.CreateUnbounded<Work>(new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
+        var tasks = new List<Task>();
+        // Everything that can still produce work holds one count; the queue is closed when the last of them lets go.
+        var outstanding = 1;
+
+        void Release() { if (Interlocked.Decrement(ref outstanding) == 0) queue.Writer.TryComplete(); }
+        void Post(Work work) { Interlocked.Increment(ref outstanding); if (!queue.Writer.TryWrite(work)) Release(); }
+        void Fail(Exception ex) { errors.Enqueue(ex); try { stopSource.Cancel(); } catch (ObjectDisposedException) { } }
         void Report(int index, CleanupFinding finding) { findings[index] = finding; progress?.Report(finding); }
         CleanupFinding Finish(int index, RuleState state)
         {
@@ -27,80 +45,179 @@ public sealed class CleanupScanner(CleanupContext context)
             var active = state.Files > 0 && rule.Processes.Any(running.Value.Contains);
             return new CleanupFinding(rule, state.Roots, state.Bytes, state.Files, state.Unreadable, active, NeedsAdmin: rule.Admin && !context.IsAdministrator, Locations: state.Locations());
         }
-
-        await Task.Run(() =>
+        void Spawn(Action action)
         {
-            var roots = CleanupPaths.Plan(rules, context);
-            var load = CleanupLoad.ForScan(context, roots.SelectMany(x => x));
-            options.MaxDegreeOfParallelism = load.Workers; background = load.Background;
-            // Cheap pass: list each folder's top level, so the expensive walks below can be shared out evenly.
-            Parallel.For(0, rules.Count, options, index =>
+            Interlocked.Increment(ref outstanding);
+            tasks.Add(Task.Factory.StartNew(() =>
+            {
+                using var scope = CleanupIo.Background.Begin(background);
+                try { action(); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Fail(ex); }
+                finally { Release(); }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+        }
+
+        void Process(Work work)
+        {
+            var state = work.State;
+            var top = work.Folder is null;
+            var folder = work.Folder ?? state.RootAt(work.Slot);
+            var subfolders = top && rules[work.Rule].Recurse ? new List<string>() : null;
+            var tally = new Tally(folder, state.Filter, recurse: !top, subfolders, token);
+            tally.Run();
+            state.Add(tally, work.Slot, top ? null : folder);
+            if (subfolders is { Count: > 0 })
+            {
+                // Counted before they are queued, so the rule cannot look finished while they are waiting.
+                Interlocked.Add(ref state.Pending, subfolders.Count);
+                foreach (var sub in subfolders) Post(new Work(work.Rule, state, work.Slot, sub));
+            }
+            if (state.Complete()) Report(work.Rule, Finish(work.Rule, state));
+        }
+
+        void Worker()
+        {
+            // The mode is set once per worker thread, not once per folder.
+            using var scope = CleanupIo.Background.Begin(background);
+            var reader = queue.Reader;
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    if (!reader.TryRead(out var work))
+                    {
+                        if (!reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult()) return;
+                        continue;
+                    }
+                    try { Process(work); }
+                    finally { Release(); }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        try
+        {
+            // What needs no folders is known at once, and the Recycle Bin (a shell call that can be slow) has a thread of its own so it holds nobody up.
+            var scanned = new List<int>();
+            for (var index = 0; index < rules.Count; index++)
             {
                 var rule = rules[index];
+                var at = index;
                 // Administrator areas are measured too: reading is allowed, and showing the size lets the user decide before any permission prompt.
                 var needsAdmin = rule.Admin && !context.IsAdministrator;
                 switch (rule.Action)
                 {
                     case CleanupAction.RecycleBin:
-                        var (bytes, items) = CleanupNative.QueryRecycleBin();
-                        Report(index, new CleanupFinding(rule, [], bytes, (int)Math.Min(items, int.MaxValue), 0, false, NeedsAdmin: needsAdmin));
-                        return;
+                        Spawn(() =>
+                        {
+                            var (bytes, items) = CleanupNative.QueryRecycleBin();
+                            Report(at, new CleanupFinding(rule, [], bytes, (int)Math.Min(items, int.MaxValue), 0, false, NeedsAdmin: needsAdmin));
+                        });
+                        break;
                     case CleanupAction.ComponentStore:
                     case CleanupAction.DiskCleanup:
                         // Windows' own handlers do the work and report no sizes up front; a handler this Windows lacks means nothing to offer.
-                        if (rule.Action == CleanupAction.DiskCleanup && !rule.Handlers.Any(handler => context.HandlerFolders(handler) is not null)) { Report(index, new CleanupFinding(rule, [], 0, 0, 0, false, NeedsAdmin: needsAdmin)); return; }
-                        Report(index, new CleanupFinding(rule, [], 0, 0, 0, false, NeedsAdmin: needsAdmin, Unmeasured: true));
-                        return;
+                        if (rule.Action == CleanupAction.DiskCleanup && !rule.Handlers.Any(handler => context.HandlerFolders(handler) is not null)) Report(index, new CleanupFinding(rule, [], 0, 0, 0, false, NeedsAdmin: needsAdmin));
+                        else Report(index, new CleanupFinding(rule, [], 0, 0, 0, false, NeedsAdmin: needsAdmin, Unmeasured: true));
+                        break;
                     case CleanupAction.Hibernation:
                         var length = HibernationFileSize();
                         Report(index, new CleanupFinding(rule, [], length, length > 0 ? 1 : 0, 0, false, NeedsAdmin: needsAdmin));
-                        return;
+                        break;
+                    default:
+                        scanned.Add(index);
+                        break;
                 }
-                var state = new RuleState(roots[index]);
-                var filter = new CleanupFilter(rule, now);
-                var queued = new List<Piece>();
-                for (var slot = 0; slot < state.Roots.Length; slot++)
+            }
+
+            var plan = new CleanupPaths.RootPlan(rules, context, workers, background, token);
+            var states = new RuleState[rules.Count];
+            foreach (var index in scanned)
+            {
+                var discovering = plan.DiscoverRules.Contains(index);
+                var state = states[index] = new RuleState(plan.Roots[index], new CleanupFilter(rules[index], now), discovering);
+                if (state.Pending == 0) { Report(index, Finish(index, state)); continue; }
+                for (var slot = 0; slot < state.RootCount; slot++) Post(new Work(index, state, slot, null));
+            }
+
+            for (var i = 0; i < workers; i++) tasks.Add(Task.Factory.StartNew(Worker, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+
+            if (plan.DiscoverRules.Count > 0)
+            {
+                // The Chromium search is the slowest step and the least urgent: it runs beside the scan on half the workers, and what it finds is scanned as it arrives.
+                Spawn(() =>
                 {
-                    var folders = new List<string>();
-                    var top = new Tally(state.Roots[slot], filter, recurse: false, rule.Recurse ? folders : null, cancellationToken, background);
-                    top.Run();
-                    state.Add(top, slot);
-                    queued.AddRange(folders.Select(folder => new Piece(index, state, slot, folder, filter)));
-                }
-                state.Pending = queued.Count;
-                if (queued.Count == 0) { Report(index, Finish(index, state)); return; }
-                foreach (var piece in queued) pieces.Add(piece);
-            });
-        }, cancellationToken).ConfigureAwait(false);
-
-        await Parallel.ForEachAsync(pieces, options, (piece, token) =>
-        {
-            var tally = new Tally(piece.Folder, piece.Filter, recurse: true, null, token, background);
-            tally.Run();
-            piece.State.Add(tally, piece.Slot, piece.Folder);
-            if (piece.State.Complete()) Report(piece.Rule, Finish(piece.Rule, piece.State));
-            return ValueTask.CompletedTask;
-        }).ConfigureAwait(false);
-
-        return findings.Select((finding, index) => finding ?? new CleanupFinding(rules[index], [], 0, 0, 0, false)).ToArray();
-
-        long HibernationFileSize()
-        {
-            var drive = context.Variable("SYSTEMDRIVE");
-            if (string.IsNullOrWhiteSpace(drive)) return 0;
-            try { var file = new FileInfo(Path.Combine(drive + Path.DirectorySeparatorChar, "hiberfil.sys")); return file.Exists ? file.Length : 0; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+                    var found = CleanupPaths.DiscoverChromium(context, plan.Owned, Math.Max(1, workers / 2), background, token);
+                    foreach (var index in plan.DiscoverRules)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var state = states[index];
+                        if (state is null) continue;
+                        var added = plan.AddDiscovered(index, found);
+                        var first = state.AddRoots(added);
+                        for (var slot = first; slot < first + added.Length; slot++) Post(new Work(index, state, slot, null));
+                        // The search's own hold on the rule is let go once its folders are queued.
+                        if (state.Complete()) Report(index, Finish(index, state));
+                    }
+                });
+            }
         }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Fail(ex); }
+        finally { Release(); }
+
+        Task.WaitAll(tasks.ToArray());
+        if (errors.TryPeek(out var error)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private sealed class RuleState(string[] roots)
+    private long HibernationFileSize()
     {
-        public string[] Roots { get; } = roots;
+        var drive = context.Variable("SYSTEMDRIVE");
+        if (string.IsNullOrWhiteSpace(drive)) return 0;
+        try { var file = new FileInfo(Path.Combine(drive + Path.DirectorySeparatorChar, "hiberfil.sys")); return file.Exists ? file.Length : 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>A walk of one folder: a root's own files (<paramref name="Folder"/> null) or one of its top-level subfolders.</summary>
+    private sealed record Work(int Rule, RuleState State, int Slot, string? Folder);
+
+    private sealed class RuleState
+    {
+        private readonly List<Slot> slots = [];
+        private readonly object gate = new();
         public long Bytes;
         public int Files;
         public int Unreadable;
         public int Pending;
-        private readonly Slot[] slots = roots.Select(root => new Slot(root)).ToArray();
+        public CleanupFilter Filter { get; }
+
+        /// <param name="discovering">The rule still has folders coming from the Chromium search; it counts one extra piece of work until they have been added.</param>
+        public RuleState(string[] roots, CleanupFilter filter, bool discovering)
+        {
+            Filter = filter;
+            foreach (var root in roots) slots.Add(new Slot(root));
+            Pending = roots.Length + (discovering ? 1 : 0);
+        }
+
+        public int RootCount { get { lock (gate) return slots.Count; } }
+        public string RootAt(int slot) { lock (gate) return slots[slot].Path; }
+        public string[] Roots { get { lock (gate) return slots.Select(x => x.Path).ToArray(); } }
+
+        /// <summary>Adds roots found after the rule started, and returns the slot of the first. Each is counted as work still to do.</summary>
+        public int AddRoots(string[] added)
+        {
+            lock (gate)
+            {
+                var first = slots.Count;
+                foreach (var root in added) slots.Add(new Slot(root));
+                Interlocked.Add(ref Pending, added.Length);
+                return first;
+            }
+        }
 
         /// <summary>Adds a root's own files, or (with <paramref name="folder"/>) one of its top-level subfolders.</summary>
         public void Add(Tally tally, int slot, string? folder = null)
@@ -108,12 +225,17 @@ public sealed class CleanupScanner(CleanupContext context)
             Interlocked.Add(ref Bytes, tally.Bytes);
             Interlocked.Add(ref Files, tally.Files);
             Interlocked.Add(ref Unreadable, tally.Errors);
-            slots[slot].Add(tally.Bytes, tally.Files, folder);
+            Slot target; lock (gate) target = slots[slot];
+            target.Add(tally.Bytes, tally.Files, folder);
         }
         public bool Complete() => Interlocked.Decrement(ref Pending) == 0;
 
         /// <summary>Non-empty roots with their non-empty subfolders, largest first. Taken from the tallies already made, so it costs no disk access.</summary>
-        public IReadOnlyList<CleanupLocation> Locations() => slots.Select(x => x.ToLocation()).Where(x => x.Bytes > 0 || x.Files > 0).OrderByDescending(x => x.Bytes).ToArray();
+        public IReadOnlyList<CleanupLocation> Locations()
+        {
+            Slot[] copy; lock (gate) copy = slots.ToArray();
+            return copy.Select(x => x.ToLocation()).Where(x => x.Bytes > 0 || x.Files > 0).OrderByDescending(x => x.Bytes).ToArray();
+        }
     }
 
     private sealed class Slot(string path)
@@ -121,6 +243,8 @@ public sealed class CleanupScanner(CleanupContext context)
         private readonly List<CleanupLocation> children = [];
         private long bytes;
         private int files;
+
+        public string Path { get; } = path;
 
         public void Add(long addedBytes, int addedFiles, string? folder)
         {
@@ -133,14 +257,12 @@ public sealed class CleanupScanner(CleanupContext context)
 
         public CleanupLocation ToLocation()
         {
-            lock (children) return new CleanupLocation(path, bytes, files, children.Count == 0 ? null : children.OrderByDescending(x => x.Bytes).ToArray());
+            lock (children) return new CleanupLocation(Path, bytes, files, children.Count == 0 ? null : children.OrderByDescending(x => x.Bytes).ToArray());
         }
     }
 
-    private sealed record Piece(int Rule, RuleState State, int Slot, string Folder, CleanupFilter Filter);
-
     /// <summary>Adds up the matching files of one folder. Names, sizes and times come from the directory listing itself, so there is no extra lookup per file and nothing is allocated per entry.</summary>
-    private sealed class Tally(string folder, CleanupFilter filter, bool recurse, List<string>? subfolders, CancellationToken token, bool background)
+    private sealed class Tally(string folder, CleanupFilter filter, bool recurse, List<string>? subfolders, CancellationToken token)
         : FileSystemEnumerator<byte>(folder, CleanupFilter.Options(recurse))
     {
         private int seen;
@@ -148,9 +270,9 @@ public sealed class CleanupScanner(CleanupContext context)
         public int Files;
         public int Errors;
 
+        /// <summary>Runs on a worker that has already switched to background mode when the load asks for it.</summary>
         public void Run()
         {
-            using var scope = CleanupIo.Background.Begin(background);
             try { while (MoveNext()) { } }
             finally { Dispose(); }
         }

@@ -160,6 +160,35 @@ public sealed class SystemCleanTests : IDisposable
     }
 
     [Fact]
+    public async Task APendingUpdateDismErrorIsExplainedInPlainLanguage()
+    {
+        tools.ExitCode = unchecked((int)0x800F0806); // -2146498554 (CBS_E_PENDING)
+        var report = await new SystemCleanJob(Context(), tools).RunAsync([Rule("component-store", CleanupAction.ComponentStore)], ["component-store"]);
+        Assert.Equal(1, report.Result.Failed);
+        Assert.Contains(report.Notes, x => x.Contains("pending update") && x.Contains("0x800F0806"));
+    }
+
+    [Fact]
+    public async Task HResultRebootRequiredFromDismCountsAsSuccessWithRestartNote()
+    {
+        tools.ExitCode = unchecked((int)0x80070BC2);
+        tools.FreeAfter = 3_000;
+        var report = await new SystemCleanJob(Context(), tools).RunAsync([Rule("component-store", CleanupAction.ComponentStore)], ["component-store"]);
+        Assert.Equal(0, report.Result.Failed);
+        Assert.Equal(2_000, report.Result.FreedBytes);
+        Assert.Contains(report.Notes, x => x.Contains("needs a restart"));
+    }
+
+    [Fact]
+    public async Task AnUnknownNegativeDismErrorIsFormattedAsHex()
+    {
+        tools.ExitCode = unchecked((int)0x800F0999);
+        var report = await new SystemCleanJob(Context(), tools).RunAsync([Rule("component-store", CleanupAction.ComponentStore)], ["component-store"]);
+        Assert.Equal(1, report.Result.Failed);
+        Assert.Contains(report.Notes, x => x.Contains("0x800F0999") && !x.Contains("-2146498"));
+    }
+
+    [Fact]
     public async Task PreviousWindowsUsesTheDiskCleanupHandlerAndAlwaysSwitchesItBackOff()
     {
         var old = Make("Windows.old/Windows/x.dll", 900);

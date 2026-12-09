@@ -160,12 +160,26 @@ internal readonly record struct CleanupLoad(int Workers, bool Background)
         return new(Math.Max(1, Math.Min(context.Parallelism, workers)), lowEnd);
     }
 
-    /// <summary>Reading directories tolerates more parallelism on an SSD, but on a spinning disk it only adds seeking.</summary>
+    /// <summary>
+    /// Reading directories tolerates more parallelism on an SSD, but on a spinning disk it only adds seeking: two walkers at most there. On a capable machine
+    /// with an SSD, more than a handful of walkers only fights over NTFS locks and memory, so the count follows the cores (2 to 8).
+    /// </summary>
     public static CleanupLoad ForScan(CleanupContext context, IEnumerable<string> paths)
     {
         if (!context.LowImpact) return new(context.Parallelism, false);
-        var lowEnd = IsLowEnd(Worst(paths));
-        return new(Math.Max(1, lowEnd ? Math.Min(context.Parallelism, 3) : context.Parallelism), lowEnd);
+        var kind = Worst(paths);
+        var lowEnd = IsLowEnd(kind);
+        var workers = kind == StorageKind.Rotational ? 2 : lowEnd ? 3 : Math.Clamp(Environment.ProcessorCount, 2, 8);
+        return new(Math.Max(1, Math.Min(context.Parallelism, workers)), lowEnd);
+    }
+
+    /// <summary>The scan budget known before any folder is listed, from the drives of the system, the profile and AppData (where nearly everything cleanable lives).</summary>
+    public static CleanupLoad ForContext(CleanupContext context)
+    {
+        var paths = new List<string>(3);
+        foreach (var name in new[] { "SYSTEMDRIVE", "USERPROFILE", "LOCALAPPDATA" })
+            if (context.Variable(name) is { Length: > 0 } value) paths.Add(value);
+        return ForScan(context, paths);
     }
 
     private static StorageKind Worst(IEnumerable<string> paths)

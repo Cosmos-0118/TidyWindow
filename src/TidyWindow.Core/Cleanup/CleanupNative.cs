@@ -72,12 +72,58 @@ internal static class CleanupNative
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    private const uint SnapProcess = 0x2;
+    private static readonly IntPtr InvalidHandle = new(-1);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry
+    {
+        public uint Size, Usage, ProcessId;
+        public UIntPtr DefaultHeapId;
+        public uint ModuleId, Threads, ParentProcessId;
+        public int PriorityClass;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ExeFile;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32FirstW(IntPtr snapshot, ref ProcessEntry entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32NextW(IntPtr snapshot, ref ProcessEntry entry);
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>Names of the running processes, without ".exe", as <see cref="Process.ProcessName"/> spells them. One snapshot call, no process objects or handles.</summary>
     public static IReadOnlySet<string> RunningProcesses()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (OperatingSystem.IsWindows())
+        {
+            var snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
+            if (snapshot != InvalidHandle && snapshot != IntPtr.Zero)
+            {
+                try
+                {
+                    var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>(), ExeFile = "" };
+                    for (var more = Process32FirstW(snapshot, ref entry); more; more = Process32NextW(snapshot, ref entry))
+                        names.Add(ProcessName(entry.ExeFile));
+                    if (names.Count > 0) return names;
+                }
+                finally { CloseHandle(snapshot); }
+            }
+        }
         foreach (var process in Process.GetProcesses()) { names.Add(process.ProcessName); process.Dispose(); }
         return names;
     }
+
+    /// <summary>The image name as <see cref="Process.ProcessName"/> reports it: the ".exe" suffix is dropped.</summary>
+    internal static string ProcessName(string imageName) =>
+        imageName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? imageName[..^4] : imageName;
 
     public static (long Bytes, long Items) QueryRecycleBin()
     {

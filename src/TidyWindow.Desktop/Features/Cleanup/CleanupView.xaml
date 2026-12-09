@@ -3,24 +3,52 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
  HorizontalContentAlignment="Stretch">
- <UserControl.Resources>
-  <ResourceDictionary>
-   <!-- The status banner is drawn once; each tone puts it on its own tinted card and sets the Foreground that the icon and text inherit. -->
-   <DataTemplate x:Key="StatusContent">
-    <Grid ColumnSpacing="12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="{Binding StatusGlyph}" FontSize="16" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="2" Text="{Binding SummaryText}" Visibility="{Binding SummaryVisibility}" FontSize="12" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" />
-    </Grid>
-   </DataTemplate>
-  </ResourceDictionary>
- </UserControl.Resources>
  <Grid RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
   <local:PageHeader Title="Cleanup" InfoSummary="Clear caches and temporary files." InfoNote="Cleaned files are held for 14 days so you can undo a clean afterwards.">
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+     <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green after a clean that worked, amber when it needs a look. Click it for the details. -->
+     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Cleanup status" ToolTipService.ToolTip="{Binding StatusTitle}">
+      <Grid Width="16" Height="16">
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+      </Grid>
+      <Button.Flyout>
+       <Flyout x:Name="StatusFlyout" Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening">
+        <StackPanel x:Name="StatusPanel" MinWidth="300" MaxWidth="380" Spacing="12">
+         <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
+           <Grid Width="16" Height="16">
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+           </Grid>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+           <TextBlock Text="{Binding StatusTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Text="{Binding Status}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+          </StackPanel>
+         </Grid>
+         <Grid ColumnSpacing="8" Visibility="{Binding SummaryVisibility}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatFound}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="Found" Style="{StaticResource Muted}" /></StackPanel></Border>
+          <Border Grid.Column="1" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatSelected}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="Selected" Style="{StaticResource Muted}" /></StackPanel></Border>
+          <Border Grid.Column="2" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatFree}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="To free" Style="{StaticResource Muted}" /></StackPanel></Border>
+         </Grid>
+         <TextBlock Text="Items marked Review or Needs admin are not selected until you tick them." Style="{StaticResource Muted}" Visibility="{Binding SummaryVisibility}" />
+         <StackPanel Spacing="6" Visibility="{Binding LastCleanVisibility}">
+          <Border Height="1" Background="{ThemeResource LineBrush}" />
+          <TextBlock Text="Last clean" Style="{StaticResource GroupLabel}" />
+          <TextBlock Text="{Binding LastCleanTitle}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
+          <TextBlock Text="{Binding LastCleanDetail}" Style="{StaticResource Muted}" IsTextSelectionEnabled="True" />
+         </StackPanel>
+        </StackPanel>
+       </Flyout>
+      </Button.Flyout>
+     </Button>
      <Button Click="EstimateClick" IsEnabled="{Binding CanEstimate}" Padding="12,7" ToolTipService.ToolTip="Ask Windows how much its update files could free. It can take a few minutes, and you can keep working meanwhile.">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8EF;" FontSize="12" /><TextBlock Text="{Binding EstimateLabel}" FontSize="12" /></StackPanel>
      </Button>
@@ -34,16 +62,6 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
   <StackPanel Grid.Row="1" Spacing="10">
-   <!-- Blue while it works or is ready, green after a clean that worked, amber when it was stopped or nothing is ticked. -->
-   <Border Visibility="{Binding StatusInfoVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
-    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource InfoBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
-   </Border>
-   <Border Visibility="{Binding StatusGoodVisibility}" Background="{ThemeResource GoodSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
-    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource GoodBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
-   </Border>
-   <Border Visibility="{Binding StatusWarnVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
-    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusContent}" Foreground="{ThemeResource WarnBrush}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
-   </Border>
    <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
     <Grid ColumnSpacing="12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
