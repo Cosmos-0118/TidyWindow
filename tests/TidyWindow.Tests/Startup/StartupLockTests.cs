@@ -1100,6 +1100,231 @@ public sealed class StartupLockHostTests
     }
 }
 
+/// <summary>
+/// The service wired straight to a real, not yet opened <see cref="StartupSession"/> (a real pipe and the real host loop): the first Windows-wide change has to open the helper itself.
+/// </summary>
+public sealed class StartupLockSessionTests
+{
+    private const string Guard = @"C:\Program Files\TidyWindow\CleanHost\TidyWindow.Guard.exe";
+    private const string Id = "run|machine|Run|WideRun";
+    private readonly LockClock clock = new();
+    private readonly MemoryLockStore mine = new(), wide = new();
+    private readonly FakeScheduler scheduler = new();
+    private readonly FakeSignal signal = new();
+    private readonly List<Task> helpers = [];
+    private int launches, unlocks;
+
+    private sealed class Flaky(IStartupLockChanger inner, int failures, Action broken) : IStartupLockChanger
+    {
+        public int Calls;
+        public StartupOutcome Change(StartupLockRequest request)
+        {
+            if (++Calls <= failures) { broken(); throw new IOException("The administrator helper stopped. Try again."); }
+            return inner.Change(request);
+        }
+    }
+
+    private static FakeStartupPc Pc(bool off = true)
+    {
+        var pc = new FakeStartupPc();
+        pc.Add(Guard); pc.Add(@"C:\Apps\a.exe");
+        pc.Runs.Add(new(StartupScope.Machine, false, "WideRun", @"C:\Apps\a.exe"));
+        if (off) pc.ApprovedState["Machine|Run|WideRun"] = StartupApproved.Make(false, DateTimeOffset.UnixEpoch);
+        return pc;
+    }
+
+    private static StartupEntry Entry(FakeStartupPc pc) => StartupScan.Find(pc, Id)!;
+
+    private static StartupLockRule Seeded() => new(Id, "WideRun", StartupKind.RunKey, StartupScope.Machine, "Run", "WideRun", "", false, false, DateTimeOffset.UnixEpoch);
+
+    /// <summary>A helper started on demand over a real pipe. The first one leaves after <paramref name="firstIdle"/> if it is given.</summary>
+    private StartupSession Session(FakeStartupPc pc, ProtectedStore? vault = null, TimeSpan? firstIdle = null) => new(pipe =>
+    {
+        var idle = launches++ == 0 && firstIdle is { } short1 ? short1 : TimeSpan.FromSeconds(20);
+        var run = StartupHost.RunAsync([StartupHost.Command, pipe], new LocalStartupChanger(pc, pc), () => true, idle,
+            new LocalStartupLockChanger(pc, pc, wide, vault, scheduler, Guard, _ => null, clock.Read));
+        lock (helpers) helpers.Add(run);
+        return run;
+    });
+
+    private StartupLockService Locks(FakeStartupPc pc, IStartupLockChanger machine, StartupSession session) =>
+        new(pc, pc, mine, wide, machine, () => { unlocks++; return session.OpenAsync(); }, scheduler, signal, Guard, _ => null, clock.Read);
+
+    [Fact]
+    public async Task KeepingOffOpensTheHelperOnDemandAndLaterChangesReuseIt()
+    {
+        var pc = Pc();
+        using var session = Session(pc);
+        var locks = Locks(pc, session, session);
+        Assert.False(session.IsOpen);
+
+        var outcome = await locks.KeepOffAsync(Entry(pc));
+
+        Assert.True(outcome.Ok);
+        Assert.Equal((1, 1), (launches, unlocks));
+        Assert.True(session.IsOpen);
+        Assert.False(Assert.Single(wide.Rules()).UserShadowMachine);
+        Assert.Contains("ensure-machine boot", scheduler.Calls);
+
+        // Open already: asked again, but no second helper and no second permission prompt.
+        Assert.True((await locks.ResumeAsync(Id)).Ok);
+        Assert.True((await locks.ClearAsync(Id)).Ok);
+        Assert.Empty(wide.Rules());
+        Assert.Equal((1, 3), (launches, unlocks));
+    }
+
+    [Fact]
+    public async Task KeepingARemovedItemOffOpensTheHelperOnDemand()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tw-lock-vault-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var pc = Pc(off: false);
+            var vault = new ProtectedStore("startup", root, enforce: false);
+            var copy = new StartupVault(StartupKind.RunKey, StartupScope.Machine, "Run", "WideRun", @"C:\Apps\a.exe");
+            vault.Save(Id, copy);
+            pc.Runs.Clear();   // taken out earlier
+            using var session = Session(pc, vault);
+            var locks = Locks(pc, session, session);
+            var change = new StartupChange(Id, "WideRun", StartupKind.RunKey, StartupScope.Machine, DateTimeOffset.UnixEpoch, Removed: true, Vault: copy);
+
+            var outcome = await locks.KeepRemovedAsync(change);
+
+            Assert.True(outcome.Ok);
+            Assert.Equal((1, 1), (launches, unlocks));
+            Assert.True(Assert.Single(wide.Rules()).KeepRemoved);
+            Assert.Contains("approved Machine Run WideRun False", pc.Writes);
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public async Task ReleasingAWindowsWideRuleOpensTheHelperOnDemand()
+    {
+        var pc = Pc();
+        wide.Save(Seeded());
+        using var session = Session(pc);
+        var locks = Locks(pc, session, session);
+
+        var outcome = await locks.ClearAsync(Id);
+
+        Assert.True(outcome.Ok);
+        Assert.Equal((1, 1), (launches, unlocks));
+        Assert.Empty(wide.Rules());
+        Assert.Contains("remove-machine", scheduler.Calls);
+    }
+
+    [Fact]
+    public async Task ResumingAWindowsWideRuleOpensTheHelperOnDemand()
+    {
+        var pc = Pc();
+        wide.Save(Seeded());
+        wide.SaveStatuses([new(Id, StartupLockState.Conflict, 5, Note: "paused", Recent: [DateTimeOffset.UnixEpoch], Backoff: 2)]);
+        using var session = Session(pc);
+        var locks = Locks(pc, session, session);
+
+        var outcome = await locks.ResumeAsync(Id);
+
+        Assert.True(outcome.Ok);
+        Assert.Equal((1, 1), (launches, unlocks));
+        Assert.Single(wide.Rules());
+        Assert.Equal(StartupLockState.Active, wide.Kept[Id].State);
+    }
+
+    [Fact]
+    public async Task AHelperThatLeftAfterBeingIdleIsStartedAgainAndTheChangeStillGoesThrough()
+    {
+        var pc = Pc();
+        using var session = Session(pc, firstIdle: TimeSpan.FromMilliseconds(300));
+        var locks = Locks(pc, session, session);
+        Assert.True((await locks.KeepOffAsync(Entry(pc))).Ok);
+        Task first; lock (helpers) first = helpers[0];
+        await first.WaitAsync(TimeSpan.FromSeconds(10));   // the first helper has gone, as it does after its idle minutes
+        Assert.Equal(1, launches);
+
+        var outcome = await locks.ClearAsync(Id);
+
+        Assert.True(outcome.Ok);
+        Assert.Empty(wide.Rules());
+        Assert.Equal(2, launches);
+    }
+
+    [Fact]
+    public async Task AHelperThatStopsOnTheFirstSendIsAskedForAgainOnceAndThenSucceeds()
+    {
+        var pc = Pc();
+        using var session = Session(pc);
+        var flaky = new Flaky(session, failures: 1, session.Close);
+        var locks = Locks(pc, flaky, session);
+
+        var outcome = await locks.KeepOffAsync(Entry(pc));
+
+        Assert.True(outcome.Ok);
+        Assert.Equal(2, flaky.Calls);
+        Assert.Equal((2, 2), (launches, unlocks));
+        Assert.Single(wide.Rules());
+    }
+
+    [Fact]
+    public async Task AHelperThatStopsAgainOnTheRetryIsReportedAndLeavesNoRule()
+    {
+        var pc = Pc();
+        using var session = Session(pc);
+        var locks = Locks(pc, new Flaky(session, failures: 2, session.Close), session);
+
+        await Assert.ThrowsAsync<IOException>(() => locks.KeepOffAsync(Entry(pc)));
+
+        Assert.Equal(2, unlocks);
+        Assert.Empty(wide.Rules());
+        Assert.DoesNotContain(scheduler.Calls, x => x.StartsWith("ensure"));
+    }
+
+    [Fact]
+    public async Task ADeclinedPermissionPromptStopsCleanlyAndLeavesNoRuleBehind()
+    {
+        var pc = Pc();
+        using var session = new StartupSession(_ => throw new OperationCanceledException("declined"));
+        var locks = Locks(pc, session, session);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => locks.KeepOffAsync(Entry(pc)));
+        Assert.Equal(1, unlocks);
+        Assert.False(session.IsOpen);
+        Assert.Empty(wide.Rules()); Assert.Empty(mine.Rules()); Assert.Empty(scheduler.Calls);
+
+        // A rule that exists stays exactly as it was when the person says no to ending it.
+        wide.Save(Seeded());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => locks.ClearAsync(Id));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => locks.ResumeAsync(Id));
+        Assert.Single(wide.Rules());
+        Assert.Empty(scheduler.Calls);
+    }
+
+    [Fact]
+    public async Task TurningAKeptOffWindowsWideItemBackOnEndsItsRuleAndEnablesItInOneHelperLaunch()
+    {
+        var pc = Pc();
+        wide.Save(Seeded());
+        var folder = Path.Combine(Path.GetTempPath(), "tw-lock-hist-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = Session(pc);
+            var locks = Locks(pc, session, session);
+            var service = new StartupService(new LocalStartupChanger(pc, pc, isAdministrator: () => false), session, () => session.OpenAsync(), new(folder), locks: locks);
+            Assert.False(session.IsOpen);
+            Assert.False(Entry(pc).Enabled);
+
+            var outcome = await service.SetAsync(Entry(pc), true);
+
+            Assert.True(outcome.Ok);
+            Assert.Empty(wide.Rules());                  // the rule is gone, so the watcher cannot turn it straight back off
+            Assert.Contains("remove-machine", scheduler.Calls);
+            Assert.True(Entry(pc).Enabled);
+            Assert.Equal(1, launches);                   // one permission prompt for both
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+}
+
 [SupportedOSPlatform("windows")]
 public sealed class StartupWriterRegistryTests : IDisposable
 {

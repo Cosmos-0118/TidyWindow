@@ -622,10 +622,10 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
     }
 
-    private void Failed(string name, Exception ex)
+    private void Failed(string name, Exception ex, string action = "kept off")
     {
-        toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be kept off", ToastCenter.Flat(ex.Message));
-        log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be kept off", Detail(ex));
+        toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be {action}", ToastCenter.Flat(ex.Message));
+        log.Write(ActivityLevel.Error, ActivityArea.App, $"Startup item could not be {action}", Detail(ex));
     }
 
     /// <summary>Stops keeping an item off. It stays as it is now (off or removed); the person can turn it back on whenever they like.</summary>
@@ -642,7 +642,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             else toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be released", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
         }
         catch (OperationCanceledException) { Declined(); }
-        catch (Exception ex) { Failed(name, ex); }
+        catch (Exception ex) { Failed(name, ex, "released"); }
         finally { working = false; Notify(); await RefreshLocksAsync(); }
         return done;
     }
@@ -692,7 +692,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Keep off resumed" : "Keep off could not be resumed", $"{name}: {outcome.Error}".TrimEnd(' ', ':'));
         }
         catch (OperationCanceledException) { Declined(); }
-        catch (Exception ex) { Failed(name, ex); }
+        catch (Exception ex) { Failed(name, ex, "resumed"); }
         finally { if (row is not null) row.Busy = false; working = false; Notify(); await RefreshLocksAsync(); }
         return done;
     }
