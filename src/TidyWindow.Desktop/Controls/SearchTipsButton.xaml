@@ -1,0 +1,15 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.SearchTipsButton"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ IsTabStop="False" VerticalAlignment="Center">
+ <!-- The (?) beside a search box. Its rows come from code (SearchTipsButton.cs) so every search shares one layout: a title, a line of intro, then small groups
+      of "what to type / what it does" with the examples lined up in one column. -->
+ <Button x:Name="TipsButton" Padding="10,7" Background="Transparent" AutomationProperties.Name="Search tips" ToolTipService.ToolTip="Search tips">
+  <FontIcon Glyph="&#xE897;" FontSize="14" />
+  <Button.Flyout>
+   <Flyout x:Name="TipsFlyout" Placement="BottomEdgeAlignedRight" Opening="FlyoutOpening">
+    <StackPanel x:Name="Body" Spacing="14" MaxWidth="460" />
+   </Flyout>
+  </Button.Flyout>
+ </Button>
+</UserControl>

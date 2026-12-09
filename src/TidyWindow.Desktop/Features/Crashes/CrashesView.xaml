@@ -214,19 +214,7 @@
    <Grid ColumnSpacing="10">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="560" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <TextBox x:Name="SearchBox" PlaceholderText="Search: an app, an error, or app:chrome kind:hang since:7d" MaxLength="200" TextChanged="QueryChanged" AutomationProperties.Name="Search crashes" VerticalAlignment="Center" />
-    <Button Grid.Column="1" Padding="9,7" VerticalAlignment="Center" AutomationProperties.Name="Search help" ToolTipService.ToolTip="How to search">
-     <FontIcon Glyph="&#xE897;" FontSize="12" />
-     <Button.Flyout>
-      <Flyout>
-       <StackPanel Spacing="6" MaxWidth="380">
-        <TextBlock Text="Searching" Style="{StaticResource SectionTitle}" FontSize="14" />
-        <TextBlock Text="Type any words: each one must appear somewhere in the event. Small typos are forgiven." Style="{StaticResource Muted}" FontSize="12" />
-        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" Text="chrome freeze&#x0A;&quot;access violation&quot;&#x0A;-edge            leave out edge&#x0A;app:chrome         module:nvlddmkm&#x0A;code:c0000005      version:130&#x0A;kind:hang         kind:crash   kind:bsod&#x0A;kind:windows       kind:service&#x0A;source:&quot;Application Error&quot;&#x0A;since:7d  since:yesterday  since:2026-10-01&#x0A;before:2d" />
-        <TextBlock Text="Several values for one field (app:chrome app:edge) mean either. Plain words like freeze, bsod or driver find matching kinds." Style="{StaticResource Muted}" FontSize="12" />
-       </StackPanel>
-      </Flyout>
-     </Button.Flyout>
-    </Button>
+    <local:SearchTipsButton Grid.Column="1" Guide="Crashes" />
     <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
       <RadioButton GroupName="CrashRange" Tag="Day" Checked="RangeChecked" Content="24 h" Style="{StaticResource SegmentStyle}" />

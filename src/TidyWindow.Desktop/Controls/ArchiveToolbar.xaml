@@ -13,30 +13,7 @@
    <ComboBox Grid.Column="1" ItemsSource="{Binding WhenOptions}" SelectedIndex="{Binding WhenIndex, Mode=TwoWay}" MinWidth="130" AutomationProperties.Name="Filter by date" ToolTipService.ToolTip="Only show things from this long ago" />
    <ComboBox Grid.Column="2" ItemsSource="{Binding TypeOptions}" SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" MinWidth="130" AutomationProperties.Name="Filter by type" ToolTipService.ToolTip="Only show this kind of thing" />
    <ComboBox Grid.Column="3" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex, Mode=TwoWay}" MinWidth="140" AutomationProperties.Name="Sort" ToolTipService.ToolTip="How the list is ordered. Newest and oldest are grouped by day, week and month." />
-   <Button Grid.Column="4" Padding="10,7" Background="Transparent" AutomationProperties.Name="Search tips" ToolTipService.ToolTip="Search tips">
-    <FontIcon Glyph="&#xE897;" FontSize="14" />
-    <Button.Flyout>
-     <Flyout Placement="BottomEdgeAlignedRight">
-      <StackPanel Spacing="10" MaxWidth="440">
-       <TextBlock Text="Search tips" Style="{StaticResource ItemTitle}" />
-       <TextBlock Style="{StaticResource Muted}" Text="Type words to find them anywhere: in the repair's name, what it changed, the path, the date or the kind. Every word has to match." />
-       <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
-        <Run Text="cmake rust" /><Run Text="          both words" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="&quot;start menu&quot;" /><Run Text="      exact phrase" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="-python" /><Run Text="             leave out" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="kind:folder|shortcut" /><Run Text=" either kind" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="date:today" /><Run Text="          or yesterday, week," Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="                    month, 2026-10-25, 2026-10" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="after:2026-10-01" /><Run Text="   before:2026-11-01" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="size:&gt;100mb" /><Run Text="         also &lt; &gt;= &lt;= =" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="path:programdata" /><Run Text="    where it was" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="repair:leftovers" /><Run Text="    which repair" Foreground="{ThemeResource MutedBrush}" /><LineBreak />
-        <Run Text="admin:yes" /><Run Text="           needed administrator" Foreground="{ThemeResource MutedBrush}" />
-       </TextBlock>
-      </StackPanel>
-     </Flyout>
-    </Button.Flyout>
-   </Button>
+  <local:SearchTipsButton Grid.Column="4" Guide="Repairs" />
   </Grid>
 
   <!-- How the search was read, so a result is never a mystery. -->
