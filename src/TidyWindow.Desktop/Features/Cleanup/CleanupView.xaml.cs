@@ -19,6 +19,9 @@ public sealed partial class CleanupView : UserControl
         if (model.CanStop) model.Stop(); else await model.ScanAsync();
     }
     private async void EstimateClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.EstimateAsync(); }
+
+    // The popup sits outside the page's tree, so it is handed the page's data context each time it opens.
+    private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private async void UndoClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.UndoAsync(); }
 
     private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is CleanupRow row) row.ToggleDetails(); }
