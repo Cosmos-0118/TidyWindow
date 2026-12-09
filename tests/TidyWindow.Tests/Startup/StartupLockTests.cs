@@ -644,6 +644,17 @@ public sealed class StartupLockTextTests
     }
 
     [Fact]
+    public void TheTooltipExplainsKeepOffAndKeepsTheCount()
+    {
+        const string why = "If this switches itself back on, TidyWindow switches it off again.";
+        Assert.Equal(why, StartupLockText.Tip(null));
+        Assert.Equal(why, StartupLockText.Tip(new("x")));
+        Assert.Equal("Kept off · stopped it once. " + why, StartupLockText.Tip(new("x", BlockedCount: 1)));
+        Assert.Equal("Kept off · stopped it 3 times. " + why, StartupLockText.Tip(new("x", BlockedCount: 3)));
+        Assert.Equal("Kept off, resting briefly. " + why, StartupLockText.Tip(new("x", StartupLockState.CoolingDown)));
+    }
+
+    [Fact]
     public void ThePausedWarningNamesTheAppCountsAndSaysWhatToDo()
     {
         var recent = Enumerable.Range(0, 6).Select(i => DateTimeOffset.UnixEpoch.AddSeconds(i)).ToList();

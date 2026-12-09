@@ -100,7 +100,6 @@ public sealed class LogsViewModel : ObservableState, IDisposable
         Reload();
     }
 
-    public string Summary => Rows.Count == log.Count ? Plural(Rows.Count) : $"{Rows.Count} of {Plural(log.Count)}";
     public string StorageWarning => log.StorageError is { } error ? "Activity can’t be saved to disk, so it will be lost when TidyWindow closes. " + error : "";
     public Visibility StorageWarningVisibility => log.StorageError is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -127,7 +126,6 @@ public sealed class LogsViewModel : ObservableState, IDisposable
     /// <summary>Recolours every entry for a theme. Called again for a different theme of the same kind, which the old light/dark flag could not tell apart.</summary>
     internal void SetTheme(AppTheme value) { if (ReferenceEquals(theme, value)) return; theme = value; foreach (var row in Rows) row.SetTheme(value); }
 
-    private static string Plural(int count) => count == 1 ? "1 entry" : $"{count} entries";
     private void OnWritten(ActivityEntry entry) => post(() => Apply(entry));
     private void OnCleared() => post(Reload);
 
@@ -171,7 +169,7 @@ public sealed class LogsViewModel : ObservableState, IDisposable
 
     private void Refreshed()
     {
-        foreach (var name in new[] { nameof(Summary), nameof(StorageWarning), nameof(StorageWarningVisibility), nameof(EmptyVisibility), nameof(ListVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene) }) Changed(name);
+        foreach (var name in new[] { nameof(StorageWarning), nameof(StorageWarningVisibility), nameof(EmptyVisibility), nameof(ListVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene) }) Changed(name);
     }
 
     public void Dispose() { typing?.Cancel(); log.Written -= OnWritten; log.Cleared -= OnCleared; }

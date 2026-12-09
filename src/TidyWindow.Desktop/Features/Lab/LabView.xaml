@@ -283,26 +283,23 @@
     <StackPanel>
      <!-- Power plan -->
      <Grid Padding="20,16" ColumnSpacing="14">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xE7E8;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-       <StackPanel Orientation="Horizontal" Spacing="10">
-        <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding PowerText}">
-         <TextBlock Text="Power plan" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-         <FontIcon Style="{StaticResource InfoGlyph}" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding PowerName}">
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerFastVisibility}" Fill="{ThemeResource GoodBrush}" />
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding PowerNormalVisibility}" Fill="{ThemeResource MutedBrush}" />
-         <TextBlock Text="{Binding PowerName}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        </StackPanel>
+       <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding PowerText}">
+        <TextBlock Text="Power plan" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+        <FontIcon Style="{StaticResource InfoGlyph}" />
        </StackPanel>
        <StackPanel Orientation="Horizontal" Spacing="10">
         <TextBlock Text="{Binding PowerSub}" Style="{StaticResource RowSub}" />
         <StackPanel Visibility="{Binding PowerWarningVisibility}" Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE83F;" FontSize="11" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding PowerWarning}" FontSize="12" Foreground="{ThemeResource WarnBrush}" /></StackPanel>
        </StackPanel>
       </StackPanel>
-      <Button Grid.Column="2" Click="PowerClick" IsEnabled="{Binding PowerCanClick}" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Change the power plan">
+      <Grid Grid.Column="2" Width="18" VerticalAlignment="Center" Background="Transparent" ToolTipService.ToolTip="{Binding PowerName}" AutomationProperties.Name="{Binding PowerName}">
+       <local:StateMark HorizontalAlignment="Center" Glyph="Bolt" Tone="Good" Visibility="{Binding PowerFastVisibility}" />
+       <local:StateMark HorizontalAlignment="Center" Glyph="Bolt" Tone="Muted" Visibility="{Binding PowerNormalVisibility}" />
+      </Grid>
+      <Button Grid.Column="3" Click="PowerClick" IsEnabled="{Binding PowerCanClick}" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Change the power plan">
        <TextBlock Text="{Binding PowerButton}" FontSize="12" HorizontalAlignment="Center" />
       </Button>
      </Grid>
@@ -311,23 +308,21 @@
 
      <!-- Memory integrity: shown here because it matters for speed, changed in Tune where it can be undone -->
      <Grid Padding="20,16" ColumnSpacing="14">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <Border Style="{StaticResource IconTile}"><FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-       <StackPanel Orientation="Horizontal" Spacing="10">
-        <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding MemoryIntegrityText}">
-         <TextBlock Text="Memory integrity" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-         <FontIcon Style="{StaticResource InfoGlyph}" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" AutomationProperties.Name="{Binding MemoryIntegrityState}">
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOnVisibility}" Fill="{ThemeResource GoodBrush}" />
-         <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding MemoryOffVisibility}" Fill="{ThemeResource WarnBrush}" />
-         <TextBlock Text="{Binding MemoryIntegrityState}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        </StackPanel>
+       <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTipService.ToolTip="{Binding MemoryIntegrityText}">
+        <TextBlock Text="Memory integrity" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+        <FontIcon Style="{StaticResource InfoGlyph}" />
        </StackPanel>
        <TextBlock Text="{Binding MemorySub}" Style="{StaticResource RowSub}" />
       </StackPanel>
-      <Button Grid.Column="2" Click="TuneClick" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Open Tune to change memory integrity">
+      <Grid Grid.Column="2" Width="18" VerticalAlignment="Center" Background="Transparent" ToolTipService.ToolTip="{Binding MemoryIntegrityState}" AutomationProperties.Name="{Binding MemoryIntegrityState}">
+       <local:StateMark HorizontalAlignment="Center" Glyph="ShieldCheck" Tone="Good" Visibility="{Binding MemoryOnVisibility}" />
+       <local:StateMark HorizontalAlignment="Center" Glyph="ShieldWarn" Tone="Warn" Visibility="{Binding MemoryOffVisibility}" />
+       <local:StateMark HorizontalAlignment="Center" Glyph="ShieldWarn" Tone="Muted" Visibility="{Binding MemoryUnknownVisibility}" />
+      </Grid>
+      <Button Grid.Column="3" Click="TuneClick" Padding="14,7" MinWidth="180" VerticalAlignment="Center" AutomationProperties.Name="Open Tune to change memory integrity">
        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><TextBlock Text="Open in Tune" FontSize="12" /><FontIcon Glyph="&#xE8A7;" FontSize="11" /></StackPanel>
       </Button>
      </Grid>

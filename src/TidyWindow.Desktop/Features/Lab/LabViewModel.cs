@@ -338,7 +338,8 @@ public sealed class LabViewModel : ObservableState, IDisposable
     };
     public string MemoryIntegrityState => memoryIntegrity;
     public Visibility MemoryOnVisibility => memoryIntegrity == "On" ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility MemoryOffVisibility => memoryIntegrity == "On" ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility MemoryOffVisibility => memoryIntegrity == "Off" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MemoryUnknownVisibility => memoryIntegrity is "On" or "Off" ? Visibility.Collapsed : Visibility.Visible;
 
     public void OpenTune() => openTune();
 
@@ -365,7 +366,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
             toasts.Show("lab-read", ToastKind.Warning, "The Lab could not read this PC", ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Lab could not read this PC", ex.ToString());
         }
-        foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState), nameof(Calm), nameof(CalmGlyph), nameof(CalmLabel) }) Changed(name);
+        foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(MemoryUnknownVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState), nameof(Calm), nameof(CalmGlyph), nameof(CalmLabel) }) Changed(name);
         AppsChanged();
         UpdateNudge();
     }
