@@ -23,10 +23,6 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <TextBlock Text="Turned back on after you turned it off." Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding KeptBadgeVisibility}" Margin="0,2,0,0" ToolTipService.ToolTip="If this switches itself back on, TidyWindow switches it off again.">
-         <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-         <TextBlock Text="{Binding KeptBadge}" FontSize="12" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-        </StackPanel>
         <!-- Shown when an app kept turning itself back on until TidyWindow stopped fighting it -->
         <StackPanel Visibility="{Binding PausedVisibility}" Spacing="6" Margin="0,4,0,0">
          <TextBlock Text="{Binding PausedText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
@@ -38,6 +34,7 @@
 
        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <local:RunningBolt Visibility="{Binding RunningVisibility}" />
+        <local:KeptOffMark Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
         <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: turning this off can affect a feature. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
         <Grid Visibility="{Binding MissingVisibility}" Background="Transparent" ToolTipService.ToolTip="File missing: the program this points to is no longer on this PC." AutomationProperties.Name="File missing"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="FileMissing" /></Viewbox></Grid>
         <Grid Visibility="{Binding ProtectedVisibility}" Background="Transparent" ToolTipService.ToolTip="Protected: shown so nothing is hidden, but never changed here." AutomationProperties.Name="Protected"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
@@ -211,10 +208,6 @@
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
            <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-           <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding KeptBadgeVisibility}" Margin="0,2,0,0">
-            <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding KeptBadge}" FontSize="12" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-           </StackPanel>
            <StackPanel Visibility="{Binding PausedVisibility}" Spacing="6" Margin="0,4,0,0">
             <TextBlock Text="{Binding PausedText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
             <Button Click="ResumeChangeClick" IsEnabled="{Binding CanResume}" Padding="10,5" FontSize="12" AutomationProperties.Name="{Binding ResumeName}" ToolTipService.ToolTip="Close the app or turn off its built-in auto-start setting before resuming, or it may trigger the pause again.">
@@ -223,6 +216,7 @@
            </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+           <local:KeptOffMark Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
            <Button Click="KeepOffChangeClick" IsEnabled="{Binding CanKeepOff}" Visibility="{Binding KeepOffVisibility}" Padding="12,6" AutomationProperties.Name="{Binding KeepOffName}" ToolTipService.ToolTip="{Binding KeepOffTip}">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="12" /><TextBlock Text="{Binding KeepOffText}" FontSize="12" /></StackPanel>
            </Button>

@@ -45,6 +45,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public bool CanStopKeeping => rule is not null && !busy && pageBusy?.Invoke() != true;
     public Visibility KeptBadgeVisibility => rule is not null && !Paused ? Visibility.Visible : Visibility.Collapsed;
     public string KeptBadge => StartupLockText.Badge(lockStatus);
+    public string KeptTip => StartupLockText.Tip(lockStatus);
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
     public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
     public bool CanResume => Paused && !busy && pageBusy?.Invoke() != true;
@@ -57,7 +58,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
         rule = ruleNow; lockStatus = ruleNow is null ? null : status;
         foreach (var name in new[]
         {
-            nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(StopKeepingVisibility), nameof(CanStopKeeping), nameof(KeptBadgeVisibility), nameof(KeptBadge),
+            nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(StopKeepingVisibility), nameof(CanStopKeeping), nameof(KeptBadgeVisibility), nameof(KeptBadge), nameof(KeptTip),
             nameof(PausedVisibility), nameof(PausedText), nameof(CanResume)
         }) Changed(name);
     }
@@ -220,6 +221,7 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public bool CanKeepOff => KeepOffVisibility == Visibility.Visible && pageBusy?.Invoke() != true;
     public Visibility KeptBadgeVisibility => rule is not null && !Paused ? Visibility.Visible : Visibility.Collapsed;
     public string KeptBadge => StartupLockText.Badge(lockStatus);
+    public string KeptTip => StartupLockText.Tip(lockStatus);
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
     public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
     public bool CanResume => Paused && pageBusy?.Invoke() != true;
@@ -231,7 +233,7 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public void SetLock(StartupLockRule? ruleNow, StartupLockStatus? status)
     {
         rule = ruleNow; lockStatus = ruleNow is null ? null : status;
-        foreach (var name in new[] { nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(KeptBadgeVisibility), nameof(KeptBadge), nameof(PausedVisibility), nameof(PausedText), nameof(CanResume) }) Changed(name);
+        foreach (var name in new[] { nameof(KeptOff), nameof(Paused), nameof(KeepOffVisibility), nameof(CanKeepOff), nameof(KeptBadgeVisibility), nameof(KeptBadge), nameof(KeptTip), nameof(PausedVisibility), nameof(PausedText), nameof(CanResume) }) Changed(name);
     }
 }
 
