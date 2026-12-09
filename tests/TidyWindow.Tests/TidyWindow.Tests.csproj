@@ -8,19 +8,19 @@
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/TidyWindow.Core/TidyWindow.Core.csproj" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/AdaptiveLayout.cs" Link="Desktop/AdaptiveLayout.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Controls/HeaderLayout.cs" Link="Desktop/HeaderLayout.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Shell/AppearanceSettings.cs" Link="Desktop/AppearanceSettings.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Controls/Page/HeaderLayout.cs" Link="Desktop/HeaderLayout.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/Appearance/AppearanceSettings.cs" Link="Desktop/AppearanceSettings.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeColor.cs" Link="Desktop/ThemeColor.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Theme/AppTheme.cs" Link="Desktop/AppTheme.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeCatalog.cs" Link="Desktop/ThemeCatalog.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeResourceMap.cs" Link="Desktop/ThemeResourceMap.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/BulkObservableCollection.cs" Link="Desktop/BulkObservableCollection.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Shell/ToastPolicy.cs" Link="Desktop/ToastPolicy.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastPolicy.cs" Link="Desktop/ToastPolicy.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/CloseNotice.cs" Link="Desktop/CloseNotice.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/ObservableState.cs" Link="Desktop/ObservableState.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/BrushCache.cs" Link="Desktop/BrushCache.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Shell/ToastItem.cs" Link="Desktop/ToastItem.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Shell/ToastCenter.cs" Link="Desktop/ToastCenter.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastItem.cs" Link="Desktop/ToastItem.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastCenter.cs" Link="Desktop/ToastCenter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Logs/LogsViewModel.cs" Link="Desktop/LogsViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/DownloadMeter.cs" Link="Desktop/DownloadMeter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Health/HealthIconPaths.cs" Link="Desktop/HealthIconPaths.cs" />
@@ -29,8 +29,8 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixPresentation.cs" Link="Desktop/FixPresentation.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixIconPaths.cs" Link="Desktop/FixIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupDetails.cs" Link="Desktop/CleanupDetails.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Controls/PixelScene.cs" Link="Desktop/PixelScene.cs" />
-    <Compile Include="../../src/TidyWindow.Desktop/Controls/EmptyScene.cs" Link="Desktop/EmptyScene.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/PixelScene.cs" Link="Desktop/PixelScene.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/EmptyScene.cs" Link="Desktop/EmptyScene.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Installed/InstalledViews.cs" Link="Desktop/InstalledViews.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Install/InstallPageViews.cs" Link="Desktop/InstallPageViews.cs" />
   </ItemGroup>
