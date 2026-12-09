@@ -124,6 +124,60 @@ public sealed class CorrelatedUpdateTests : IDisposable
 
     private static CommandResult FinishUpdate(ChromePc pc) { pc.Version = "143.0.7500.1"; return new(0, "", ""); }
 
+    private async Task<(ActionOutcome Outcome, string Detail, bool UpdaterRan, RecordedProgress Progress)> UpdateChromeAsync(ChromePc pc, Func<string, string, IOmahaBundle> open)
+    {
+        var programFiles = Path.Combine(folder, "pf86");
+        var updater = Path.Combine(programFiles, "Google", "Update", "GoogleUpdate.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(updater)!);
+        File.WriteAllText(updater, "x");
+        var ran = false;
+        var runner = new Wingeted(command => { if (command.FileName != updater) return null; ran = true; return FinishUpdate(pc); });
+        var native = new NativeUpdate(runner, new Host()) { ProgramFilesX86 = programFiles, ProtectedProblem = _ => null, IsOmaha4 = _ => false, ClientRegistered = (_, _, _) => true, OpenOmaha = open, OmahaPoll = TimeSpan.FromMilliseconds(1) };
+        var service = Service(runner, LocalWith(pc), new UpdateRecovery(new FakePc(), new Host(), runner, null, native) { Delay = (_, _) => Task.CompletedTask });
+        var progress = new RecordedProgress();
+        var result = await service.RunAsync(Ready(), await ChromeRowAsync(service), PackageAction.Update, progress: progress);
+        return (result.Outcome, result.Detail, ran, progress);
+    }
+
+    [Fact]
+    public async Task ChromeIsUpdatedThroughItsUpdaterInterfaceAndItsCommandLineIsNotRun()
+    {
+        var pc = new ChromePc();
+        var bundle = new FakeOmahaBundle(new(3), new(4, "143.0.7500.1"), new(14, "143.0.7500.1")) { OnInstall = () => pc.Version = "143.0.7500.1" };
+
+        var (outcome, detail, ran, progress) = await UpdateChromeAsync(pc, (_, _) => bundle);
+
+        Assert.Equal(ActionOutcome.Completed, outcome);
+        Assert.False(ran);
+        Assert.Equal(1, bundle.Installs);
+        Assert.Contains("through its COM interface", detail);
+        Assert.Contains(progress.Lines, x => x.Text == "Checking for updates…");
+    }
+
+    [Fact]
+    public async Task ChromesCommandLineRunsWhenTheUpdaterInterfaceIsNotAvailable()
+    {
+        var pc = new ChromePc();
+
+        var (outcome, detail, ran, _) = await UpdateChromeAsync(pc, (_, _) => throw new InvalidOperationException("REGDB_E_CLASSNOTREG"));
+
+        Assert.Equal(ActionOutcome.Completed, outcome);
+        Assert.True(ran);
+        Assert.Contains("COM interface was not available", detail);
+    }
+
+    [Fact]
+    public async Task AnUpdaterThatOffersNothingYetIsNotCalledASuccessfulUpdate()
+    {
+        var pc = new ChromePc();
+
+        var (outcome, detail, ran, _) = await UpdateChromeAsync(pc, (_, _) => new FakeOmahaBundle(new(3), new(16)));
+
+        Assert.Equal(ActionOutcome.Unverified, outcome);
+        Assert.False(ran);
+        Assert.Contains("no update is available", detail);
+    }
+
     [Fact]
     public async Task WhenWingetSaysNothingIsInstalledTheVerifiedPackageIsInstalledOverItAndTheTrailSaysSo()
     {

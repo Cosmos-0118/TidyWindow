@@ -38,7 +38,9 @@ public sealed class NativeUserUpdateTests : IDisposable
             // Only Program Files is a place the account cannot change; the profile is not.
             ProtectedProblem = path => path.StartsWith(@"C:\Program Files", StringComparison.OrdinalIgnoreCase) ? null : "it is in a folder this account can change.",
             SubFolders = subFolders ?? (parent => parent.Equals(Versions, StringComparison.OrdinalIgnoreCase) ? [Folder] : []),
-            IsLink = link ?? (_ => false), Verify = _ => signature ?? (InstallerSignature.Valid, "Roblox Corporation")
+            IsLink = link ?? (_ => false), Verify = _ => signature ?? (InstallerSignature.Valid, "Roblox Corporation"),
+            // The real GoogleUpdate.exe of the PC running the tests is not what these paths mean: these are Omaha 3 updaters.
+            IsOmaha4 = _ => false
         };
 
     private static readonly string[] RobloxFiles = [Folder + @"\RobloxPlayerBeta.exe", Folder + @"\RobloxPlayerInstaller.exe"];

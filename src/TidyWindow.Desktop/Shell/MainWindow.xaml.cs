@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
         var uninstallRecovery = new UninstallRecovery(installSystem, uninstallHost, runner, repairService) { AllowDownload = true };
         // An update tries the app's own updater first (Visual Studio, Microsoft 365, Edge, Chrome), then WinGet, then recovers from what WinGet reports; its log is read after an elevated run.
         // When the vendor has replaced an installer before WinGet's catalog caught up, the installer is run directly only if Windows vouches for it and its signer is the installed app's.
-        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost), new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
+        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx), updateRecovery,
             local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck());

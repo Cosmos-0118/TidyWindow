@@ -27,19 +27,23 @@ public sealed class StoreUpdateCheck : IDisposable
     private readonly HttpClient client;
     private readonly Lock gate = new();
     private readonly Dictionary<string, string?> products = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (DateTimeOffset At, Dictionary<string, IReadOnlyList<Version>> All)> versions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTimeOffset At, Dictionary<string, IReadOnlyList<Version>> All, Dictionary<string, IReadOnlyList<string>> Categories)> versions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Func<string, CancellationToken, Task<bool?>>? applicability;
+    private readonly Dictionary<string, (DateTimeOffset At, bool? Applicable)> applicable = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How long a published version is reused. Overview-style re-reads happen after every finished job; a release does not change that often.</summary>
     public TimeSpan CacheFor { get; init; } = TimeSpan.FromMinutes(30);
     /// <summary>The whole check is given this long; a slow network must not hold up the list of updates.</summary>
     public TimeSpan Budget { get; init; } = TimeSpan.FromSeconds(25);
 
-    /// <param name="handler">Tests replace the network.</param>
+    /// <param name="handler">Tests replace the network. With a handler, Windows Update is not asked unless <paramref name="applicability"/> says how.</param>
     /// <param name="appx">Reads the installed Store apps in process. Without it (or when it fails) PowerShell is asked, which takes a second or two to start.</param>
-    public StoreUpdateCheck(ICommandRunner runner, HttpMessageHandler? handler = null, IAppxInventory? appx = null)
+    /// <param name="applicability">Whether Windows Update has anything to install for a Store product's Windows Update category id: true, false when it is sure there is none, null when it cannot say. Windows Update's Store service by default.</param>
+    public StoreUpdateCheck(ICommandRunner runner, HttpMessageHandler? handler = null, IAppxInventory? appx = null, Func<string, CancellationToken, Task<bool?>>? applicability = null)
     {
         this.runner = runner;
         this.appx = appx;
+        this.applicability = applicability ?? (handler is null && OperatingSystem.IsWindows() ? WuaStoreApplicability.CheckAsync : null);
         client = new(handler ?? new SocketsHttpHandler()) { Timeout = TimeSpan.FromSeconds(8) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
@@ -59,13 +63,57 @@ public sealed class StoreUpdateCheck : IDisposable
             var matches = Match(installed, apps, productFamilies);
             if (matches.Count == 0) return result;
             var latest = await LatestAsync(matches.Select(x => x.Store.FamilyName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), budget.Token).ConfigureAwait(false);
+            var categories = new Dictionary<string, IReadOnlyList<string>>();
             foreach (var (app, store) in matches)
-                if (latest.TryGetValue(store.FamilyName, out var newest) && IsNewer(store.Version, newest.Version, newest.All)) result[app.Key] = new(newest.Version.ToString(), IsStoreSourced(app) ? app.Id : newest.Product);
+                if (latest.TryGetValue(store.FamilyName, out var newest) && IsNewer(store.Version, newest.Version, newest.All))
+                {
+                    result[app.Key] = new(newest.Version.ToString(), IsStoreSourced(app) ? app.Id : newest.Product);
+                    categories[app.Key] = newest.Categories;
+                }
+            await DropInapplicableAsync(result, categories, budget.Token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         // Offline, behind a firewall, too slow or an unreadable answer: no answer, not a problem.
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or FormatException or IOException) { }
         return result;
+    }
+
+    /// <summary>
+    /// The catalog lists every package a product ever shipped, for every device, so a hardware companion app (Realtek Audio Control) shows a newer line that the Store never offers this PC and a
+    /// "successful" install changes nothing. Windows Update knows what the Store would deliver here: an update it is sure has nothing to install is dropped. An answer it cannot give (offline,
+    /// Windows Update disabled, out of time) keeps the catalog's, and a product without a category id keeps it too.
+    /// </summary>
+    private async Task DropInapplicableAsync(Dictionary<string, StoreUpdateInfo> result, Dictionary<string, IReadOnlyList<string>> categories, CancellationToken budget)
+    {
+        if (applicability is null || result.Count == 0) return;
+        var ids = categories.Values.SelectMany(x => x).Where(x => Guid.TryParse(x, out _)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (ids.Length == 0) return;
+        using var limit = new SemaphoreSlim(3);
+        var answers = (await Task.WhenAll(ids.Select(async id => (Id: id, Applicable: await ApplicableAsync(id, limit, budget).ConfigureAwait(false)))).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Applicable, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in result.Keys.ToArray())
+        {
+            var mine = categories[key].Where(answers.ContainsKey).ToArray();
+            // Every category the product has says there is nothing for this PC.
+            if (mine.Length > 0 && mine.All(x => answers[x] == false)) result.Remove(key);
+        }
+    }
+
+    private async Task<bool?> ApplicableAsync(string category, SemaphoreSlim limit, CancellationToken budget)
+    {
+        lock (gate) if (applicable.TryGetValue(category, out var hit) && DateTimeOffset.UtcNow - hit.At < CacheFor) return hit.Applicable;
+        bool? answer;
+        try
+        {
+            await limit.WaitAsync(budget).ConfigureAwait(false);
+            try { answer = await applicability!(category, budget).WaitAsync(budget).ConfigureAwait(false); }
+            finally { limit.Release(); }
+        }
+        // Out of time: no answer, and not remembered, so the next look may do better.
+        catch (OperationCanceledException) { return null; }
+        catch (Exception) { answer = null; }
+        lock (gate) applicable[category] = (DateTimeOffset.UtcNow, answer);
+        return answer;
     }
 
     /// <summary>
@@ -178,8 +226,8 @@ public sealed class StoreUpdateCheck : IDisposable
                 using var response = await client.GetAsync($"{Catalog}products?bigIds={string.Join(',', chunk)}&{Query}&catalogIds=1", token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode) continue;
                 using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
-                foreach (var (product, all) in ParseCatalogVersions(document.RootElement))
-                    lock (gate) versions[product] = (DateTimeOffset.UtcNow, all);
+                foreach (var (product, all, categories) in ParseCatalogDetails(document.RootElement))
+                    lock (gate) versions[product] = (DateTimeOffset.UtcNow, all, categories);
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !token.IsCancellationRequested) { }
         }
@@ -196,7 +244,7 @@ public sealed class StoreUpdateCheck : IDisposable
         return result;
     }
 
-    private async Task<Dictionary<string, (Version Version, string Product, IReadOnlyList<Version> All)>> LatestAsync(IReadOnlyList<string> families, CancellationToken token)
+    private async Task<Dictionary<string, (Version Version, string Product, IReadOnlyList<Version> All, IReadOnlyList<string> Categories)>> LatestAsync(IReadOnlyList<string> families, CancellationToken token)
     {
         using var limit = new SemaphoreSlim(6);
         async Task<(string Family, string? Product)> Lookup(string family)
@@ -221,12 +269,12 @@ public sealed class StoreUpdateCheck : IDisposable
         var found = (await Task.WhenAll(families.Select(Lookup)).ConfigureAwait(false)).Where(x => x.Product is not null).ToArray();
         await FetchProductsAsync(found.Select(x => x.Product!), token).ConfigureAwait(false);
 
-        var result = new Dictionary<string, (Version, string, IReadOnlyList<Version>)>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, (Version, string, IReadOnlyList<Version>, IReadOnlyList<string>)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (family, product) in found)
         {
-            IReadOnlyList<Version>? all = null;
-            lock (gate) if (versions.TryGetValue(product!, out var hit)) hit.All.TryGetValue(family, out all);
-            if (all is { Count: > 0 }) result[family] = (all.Max()!, product!, all);
+            IReadOnlyList<Version>? all = null; IReadOnlyList<string>? categories = null;
+            lock (gate) if (versions.TryGetValue(product!, out var hit)) { hit.All.TryGetValue(family, out all); hit.Categories.TryGetValue(family, out categories); }
+            if (all is { Count: > 0 }) result[family] = (all.Max()!, product!, all, categories ?? []);
         }
         return result;
     }
@@ -236,16 +284,25 @@ public sealed class StoreUpdateCheck : IDisposable
         ParseCatalogVersions(root).Select(x => (x.Product, x.All.ToDictionary(f => f.Key, f => f.Value.Max()!, StringComparer.OrdinalIgnoreCase)));
 
     /// <summary>Product id → every published version of each package family. The two-numbering-scheme check in <see cref="IsNewer"/> needs the whole list, not only the newest.</summary>
-    public static IEnumerable<(string Product, Dictionary<string, IReadOnlyList<Version>> All)> ParseCatalogVersions(JsonElement root)
+    public static IEnumerable<(string Product, Dictionary<string, IReadOnlyList<Version>> All)> ParseCatalogVersions(JsonElement root) =>
+        ParseCatalogDetails(root).Select(x => (x.Product, x.All));
+
+    /// <summary>
+    /// <see cref="ParseCatalogVersions"/> and, for each package family, the Windows Update category ids (<c>WuCategoryId</c>, a GUID) the catalog gives its packages: the Store's update service is searched by them.
+    /// A package's <c>FulfillmentData</c> carries it, as an object or as a JSON string; the SKU's own <c>FulfillmentData</c> stands in for a package that has none.
+    /// </summary>
+    public static IEnumerable<(string Product, Dictionary<string, IReadOnlyList<Version>> All, Dictionary<string, IReadOnlyList<string>> WuCategories)> ParseCatalogDetails(JsonElement root)
     {
         if (!root.TryGetProperty("Products", out var list) || list.ValueKind != JsonValueKind.Array) yield break;
         foreach (var product in list.EnumerateArray())
         {
             if (!product.TryGetProperty("ProductId", out var id) || id.ValueKind != JsonValueKind.String || !product.TryGetProperty("DisplaySkuAvailabilities", out var skus) || skus.ValueKind != JsonValueKind.Array) continue;
             var all = new Dictionary<string, List<Version>>(StringComparer.OrdinalIgnoreCase);
+            var wanted = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var sku in skus.EnumerateArray())
             {
                 if (!sku.TryGetProperty("Sku", out var s) || !s.TryGetProperty("Properties", out var properties) || !properties.TryGetProperty("Packages", out var packages) || packages.ValueKind != JsonValueKind.Array) continue;
+                var skuCategory = WuCategoryOf(properties);
                 foreach (var package in packages.EnumerateArray())
                 {
                     if (!package.TryGetProperty("PackageFamilyName", out var family) || family.ValueKind != JsonValueKind.String
@@ -255,11 +312,32 @@ public sealed class StoreUpdateCheck : IDisposable
                     var key = family.GetString()!;
                     if (!all.TryGetValue(key, out var seen)) all[key] = seen = [];
                     if (!seen.Contains(version)) seen.Add(version);
+                    if ((WuCategoryOf(package) ?? skuCategory) is { } category)
+                    {
+                        if (!wanted.TryGetValue(key, out var categories)) wanted[key] = categories = [];
+                        if (!categories.Contains(category)) categories.Add(category);
+                    }
                 }
             }
-            yield return (id.GetString()!, all.ToDictionary(x => x.Key, x => (IReadOnlyList<Version>)x.Value, StringComparer.OrdinalIgnoreCase));
+            yield return (id.GetString()!, all.ToDictionary(x => x.Key, x => (IReadOnlyList<Version>)x.Value, StringComparer.OrdinalIgnoreCase),
+                wanted.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value, StringComparer.OrdinalIgnoreCase));
         }
     }
+
+    // FulfillmentData is an object in some catalog answers and a string holding that object in others.
+    private static string? WuCategoryOf(JsonElement owner)
+    {
+        if (owner.ValueKind != JsonValueKind.Object || !owner.TryGetProperty("FulfillmentData", out var data)) return null;
+        if (data.ValueKind == JsonValueKind.String)
+        {
+            try { using var parsed = JsonDocument.Parse(data.GetString()!); return CategoryIn(parsed.RootElement); }
+            catch (JsonException) { return null; }
+        }
+        return CategoryIn(data);
+    }
+
+    private static string? CategoryIn(JsonElement data) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty("WuCategoryId", out var id) && id.ValueKind == JsonValueKind.String && Guid.TryParse(id.GetString(), out var guid) ? guid.ToString("D") : null;
 
     public void Dispose() => client.Dispose();
 }

@@ -382,7 +382,7 @@ public sealed class UpdateRecoveryTests : IDisposable
         new(runner, new Host { IsAdministrator = admin })
         {
             ProgramFiles = @"C:\Program Files", ProgramFilesX86 = X86, CommonProgramFiles = @"C:\Program Files\Common Files",
-            FileExists = exists ?? (_ => true), FolderExists = _ => true, ProtectedProblem = problem ?? (_ => null)
+            FileExists = exists ?? (_ => true), FolderExists = _ => true, ProtectedProblem = problem ?? (_ => null), IsOmaha4 = _ => false
         };
 
     private static Winget VsRunner(Action? onSetup = null)

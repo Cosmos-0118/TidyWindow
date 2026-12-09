@@ -7,7 +7,14 @@ namespace TidyWindow.Next.Core;
 /// <param name="Engine">Who updates it, in words a person can read ("the Visual Studio Installer").</param>
 /// <param name="Background">The updater hands the work to a background service and returns at once, so a version that has not changed yet is not a failure.</param>
 /// <param name="SignedBy">Set for an updater in a folder the person's own account can write to (Roblox, a per-user Chrome): the publisher its Authenticode signature must name. The file is held open and checked again right before it starts (<see cref="NativeUpdate.HoldAsync"/>).</param>
-public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyList<string> Arguments, bool Elevate, bool Background, string? SignedBy = null);
+public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyList<string> Arguments, bool Elevate, bool Background, string? SignedBy = null)
+{
+    /// <summary>
+    /// A way to do the update in this process that is better than running <see cref="FileName"/> (a browser's on-demand COM interface: it waits for the update and ignores the updater's schedule). It returns null when it
+    /// cannot be used, and nothing was started: the caller then runs <see cref="FileName"/> with <see cref="Arguments"/>. A result is final, and the update is complete when it is returned.
+    /// </summary>
+    public Func<IProgress<CommandOutput>?, CancellationToken, Task<CommandResult?>>? InProcess { get; init; }
+}
 
 /// <summary>
 /// Tier 1 of an update: some apps are kept current by their own engine, and WinGet fights it (Visual Studio, Microsoft 365) or cannot do it at all (Edge and Chrome update
@@ -33,6 +40,68 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     /// <summary>Windows' verdict on a file's Authenticode signature (revocation checked) and who signed it. Replaceable in tests.</summary>
     public Func<string, (InstallerSignature Signature, string Signer)> Verify { get; init; } = DefaultVerify;
 
+    /// <summary>Opens a browser updater's on-demand COM interface: its ProgID and the application id of the app. Null (the default) leaves the COM path off, so only the command line is used; the app sets <see cref="OmahaComUpdater.OpenBundle"/>. Replaceable in tests.</summary>
+    public Func<string, string, IOmahaBundle>? OpenOmaha { get; init; }
+    /// <summary>Whether an Omaha application id is registered under the updater's <c>Clients</c> key for the PC (true) or for this account (false): where the browser is installed. Replaceable in tests.</summary>
+    public Func<bool, string, string, bool> ClientRegistered { get; init; } = DefaultClientRegistered;
+    /// <summary>The program that serves a per-user updater's COM class, or null. Replaceable in tests.</summary>
+    public Func<string, string?> ComServer { get; init; } = DefaultComServer;
+    /// <summary>Whether a browser's updater is Omaha 4 (Chromium Updater), which dropped <c>/ua</c> and understands <c>--wake</c> instead. Replaceable in tests.</summary>
+    public Func<string, bool> IsOmaha4 { get; init; } = DefaultIsOmaha4;
+    /// <summary>How often the on-demand interface is asked how far the update has got.</summary>
+    public TimeSpan OmahaPoll { get; init; } = TimeSpan.FromMilliseconds(400);
+
+    private static bool DefaultClientRegistered(bool machine, string clients, string appId)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            // Registry32 is HKLM\SOFTWARE\WOW6432Node: the 32-bit updater of a PC-wide browser registers there.
+            foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry32, Microsoft.Win32.RegistryView.Registry64 })
+            {
+                using var root = Microsoft.Win32.RegistryKey.OpenBaseKey(machine ? Microsoft.Win32.RegistryHive.LocalMachine : Microsoft.Win32.RegistryHive.CurrentUser, view);
+                using var key = root.OpenSubKey($@"SOFTWARE\{clients}\{appId}");
+                if (key is not null) return true;
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return false;
+    }
+
+    private static string? DefaultComServer(string progId)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var progKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Classes\{progId}\CLSID");
+            if (progKey?.GetValue("") is not string clsid) return null;
+            // Per-user Omaha 4 (GoogleUpdate.Update3WebUser) registers its 32-bit CLSID under WOW6432Node.
+            foreach (var subkey in new[] { $@"Software\Classes\CLSID\{clsid}\LocalServer32", $@"Software\Classes\WOW6432Node\CLSID\{clsid}\LocalServer32" })
+            {
+                using var server = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(subkey);
+                if (server?.GetValue("") is not string command) continue;
+                var end = command.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+                if (end >= 0) return command[..(end + 4)].Trim().Trim('"');
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
+
+    private static bool DefaultIsOmaha4(string updater)
+    {
+        try
+        {
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(updater);
+            // Omaha 3 is 1.3.x; the Chromium Updater is numbered like the browser (159.0.x) and calls itself an updater ("Google Updater (x64)").
+            if (info.FileMajorPart >= 100 || info.ProductName?.Contains("Updater", StringComparison.OrdinalIgnoreCase) == true) return true;
+            // It also keeps its own versions in a GoogleUpdater folder beside Update, and leaves a copy of itself as GoogleUpdate.exe.
+            var folder = Path.GetDirectoryName(updater);
+            return folder is not null && Path.GetDirectoryName(folder) is { } vendor && Directory.Exists(Path.Combine(vendor, "GoogleUpdater"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
     private static IEnumerable<string> DefaultSubFolders(string folder)
     {
         try { return Directory.EnumerateDirectories(folder).ToArray(); }
@@ -56,10 +125,25 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         OperatingSystem.IsWindows() ? InstallerTrust.Verify(path) : (InstallerSignature.Unknown, "");
 
     // One Omaha updater serves every channel of a browser (Stable, Beta, Dev, Canary/Nightly): the channels share the updater's folder and the signer.
-    private sealed record Omaha(string Name, string Folder, string File, string Publisher);
-    private static readonly Omaha Edge = new("Microsoft Edge", @"Microsoft\EdgeUpdate", "MicrosoftEdgeUpdate.exe", "Microsoft Corporation");
-    private static readonly Omaha Chrome = new("Google Chrome", @"Google\Update", "GoogleUpdate.exe", "Google LLC");
-    private static readonly Omaha Brave = new("Brave", @"BraveSoftware\Update", "BraveUpdate.exe", "Brave Software");
+    // ProgIdPrefix + Machine/User is the updater's on-demand COM class; Clients is its registry key of installed apps, which holds each app's application id (Apps).
+    private sealed record Omaha(string Name, string Folder, string File, string Publisher, string ProgIdPrefix, string Clients, IReadOnlyDictionary<string, string> Apps);
+    private static readonly Omaha Edge = new("Microsoft Edge", @"Microsoft\EdgeUpdate", "MicrosoftEdgeUpdate.exe", "Microsoft Corporation", "MicrosoftEdgeUpdate.Update3Web", @"Microsoft\EdgeUpdate\Clients", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Microsoft.Edge"] = "{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}", ["Microsoft.Edge.Beta"] = "{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}",
+        ["Microsoft.Edge.Dev"] = "{0D50BFEC-CD6A-4F9A-964C-C7416E3ACB10}", ["Microsoft.Edge.Canary"] = "{65C35B14-6C1D-4122-AC46-7148CC9D6497}"
+    });
+    private static readonly Omaha Chrome = new("Google Chrome", @"Google\Update", "GoogleUpdate.exe", "Google LLC", "GoogleUpdate.Update3Web", @"Google\Update\Clients", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Google.Chrome"] = "{8A69D345-D564-463C-AFF1-A69D9E530F96}", ["Google.Chrome.EXE"] = "{8A69D345-D564-463C-AFF1-A69D9E530F96}",
+        ["Google.Chrome.Beta"] = "{8237E44A-0054-442C-B6B6-EA0509993955}", ["Google.Chrome.Beta.EXE"] = "{8237E44A-0054-442C-B6B6-EA0509993955}",
+        ["Google.Chrome.Dev"] = "{401C381F-E0DE-4B85-8BD8-3F3F14FBDA57}", ["Google.Chrome.Dev.EXE"] = "{401C381F-E0DE-4B85-8BD8-3F3F14FBDA57}",
+        ["Google.Chrome.Canary"] = "{4EA16AC7-FD5A-47C3-875B-DBF4A2008C20}"
+    });
+    private static readonly Omaha Brave = new("Brave", @"BraveSoftware\Update", "BraveUpdate.exe", "Brave Software", "BraveUpdate.Update3Web", @"BraveSoftware\Update\Clients", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Brave.Brave"] = "{AFE6A462-C574-4B8A-AF43-4CC60DF4563B}", ["Brave.Brave.Beta"] = "{103BD053-949B-43A8-9120-2E424887DE11}",
+        ["Brave.Brave.Dev"] = "{CB2150F2-595F-4633-891A-E39720CE0531}", ["Brave.Brave.Nightly"] = "{C6CB981E-DB30-4876-8639-109F8933582C}"
+    });
 
     // WinGet ids: Chrome has an MSI (Google.Chrome) and an .EXE (Google.Chrome.EXE) build of each of Stable, Beta and Dev, and Canary.
     [GeneratedRegex(@"^Google\.Chrome(?:\.(?:Beta|Dev))?(?:\.EXE)?$|^Google\.Chrome\.Canary$", RegexOptions.IgnoreCase)]
@@ -105,23 +189,78 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         }
         if (OperaId().Match(id) is { Success: true } opera) return Opera(app, opera.Groups["product"].Value);
         var browser = BrowserFor(id)!;
-        string[] arguments = ["/ua", "/installsource", "scheduler"];
-        var engine = $"{browser.Name}’s own updater";
         // The PC-wide updater (an administrators-only folder) first; a per-user installation keeps its updater in the person's own profile and is trusted by its signature instead.
         var updater = Path.Combine(ProgramFilesX86, browser.Folder, browser.File);
         string? blocked = null;
+        var machineOk = false;
         if (FileExists(updater))
         {
             blocked = Refused(updater, $"{browser.Name}’s updater");
-            if (blocked is null) return (new(engine, updater, arguments, false, Background: true), null);
+            machineOk = blocked is null;
         }
         var perUser = Path.Combine(LocalAppData, browser.Folder, browser.File);
-        if (FileExists(perUser))
+        var userExists = FileExists(perUser);
+        // Where the browser is installed, when its updater can be asked directly: true for this PC, false for this account, null when the command line is all there is.
+        var appId = OpenOmaha is not null && browser.Apps.TryGetValue(id, out var known) ? known : null;
+        var scope = appId is null ? null : OmahaScope(app, browser, appId, machineOk, userExists);
+        if (machineOk && scope != false) return (BrowserPlan(browser, updater, machine: true, scope == true ? appId : null), null);
+        if (userExists)
         {
             var untrusted = RefusedUserScoped(perUser, $"{browser.Name}’s updater", browser.Publisher);
-            return untrusted is null ? (new(engine, perUser, arguments, false, Background: true, SignedBy: browser.Publisher), null) : (null, untrusted);
+            if (untrusted is null) return (BrowserPlan(browser, perUser, machine: false, scope == false ? appId : null), null);
+            // The per-user copy was the one registered but is not trusted: the PC-wide updater, which is, still runs from its command line.
+            return machineOk ? (BrowserPlan(browser, updater, machine: true, null), null) : (null, untrusted);
         }
         return (null, blocked ?? $"{browser.Name}’s own updater was not found, so TidyWindow used WinGet.");
+    }
+
+    /// <summary>Which of the two installations of a browser to update through its COM interface: true for the PC-wide one, false for the per-user one, null for neither (not registered with the updater).</summary>
+    private bool? OmahaScope(ManagedPackage app, Omaha browser, string appId, bool machineOk, bool userExists)
+    {
+        var (forMachine, forUser) = (app.Id.Contains(@"ARP\Machine\", StringComparison.OrdinalIgnoreCase), app.Id.Contains(@"ARP\User\", StringComparison.OrdinalIgnoreCase));
+        var machine = machineOk && !forUser && ClientRegistered(true, browser.Clients, appId);
+        var user = userExists && !forMachine && ClientRegistered(false, browser.Clients, appId);
+        // Both registered: the install folder tells them apart; without it the PC-wide one wins, as it does for the command line.
+        if (machine && user) return !(app.InstallLocation is { Length: > 0 } where && where.StartsWith(LocalAppData, StringComparison.OrdinalIgnoreCase));
+        return machine ? true : user ? false : null;
+    }
+
+    /// <summary>The updater's command line (Omaha 4 dropped <c>/ua</c> and has <c>--wake</c>, which obeys the scheduler's cooldown) and, with an application id, its COM interface.</summary>
+    private NativeUpdatePlan BrowserPlan(Omaha browser, string updater, bool machine, string? appId)
+    {
+        string[] arguments = IsOmaha4(updater) ? machine ? ["--wake", "--system"] : ["--wake"] : ["/ua", "/installsource", "scheduler"];
+        var plan = new NativeUpdatePlan($"{browser.Name}’s own updater", updater, arguments, false, Background: true, SignedBy: machine ? null : browser.Publisher);
+        if (appId is null || OpenOmaha is not { } open) return plan;
+        var progId = browser.ProgIdPrefix + (machine ? "Machine" : "User");
+        // A per-user COM class names its own server in the account's registry: it must be either the verified updater itself (Omaha 3) or a verified, signed binary under the
+        // same vendor folder (Omaha 4 keeps updater.exe under Google\GoogleUpdater\<version>\) that is held open while COM runs.
+        string? heldServer = null;
+        if (!machine)
+        {
+            if (ComServer(progId) is not { } server) return plan;
+            var sameFile = Path.GetFullPath(server).Equals(Path.GetFullPath(updater), StringComparison.OrdinalIgnoreCase);
+            if (!sameFile)
+            {
+                var vendorRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(updater)));
+                var underVendor = vendorRoot is not null && Path.GetFullPath(server).StartsWith(vendorRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                if (!underVendor || !FileExists(server) || RefusedUserScoped(server, $"{browser.Name}’s updater", browser.Publisher) is not null) return plan;
+                heldServer = server;
+            }
+        }
+        return plan with
+        {
+            InProcess = async (progress, token) =>
+            {
+                IDisposable? serverHold = null;
+                if (heldServer is not null)
+                {
+                    var (hold, problem) = Hold(plan with { FileName = heldServer });
+                    if (problem is not null) return null;
+                    serverHold = hold;
+                }
+                using (serverHold) return await OmahaComUpdater.RunAsync(() => open(progId, appId), PackageService.OperationTimeout, OmahaPoll, progress, token).ConfigureAwait(false);
+            }
+        };
     }
 
     /// <summary>Roblox updates itself: its own bootstrapper, next to the client in the newest <c>Versions\version-…</c> folder, downloads and installs the new version for this account.</summary>

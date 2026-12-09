@@ -264,6 +264,129 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         finally { if (Directory.Exists(Path.GetDirectoryName(path)!)) Directory.Delete(Path.GetDirectoryName(path)!, true); }
     }
 
+    // ---- Windows Update decides whether the Store would deliver what the catalog lists ----
+
+    private const string Category = "75980d77-ad1e-4c90-904e-6a75b59743e4";
+
+    private static string WithFulfillment(string fulfillment, string product, string family, params string[] versions)
+    {
+        var name = family.Split('_')[0]; var publisher = family.Split('_')[1];
+        var packages = string.Join(",", versions.Select(v => $$"""{"PackageFullName":"{{name}}_{{v}}_x64__{{publisher}}","PackageFamilyName":"{{family}}"{{fulfillment}}}"""));
+        return "{\"Products\":[{\"ProductId\":\"" + product + "\",\"DisplaySkuAvailabilities\":[{\"Sku\":{\"Properties\":{\"Packages\":[" + packages + "]}}}]}]}";
+    }
+
+    private static Network StoreWith(string fulfillment) => new(request =>
+    {
+        var url = request.RequestUri!.AbsoluteUri;
+        if (url.Contains("/products/lookup")) return Json("""{"Products":[{"ProductId":"9PLM9XGG6VKS"}]}""");
+        if (url.Contains("/products?bigIds=9PLM9XGG6VKS")) return Json(WithFulfillment(fulfillment, "9PLM9XGG6VKS", "OpenAI.Codex_2p2nqsd0c76g0", "26.1103.4239.0", "26.1103.3517.0"));
+        return new(HttpStatusCode.NotFound);
+    });
+
+    private static string AsObject => $$""","FulfillmentData":{"WuCategoryId":"{{Category}}","SkuId":"0010"}""";
+
+    [Fact]
+    public void TheWindowsUpdateCategoryIsReadFromAnObjectOrFromAStringAndFromTheSkuWhenAPackageHasNone()
+    {
+        string One(string json) => Assert.Single(Assert.Single(StoreUpdateCheck.ParseCatalogDetails(JsonDocument.Parse(json).RootElement)).WuCategories["OpenAI.Codex_2p2nqsd0c76g0"]);
+        const string Family = "OpenAI.Codex_2p2nqsd0c76g0";
+
+        Assert.Equal(Category, One(WithFulfillment(AsObject, "9PLM9XGG6VKS", Family, "1.0.0.0")));
+        Assert.Equal(Category, One(WithFulfillment($$""","FulfillmentData":"{\"WuCategoryId\":\"{{Category.ToUpperInvariant()}}\"}" """, "9PLM9XGG6VKS", Family, "1.0.0.0")));
+        var skuLevel = WithFulfillment("", "9PLM9XGG6VKS", Family, "1.0.0.0").Replace("\"Properties\":{", "\"Properties\":{\"FulfillmentData\":{\"WuCategoryId\":\"" + Category + "\"},");
+        Assert.Equal(Category, One(skuLevel));
+        // Not a GUID, not JSON, or not there: no category, and the versions are read as before.
+        foreach (var none in new[] { ",\"FulfillmentData\":{\"WuCategoryId\":\"nope\"}", ",\"FulfillmentData\":\"not json\"", ",\"FulfillmentData\":null", "" })
+        {
+            var parsed = Assert.Single(StoreUpdateCheck.ParseCatalogDetails(JsonDocument.Parse(WithFulfillment(none, "9PLM9XGG6VKS", Family, "1.0.0.0")).RootElement));
+            Assert.Empty(parsed.WuCategories);
+            Assert.Equal(new Version(1, 0, 0, 0), Assert.Single(parsed.All[Family]));
+        }
+        Assert.Equal(new Version(1, 0, 0, 0), Assert.Single(Assert.Single(StoreUpdateCheck.ParseCatalogVersions(JsonDocument.Parse(WithFulfillment(AsObject, "9PLM9XGG6VKS", Family, "1.0.0.0")).RootElement)).All[Family]));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]   // Windows Update has nothing for this PC: the catalog's newer line is not offered (Realtek Audio Control 2.54.400.0)
+    [InlineData(true, 1)]
+    [InlineData(null, 1)]    // it could not say: the catalog's answer stands
+    public async Task WindowsUpdateDecidesWhetherANewerCatalogVersionIsOfferedOnThisPc(bool? applicable, int offered)
+    {
+        var asked = new List<string>();
+        using var check = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject), applicability: (id, _) => { asked.Add(id); return Task.FromResult(applicable); });
+
+        var newer = await check.NewerAsync([ChatGpt()]);
+
+        Assert.Equal(offered, newer.Count);
+        Assert.Equal([Category], asked);
+    }
+
+    [Fact]
+    public async Task WindowsUpdateIsAskedOncePerCategoryWhileTheAnswerIsFreshAndFailuresKeepTheCatalogsAnswer()
+    {
+        var asked = 0;
+        using var check = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject), applicability: (_, _) => { asked++; return Task.FromResult<bool?>(false); });
+        Assert.Empty(await check.NewerAsync([ChatGpt()]));
+        Assert.Empty(await check.NewerAsync([ChatGpt()]));
+        Assert.Equal(1, asked);
+
+        using var expired = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject), applicability: (_, _) => { asked++; return Task.FromResult<bool?>(false); }) { CacheFor = TimeSpan.Zero };
+        await expired.NewerAsync([ChatGpt()]);
+        await expired.NewerAsync([ChatGpt()]);
+        Assert.Equal(3, asked);
+
+        using var throwing = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject), applicability: (_, _) => throw new InvalidOperationException("Windows Update is off"));
+        Assert.Single(await throwing.NewerAsync([ChatGpt()]));
+    }
+
+    [Fact]
+    public async Task AnAppWithoutACategoryOrWithoutACheckerKeepsTheCatalogsAnswerAndAskedNothing()
+    {
+        var asked = 0;
+        using var plain = new StoreUpdateCheck(Powershell(Installed), StoreWith(""), applicability: (_, _) => { asked++; return Task.FromResult<bool?>(false); });
+        Assert.Single(await plain.NewerAsync([ChatGpt()]));
+        Assert.Equal(0, asked);
+
+        // A test handler turns Windows Update off unless a checker is given: nothing here reaches the real one.
+        using var hermetic = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject));
+        Assert.Single(await hermetic.NewerAsync([ChatGpt()]));
+    }
+
+    [Fact]
+    public async Task AWindowsUpdateCheckThatOutlastsTheBudgetKeepsTheCatalogsAnswer()
+    {
+        using var check = new StoreUpdateCheck(Powershell(Installed), StoreWith(AsObject), applicability: async (_, token) => { await Task.Delay(Timeout.Infinite, token); return false; }) { Budget = TimeSpan.FromMilliseconds(300) };
+        Assert.Single(await check.NewerAsync([ChatGpt()]));
+    }
+
+    [Fact]
+    public async Task AStoreUpdateThatIsNeverDeliveredSaysWhyInTheCommandOutputToo()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "tidywindow-undelivered-" + Guid.NewGuid().ToString("N"), "skipped.json");
+        try
+        {
+            var runner = new Scripted(command =>
+            {
+                if (command.Arguments.Contains("list")) return new(0, "Name    Id             Version        Source\r\n---------------------------------------------\r\nChatGPT OpenAI.ChatGPT 26.1103.3517.0 winget\r\n", "");
+                if (command.Arguments[0] == "upgrade" && command.Arguments.Contains("--id")) return new(unchecked((int)0x8A15002B), "No available upgrade found.\r\n", "");
+                if (command.Arguments[0] == "install") return new(0, "Successfully installed\r\n", ""); // the Store had nothing for this PC: the version never moved
+                return new(0, "", "");
+            });
+            var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), new SkippedUpdates(path)) { VerifyDelays = [] };
+            var progress = new RecordedProgress();
+            var app = ChatGpt() with { StoreVersion = Newest.ToString(), StoreProductId = "9PLM9XGG6VKS" };
+
+            var outcome = await service.RunAsync(Ready(), app, PackageAction.Update, progress: progress);
+
+            Assert.Equal(ActionOutcome.Unverified, outcome.Outcome);
+            Assert.Equal("ChatGPT: no version change detected", outcome.Message);
+            var notice = Assert.Single(progress.Lines, x => x.Kind == CommandOutputKind.Notice && x.Text.Contains("Microsoft Store did not deliver"));
+            Assert.Contains(Newest.ToString(), notice.Text);
+            Assert.Contains(notice.Text, outcome.Detail);
+            Assert.DoesNotContain("Follow any installer window", outcome.Detail);
+        }
+        finally { if (Directory.Exists(Path.GetDirectoryName(path)!)) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
     private static string Catalog(string product, string family, params string[] versions)
     {
         var name = family.Split('_')[0]; var publisher = family.Split('_')[1];

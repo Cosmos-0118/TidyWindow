@@ -399,9 +399,21 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     {
                         var spec = ElevatedProgram.Checked(new CommandSpec(found.FileName, found.Arguments, PackageService.OperationTimeout, found.Elevate) { Progress = progress, MayShowInstaller = true }, locator);
                         try { progress?.Report(new($"Updating {app.Name} with {found.Engine}…", CommandOutputKind.Notice)); } catch { /* A display failure must not stop the update. */ }
-                        nativeResult = await runner.RunAsync(spec, token).ConfigureAwait(false);
-                        plan = found;
-                        trailLines.Add($"Ran {found.Engine} ({found.FileName}); it returned {nativeResult.ExitCode}.");
+                        // A browser's updater is asked through its own COM interface first: it waits for the update and does not obey the scheduler's cooldown. Without it, its command line runs.
+                        var direct = found.InProcess is { } inProcess ? await inProcess(progress, token).ConfigureAwait(false) : null;
+                        if (direct is not null)
+                        {
+                            nativeResult = direct;
+                            plan = found with { Background = false };
+                            trailLines.Add($"Asked {found.Engine} to update {app.Name} through its COM interface; it returned {direct.ExitCode}.");
+                        }
+                        else
+                        {
+                            if (found.InProcess is not null) trailLines.Add($"{found.Engine}’s COM interface was not available, so its command line was used.");
+                            nativeResult = await runner.RunAsync(spec, token).ConfigureAwait(false);
+                            plan = found;
+                            trailLines.Add($"Ran {found.Engine} ({found.FileName}); it returned {nativeResult.ExitCode}.");
+                        }
                         if (nativeResult.ExitCode is not (0 or 1641 or 3010) && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
                             nativeResult = nativeResult with { Output = (nativeResult.Output + $"\nInstaller failed with exit code: {nativeResult.ExitCode}").Trim() };
                     }
@@ -541,7 +553,10 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (!verified && action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } undeliveredStore)
             {
                 skipped.Skip(current, undeliveredStore);
-                detail += $"\nThe Microsoft Store did not deliver version {undeliveredStore} for this PC (some OEM/hardware companion apps are gated by driver version). Use Open in Store to check directly.";
+                var undelivered = $"The Microsoft Store did not deliver version {undeliveredStore} for this PC: {app.Name} is still {current.Version}. Some hardware companion apps are only offered for matching drivers or devices. Use Open in Store to check directly.";
+                // The manager's own output ("Successfully installed") fills the command output; the reason has to be said there too.
+                try { progress?.Report(new(undelivered, CommandOutputKind.Notice)); } catch { /* A display failure must not stop the result. */ }
+                return new(ActionOutcome.Unverified, $"{app.Name}: no version change detected", detail + "\n" + undelivered);
             }
             return verified ? new(ActionOutcome.Completed, $"{(onlyCopy?.Name ?? app.Name)} {(action == PackageAction.Update ? "updated" : "uninstalled")}", detail)
                 : new(ActionOutcome.Unverified, action == PackageAction.Update ? $"{app.Name}: no version change detected" : $"{app.Name} is still listed", detail + "\nFollow any installer window, then refresh. The manager’s exit code alone does not confirm the change.");
