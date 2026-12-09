@@ -166,7 +166,8 @@ public sealed class CleanupGroup(string name) : ObservableState
         Changed(nameof(TotalText)); Changed(nameof(CountText));
     }
     public CleanupTone Tone => Name switch { "Windows" or "Browsers" => CleanupTone.Info, "Apps" => CleanupTone.Violet, "Games" => CleanupTone.Good, "Developer" => CleanupTone.Warn, _ => CleanupTone.Muted };
-    public string Glyph => Name switch { "Windows" => "", "Browsers" => "", "Apps" => "", "Games" => "", "Developer" => "", _ => "" };
+    /// <summary>Lucide vector icon from <see cref="FixIconPaths"/> that says what the group cleans.</summary>
+    public string Icon => Name switch { "Windows" => "Monitor", "Browsers" => "Globe", "Apps" => "AppGrid", "Games" => "Gamepad", "Developer" => "Code", _ => "FolderOpen" };
     public Visibility InfoTile => Tone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
     public Visibility VioletTile => Tone == CleanupTone.Violet ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GoodTile => Tone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;

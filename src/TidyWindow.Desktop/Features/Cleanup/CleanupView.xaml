@@ -102,15 +102,15 @@
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate>
        <StackPanel Spacing="8">
-        <!-- Each group has its own colour and glyph, its item count and what it would free in all. -->
+       <!-- Each group has its own colour and vector icon, its item count and what it would free in all. -->
         <Grid ColumnSpacing="10" Padding="2,0">
          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
          <Grid Width="28" Height="28">
-          <Border Visibility="{Binding InfoTile}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="7"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource InfoBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-          <Border Visibility="{Binding VioletTile}" Background="{ThemeResource VioletSoftBrush}" CornerRadius="7"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource VioletBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-          <Border Visibility="{Binding GoodTile}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="7"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource GoodBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-          <Border Visibility="{Binding WarnTile}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-          <Border Visibility="{Binding NeutralTile}" Background="{ThemeResource BadgeBrush}" CornerRadius="7"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Visibility="{Binding InfoTile}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding VioletTile}" Background="{ThemeResource VioletSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource VioletBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding GoodTile}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding WarnTile}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding NeutralTile}" Background="{ThemeResource BadgeBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource MutedBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
          </Grid>
          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
