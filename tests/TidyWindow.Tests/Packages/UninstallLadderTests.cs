@@ -335,6 +335,40 @@ public sealed class UninstallLadderTests : IDisposable
     }
 
     [Fact]
+    public async Task WithoutWinGetAProgramOnlyWindowsKnowsIsStillUninstalledByItsOwnUninstaller()
+    {
+        const string key = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tool_is1";
+        const string exe = @"C:\Program Files\Tool\unins000.exe";
+        var uninstalled = false;
+        var runner = new Winget((command, _) => command.FileName == exe ? Done(ref uninstalled) : Fail(2)) { Id = @"ARP\Machine\X64\Tool_is1" };
+        var pc = Pc(Entry(key, $"\"{exe}\"", msi: false));
+        pc.Files.Add(exe);
+        var app = new ManagedPackage(ManagerKind.Winget, @"ARP\Machine\X64\Tool_is1", Name, "0.83.0.0");
+        // Windows' own list is all there is: it shows the program until the uninstaller has run.
+        var local = new LocalInventory(null, () => WingetCatalogIndex.Empty) { ScanPortable = false,
+            ReadRegistry = () => (uninstalled ? [] : [new InstalledApp(null, null, Name, "0.83.0.0", ArpId: app.Id)], []) };
+        var host = new Host { IsAdministrator = true };
+        var recovery = new UninstallRecovery(pc, host, runner) { Delay = (_, _) => Task.CompletedTask };
+        var locator = new Locator();
+        var service = new InstallationService(new PackageService(runner, locator), runner, locator, null, recovery, local: local) { VerifyDelays = [], LateVerifyDelays = [] };
+        var missing = new ManagerStatus(ManagerDefinition.All.Single(x => x.Kind == ManagerKind.Winget), ManagerHealth.Missing, "", null, "Not installed on this device");
+
+        // The page still lists it.
+        var listed = await service.ReadAsync(missing);
+        Assert.Null(listed.Error);
+        Assert.Equal(app.Id, Assert.Single(listed.Packages).Id);
+        Assert.Contains("unavailable", listed.UpdateError);
+
+        var result = await service.RunAsync(missing, app, PackageAction.Uninstall);
+
+        Assert.True(result.Outcome == ActionOutcome.Completed, result.Message + "\n" + result.Detail);
+        Assert.DoesNotContain(runner.Commands, x => x.FileName == "winget.exe");
+        Assert.Single(runner.Commands, x => x.FileName == exe);
+        // Nothing but a program Windows lists can be removed this way.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(missing, new(ManagerKind.Winget, "Git.Git", "Git", "1"), PackageAction.Uninstall));
+    }
+
+    [Fact]
     public async Task AnUninstallerWhoseEngineIsNotRecognisedIsNotGuessedAt()
     {
         const string key = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Odd";

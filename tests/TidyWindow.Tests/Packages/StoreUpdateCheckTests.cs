@@ -117,7 +117,7 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
     {
         var runner = new Scripted(command =>
             command.FileName.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase) ? new(0, Installed, "")
-            : command.Arguments.Contains("--upgrade-available") ? new(0, "No installed package found matching input criteria.\r\n", "")
+            : command.Arguments.Contains("--include-unknown") ? new(0, "No installed package found matching input criteria.\r\n", "")
             : new(0, "Name    Id             Version        Source\r\n---------------------------------------------\r\nChatGPT OpenAI.ChatGPT 26.1103.3517.0 winget\r\n", ""));
         using var check = new StoreUpdateCheck(runner, Store());
         var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), store: check);
@@ -150,7 +150,8 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         var service = new InstallationService(new PackageService(new Scripted(_ => new(0, "", "")), new Locator()), new Scripted(_ => new(0, "", "")), new Locator());
         var plain = service.ActionCommand(Ready(), ChatGpt() with { AvailableVersion = "27.0" }, PackageAction.Update).Arguments;
         Assert.Equal("winget", plain[plain.ToList().IndexOf("--source") + 1]);
-        Assert.DoesNotContain("--include-unknown", plain);
+        // --include-unknown is always given: an installed version WinGet cannot read must not make it refuse the update.
+        Assert.Contains("--include-unknown", plain);
         var listed = service.ActionCommand(Ready(), new ManagedPackage(ManagerKind.Winget, "9NBLGGH4NNS1", "Blip", "1.2.8.0", "1.2.9.0", Source: "msstore"), PackageAction.Update).Arguments;
         Assert.Equal("msstore", listed[listed.ToList().IndexOf("--source") + 1]);
         Assert.Contains("--include-unknown", listed);
@@ -170,7 +171,7 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
     {
         var runner = new Scripted(command =>
             command.FileName.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase) ? throw new IOException("no powershell")
-            : command.Arguments.Contains("--upgrade-available") ? new(0, "No installed package found matching input criteria.\r\n", "")
+            : command.Arguments.Contains("--include-unknown") ? new(0, "No installed package found matching input criteria.\r\n", "")
             : new(0, "Name    Id             Version        Source\r\n---------------------------------------------\r\nChatGPT OpenAI.ChatGPT 26.1103.3517.0 winget\r\n", ""));
         using var check = new StoreUpdateCheck(runner, Store());
         var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), store: check);
@@ -201,6 +202,66 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         var (product, latest) = Assert.Single(StoreUpdateCheck.ParseCatalog(document.RootElement));
         Assert.Equal("9PLM9XGG6VKS", product);
         Assert.Equal(Newest, latest["OpenAI.Codex_2p2nqsd0c76g0"]);
+        Assert.Equal(Newest, latest["OpenAI.Codex_2p2nqsd0c76g0"]);
+    }
+
+    [Fact]
+    public async Task StoreUpdateFallsBackToForcedMsstoreInstallOnUpdateNotApplicableAndVerifiesByFamily()
+    {
+        var installed = false;
+        var seen = new List<IReadOnlyList<string>>();
+        var runner = new Scripted(command =>
+        {
+            seen.Add(command.Arguments);
+            if (command.Arguments.Contains("list"))
+            {
+                var ver = installed ? "1.54.399.0" : "1.54.398.0";
+                return new(0, $"{ "Name",-24}{"Id",-84}Version\r\n{new string('-', 120)}\r\n{"Realtek Audio Control",-24}{$"MSIX\\RealtekSemiconductorCorp.RealtekAudioControl_{ver}_x64__dt26b99r8h8gj",-84}{ver}\r\n", "");
+            }
+            if (command.Arguments[0] == "upgrade") return new(unchecked((int)0x8A15002B), "No available upgrade found.\r\n", "");
+            if (command.Arguments[0] == "install") { installed = true; return new(0, "Successfully installed\r\n", ""); }
+            return new(0, "", "");
+        });
+        var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator()) { VerifyDelays = [] };
+        var app = new ManagedPackage(ManagerKind.Winget, @"MSIX\RealtekSemiconductorCorp.RealtekAudioControl_1.54.398.0_x64__dt26b99r8h8gj",
+            "Realtek Audio Control", "1.54.398.0", StoreVersion: "1.54.399.0", StoreProductId: "9P2B8MCSVPLN");
+
+        var result = await service.RunAsync(Ready(), app, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        var fallback = Assert.Single(seen, args => args[0] == "install");
+        Assert.Equal(["install", "--id", "9P2B8MCSVPLN", "--exact", "--source", "msstore", "--force", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], fallback);
+    }
+
+    [Fact]
+    public async Task StoreUpdateThatDeliversNoNewerVersionSwitchesToOpenInStoreOnNextCheck()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "tidywindow-skip-store-" + Guid.NewGuid().ToString("N"), "skipped.json");
+        try
+        {
+            var skipped = new SkippedUpdates(path);
+            var runner = new Scripted(command =>
+            {
+                if (command.FileName.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase)) return new(0, Installed, "");
+                if (command.Arguments.Contains("list")) return new(0, "Name    Id             Version        Source\r\n---------------------------------------------\r\nChatGPT OpenAI.ChatGPT 26.1103.3517.0 winget\r\n", "");
+                if (command.Arguments[0] == "upgrade" && command.Arguments.Contains("--id")) return new(unchecked((int)0x8A15002B), "No available upgrade found.\r\n", "");
+                if (command.Arguments[0] == "upgrade") return new(0, "No installed package found matching input criteria.\r\n", "");
+                if (command.Arguments[0] == "install") return new(0, "Successfully installed\r\n", ""); // version never moved
+                return new(0, "", "");
+            });
+            using var check = new StoreUpdateCheck(runner, Store());
+            var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), skipped, store: check) { VerifyDelays = [] };
+            var app = ChatGpt() with { StoreVersion = Newest.ToString(), StoreProductId = "9PLM9XGG6VKS" };
+
+            var outcome = await service.RunAsync(Ready(), app, PackageAction.Update);
+            Assert.Equal(ActionOutcome.Unverified, outcome.Outcome);
+
+            var refreshed = Assert.Single((await service.ReadAsync(Ready())).Packages);
+            Assert.Equal(Newest.ToString(), refreshed.StoreVersion);
+            Assert.Null(refreshed.StoreProductId);
+            Assert.False(refreshed.CanUpdateFromStore);
+        }
+        finally { if (Directory.Exists(Path.GetDirectoryName(path)!)) Directory.Delete(Path.GetDirectoryName(path)!, true); }
     }
 
     private static string Catalog(string product, string family, params string[] versions)

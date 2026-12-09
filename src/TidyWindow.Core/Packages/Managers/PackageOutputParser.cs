@@ -34,7 +34,7 @@ public static partial class PackageOutputParser
     // WinGet names what it did not install from a source by where Windows keeps it: the registry's uninstall list (ARP) or a Store package (MSIX).
     // Registry key names are free text, so the characters allowed are a fixed set with no double quotes, pipes, percent signs or redirection.
     // Letters and digits of any script are allowed (WinGet prints them as they are); a cut-off name ends in "…", which is not one of them.
-    [GeneratedRegex(@"^(?:ARP\\(?:Machine|User)\\(?:X64|X86|ARM64|ARM)|MSIX)\\[\p{L}\p{N} ._+\-{}()&,@~=#!:';\[\]\\]+$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:ARP\\(?:Machine|User)\\(?:X64|X86|ARM64|ARM)|MSIX|PORTABLE|EPIC)\\[\p{L}\p{N} ._+\-{}()&,@~=#!:';\[\]\\]+$", RegexOptions.IgnoreCase)]
     private static partial Regex WindowsIdentifier();
 
     // WinGet pads a column to its widest cell plus one space, so when every name is short the header reads "Name Id" with a single space.
@@ -61,12 +61,14 @@ public static partial class PackageOutputParser
     public static bool IsSafeInstalledId(string id) => IsSafeId(id) || IsWindowsId(id);
 
     /// <param name="windowsApps">Keep the apps WinGet found on the PC but did not install (registry programs and Store apps), and read each row's source.</param>
-    public static IReadOnlyList<Package> Parse(ManagerKind manager, string output, int limit = 60, bool windowsApps = false) =>
-        ParseAll(manager, output, windowsApps).DistinctBy(x => x.Key).Take(limit).ToArray();
+    /// <param name="source">The WinGet source the search asked (<c>winget</c> or <c>msstore</c>), for rows that do not name one. A Microsoft Store row may have no version at all and is still installable.</param>
+    public static IReadOnlyList<Package> Parse(ManagerKind manager, string output, int limit = 60, bool windowsApps = false, string source = "winget") =>
+        ParseAll(manager, output, windowsApps, source).DistinctBy(x => x.Key).Take(limit).ToArray();
 
     /// <summary>Every row, including each of several installed copies of one package (WinGet lists them under the same id).</summary>
-    public static IReadOnlyList<Package> ParseAll(ManagerKind manager, string output, bool windowsApps = false)
+    public static IReadOnlyList<Package> ParseAll(ManagerKind manager, string output, bool windowsApps = false, string source = "winget")
     {
+        var store = source.Equals("msstore", StringComparison.OrdinalIgnoreCase);
         var lines = Clean(output).Split('\n').Select(x => x.TrimEnd('\r')).ToArray();
         var result = new List<Package>();
         if (manager == ManagerKind.Chocolatey)
@@ -96,16 +98,20 @@ public static partial class PackageOutputParser
                     var name = fields[0];
                     var id = manager == ManagerKind.Winget ? fields[1] : fields[2] + "/" + name;
                     var version = manager == ManagerKind.Winget ? fields[2] : fields[1];
-                    if (!(windowsApps ? IsSafeInstalledId(id) : IsSafeId(id)) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version)) continue;
-                    // The source is the last column, and blank for apps WinGet did not install.
-                    var source = manager != ManagerKind.Winget ? fields[2] : windowsApps && columns.Length >= 4 ? fields[^1] : "winget";
-                    result.Add(new(manager, id, name, version, source));
+                    // A program that registers no version is still installed: with the whole list wanted it is kept (version empty) rather than silently dropped.
+                    if (!(windowsApps ? IsSafeInstalledId(id) : IsSafeId(id)) || string.IsNullOrWhiteSpace(name) || (!windowsApps && !store && string.IsNullOrWhiteSpace(version))) continue;
+                    // The source is the last column, and blank for apps WinGet did not install. A search names its own source when the row does not.
+                    var rowSource = manager != ManagerKind.Winget ? fields[2] : windowsApps && columns.Length >= 4 ? fields[^1] : columns.Length >= 4 && KnownSource(fields[^1]) is { } named ? named : source;
+                    result.Add(new(manager, id, name, version, rowSource));
                 }
                 break;
             }
         }
         return result;
     }
+
+    private static string? KnownSource(string text) =>
+        text.Equals("winget", StringComparison.OrdinalIgnoreCase) ? "winget" : text.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? "msstore" : null;
 
     // WinGet aligns output in terminal cells, not UTF-16 offsets (e.g. CJK names).
     private static int RuneWidth(Rune rune)

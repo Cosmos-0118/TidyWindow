@@ -37,7 +37,7 @@ public sealed class InstalledLoadTests : IDisposable
         public Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
         {
             Commands.Add(command);
-            return Task.FromResult(new CommandResult(0, command.Arguments.Contains("--upgrade-available") ? Upgrades : Installed, ""));
+            return Task.FromResult(new CommandResult(0, command.Arguments.Contains("--include-unknown") ? Upgrades : Installed, ""));
         }
     }
 
@@ -60,7 +60,7 @@ public sealed class InstalledLoadTests : IDisposable
         Assert.NotNull(recorder.Early);
         Assert.Equal(1, recorder.CommandsWhenReported); // only `winget list` had run
         Assert.Equal(2, runner.Commands.Count);
-        Assert.Contains("--upgrade-available", runner.Commands[1].Arguments);
+        Assert.Contains("upgrade", runner.Commands[1].Arguments);
         Assert.All(recorder.Early!.Packages, x => Assert.Null(x.AvailableVersion));
         Assert.Equal("2.57.0", full.Packages.Single(x => x.Id == "Git.Git").AvailableVersion);
         Assert.Equal(recorder.Early.Packages.Count, full.Packages.Count);
@@ -114,7 +114,7 @@ public sealed class InstalledLoadTests : IDisposable
     {
         var path = Path.Combine(folder, "apps.json");
         Directory.CreateDirectory(folder);
-        File.WriteAllText(path, """{"Format":1,"Apps":[{"Manager":"Winget","Id":"","Name":"x","Version":"1"},{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
+        File.WriteAllText(path, """{"Format":2,"Apps":[{"Manager":"Winget","Id":"","Name":"x","Version":"1"},{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"}]}""");
 
         var loaded = new InstalledSnapshot(path).Load();
 
@@ -127,7 +127,7 @@ public sealed class InstalledLoadTests : IDisposable
     {
         var path = Path.Combine(folder, "apps.json");
         Directory.CreateDirectory(folder);
-        File.WriteAllText(path, """{"Format":1,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"},{"Manager":"Nope","Id":"C","Name":"C","Version":"1"}]}""");
+        File.WriteAllText(path, """{"Format":2,"Apps":[{"Manager":"Winget","Id":"A.B","Name":"A","Version":"1"},{"Manager":"Nope","Id":"C","Name":"C","Version":"1"}]}""");
 
         Assert.Empty(new InstalledSnapshot(path).Load());
     }

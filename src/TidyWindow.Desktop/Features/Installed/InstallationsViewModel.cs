@@ -22,7 +22,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public ImageSource? Icon => icon;
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     /// <summary>Shown while the real icon loads, and kept when the app has none: what kind of app it is.</summary>
-    public string Glyph => Package.Origin switch { AppOrigin.StoreApp => "", AppOrigin.WindowsProgram => AppIcon.DefaultGlyph, _ => "" };
+    public string Glyph => Package.Origin switch { AppOrigin.StoreApp => "", AppOrigin.WindowsProgram or AppOrigin.Portable => AppIcon.DefaultGlyph, _ => "" };
     public IconQuery IconQuery => InstalledHints.IconFor(Package);
 
     private FoundPublisher publisher = FoundPublisher.None;
@@ -50,20 +50,29 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     {
         AppOrigin.WindowsProgram => "Installed on this PC",
         AppOrigin.StoreApp => "Microsoft Store app",
+        AppOrigin.Portable => LauncherGames.UpdatedBy(Package.Id) is { } launcher ? $"{launcher} game" : "Portable app",
         _ => Package.ManagerName + (Package.Global ? " · all users" : "")
     };
     public string Version => Package.Version.Length == 0 ? "Unknown version" : Package.Version;
-    public string UpdateDetail => Package.Held ? "Pinned in package manager" : Package.AvailableVersion is { Length: > 0 } latest ? $"Update to {latest}"
-        : Package.CanUpdateFromStore ? $"The Microsoft Store has version {Package.StoreVersion}. Update installs it from the Microsoft Store."
-        : Package.HasStoreUpdate ? $"The Microsoft Store has version {Package.StoreVersion}. {Package.ManagerName} can’t install it: update it in the Microsoft Store or in the app itself." : Package.Note;
+    /// <summary>Who updates the app and to what: the tooltip of the Update button, and the one place the update path is spelled out (see <see cref="InstalledViews.UpdatePath"/>).</summary>
+    public string UpdateDetail => InstalledViews.UpdatePath(Package);
+    /// <summary>What the "more" menu offers when the app has no package-manager update of its own: its updater, its store page, website, folder.</summary>
+    public IReadOnlyList<RowAction> Actions => InstalledViews.Fallbacks(Package);
+    public Visibility MoreVisibility => Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string MoreName => $"More actions for {Name}";
+    /// <summary>A portable app has no uninstaller to run, so it gets its folder instead of an Uninstall button.</summary>
+    public Visibility UninstallVisibility => Package.Origin == AppOrigin.Portable ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility FolderVisibility => Package.Origin == AppOrigin.Portable && Package.InstallLocation is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+    public string FolderName => $"Open the folder of {Name}";
     private string queueStatus = "";
-    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
+    public string Available => queueStatus.Length > 0 ? queueStatus : Package.Held ? "Pinned" : Package.AvailableVersion ?? (Package.HasStoreUpdate ? Package.StoreVersion! : Package.HasExternalUpdate ? Package.ExternalVersion! : Package.Note.Length > 0 ? "Needs attention" : "—");
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : Package.Note.Length > 0 ? $" · {Package.Note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed { get; private set; }
     public Visibility FailedVisibility => Failed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AvailableVisibility => Failed || Compact ? Visibility.Collapsed : Visibility.Visible;
     public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink;
+    public bool CanUninstall => CanAct && Package.Origin != AppOrigin.Portable;
     /// <summary>The update is a Store one TidyWindow cannot install itself (no Store product id), or the last try to install it failed: the Microsoft Store is where to update it.</summary>
     private bool UseStoreLink => Package.AvailableVersion is null && Package.HasStoreUpdate && (!Package.CanUpdateFromStore || storeFailed);
     private bool storeFailed;
@@ -83,6 +92,10 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private bool isSelected;
     public bool IsSelected { get => isSelected; set => Set(ref isSelected, value); }
     public Visibility StoreVisibility => UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A newer release the vendor announces (a GitHub release) that nothing here installs: the row offers its release page, in the place of Open in Store.</summary>
+    public Visibility ReleaseVisibility => Package.ExternalLink is not null && !UseStoreLink && !Package.CanQueueUpdate ? Visibility.Visible : Visibility.Collapsed;
+    public string ReleaseName => $"Open the release page of {Name} {Package.ExternalVersion}";
+    public string? ReleaseLink => Package.ExternalLink;
     public string StoreName => $"Open {Name} in the Microsoft Store";
     /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by the family name (a Store app's id carries it), else a search for its name.</summary>
     public string StoreLink => ManagedPackage.IsStoreProductId(Package.StoreProductId) ? $"ms-windows-store://pdp/?ProductId={Package.StoreProductId}"
@@ -93,7 +106,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string UninstallName => Package.Origin == AppOrigin.Package ? $"Uninstall {Name} using {Package.ManagerName}" : $"Uninstall {Name}";
     public Visibility UpdateVisibility => Package.CanQueueUpdate && !UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
     private bool canAct;
-    public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) Changed(nameof(CanUpdate)); } }
+    public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
     private bool compact;
     public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(AvailableVisibility)); } } }
     public GridLength NameWidth => new(Compact ? 1 : 2.5, GridUnitType.Star);
@@ -114,7 +127,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private readonly Dictionary<ManagerKind, ManagedInventory> inventories = [];
     private readonly List<InstalledRow> all = [];
     private string query = "";
-    private bool updatesOnly;
+    private InstalledFilterMode mode;
+    private bool updatesOnly => mode == InstalledFilterMode.Updates;
     private bool compact;
     private bool refreshing;
 
@@ -139,8 +153,9 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public Visibility UpdatingVisibility => Updating ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => Rows.Count == 0 && !ShowLoading ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : Errors.Length > 0 ? EmptyScene.Trouble : updatesOnly ? EmptyScene.Updates : EmptyScene.Shelf;
-    public string EmptyTitle => query.Length > 0 ? "No matching apps" : Errors.Length > 0 ? "The list could not be fully checked" : updatesOnly ? "No available updates" : "No packages to manage";
-    public string EmptyDetail => Errors.Length > 0 ? "Open Logs for details, then refresh to try again." : query.Length > 0 || updatesOnly ? "Change your search or filter to see more apps." : "Packages from WinGet, Chocolatey and Scoop appear here. Check Overview if a manager needs attention.";
+    public string EmptyTitle => query.Length > 0 ? "No matching apps" : Errors.Length > 0 ? "The list could not be fully checked" : EmptyTitleForFilter;
+    public string EmptyDetail => Errors.Length > 0 ? "Open Logs for details, then refresh to try again." : query.Length > 0 || mode != InstalledFilterMode.All ? "Change your search or filter to see more apps." : "Apps from Windows, WinGet, Chocolatey and Scoop appear here. Check Overview if a manager needs attention.";
+    public string EmptyTitleForFilter => mode switch { InstalledFilterMode.Updates => "No available updates", InstalledFilterMode.Managed => "No managed apps", InstalledFilterMode.Other => "No other apps", _ => "No apps to manage" };
     private string errors = "";
     public string Errors { get => errors; private set { if (Set(ref errors, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(Scene)); } } }
     public Visibility ErrorVisibility => Errors.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -191,12 +206,42 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         finally { selecting = false; }
         NotifySelection();
         foreach (var name in new[] { nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(UpdatingVisibility), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
+        NotifyHeader();
     }
     internal void ApplyLayout(AdaptiveLayout layout) { compact = layout.CompactResults; foreach (var row in all) row.Compact = compact; Changed(nameof(TableHeaderVisibility)); }
     // While true, selection changes are batched: one notification at the end instead of one per row.
     private bool selecting;
     // What is ticked stays ticked while the list is searched or filtered: the person is hunting for the next app to add, not starting over.
-    public void Filter(string text, bool onlyUpdates) { query = text.Trim(); updatesOnly = onlyUpdates; ApplyFilter(); }
+    public void Filter(string text, InstalledFilterMode filter) { query = text.Trim(); mode = filter; ApplyFilter(); }
+
+    // ---- The header: how many apps, how many updates, and the one-click "Update all" ----
+    /// <summary>Apps with an update TidyWindow can install right now (not pinned, not already queued, and the managers are free to take it).</summary>
+    public int UpdatableCount => all.Count(x => x.CanUpdate);
+    public bool CanUpdateAll => UpdatableCount > 0 && workspace.CanQueue;
+    public string UpdateAllLabel => $"Update all ({UpdatableCount})";
+    public Visibility UpdateAllVisibility => UpdatableCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>"148 apps · 5 updates available".</summary>
+    public string Summary => InstalledViews.Summary(all.Count, all.Count(x => x.Package.HasUpdateInfo));
+    /// <summary>Queues every app that has an update, including ones the search or filter is hiding: "all" means all.</summary>
+    public void UpdateAll()
+    {
+        var rows = all.Where(x => x.CanUpdate).ToArray();
+        if (rows.Length == 0) return;
+        queue.Enqueue(rows.Select(x => PackageOperation.Manage(x.Package, PackageAction.Update)));
+        selecting = true;
+        try { foreach (var row in rows) row.IsSelected = false; }
+        finally { selecting = false; }
+        NotifySelection();
+    }
+    /// <summary>Runs the app's own updater although no newer version is known (the menu's "Check for updates"): an app that keeps itself current may know of one the catalogs do not.</summary>
+    public void RunUpdater(InstalledRow row)
+    {
+        if (!row.CanAct || !row.Package.Updatable || row.Package.Held) return;
+        queue.Enqueue([PackageOperation.Manage(row.Package, PackageAction.Update)]);
+        row.IsSelected = false;
+    }
+    private void NotifyHeader()
+    { foreach (var name in new[] { nameof(UpdatableCount), nameof(CanUpdateAll), nameof(UpdateAllLabel), nameof(UpdateAllVisibility), nameof(Summary) }) Changed(name); }
     public void ClearSelection()
     {
         selecting = true;
@@ -217,7 +262,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     {
         // Forgiving search (typos, part of a name, "vsc" for Visual Studio Code), best match first. The page's own order only breaks ties, and without a search it is untouched.
         // Words that mean the same thing are not used here: on a list of app names, "store" must not find everything Microsoft made.
-        var candidates = all.Where(x => !updatesOnly || x.Package.HasUpdateInfo);
+        var candidates = all.Where(x => InstalledViews.Matches(x.Package, mode));
         var shown = SmartSearch.RankPrepared(candidates, query, x => x.Search, related: false).ToArray();
         // A new filter starts the list over (one reset instead of clearing and re-adding every row, which would re-measure on each step).
         if (keepPosition) Rows.Sync(shown, x => x.Package.Key); else Rows.Reset(shown);
@@ -335,12 +380,13 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             var package = listed;
             // What the page already knew about updates (from the last read in this run, not from the saved list) is kept until the real answer replaces it.
             if (partial && previous.TryGetValue(package.Key, out var before) && !before.FromSnapshot)
-                package = package with { AvailableVersion = before.Package.AvailableVersion, StoreVersion = before.Package.StoreVersion, StoreProductId = before.Package.StoreProductId, Held = package.Held || before.Package.Held, Note = before.Package.Note.Length > 0 ? before.Package.Note : package.Note };
+                package = package with { AvailableVersion = before.Package.AvailableVersion, StoreVersion = before.Package.StoreVersion, StoreProductId = before.Package.StoreProductId, ExternalVersion = before.Package.ExternalVersion, ExternalReleaseUrl = before.Package.ExternalReleaseUrl, Held = package.Held || before.Package.Held, Note = before.Package.Note.Length > 0 ? before.Package.Note : package.Note };
             if (previous.TryGetValue(package.Key, out var old) && old.Package == package && reused.Add(old)) { old.FromSnapshot = false; current.Add(old); continue; }
             // The saved list is only a first guess: a row that is not confirmed by the first real answer is a new row, not the saved one.
             var made = MakeRow(package);
             // A row rebuilt because its update information changed is still the same app: it keeps the person's tick.
-            if (previous.TryGetValue(package.Key, out var was) && was.IsSelected)
+            // The first answer (what Windows itself reports) names a program by its registry id; WinGet's answer names the same program by its package id. The tick follows it.
+            if ((previous.TryGetValue(package.Key, out var was) || (was = previous.Values.FirstOrDefault(p => p.Package.CatalogId is { } catalog && catalog.Equals(package.Id, StringComparison.OrdinalIgnoreCase))) is not null) && was.IsSelected)
             {
                 selecting = true;
                 try { made.IsSelected = true; }
@@ -427,13 +473,13 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     /// <param name="package">The row's package with the person's choice of installed copies on it, when it is installed more than once.</param>
     public void QueueAction(InstalledRow row, PackageAction action, ManagedPackage? package = null)
     {
-        if (!row.CanAct || action == PackageAction.Update && !row.CanUpdate) return;
+        if (!row.CanAct || action == PackageAction.Update && !row.CanUpdate || action == PackageAction.Uninstall && !row.CanUninstall) return;
         queue.Enqueue([PackageOperation.Manage(package ?? row.Package, action)]);
         row.IsSelected = false;
     }
     public void QueueSelected(PackageAction action)
     {
-        var selected = Selected.Where(x => action != PackageAction.Update || x.CanUpdate).ToArray();
+        var selected = Selected.Where(x => action == PackageAction.Update ? x.CanUpdate : x.CanUninstall).ToArray();
         queue.Enqueue(selected.Select(x => PackageOperation.Manage(x.Package, action)));
         selecting = true;
         try { foreach (var row in all) row.IsSelected = false; }
@@ -460,7 +506,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     }
     public bool CanSelect => Rows.Any(x => x.CanAct);
     public bool CanUpdateSelected => Selected.Any(x => x.CanUpdate);
-    public bool CanUninstallSelected => Selected.Count > 0;
+    public bool CanUninstallSelected => Selected.Any(x => x.CanUninstall);
     public int SelectedCount => Selected.Count;
     /// <summary>Apps ticked earlier and hidden by the search are still part of what the buttons act on, so say so.</summary>
     public int HiddenSelectedCount

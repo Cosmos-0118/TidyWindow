@@ -26,6 +26,7 @@ public static partial class InstallFailure
         [0x8A150019] = "Administrator rights are required.",
         [0x8A15003A] = "Group Policy blocks this operation.",
         [0x8A15008E] = "WinGet can’t update this app because the newer version installs a different way. Update it from the app itself.",
+        [0x8A150114] = "This app can’t be upgraded through WinGet. Update it using the app’s own updater or package manager.",
         [0x8A150049] = "The MSI installer failed."
     };
 
@@ -55,6 +56,9 @@ public static partial class InstallFailure
     public static string? Explain(CommandResult result, bool uninstall = false)
     {
         var known = WinGet.GetValueOrDefault(unchecked((uint)result.ExitCode));
+        // A fresh-only installer (MSYS2’s) that finds the app’s folder already there says so in its own words; no WinGet code covers it.
+        if (known is null && !uninstall && result.ExitCode != 0 && RefusesExistingFolder(result))
+            return "This installer can’t install over the existing folder. Update the app from inside itself, or uninstall the older version first.";
         var inner = InnerCode().Match(PackageOutputParser.Clean(result.Output + "\n" + result.Error));
         if (inner.Success && TryParseCode(inner.Groups[1].Value, out var code))
         {
@@ -114,7 +118,23 @@ public static partial class InstallFailure
         || unchecked((uint)result.ExitCode) is 0x8A150101 or 0x8A150103 || InnerExitCode(result) == 32;
 
     /// <summary>WinGet lists the update but can never apply it, so retrying or re-listing it is pointless.</summary>
-    public static bool UpdateCannotBeApplied(int exitCode) => unchecked((uint)exitCode) == 0x8A15008E;
+    /// <remarks>0x8A15008E: the newer version installs a different way. 0x8A150114: the package forbids upgrading (<c>UpgradeBehavior: deny</c>).</remarks>
+    public static bool UpdateCannotBeApplied(int exitCode) => unchecked((uint)exitCode) is 0x8A15008E or 0x8A150114;
+
+    /// <summary>The same, and also an installer that only installs fresh: it refuses to run over the app’s existing folder, so applying it again never works either.</summary>
+    public static bool UpdateCannotBeApplied(CommandResult result) =>
+        UpdateCannotBeApplied(result.ExitCode) || result.ExitCode != 0 && RefusesExistingFolder(result);
+
+    private static readonly string[] ExistingFolderRefusals =
+    [
+        "folder you selected already exists", "target directory already exists", "directory already exists", "cannot be upgraded using winget"
+    ];
+
+    private static bool RefusesExistingFolder(CommandResult result)
+    {
+        var text = PackageOutputParser.Clean(result.Output + "\n" + result.Error);
+        return ExistingFolderRefusals.Any(x => text.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
     /// The installer reported that it needs administrator rights (Store packages that register a service do this, and so do some MSI installers).

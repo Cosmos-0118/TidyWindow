@@ -137,7 +137,8 @@ public sealed class ManagerUpdateTests
     {
         var package = new ManagedPackage(manager, id, id, "1.0");
         Assert.Equal(hidden, InstallationOutput.IsPackageManager(package));
-        Assert.Equal(hidden, InstallationOutput.IsPlatformComponent(package));
+        // A Chocolatey extension is not a package manager, but it is plumbing for other packages and is hidden with the platform components.
+        Assert.Equal(hidden || id.EndsWith(".extension", StringComparison.Ordinal), InstallationOutput.IsPlatformComponent(package));
     }
 
     private static HttpResponseMessage Redirect(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };

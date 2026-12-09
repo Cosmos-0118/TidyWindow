@@ -6,12 +6,14 @@ namespace TidyWindow.Next.Core;
 /// <summary>An app's own updater, run directly with the switches that make it quiet.</summary>
 /// <param name="Engine">Who updates it, in words a person can read ("the Visual Studio Installer").</param>
 /// <param name="Background">The updater hands the work to a background service and returns at once, so a version that has not changed yet is not a failure.</param>
-public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyList<string> Arguments, bool Elevate, bool Background);
+/// <param name="SignedBy">Set for an updater in a folder the person's own account can write to (Roblox, a per-user Chrome): the publisher its Authenticode signature must name. The file is held open and checked again right before it starts (<see cref="NativeUpdate.HoldAsync"/>).</param>
+public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyList<string> Arguments, bool Elevate, bool Background, string? SignedBy = null);
 
 /// <summary>
 /// Tier 1 of an update: some apps are kept current by their own engine, and WinGet fights it (Visual Studio, Microsoft 365) or cannot do it at all (Edge and Chrome update
-/// themselves). Where such an engine is installed in a place only administrators can change, it is run directly. Nothing is guessed: no engine, no match, or a program in a
-/// folder anyone could write to, and the caller goes on with WinGet.
+/// themselves). Where such an engine is installed in a place only administrators can change, it is run directly. An updater in the person's own profile (Roblox, a per-user
+/// Chrome) is run only when Windows vouches for its signature (certificate not revoked) and the signer is the app's publisher, and only without administrator rights: a program
+/// anyone running as this account could replace is never trusted by its location. Nothing is guessed: no engine, no match, or an updater that fails either test, and the caller goes on with WinGet.
 /// </summary>
 public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost host)
 {
@@ -22,43 +24,206 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     public Func<string, bool> FolderExists { get; init; } = Directory.Exists;
     /// <summary>Why a program must not run with administrator rights, or null when it may (<see cref="ElevatedProgram.ProtectedPathProblem"/>). Replaceable in tests.</summary>
     public Func<string, string?> ProtectedProblem { get; init; } = ElevatedProgram.ProtectedPathProblem;
+    /// <summary>The current user's local application data folder, where per-user apps and updaters live.</summary>
+    public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    /// <summary>The folders directly inside a folder. Replaceable in tests.</summary>
+    public Func<string, IEnumerable<string>> SubFolders { get; init; } = DefaultSubFolders;
+    /// <summary>Whether a file is a link (symbolic link or junction) that could be pointed at another program. Replaceable in tests.</summary>
+    public Func<string, bool> IsLink { get; init; } = DefaultIsLink;
+    /// <summary>Windows' verdict on a file's Authenticode signature (revocation checked) and who signed it. Replaceable in tests.</summary>
+    public Func<string, (InstallerSignature Signature, string Signer)> Verify { get; init; } = DefaultVerify;
 
-    private sealed record Omaha(string Id, string Name, string Folder, string File);
-    private static readonly Omaha[] Browsers =
-    [
-        new("Microsoft.Edge", "Microsoft Edge", @"Microsoft\EdgeUpdate", "MicrosoftEdgeUpdate.exe"),
-        new("Google.Chrome", "Google Chrome", @"Google\Update", "GoogleUpdate.exe"),
-        new("Brave.Brave", "Brave", @"BraveSoftware\Update", "BraveUpdate.exe")
-    ];
+    private static IEnumerable<string> DefaultSubFolders(string folder)
+    {
+        try { return Directory.EnumerateDirectories(folder).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    // Version folders are named by a hash, so the newest is the one created last.
+    private static DateTime Created(string folder)
+    {
+        try { return Directory.GetCreationTimeUtc(folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return DateTime.MinValue; }
+    }
+
+    private static bool DefaultIsLink(string path)
+    {
+        try { var file = new FileInfo(path); return file.LinkTarget is not null || (file.Attributes & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return true; }
+    }
+
+    private static (InstallerSignature Signature, string Signer) DefaultVerify(string path) =>
+        OperatingSystem.IsWindows() ? InstallerTrust.Verify(path) : (InstallerSignature.Unknown, "");
+
+    // One Omaha updater serves every channel of a browser (Stable, Beta, Dev, Canary/Nightly): the channels share the updater's folder and the signer.
+    private sealed record Omaha(string Name, string Folder, string File, string Publisher);
+    private static readonly Omaha Edge = new("Microsoft Edge", @"Microsoft\EdgeUpdate", "MicrosoftEdgeUpdate.exe", "Microsoft Corporation");
+    private static readonly Omaha Chrome = new("Google Chrome", @"Google\Update", "GoogleUpdate.exe", "Google LLC");
+    private static readonly Omaha Brave = new("Brave", @"BraveSoftware\Update", "BraveUpdate.exe", "Brave Software");
+
+    // WinGet ids: Chrome has an MSI (Google.Chrome) and an .EXE (Google.Chrome.EXE) build of each of Stable, Beta and Dev, and Canary.
+    [GeneratedRegex(@"^Google\.Chrome(?:\.(?:Beta|Dev))?(?:\.EXE)?$|^Google\.Chrome\.Canary$", RegexOptions.IgnoreCase)]
+    private static partial Regex ChromeId();
+
+    [GeneratedRegex(@"^Microsoft\.Edge(?:\.(?:Beta|Dev|Canary))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex EdgeId();
+
+    [GeneratedRegex(@"^Brave\.Brave(?:\.(?:Beta|Dev|Nightly))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex BraveId();
+
+    // Opera, Opera GX and Opera Air, each with its Beta and Developer builds.
+    [GeneratedRegex(@"^Opera\.(?<product>Opera|OperaGX|OperaAir)(?:\.(?:Beta|Dev|Developer))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex OperaId();
+
+    private static Omaha? BrowserFor(string id) => ChromeId().IsMatch(id) ? Chrome : EdgeId().IsMatch(id) ? Edge : BraveId().IsMatch(id) ? Brave : null;
 
     [GeneratedRegex(@"^Microsoft\.VisualStudio\.(?:(\d{4})\.)?(Community|Professional|Enterprise|BuildTools)(\.Preview)?$", RegexOptions.IgnoreCase)]
     private static partial Regex VisualStudioId();
 
+    // Roblox by its WinGet id, or by the key its installer registers (ARP\User\X64\roblox-player).
+    [GeneratedRegex(@"^(?:Roblox\.(?<winget>Roblox|RobloxStudio)|ARP\\[^\\]+\\[^\\]+\\roblox-(?<arp>player|studio))$", RegexOptions.IgnoreCase)]
+    private static partial Regex RobloxId();
+
     /// <summary>Whether TidyWindow knows an updater of the app's own for this package id. It does not say the updater is installed.</summary>
     public static bool Handles(string id) =>
-        VisualStudioId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || Browsers.Any(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        VisualStudioId().IsMatch(id) || RobloxId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || BrowserFor(id) is not null || OperaId().IsMatch(id);
 
     /// <summary>The updater to run for <paramref name="app"/> and, when the app has one that could not be used, the reason (so the trail can say why WinGet was used).</summary>
     public async Task<(NativeUpdatePlan? Plan, string? Note)> PlanAsync(ManagedPackage app, bool interactive, CancellationToken token)
     {
-        if (app.Manager != ManagerKind.Winget || app.Origin != AppOrigin.Package || !Handles(app.Id)) return (null, null);
-        if (VisualStudioId().Match(app.Id) is { Success: true } vs) return await VisualStudioAsync(vs, interactive, token).ConfigureAwait(false);
-        if (app.Id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase))
+        // A registry program WinGet never tied to a package (ARP\Machine\X86\Google Chrome) has its package id in CatalogId once the catalog proved who it is; either way the same engine is meant.
+        var id = app.UpdateId;
+        if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.Portable || !Handles(id)) return (null, null);
+        if (RobloxId().Match(id) is { Success: true } roblox) return Roblox(app, roblox.Groups["winget"].Success ? roblox.Groups["winget"].Value.Equals("RobloxStudio", StringComparison.OrdinalIgnoreCase) : roblox.Groups["arp"].Value.Equals("studio", StringComparison.OrdinalIgnoreCase), interactive);
+        if (VisualStudioId().Match(id) is { Success: true } vs) return await VisualStudioAsync(vs, interactive, token).ConfigureAwait(false);
+        if (id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase))
         {
             var client = Path.Combine(CommonProgramFiles, "Microsoft Shared", "ClickToRun", "OfficeC2RClient.exe");
             if (!FileExists(client)) return (null, "Microsoft 365’s own updater (OfficeC2RClient) was not found, so TidyWindow used WinGet.");
             if (Refused(client, "Microsoft 365’s updater") is { } refused) return (null, refused);
             return (new("Microsoft 365’s own updater", client, ["/update", "user", $"displaylevel={(interactive ? "true" : "false")}", "forceappshutdown=false"], false, Background: true), null);
         }
-        var browser = Browsers.Single(x => x.Id.Equals(app.Id, StringComparison.OrdinalIgnoreCase));
+        if (OperaId().Match(id) is { Success: true } opera) return Opera(app, opera.Groups["product"].Value);
+        var browser = BrowserFor(id)!;
+        string[] arguments = ["/ua", "/installsource", "scheduler"];
+        var engine = $"{browser.Name}’s own updater";
+        // The PC-wide updater (an administrators-only folder) first; a per-user installation keeps its updater in the person's own profile and is trusted by its signature instead.
         var updater = Path.Combine(ProgramFilesX86, browser.Folder, browser.File);
-        if (!FileExists(updater)) return (null, $"{browser.Name}’s own updater was not found, so TidyWindow used WinGet.");
-        if (Refused(updater, $"{browser.Name}’s updater") is { } blocked) return (null, blocked);
-        return (new($"{browser.Name}’s own updater", updater, ["/ua", "/installsource", "scheduler"], false, Background: true), null);
+        string? blocked = null;
+        if (FileExists(updater))
+        {
+            blocked = Refused(updater, $"{browser.Name}’s updater");
+            if (blocked is null) return (new(engine, updater, arguments, false, Background: true), null);
+        }
+        var perUser = Path.Combine(LocalAppData, browser.Folder, browser.File);
+        if (FileExists(perUser))
+        {
+            var untrusted = RefusedUserScoped(perUser, $"{browser.Name}’s updater", browser.Publisher);
+            return untrusted is null ? (new(engine, perUser, arguments, false, Background: true, SignedBy: browser.Publisher), null) : (null, untrusted);
+        }
+        return (null, blocked ?? $"{browser.Name}’s own updater was not found, so TidyWindow used WinGet.");
+    }
+
+    /// <summary>Roblox updates itself: its own bootstrapper, next to the client in the newest <c>Versions\version-…</c> folder, downloads and installs the new version for this account.</summary>
+    private (NativeUpdatePlan?, string?) Roblox(ManagedPackage app, bool studio, bool interactive)
+    {
+        var (name, client, bootstrapper) = studio ? ("Roblox Studio", "RobloxStudioBeta.exe", "RobloxStudioInstaller.exe") : ("Roblox Player", "RobloxPlayerBeta.exe", "RobloxPlayerInstaller.exe");
+        // The folder the registry names first, then the newest version folder of this account that holds the client; the client has to be there, or the app is not installed (Studio's shortcut alone is not Studio).
+        var folders = new List<string>();
+        if (app.InstallLocation is { Length: > 0 } where && Path.IsPathFullyQualified(where)) folders.Add(where);
+        var versions = Path.Combine(LocalAppData, "Roblox", "Versions");
+        folders.AddRange(SubFolders(versions).Where(x => Path.GetFileName(x).StartsWith("version-", StringComparison.OrdinalIgnoreCase)).OrderByDescending(Created));
+        var folder = folders.FirstOrDefault(x => FileExists(Path.Combine(x, client)) && FileExists(Path.Combine(x, bootstrapper)));
+        if (folder is null) return (null, $"{name}’s own updater ({bootstrapper}) was not found next to {client}, so TidyWindow used WinGet.");
+        var file = Path.Combine(folder, bootstrapper);
+        if (RefusedUserScoped(file, $"{name}’s updater", "Roblox Corporation") is { } refused) return (null, refused);
+        // The bootstrapper hands extraction and registration to a child process and can exit 0 before the new version-* folder and its uninstall entry land (seconds later in practice),
+        // so the late verification delays are allowed to wait for it.
+        return (new($"{name}’s own updater", file, interactive ? [] : ["-background"], false, Background: true, SignedBy: "Roblox Corporation"), null);
+    }
+
+    // Opera has signed as "Opera Software AS" and, since 2020, "Opera Norway AS": one word of the name both share, the way "Google LLC" stands for Google, and the legal suffix is ignored (InstallerTrust.SamePublisher).
+    private const string OperaPublisher = "Opera";
+
+    /// <summary>
+    /// Opera updates itself: <c>opera_autoupdate.exe</c> checks for and installs the new version for this account. It is looked for in the folder the registry names, then in the standard folders
+    /// (Program Files, <c>%LOCALAPPDATA%\Programs</c>), directly in the folder or in its newest version folder (<c>&lt;version&gt;\opera_autoupdate.exe</c>, <c>&lt;version&gt;\autoupdate\opera_autoupdate.exe</c>).
+    /// In Program Files only administrators can change it; in the person's profile it must carry a valid signature of Opera.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) Opera(ManagedPackage app, string product)
+    {
+        var (name, folderName) = product.ToLowerInvariant() switch { "operagx" => ("Opera GX", "Opera GX"), "operaair" => ("Opera Air", "Opera Air"), _ => ("Opera", "Opera") };
+        var roots = new List<string>();
+        if (app.InstallLocation?.Trim().Trim('"') is { Length: > 0 } where && Path.IsPathFullyQualified(where)) roots.Add(where);
+        roots.Add(Path.Combine(ProgramFiles, folderName));
+        roots.Add(Path.Combine(LocalAppData, "Programs", folderName));
+        const string Updater = "opera_autoupdate.exe";
+        var file = roots.Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(root =>
+        {
+            var newest = SubFolders(root).Where(x => char.IsAsciiDigit(Path.GetFileName(x).FirstOrDefault())).OrderByDescending(x => Version.TryParse(Path.GetFileName(x), out var number) ? number : new Version()).ThenByDescending(Created).FirstOrDefault();
+            string[] places = [Path.Combine(root, Updater), Path.Combine(root, "autoupdate", Updater)];
+            return newest is null ? places : [.. places, Path.Combine(newest, Updater), Path.Combine(newest, "autoupdate", Updater)];
+        }).FirstOrDefault(FileExists);
+        if (file is null) return (null, $"{name}’s own updater ({Updater}) was not found, so TidyWindow used WinGet.");
+        if (RefusedUserScoped(file, $"{name}’s updater", OperaPublisher) is { } refused) return (null, refused);
+        // Only a file outside the protected folders is trusted by its signature, and so held and checked again right before it starts.
+        var signedBy = ProtectedProblem(file) is null ? null : OperaPublisher;
+        return (new($"{name}’s own updater", file, ["--scheduledtask", "--bypasslauncher"], false, Background: true, SignedBy: signedBy), null);
     }
 
     private string? Refused(string file, string what) =>
         ProtectedProblem(file) is { } problem ? $"TidyWindow did not run {what} ({file}): {problem} It used WinGet instead." : null;
+
+    /// <summary>
+    /// Why an updater that lives in the person's own profile must not be run, or null when it may: TidyWindow itself is not running as administrator (the updater would inherit that),
+    /// the file is a real file and not a link, Windows accepts its signature with the certificate not revoked, and the signer is <paramref name="publisher"/>.
+    /// An updater in an administrators-only folder needs none of that (<see cref="ProtectedProblem"/> already vouches for it).
+    /// </summary>
+    private string? RefusedUserScoped(string file, string what, string publisher)
+    {
+        string Said(string reason) => $"TidyWindow did not run {what} ({file}): {reason} It used WinGet instead.";
+        if (ProtectedProblem(file) is null) return null;
+        if (host.IsAdministrator) return Said("it is in a folder this account can change, and TidyWindow is running as administrator.");
+        if (!FileExists(file)) return Said("it does not exist.");
+        if (IsLink(file)) return Said("it is a link, and a link can be pointed at any program.");
+        var (signature, signer) = Verify(file);
+        if (signature != InstallerSignature.Valid) return Said(signature switch
+        {
+            InstallerSignature.Unsigned => "it is not signed.",
+            InstallerSignature.Revoked => "its signing certificate has been revoked.",
+            InstallerSignature.Unchecked => "its signing certificate could not be checked for revocation (this PC may be offline).",
+            InstallerSignature.Invalid => "Windows does not accept its signature.",
+            _ => "its signature could not be checked."
+        });
+        if (!SamePublisher(signer, publisher)) return Said($"it is signed by {(signer.Length > 0 ? signer : "someone else")}, not by {publisher}.");
+        return null;
+    }
+
+    private static bool SamePublisher(string signer, string publisher) => OperatingSystem.IsWindows() && InstallerTrust.SamePublisher(signer, publisher);
+
+    /// <summary>
+    /// For an updater in a folder this account can write to: opens the file so nobody can change or replace it (read access only is shared, not writing, renaming or deleting), then checks its
+    /// signature and signer once more on that very file. Dispose the result after the updater has started. Null when the file passes; the reason when it does not.
+    /// Plans of administrators-only folders hold nothing.
+    /// </summary>
+    public (IDisposable? Hold, string? Problem) Hold(NativeUpdatePlan plan)
+    {
+        if (plan.SignedBy is null) return (null, null);
+        FileStream? stream = null;
+        try
+        {
+            stream = new FileStream(plan.FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (IsLink(plan.FileName)) { stream.Dispose(); return (null, "it is a link."); }
+            var (signature, signer) = Verify(plan.FileName);
+            if (signature != InstallerSignature.Valid || !SamePublisher(signer, plan.SignedBy)) { stream.Dispose(); return (null, "its signature or signer changed after it was checked."); }
+            return (stream, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            stream?.Dispose();
+            return (null, "it could not be locked against changes: " + ex.Message);
+        }
+    }
 
     private async Task<(NativeUpdatePlan?, string?)> VisualStudioAsync(Match id, bool interactive, CancellationToken token)
     {

@@ -546,7 +546,7 @@ public sealed class UpdateRecoveryTests : IDisposable
         skipped.Skip(edge, "141.0");
         const string updates = "Name           Id              Version Available Source\n------------------------------------------------------\nMicrosoft Edge Microsoft.Edge  140.0   141.0     winget\n1 upgrades available.\n";
         var runner = new Winget((_, _) => new(0, "", "")) { Id = "Microsoft.Edge", Name = "Microsoft Edge", Version = "140.0" };
-        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        runner.Other = c => c.Arguments.Contains("--include-unknown") ? new(0, updates, "") : null;
         var without = await Service(runner, Recovery(Pc(), new Host(), runner, native: Native(runner)), skipped).ReadAsync(Ready());
         Assert.Equal("141.0", Assert.Single(without.Packages).AvailableVersion);
         var legacy = await Service(runner, null, skipped).ReadAsync(Ready());
@@ -580,7 +580,7 @@ public sealed class UpdateRecoveryTests : IDisposable
     {
         const string updates = "Name    Id               Version                       Available Source\n--------------------------------------------------------------------\nT3 Code T3Tools.T3Code   0.1.14-nightly.20261205.5748  0.1.14    winget\n1 upgrades available.\n";
         var runner = new Winget((_, _) => new(0, "", "")) { Id = "T3Tools.T3Code", Name = "T3 Code", Version = "0.1.14-nightly.20261205.5748" };
-        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        runner.Other = c => c.Arguments.Contains("--include-unknown") ? new(0, updates, "") : null;
         var app = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
         Assert.Null(app.AvailableVersion);
         Assert.Contains("pre-release", app.Note);

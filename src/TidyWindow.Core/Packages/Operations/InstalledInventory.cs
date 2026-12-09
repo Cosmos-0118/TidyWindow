@@ -5,7 +5,12 @@ using Microsoft.Win32;
 
 namespace TidyWindow.Next.Core;
 
-public sealed record InstalledApp(ManagerKind? Manager, string? Id, string Name, string Version, string Source = "", IReadOnlyList<InstalledCopy>? Copies = null);
+/// <summary>One program Windows lists, or one a package manager reported. The fields after <paramref name="Copies"/> are only known for programs read from Windows' own uninstall list.</summary>
+/// <param name="ArpId">The id WinGet gives a program it did not install: <c>ARP\Machine\X64\{key}</c>.</param>
+public sealed record InstalledApp(ManagerKind? Manager, string? Id, string Name, string Version, string Source = "", IReadOnlyList<InstalledCopy>? Copies = null,
+    string? Publisher = null, string? InstallLocation = null, string? UninstallString = null, string? QuietUninstallString = null, string? DisplayIcon = null,
+    string? UpdateUrl = null, bool WindowsInstaller = false, string? ProductCode = null, string? UpgradeCode = null, long EstimatedSizeKb = 0, string? ArpId = null,
+    string? CatalogId = null, string? StoreProductId = null, string? PackageFamilyName = null);
 public sealed record CoverageReport(int Total, int Listed, IReadOnlyList<string> Missing)
 {
     public double Percent => Total == 0 ? 100 : 100.0 * Listed / Total;
@@ -16,6 +21,7 @@ public sealed partial class InstalledInventory
 {
     private readonly Dictionary<string, InstalledApp> identities;
     private readonly Dictionary<string, InstalledApp> names;
+    private readonly Dictionary<string, InstalledApp> aliases;
     public IReadOnlyList<string> Errors { get; }
 
     public InstalledInventory(IEnumerable<InstalledApp> apps, IEnumerable<string>? errors = null)
@@ -24,12 +30,19 @@ public sealed partial class InstalledInventory
         identities = records.Where(x => x.Manager is not null && x.Id is not null)
             .DistinctBy(x => Identity(x.Manager!.Value, x.Id!)).ToDictionary(x => Identity(x.Manager!.Value, x.Id!));
         names = records.Where(x => NameKey(x.Name).Length > 0).DistinctBy(x => NameKey(x.Name)).ToDictionary(x => NameKey(x.Name));
+        // A program WinGet's catalog was proven to know (Chrome installed by hand is Google.Chrome), a Store product id and a package family name are exact identities too.
+        aliases = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in records)
+            foreach (var alias in new[] { app.CatalogId, app.StoreProductId, app.PackageFamilyName })
+                if (!string.IsNullOrWhiteSpace(alias)) aliases.TryAdd(alias.Trim(), app);
         Errors = errors?.ToArray() ?? [];
     }
 
     public InstalledApp? Find(Package package)
     {
         if (identities.TryGetValue(Identity(package.Manager, package.Id), out var exact)) return exact;
+        // Only WinGet's own catalog and the Store are asked about by those ids; another manager's package of the same id is not the same program.
+        if (package.Manager == ManagerKind.Winget && aliases.TryGetValue(package.Id, out var alias)) return alias;
         // Cross-source detection uses an exact normalized display name, never fuzzy similarity:
         // e.g. Google Chrome/googlechrome match; Git/GitHub and stable/preview stay distinct.
         return names.GetValueOrDefault(NameKey(package.Name));
@@ -82,30 +95,63 @@ public sealed partial class InstalledInventory
     private static partial Regex GenericSuffix();
 }
 
-internal static class WindowsInstalledApps
+internal static partial class WindowsInstalledApps
 {
-    [SupportedOSPlatform("windows")]
+    [GeneratedRegex(@"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$")]
+    private static partial Regex Guid();
+    [GeneratedRegex(@"^(?:Security Update|Update|Hotfix|Cumulative Update)\b.*\bKB\d{6,8}\b", RegexOptions.IgnoreCase)]
+    private static partial Regex UpdateName();
+
     /// <param name="listedByWindows">Only what Windows shows in Settings: no hidden system components and no updates of other products.</param>
-    public static (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) Read(bool listedByWindows = false)
+    /// <param name="upgradeCodes">Also read each Windows Installer program's upgrade code (a second registry pass), which ties it to WinGet's catalog when its product code changed.</param>
+    [SupportedOSPlatform("windows")]
+    public static (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) Read(bool listedByWindows = false, bool upgradeCodes = false)
     {
         var apps = new List<InstalledApp>();
         var errors = new List<string>();
+        var upgrades = upgradeCodes ? ReadUpgradeCodes() : null;
+        // The current user's uninstall list is one list: Windows does not split it into a 64-bit and a 32-bit copy, so the 32-bit view of it shows the same entries again.
+        var userSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
         foreach (var view in Environment.Is64BitOperatingSystem ? new[] { RegistryView.Registry64, RegistryView.Registry32 } : new[] { RegistryView.Registry32 })
         {
+            var scope = hive == RegistryHive.LocalMachine ? "Machine" : "User";
+            // The native view is the machine's own architecture; the 32-bit view is where 32-bit installers write.
+            var arch = view == RegistryView.Registry32 ? "X86" : System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "ARM64" : "X64";
             try
             {
                 using var root = RegistryKey.OpenBaseKey(hive, view);
                 using var uninstall = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
                 if (uninstall is null) continue;
-                foreach (var id in uninstall.GetSubKeyNames())
+                foreach (var key in uninstall.GetSubKeyNames())
                 {
                     try
                     {
-                        using var app = uninstall.OpenSubKey(id);
+                        using var app = uninstall.OpenSubKey(key);
                         if (app?.GetValue("DisplayName") is not string name || string.IsNullOrWhiteSpace(name)) continue;
-                        if (listedByWindows && !ListedByWindows(app)) continue;
-                        apps.Add(new(null, null, name, app.GetValue("DisplayVersion") as string ?? ""));
+                        if (listedByWindows && (!ListedByWindows(app) || UpdateName().IsMatch(name))) continue;
+                        if (hive == RegistryHive.CurrentUser)
+                        {
+                            var identity = key + "\u0001" + name;
+                            if (view == RegistryView.Registry32 && userSeen.Contains(identity)) continue;
+                            userSeen.Add(identity);
+                        }
+                        string? Text(string value) => app.GetValue(value) as string is { Length: > 0 } s ? Environment.ExpandEnvironmentVariables(s.Trim()) : null;
+                        var windowsInstaller = app.GetValue("WindowsInstaller")?.ToString() == "1";
+                        var productCode = Guid().IsMatch(key) ? key : null;
+                        var icon = Text("DisplayIcon");
+                        var location = LocationOf(Text("InstallLocation"), icon);
+                        var version = Text("DisplayVersion") ?? "";
+                        // A program that registers no version still has one in its own file: better than "Unknown", and it is what an update check needs.
+                        if (version.Length == 0) version = VersionFromFiles(icon, location, name) ?? "";
+                        var update = new[] { Text("URLUpdateInfo"), Text("URLInfoAbout") }.FirstOrDefault(x => x is not null && Uri.TryCreate(x, UriKind.Absolute, out var u) && u.Scheme is "http" or "https");
+                        string? upgrade = null;
+                        if (productCode is not null && upgrades is not null) upgrades.TryGetValue(productCode.ToUpperInvariant(), out upgrade);
+                        long size = 0;
+                        if (app.GetValue("EstimatedSize") is int kb and > 0) size = kb;
+                        apps.Add(new(null, null, name, version, Publisher: Text("Publisher"), InstallLocation: location, UninstallString: Text("UninstallString"),
+                            QuietUninstallString: Text("QuietUninstallString"), DisplayIcon: icon, UpdateUrl: update, WindowsInstaller: windowsInstaller,
+                            ProductCode: productCode, UpgradeCode: upgrade, EstimatedSizeKb: size, ArpId: $@"ARP\{scope}\{arch}\{key}"));
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
                     { errors.Add("Some Windows app entries could not be read."); }
@@ -123,4 +169,94 @@ internal static class WindowsInstalledApps
         !(app.GetValue("SystemComponent")?.ToString() is { Length: > 0 } hidden && hidden != "0") &&
         app.GetValue("ParentKeyName") is null && app.GetValue("ParentDisplayName") is null &&
         !(app.GetValue("ReleaseType") as string is "Update" or "Hotfix" or "Security Update" or "Update Rollup" or "ServicePack");
+
+    /// <summary>The program's executable named by a <c>DisplayIcon</c> value (<c>"C:\App\app.exe",0</c>), or null when it names no existing .exe.</summary>
+    internal static string? IconExecutable(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon)) return null;
+        var path = icon.Trim().Trim('"');
+        var comma = path.LastIndexOf(',');
+        if (comma > 1 && int.TryParse(path[(comma + 1)..], out _)) path = path[..comma].Trim('"');
+        path = path.Replace('/', '\\');
+        try { return path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(path) && File.Exists(path) ? path : null; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+    }
+
+    /// <summary>
+    /// Where the program is installed: the registered folder with its slashes made Windows ones (<c>C:/Riot Games/Riot Client</c>), or, when the entry names none, the folder of the program
+    /// its icon points at, unless that is in Windows' own folders (where an icon file is a shared resource, not the app).
+    /// </summary>
+    internal static string? LocationOf(string? registered, string? icon, string? windowsFolder = null)
+    {
+        if (registered is { Length: > 0 })
+        {
+            var fixedUp = registered.Trim().Trim('"').Replace('/', '\\');
+            return fixedUp.Length > 0 ? fixedUp : null;
+        }
+        if (IconExecutable(icon) is not { } exe || Path.GetDirectoryName(exe) is not { Length: > 3 } folder) return null;
+        var windows = windowsFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var parent = Path.TrimEndingDirectorySeparator(windows);
+        var inWindows = parent.Length > 3 && (folder.Equals(parent, StringComparison.OrdinalIgnoreCase) || folder.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        return inWindows ? null : folder;
+    }
+
+    /// <summary>
+    /// The version of the program, read from its own file, or null. A registry entry's <c>DisplayIcon</c> is often the app's installer or updater (Roblox: <c>RobloxPlayerInstaller.exe</c>,
+    /// whose version is the installer's), so a helper is never read: the install folder (and a Squirrel app's <c>app-*</c> folder) is searched for the real program instead, the one named like
+    /// <paramref name="displayName"/> first. The icon's file is the last resort, and then only if it is not a setup or installer program. Reads small file headers, and only for entries with no version.
+    /// </summary>
+    /// <param name="versionOf">Reads a program file's version. Replaceable in tests.</param>
+    internal static string? VersionFromFiles(string? icon, string? location, string? displayName = null, Func<string, string?>? versionOf = null)
+    {
+        versionOf ??= AppBinaryClassifier.VersionOf;
+        try
+        {
+            var iconExe = IconExecutable(icon);
+            if (iconExe is not null && !AppBinaryClassifier.IsAuxiliaryExecutable(iconExe) && versionOf(iconExe) is { } direct) return direct;
+            var folders = new List<string>();
+            if (location is not null && Path.IsPathFullyQualified(location)) folders.Add(location);
+            if (iconExe is not null && Path.GetDirectoryName(iconExe) is { } iconFolder && !folders.Contains(iconFolder, StringComparer.OrdinalIgnoreCase)) folders.Add(iconFolder);
+            foreach (var folder in folders)
+                if (AppBinaryClassifier.FindApplication(folder, displayName) is { } program && versionOf(program) is { } found) return found;
+            // Nothing but helpers: an updater's or bootstrapper's own version is better than none, an installer's is not the app's.
+            return iconExe is not null && !AppBinaryClassifier.IsInstallerStub(iconExe) ? versionOf(iconExe) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>Product code (braced GUID, upper case) → upgrade code, from the Windows Installer's own records, which keep both in a scrambled form.</summary>
+    [SupportedOSPlatform("windows")]
+    private static Dictionary<string, string> ReadUpgradeCodes()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (hive, path) in new[] { (RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UpgradeCodes"), (RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Installer\UpgradeCodes") })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using var codes = root.OpenSubKey(path);
+                if (codes is null) continue;
+                foreach (var packedUpgrade in codes.GetSubKeyNames())
+                {
+                    if (UnpackGuid(packedUpgrade) is not { } upgrade) continue;
+                    using var products = codes.OpenSubKey(packedUpgrade);
+                    foreach (var packedProduct in products?.GetValueNames() ?? [])
+                        if (UnpackGuid(packedProduct) is { } product) map[product] = upgrade;
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { /* No upgrade codes from this hive. */ }
+        }
+        return map;
+    }
+
+    /// <summary>The Windows Installer stores a GUID with the digits of each part reversed and each pair of the last eight bytes swapped; this undoes it. Null when the text is not that shape.</summary>
+    internal static string? UnpackGuid(string packed)
+    {
+        if (packed.Length != 32 || !packed.All(Uri.IsHexDigit)) return null;
+        static string Reverse(string text) => new(text.Reverse().ToArray());
+        var swapped = new StringBuilder();
+        for (var i = 16; i < 32; i += 2) swapped.Append(packed[i + 1]).Append(packed[i]);
+        var hex = Reverse(packed[..8]) + Reverse(packed[8..12]) + Reverse(packed[12..16]) + swapped;
+        return $"{{{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}}}".ToUpperInvariant();
+    }
 }

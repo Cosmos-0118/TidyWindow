@@ -73,7 +73,12 @@ public sealed partial class MainWindow : Window
         WindowSurface.SetCloaked(hwnd, true);
         toasts = new(Post, log);
         var runner = new ProcessRunner(); var locator = new ExecutableLocator();
-        var packages = new PackageService(runner, locator, new ChocolateyFeed(), new ScoopCatalog());
+        // Store apps are read in process (no PowerShell), once for the Store update check and once for the Installed page's own first layer, which also checks each program against WinGet's catalog on disk.
+        var appx = new WindowsAppxInventory();
+        var scoopHome = Environment.GetEnvironmentVariable("SCOOP") is { Length: > 0 } scoopRoot ? scoopRoot : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop");
+        var local = new LocalInventory(appx) { OtherManagedFolders = () => [Path.Combine(scoopHome, "apps"), Path.Combine(ScoopDisk.GlobalRoot(), "apps"), .. (ChocolateyDisk.Root() is { } choco ? new[] { Path.Combine(choco, "lib") } : [])] };
+        // WinGet's search is answered from its own package index on disk (milliseconds, no process); the Install page also learns what is installed from Windows' own list, tied to that catalog.
+        var packages = new PackageService(runner, locator, new ChocolateyFeed(), new ScoopCatalog(), WingetCatalogIndex.Opener(appx), local);
         packages.Log = log;
         // Repairs to Windows-wide records go through a helper that only runs after the person approves the Windows permission prompt.
         // An uninstall that fails uses the same repair engine, so the helper is shared.
@@ -86,7 +91,9 @@ public sealed partial class MainWindow : Window
         // An update tries the app's own updater first (Visual Studio, Microsoft 365, Edge, Chrome), then WinGet, then recovers from what WinGet reports; its log is read after an elevated run.
         // When the vendor has replaced an installer before WinGet's catalog caught up, the installer is run directly only if Windows vouches for it and its signer is the installed app's.
         var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost), new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
-        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner), updateRecovery);
+        var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
+        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx), updateRecovery,
+            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck());
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
@@ -1114,7 +1121,7 @@ public sealed partial class MainWindow : Window
     }, "loading the installed apps");
     private void InstalledRefreshClick(object sender, RoutedEventArgs e) => Run(() => installations.RefreshAsync(), "refreshing the installed apps");
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? installedFilterTimer;
-    private void ApplyInstalledFilter() => installations.Filter(InstalledSearch.Text, InstalledFilter.SelectedIndex == 1);
+    private void ApplyInstalledFilter() => installations.Filter(InstalledSearch.Text, Enum.IsDefined((InstalledFilterMode)Math.Max(InstalledFilter.SelectedIndex, 0)) ? (InstalledFilterMode)Math.Max(InstalledFilter.SelectedIndex, 0) : InstalledFilterMode.All);
     private void InstalledFilterChanged(object sender, RoutedEventArgs e)
     {
         if (!initialized) return;
@@ -1141,6 +1148,57 @@ public sealed partial class MainWindow : Window
         LogLevelFilter.SelectedIndex = 0; LogAreaFilter.SelectedIndex = 0; LogSearch.Text = row.Name;
         ShowPage(Page.Logs);
     }
+    private void UpdateAllClick(object sender, RoutedEventArgs e) => installations.UpdateAll();
+    // What a row offers when it has no update of its own is built when the menu opens, so rows that have nothing to offer carry nothing.
+    private void InstalledMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: InstalledRow row } button) return;
+        var menu = new MenuFlyout();
+        foreach (var action in row.Actions)
+        {
+            var item = new MenuFlyoutItem { Text = action.Label, Icon = new FontIcon { Glyph = action.Glyph }, IsEnabled = action.Id != "run-updater" || row.CanAct };
+            item.Click += (_, _) => InstalledActionChosen(row, action);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(button);
+    }
+    private async void OpenFolderClick(object sender, RoutedEventArgs e)
+    { if (sender is FrameworkElement { DataContext: InstalledRow row }) await OpenInstalledFolderAsync(row); }
+    private async Task OpenInstalledFolderAsync(InstalledRow row)
+    {
+        // Only a folder that exists is opened: a stale install location says so instead of opening something else.
+        if (row.Package.InstallLocation is not { Length: > 0 } folder || !Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) { log.Write(ActivityLevel.Info, ActivityArea.Install, "That folder is no longer there", row.Package.InstallLocation ?? ""); return; }
+        try { await Launcher.LaunchFolderPathAsync(folder); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException or FileNotFoundException) { log.Write(ActivityLevel.Warning, ActivityArea.Install, "Windows could not open that folder", folder); }
+    }
+    private async void InstalledActionChosen(InstalledRow row, RowAction action)
+    {
+        try
+        {
+            switch (action.Id)
+            {
+                case "run-updater": installations.RunUpdater(row); break;
+                case "store" when Uri.TryCreate(row.StoreLink, UriKind.Absolute, out var store): await Launcher.LaunchUriAsync(store); break;
+                // Only a web address is opened, never a file or a program a registry entry names.
+                case "website" when Uri.TryCreate(row.Package.UpdateUrl, UriKind.Absolute, out var site) && site.Scheme is "http" or "https": await Launcher.LaunchUriAsync(site); break;
+                // Only the release page that was found on github.com is opened: nothing is downloaded or run.
+                case "release" when Uri.TryCreate(row.ReleaseLink, UriKind.Absolute, out var release): await Launcher.LaunchUriAsync(release); break;
+                case "folder": await OpenInstalledFolderAsync(row); break;
+                // The command is only copied for the person to run in the environment's own terminal; TidyWindow never runs it.
+                case "copy-update-cmd" when SelfManagedEnvironments.Find(row.Package)?.Command is { Length: > 0 } updateCommand:
+                    var commandData = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                    commandData.SetText(updateCommand);
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(commandData);
+                    break;
+                case "copy":
+                    var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                    data.SetText(InstalledViews.Details(row.Package));
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* The action is not available on this PC; there is nothing else to open. */ }
+    }
     private void UpdateInstalledClick(object sender, RoutedEventArgs e)
     { if (sender is FrameworkElement { DataContext: InstalledRow row }) installations.QueueAction(row, PackageAction.Update); }
     private async void OpenInStoreClick(object sender, RoutedEventArgs e)
@@ -1149,18 +1207,24 @@ public sealed partial class MainWindow : Window
         try { await Launcher.LaunchUriAsync(uri); }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* The Store is not available on this PC; there is nothing to add. */ }
     }
+    private async void GetReleaseClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: InstalledRow row } || !Uri.TryCreate(row.ReleaseLink, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+        try { await Launcher.LaunchUriAsync(uri); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* No browser is available; there is nothing else to open. */ }
+    }
     private void SelectAllInstalledClick(object sender, RoutedEventArgs e) => installations.SelectAll(installations.AllSelected != true);
     private void ClearInstalledSelectionClick(object sender, RoutedEventArgs e) => installations.ClearSelection();
     private void UpdateSelectedClick(object sender, RoutedEventArgs e) => installations.QueueSelected(PackageAction.Update);
     private void UninstallSelectedClick(object sender, RoutedEventArgs e) => Run(async () =>
     {
-        var rows = installations.Selected.ToArray();
+        var rows = installations.Selected.Where(x => x.CanUninstall).ToArray();
         if (rows.Length == 0) return;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {rows.Length} apps?",
             Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock { Text = "Save your work and close these apps. Each will be uninstalled in order.\n\n" + string.Join("\n", rows.Select(x => $"{x.Name} · {x.Source}" + (x.Package.HasCopies ? $" · all {x.Package.Copies!.Count} installed copies" : ""))), TextWrapping = TextWrapping.Wrap } },
             PrimaryButtonText = "Queue uninstalls", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
-            operationQueue.Enqueue(rows.Where(x => x.CanAct).Select(x => PackageOperation.Manage(x.Package.HasCopies ? x.Package with { AllCopies = true } : x.Package, PackageAction.Uninstall)));
+            operationQueue.Enqueue(rows.Where(x => x.CanUninstall).Select(x => PackageOperation.Manage(x.Package.HasCopies ? x.Package with { AllCopies = true } : x.Package, PackageAction.Uninstall)));
     }, "queueing the uninstalls");
     private void RemoveQueuedClick(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { DataContext: QueueRow row }) operationQueue.Cancel(row); }
     private void StopRunningClick(object sender, RoutedEventArgs e) => Run(async () =>
@@ -1324,7 +1388,29 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Clear all logs?", Content = "This deletes every saved entry from this computer. It does not undo anything TidyWindow has done.", PrimaryButtonText = "Clear logs", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) log.Clear();
     }, "clearing the logs");
-    private ManagerKind? Filter => SourceFilter.SelectedIndex switch { 1 => ManagerKind.Winget, 2 => ManagerKind.Chocolatey, 3 => ManagerKind.Scoop, _ => null };
+    /// <summary>What the source box asks for: all sources, WinGet's catalog, the Microsoft Store (WinGet's second source), Chocolatey or Scoop.</summary>
+    private SearchScope Filter => SearchScopes.FromIndex(SourceFilter.SelectedIndex);
+    private void StarterChipClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: CategoryChip chip }) return;
+        model.SetStarterCategory(chip.Category);
+        // A click turns the button over by itself; show what the page says instead.
+        if (sender is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton toggle) toggle.IsChecked = chip.IsActive;
+    }
+    private void SelectAllResultsClick(object sender, RoutedEventArgs e) => model.SelectAll(model.AllSelected != true);
+    private void ClearResultsSelectionClick(object sender, RoutedEventArgs e) => model.ClearSelection();
+    private void InstallSelectedClick(object sender, RoutedEventArgs e) => Run(async () =>
+    {
+        var chosen = model.InstallableSelection();
+        if (chosen.Count == 0 || !model.CanQueue) return;
+        var content = new StackPanel { Spacing = 10, MaxWidth = 480 };
+        var lines = chosen.Take(12).Select(x => $"• {x.Name} · {x.SourceName}").ToList();
+        if (chosen.Count > 12) lines.Add($"… and {chosen.Count - 12} more");
+        content.Children.Add(new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = "They are installed one after another, each with the latest version from its source, and the package’s license agreements are accepted. An installer may open or ask for administrator permission. Follow the progress on the Queue page.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = chosen.Count == 1 ? $"Install {chosen[0].Name}?" : $"Install {chosen.Count} apps?", Content = content, PrimaryButtonText = chosen.Count == 1 ? "Install package" : "Install apps", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) model.InstallSelected();
+    }, "queueing the installs");
     private void SearchTextChanged(object sender, TextChangedEventArgs e) { if (initialized) Run(() => model.SearchAsync(SearchBox.Text, Filter), "searching for packages"); }
     private void SourceChanged(object sender, SelectionChangedEventArgs e) { if (initialized) Run(() => model.SearchAsync(SearchBox.Text, Filter, false), "searching for packages"); }
     private void SearchClick(object sender, RoutedEventArgs e) => Run(() => model.SearchAsync(SearchBox.Text, Filter, false), "searching for packages");

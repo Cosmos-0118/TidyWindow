@@ -88,8 +88,9 @@ public sealed class PackageRow(Package package) : ObservableState
     public Package Package { get; } = package;
     public string Name => Package.Name;
     public string Id => Package.Id;
-    public string Version => Installed?.Version is { Length: > 0 } version ? version : Package.Version;
-    public string Source => Package.ManagerName;
+    /// <summary>The installed version when the app is installed, else the catalog's latest; a starter app or a Store listing names none, and always installs the latest.</summary>
+    public string Version => Installed?.Version is { Length: > 0 } version ? version : Package.DisplayVersion;
+    public string Source => Package.SourceName;
     public string InstallLabel => $"{Action} {Name} from {Source}";
     public InstalledApp? Installed { get; private set; }
     public string ActionDetail => Installed is null ? $"Install {Name} from {Source}" : Installed.Version.Length == 0 ? "Already installed on this computer" : $"Installed version {Installed.Version}";
@@ -103,14 +104,21 @@ public sealed class PackageRow(Package package) : ObservableState
     public bool Compact
     {
         get => compact;
-        set { if (Set(ref compact, value)) { Changed(nameof(DetailColumnWidth)); Changed(nameof(CompactVisibility)); Changed(nameof(WideVisibility)); } }
+        set { if (Set(ref compact, value)) { Changed(nameof(DetailColumnWidth)); Changed(nameof(ColumnGap)); Changed(nameof(CompactVisibility)); Changed(nameof(WideVisibility)); } }
     }
+    /// <summary>The two detail columns are 0 wide when compact; the gaps around them must not stay.</summary>
+    public double ColumnGap => Compact ? 4 : 16;
     public GridLength DetailColumnWidth => new(Compact ? 0 : 100);
     public Visibility CompactVisibility => Compact ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WideVisibility => Compact ? Visibility.Collapsed : Visibility.Visible;
     private bool canInstall = true;
     private string action = "Install";
-    public bool CanInstall { get => canInstall; set => Set(ref canInstall, value); }
+    public bool CanInstall { get => canInstall; set { if (Set(ref canInstall, value)) Changed(nameof(CanSelect)); } }
+    /// <summary>Only what can be installed right now can be ticked for "Install selected".</summary>
+    public bool CanSelect => CanInstall;
+    private bool isSelected;
+    public bool IsSelected { get => isSelected; set { if (Set(ref isSelected, value)) SelectionChanged?.Invoke(this); } }
+    internal Action<PackageRow>? SelectionChanged;
     public string Action { get => action; set { if (Set(ref action, value)) Changed(nameof(InstallLabel)); } }
 }
 
@@ -140,7 +148,9 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     }
     private bool detecting;
     public bool Detecting { get => detecting; private set { Set(ref detecting, value); Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); SyncBucketLock(); } }
-    public bool CanRefresh => !Detecting && !inventoryChecking && !Busy;
+    public bool CanRefresh => !Detecting && !inventoryChecking && !Busy && !refreshing;
+    /// <summary>A refresh is still reading WinGet's own list, though everything quicker was read and shown already.</summary>
+    private bool refreshing;
     private bool recovering;
     public bool Recovering { get => recovering; private set { Set(ref recovering, value); Changed(nameof(Busy)); Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); Changed(nameof(RecoveryProgressVisibility)); SyncBucketLock(); } }
     public bool Busy => Recovering || bucketWorking || queue.HasWork;
@@ -152,6 +162,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         foreach (var manager in Managers) manager.CanRecover = !Busy && CanQueue;
         SyncBucketLock();
         foreach (var row in Packages) UpdateInstalledState(row);
+        SelectionChangedAll();
     }
 
     /// <summary>Buckets are cloned with git into Scoop's own folder, so adding one waits while anything else is installing, recovering or checking.</summary>
@@ -196,6 +207,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         health = new(service, runner, locator);
         recovery = new(service, runner, locator);
         scoopBuckets = new(service, runner);
+        ShowStarter();
     }
 
     private readonly ManagerUpdateCheck updateCheck = new();
@@ -210,10 +222,11 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     /// Used to catch up after the queue finishes a job, when the person is already looking at a list and may want to queue the next thing.</param>
     public async Task RefreshAsync(bool quiet = false)
     {
-        if (lifetime.IsCancellationRequested || Detecting || Busy || quietRefreshing) return;
+        if (lifetime.IsCancellationRequested || Detecting || Busy || quietRefreshing || refreshing) return;
         if (quiet) { await QuietRefreshAsync(); return; }
         foreach (var manager in Managers) manager.CanRecover = false;
         service.ClearSearchCache();
+        refreshing = true;
         Detecting = true;
         try
         {
@@ -231,17 +244,26 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             foreach (var package in Packages) UpdateInstalledState(package);
             try
             {
-                SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token));
+                // What needs no WinGet process (Scoop and Chocolatey from disk, Windows' own list tied to WinGet's catalog) is shown at once: installing is possible while WinGet's own list is still being read.
+                var early = new Progress<InstalledInventory>(value =>
+                {
+                    if (lifetime.IsCancellationRequested || !inventoryChecking) return;
+                    SetInventory(value);
+                    inventoryChecking = false; Changed(nameof(CanQueue)); SyncBucketLock();
+                    foreach (var package in Packages) UpdateInstalledState(package);
+                    UpdateErrors();
+                });
+                SetInventory(await service.GetInstalledAsync(statuses, lifetime.Token, early));
             }
             finally
             {
-                inventoryChecking = false; Changed(nameof(CanRefresh)); SyncBucketLock();
+                inventoryChecking = false; refreshing = false; Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); SyncBucketLock();
                 foreach (var package in Packages) UpdateInstalledState(package);
                 UpdateErrors();
             }
         }
         catch (OperationCanceledException) { }
-        finally { Detecting = false; foreach (var manager in Managers) manager.CanRecover = !Busy && !inventoryChecking; }
+        finally { Detecting = false; refreshing = false; Changed(nameof(CanRefresh)); foreach (var manager in Managers) manager.CanRecover = !Busy && !inventoryChecking; }
         if (lifetime.IsCancellationRequested) return;
         // A bucket list that is open should reflect the Scoop that was just checked.
         foreach (var manager in Managers.Where(x => x.BucketsOpen)) await LoadBucketsAsync(manager);
@@ -358,7 +380,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         }
     }
 
-    public async Task SearchAsync(string query, ManagerKind? filter, bool debounce = true)
+    public async Task SearchAsync(string query, SearchScope scope, bool debounce = true)
     {
         if (lifetime.IsCancellationRequested) return;
         var generation = ++searchGeneration;
@@ -366,13 +388,17 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         searchCancellation?.Dispose();
         searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = searchCancellation.Token;
-        Packages.Reset([]); Changed(nameof(EmptyVisibility)); Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading)); sourceErrors = ""; UpdateErrors();
-        SourceStatus = ""; SourceBusy = false;
         query = query.Trim();
+        // With nothing typed the page shows its curated list instead of an empty screen; it goes away the moment a search starts.
+        if (query.Length == 0) { sourceErrors = ""; UpdateErrors(); SourceStatus = ""; SourceBusy = false; Searching = false; ShowStarter(); return; }
+        IsStarter = false;
+        Packages.Reset([]); Changed(nameof(EmptyVisibility)); Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading)); sourceErrors = ""; UpdateErrors();
+        SelectionChangedAll();
+        SourceStatus = ""; SourceBusy = false;
         if (query.Length < 2)
         {
             Searching = false; SearchSummary = "Search for an app";
-            EmptyDetail = query.Length == 0 ? "Enter a name or package ID." : "Type at least 2 characters.";
+            EmptyDetail = "Type at least 2 characters.";
             return;
         }
         Searching = true; SearchSummary = $"Searching for “{query}”…"; EmptyDetail = "Checking available sources. You can keep typing to refine your search.";
@@ -380,32 +406,48 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         {
             if (debounce) await Task.Delay(200, token);
             if (Detecting) { SearchSummary = "Package managers are still being checked"; EmptyDetail = "Try your search again in a moment."; return; }
-            var available = Managers.Where(x => x.Status?.Health == ManagerHealth.Ready && (filter is null || x.Definition.Kind == filter)).Select(x => x.Status!).ToArray();
+            var available = Managers.Where(x => x.Status?.Health == ManagerHealth.Ready && scope.Includes(x.Definition.Kind)).Select(x => x.Status!).ToArray();
             if (available.Length == 0) { SearchSummary = "No available sources"; EmptyDetail = "Set up the selected package manager on Overview, then refresh its status."; return; }
-            var sources = available.Select(x => (x.Definition.Kind, service.SearchAsync(x, query, token))).ToList();
-            var logged = new HashSet<ManagerKind>();
-            var waitedFor = new List<ManagerKind>();
+            // WinGet's own catalog answers from disk in milliseconds; the Microsoft Store (asked through WinGet) takes a second or two and joins the list when it arrives.
+            var sources = new List<(ManagerKind, Task<SearchResult>)>();
+            var named = new List<(string Name, Task<SearchResult> Work)>();
+            void Add(string name, ManagerKind kind, Task<SearchResult> work) { sources.Add((kind, work)); named.Add((name, work)); }
+            foreach (var status in available)
+            {
+                var kind = status.Definition.Kind;
+                if (kind != ManagerKind.Winget) { Add(SourceName(kind), kind, service.SearchAsync(status, query, token)); continue; }
+                if (scope.IncludesWinget()) Add(SourceName(kind), kind, service.SearchAsync(status, query, token));
+                if (scope.IncludesStore()) Add(StoreName, kind, service.SearchStoreAsync(status, query, token));
+            }
+            var logged = new HashSet<string>();
+            var waitedFor = new List<string>();
             var shown = 0;
             // One ranked list for everything that answers together. A source that is slow enough to miss it is announced, not slipped in.
             await foreach (var snapshot in PackageSearchSession.StreamAsync(sources, query, PackageSearchSession.DefaultSettle, token: token))
             {
                 if (generation != searchGeneration) return;
                 // Searches themselves are routine; only a source failing is worth a line.
-                foreach (var failed in snapshot.Answered.Where(x => x.Error is not null && logged.Add(x.Manager)))
-                    log.Write(ActivityLevel.Warning, ActivityArea.Search, $"{SourceName(failed.Manager)} search failed", failed.Error!);
+                foreach (var failed in snapshot.Answered.Where(x => x.Error is not null && logged.Add(NameOf(x))))
+                    log.Write(ActivityLevel.Warning, ActivityArea.Search, $"{NameOf(failed)} search failed", failed.Error!);
                 var existing = Packages.ToDictionary(x => x.Package.Key);
                 var rows = new List<PackageRow>(snapshot.Packages.Count);
                 foreach (var package in snapshot.Packages)
                 {
-                    var row = existing.GetValueOrDefault(package.Key) ?? new PackageRow(package);
+                    var row = existing.GetValueOrDefault(package.Key) ?? NewRow(package);
                     row.Compact = compactResults;
                     UpdateInstalledState(row);
                     rows.Add(row);
                 }
                 Packages.Reset(rows);
-                sourceErrors = string.Join("\n", snapshot.Answered.Where(x => x.Error is not null).Select(x => $"{SourceName(x.Manager)}: {x.Error}"));
+                SelectionChangedAll();
+                sourceErrors = string.Join("\n", snapshot.Answered.Where(x => x.Error is not null).Select(x => $"{NameOf(x)}: {x.Error}"));
                 UpdateErrors();
-                if (!snapshot.Complete) { waitedFor = [.. snapshot.Waiting]; SourceStatus = $"Still searching {Join(snapshot.Waiting)}…"; SourceBusy = true; }
+                if (!snapshot.Complete)
+                {
+                    var waiting = named.Where(x => !x.Work.IsCompleted).Select(x => x.Name).Distinct().ToList();
+                    waitedFor = waiting.Count > 0 ? waiting : [.. snapshot.Waiting.Select(SourceName)];
+                    SourceStatus = $"Still searching {Join(waitedFor)}…"; SourceBusy = true;
+                }
                 else
                 {
                     SourceBusy = false;
@@ -426,8 +468,104 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         finally { if (generation == searchGeneration) { Searching = false; Changed(nameof(EmptyVisibility)); Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading)); } }
     }
 
+    private const string StoreName = "Microsoft Store";
+    private static string NameOf(SearchResult result) => result.Label ?? SourceName(result.Manager);
+
+    /// <summary>The curated list: the same rows, installed badge, queue and ticks as a search result, with no network and no search.</summary>
+    private void ShowStarter()
+    {
+        IsStarter = true;
+        SearchSummary = "Search for an app"; EmptyDetail = "Enter a name or package ID.";
+        var existing = Packages.ToDictionary(x => x.Package.Key);
+        var rows = new List<PackageRow>();
+        foreach (var package in StarterCatalog.Packages(starterCategory))
+        {
+            var row = existing.GetValueOrDefault(package.Key) ?? NewRow(package);
+            row.Compact = compactResults;
+            UpdateInstalledState(row);
+            rows.Add(row);
+        }
+        Packages.Reset(rows);
+        SelectionChangedAll();
+        Changed(nameof(EmptyVisibility)); Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading));
+    }
+
+    private bool isStarter;
+    /// <summary>Nothing is searched: the list shows the curated essentials, with their category chips above it.</summary>
+    public bool IsStarter { get => isStarter; private set { if (Set(ref isStarter, value)) { Changed(nameof(StarterVisibility)); } } }
+    public Visibility StarterVisibility => IsStarter ? Visibility.Visible : Visibility.Collapsed;
+    private string? starterCategory;
+    /// <summary>The category chips: "All" and each category of <see cref="StarterCatalog"/>.</summary>
+    public IReadOnlyList<CategoryChip> Categories { get; } = [new(null, "All"), .. StarterCatalog.Categories.Select(x => new CategoryChip(x, x))];
+
+    public void SetStarterCategory(string? category)
+    {
+        starterCategory = category is not null && StarterCatalog.Categories.Contains(category) ? category : null;
+        foreach (var chip in Categories) chip.IsActive = chip.Category == starterCategory;
+        if (IsStarter) ShowStarter();
+    }
+
+    private PackageRow NewRow(Package package)
+    {
+        var row = new PackageRow(package) { IsSelected = selection.Contains(package.Key) };
+        row.SelectionChanged = OnRowSelection;
+        return row;
+    }
+
+    private readonly InstallSelection selection = new();
+    private void OnRowSelection(PackageRow row)
+    {
+        selection.Set(row.Package, row.IsSelected);
+        SelectionChangedAll();
+    }
+
+    public int SelectedCount => selection.Count;
+    /// <summary>Ticked apps the list is not showing (an earlier search, another category).</summary>
+    public int HiddenSelectedCount => selection.Hidden(Packages.Select(x => x.Package.Key));
+    public bool CanSelect => Packages.Any(x => x.CanSelect);
+    /// <summary>All, some or none of what can be ticked is ticked (null is "some").</summary>
+    public bool? AllSelected
+    {
+        get
+        {
+            var selectable = Packages.Where(x => x.CanSelect).ToArray();
+            return InstallSelection.TickState(selectable.Length, selectable.Count(x => x.IsSelected));
+        }
+    }
+    public bool CanInstallSelected => CanQueue && InstallableSelection().Count > 0;
+
+    private void SelectionChangedAll()
+    { foreach (var name in new[] { nameof(SelectedCount), nameof(HiddenSelectedCount), nameof(CanSelect), nameof(AllSelected), nameof(CanInstallSelected) }) Changed(name); }
+
+    public void SelectAll(bool select)
+    {
+        foreach (var row in Packages.Where(x => x.CanSelect).ToArray()) row.IsSelected = select;
+    }
+
+    public void ClearSelection()
+    {
+        selection.Clear();
+        foreach (var row in Packages) row.IsSelected = false;
+        SelectionChangedAll();
+    }
+
+    /// <summary>What "Install selected" would queue: ticked apps that are not installed and not already waiting or running.</summary>
+    public IReadOnlyList<Package> InstallableSelection() =>
+        selection.Installable(x => inventory.Find(x) is not null || queue.Find(x.Manager, x.Id)?.State is QueueItemState.Waiting or QueueItemState.Running);
+
+    /// <summary>Queues every ticked app that can be installed, in the order they were ticked, and clears the ticks.</summary>
+    public int InstallSelected()
+    {
+        if (!CanQueue) return 0;
+        var packages = InstallableSelection();
+        if (packages.Count == 0) return 0;
+        queue.Enqueue([.. packages.Select(PackageOperation.Install)]);
+        ClearSelection();
+        return packages.Count;
+    }
+
     private static string SourceName(ManagerKind kind) => ManagerDefinition.All.Single(m => m.Kind == kind).Name;
-    private static string Join(IReadOnlyList<ManagerKind> kinds) => kinds.Count == 1 ? SourceName(kinds[0]) : string.Join(", ", kinds.Take(kinds.Count - 1).Select(SourceName)) + " and " + SourceName(kinds[^1]);
+    private static string Join(IReadOnlyList<string> names) => names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
 
     public void CancelSearch()
     {
@@ -449,14 +587,24 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         var completedInstall = entry is { State: QueueItemState.Finished, Operation.Kind: PackageOperationKind.Install, Result.Outcome: ActionOutcome.Completed or ActionOutcome.RestartRequired };
         var installed = row.Installed is not null || completedInstall && queue.HasWork;
         row.CanInstall = CanQueue && !installed && !pending;
+        // Something already installed or on its way is no longer a thing to tick.
+        if ((installed || pending) && row.IsSelected) row.IsSelected = false;
         row.Action = pending ? entry!.State == QueueItemState.Waiting ? "Queued" : "Working…"
             : installed ? "Installed" : inventoryChecking ? "Checking…"
             : entry is { State: QueueItemState.Finished, Result.Outcome: ActionOutcome.Failed or ActionOutcome.Unverified } ? "Retry" : "Install";
     }
 
+    /// <summary>A ticked app that turned out to be installed (an earlier search, a hidden category) leaves the selection too.</summary>
+    private void PruneSelection()
+    {
+        selection.Prune(x => inventory.Find(x) is not null);
+        SelectionChangedAll();
+    }
+
     private void SetInventory(InstalledInventory value)
     {
         inventory = value;
+        PruneSelection();
         inventoryErrors = string.Join("\n", value.Errors);
         if (value.Errors.Any()) log.Write(ActivityLevel.Warning, ActivityArea.Managers, "Installed apps could not be fully checked", inventoryErrors);
     }
