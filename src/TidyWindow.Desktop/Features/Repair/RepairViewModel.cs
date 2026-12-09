@@ -547,11 +547,8 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
 
     public int SelectedCount => allQuarantine.Count(x => x.IsSelected);
     public int HiddenSelectedCount => allQuarantine.Count(x => x.IsSelected && !shownQuarantine.Contains(x));
-    public Visibility SelectionVisibility => SelectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool CanSelectShown => shownQuarantine.Count > 1;
     public Visibility SelectAllShownVisibility => CanSelectShown ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>The row holding the tick and the bulk actions takes room only while it has something to show, so a short list sits right under its search.</summary>
-    public Visibility SelectionRowVisibility => SelectionVisibility == Visibility.Visible || SelectAllShownVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Ticks or clears every item that is shown, however many a search has narrowed the list to.</summary>
     public bool AllShownSelected
@@ -569,7 +566,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     private void SelectionChanged()
     {
         if (bulkSelecting) return;
-        Changed(nameof(SelectedCount)); Changed(nameof(SelectionVisibility)); Changed(nameof(AllShownSelected)); Changed(nameof(SelectAllShownVisibility)); Changed(nameof(CanSelectShown)); Changed(nameof(HiddenSelectedCount)); Changed(nameof(SelectionRowVisibility));
+        Changed(nameof(SelectedCount)); Changed(nameof(AllShownSelected)); Changed(nameof(SelectAllShownVisibility)); Changed(nameof(CanSelectShown)); Changed(nameof(HiddenSelectedCount));
     }
 
     /// <summary>Clears every tick, including those on items a search is hiding.</summary>

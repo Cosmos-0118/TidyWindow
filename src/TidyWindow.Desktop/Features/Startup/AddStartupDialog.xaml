@@ -70,7 +70,7 @@
             <TextBlock Text="{x:Bind Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
             <TextBlock Text="{x:Bind Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
            </StackPanel>
-           <Border Grid.Column="2" Visibility="{x:Bind AlreadyVisibility}" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" Padding="9,2" VerticalAlignment="Center" ToolTipService.ToolTip="Something that starts with Windows already runs this app">
+           <Border Grid.Column="2" Visibility="{x:Bind AlreadyVisibility}" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" Padding="9,2" VerticalAlignment="Center" ToolTipService.ToolTip="Something that starts with Windows already runs this app">
             <TextBlock Text="In startup" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
            </Border>
           </Grid>

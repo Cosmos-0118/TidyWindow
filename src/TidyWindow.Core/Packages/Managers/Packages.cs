@@ -26,9 +26,19 @@ public sealed record ManagerStatus(ManagerDefinition Definition, ManagerHealth H
 public sealed record Package(ManagerKind Manager, string Id, string Name, string Version, string Source)
 {
     public string Key => $"{Manager}:{Id}";
+    /// <summary>Other names the package answers to (WinGet's moniker, a command it installs), so a search for <c>vscode</c> can rank "Visual Studio Code" first. Only used for ranking, never shown or installed by.</summary>
+    public string Hint { get; init; } = "";
+    /// <summary>The version to show: the catalog's, or "Latest" when there is none to name (a starter app, or a Store listing, which says "Unknown" and always installs the newest).</summary>
+    public string DisplayVersion => Version.Length > 0 && !Version.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? Version : "Latest";
+    /// <summary>Where the package is installed from, in words: the Microsoft Store (WinGet's <c>msstore</c> source) or the manager itself.</summary>
+    public string SourceName => Manager == ManagerKind.Winget && Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? "Microsoft Store" : ManagerName;
     public string ManagerName => ManagerDefinition.All.Single(x => x.Kind == Manager).Name;
 }
-public sealed record SearchResult(ManagerKind Manager, IReadOnlyList<Package> Packages, string? Error = null);
+public sealed record SearchResult(ManagerKind Manager, IReadOnlyList<Package> Packages, string? Error = null)
+{
+    /// <summary>What to call the source in a message when it is not just the manager: the Microsoft Store is searched through WinGet.</summary>
+    public string? Label { get; init; }
+}
 /// <summary>Transfer carries how far a download has got ("Downloading 42%", or empty once it is over). It is shown beside the operation and never added to its output.</summary>
 public enum CommandOutputKind { Output, Error, Notice, Information, Warning, Progress, Success, Transfer, Command }
 public sealed record CommandOutput(string Text, CommandOutputKind Kind = CommandOutputKind.Output);

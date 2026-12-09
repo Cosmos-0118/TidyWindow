@@ -1,0 +1,25 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.StatusPill"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ IsTabStop="False" IsHitTestVisible="False" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Visibility="Collapsed">
+ <!-- A small floating note for what the page is doing in the background (checking for updates), and how it ended. It takes no room in the page, so nothing moves when it
+      comes and goes, and it never takes a click: the list under it stays fully usable. It is built like the SelectionBar so the two sit together at the bottom centre. -->
+ <Grid Margin="16,0,16,20" IsHitTestVisible="False">
+  <!-- Non-ancestor plane behind the pill, larger than it, so the pill's ThemeShadow lands on top of the list underneath. -->
+  <Grid x:Name="ShadowPlane" Margin="-48" IsHitTestVisible="False" />
+  <!-- The shadow comes from Caster, a hit-test-proof copy of the pill lifted off the page (see the note in SelectionBar.xaml). -->
+  <Grid x:Name="Floater" HorizontalAlignment="Center" SizeChanged="FloaterResized">
+   <Border x:Name="Caster" Background="{ThemeResource ElevatedBrush}" CornerRadius="12" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+   <Border x:Name="Card" MinHeight="38" Background="{ThemeResource ElevatedBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="14,8,16,8">
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+     <Grid Width="16" Height="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+      <ProgressRing x:Name="Ring" Width="16" Height="16" MinWidth="16" MinHeight="16" IsActive="False" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AccentBrush}" />
+      <FontIcon x:Name="DoneIcon" Glyph="&#xE73E;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource GoodBrush}" SizeChanged="IconResized" />
+      <FontIcon x:Name="UpdatesIcon" Glyph="&#xE74A;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AccentTextBrush}" SizeChanged="IconResized" />
+     </Grid>
+     <TextBlock x:Name="Label" FontSize="12.5" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

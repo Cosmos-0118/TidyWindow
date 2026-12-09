@@ -171,6 +171,8 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public bool CanRemove => !Busy && HasSelection;
     /// <summary>While apps are being removed the remove button asks to stop. It stops between apps, never part-way through one, so nothing is left half removed.</summary>
     public bool CanStop => removing && !stopRequested;
+    /// <summary>Apps are being removed: the floating bar stays up so Stop is in reach even once nothing is ticked.</summary>
+    public bool Removing => removing;
     public bool CanRemoveOrStop => CanRemove || CanStop;
     public string RemoveLabel => removing ? (stopRequested ? "Stopping…" : "Stop after this one") : SelectedCount switch { 0 => "Remove selected", 1 => "Remove 1", var n => $"Remove {n:N0}" };
     public bool CanSuggest => !Busy && all.Any(x => x.Entry.Item.Recommended && x.Entry.CanRemove && !x.Selected);
@@ -214,7 +216,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanRemove), nameof(CanStop), nameof(CanRemoveOrStop), nameof(RemoveLabel), nameof(CanSuggest), nameof(CanPutAllBack), nameof(ScanLabel), nameof(ScanOverlay), nameof(WorkOverlay), nameof(WorkHeading), nameof(WorkCounter), nameof(WorkText), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanRemove), nameof(CanStop), nameof(Removing), nameof(CanRemoveOrStop), nameof(RemoveLabel), nameof(CanSuggest), nameof(CanPutAllBack), nameof(ScanLabel), nameof(ScanOverlay), nameof(WorkOverlay), nameof(WorkHeading), nameof(WorkCounter), nameof(WorkText), nameof(EmptyVisibility) }) Changed(name);
     }
 
     private void SelectionChanged()

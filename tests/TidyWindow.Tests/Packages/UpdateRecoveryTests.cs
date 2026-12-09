@@ -382,7 +382,7 @@ public sealed class UpdateRecoveryTests : IDisposable
         new(runner, new Host { IsAdministrator = admin })
         {
             ProgramFiles = @"C:\Program Files", ProgramFilesX86 = X86, CommonProgramFiles = @"C:\Program Files\Common Files",
-            FileExists = exists ?? (_ => true), FolderExists = _ => true, ProtectedProblem = problem ?? (_ => null)
+            FileExists = exists ?? (_ => true), FolderExists = _ => true, ProtectedProblem = problem ?? (_ => null), IsOmaha4 = _ => false
         };
 
     private static Winget VsRunner(Action? onSetup = null)
@@ -469,7 +469,9 @@ public sealed class UpdateRecoveryTests : IDisposable
             Assert.Equal(["/ua", "/installsource", "scheduler"], plan.Arguments);
             Assert.True(plan.Background);
         }
-        Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, "Mozilla.Firefox", "Firefox", "1"), false, default)).Plan);
+        // Firefox's own background task is run, but a nightly build (no installer of the same kind, no feed) is not.
+        Assert.Equal(["--backgroundtask", "backgroundupdate"], (await native.PlanAsync(new(ManagerKind.Winget, "Mozilla.Firefox", "Firefox", "1"), false, default)).Plan!.Arguments);
+        Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, "Mozilla.Firefox.Nightly", "Firefox Nightly", "1"), false, default)).Plan);
         Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, @"ARP\Machine\X64\Edge", "Edge", "1"), false, default)).Plan);
         Assert.Null((await native.PlanAsync(new(ManagerKind.Chocolatey, "Microsoft.Edge", "Edge", "1"), false, default)).Plan);
     }
@@ -538,6 +540,50 @@ public sealed class UpdateRecoveryTests : IDisposable
         Assert.Empty(runner.Upgrades);
     }
 
+    [Theory]
+    [InlineData("Mozilla.Firefox", "Mozilla Firefox", "firefox.exe")]
+    [InlineData("Mozilla.Thunderbird", "Mozilla Thunderbird", "thunderbird.exe")]
+    public async Task AMozillaBackgroundTaskThatExitsCleanlyWithoutANewVersionYetIsUnverifiedNotAFailure(string id, string name, string exe)
+    {
+        var runner = new Winget((_, _) => new(1, "winget must not be used", "")) { Id = id, Name = name, Version = "140.0" };
+        runner.Other = c => c.FileName.EndsWith(exe) ? new(0, "", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, id, name, "140.0", "141.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Unverified, result.Outcome);
+        Assert.Contains("still working", result.Message);
+        Assert.Contains(runner.Commands, x => x.FileName.EndsWith(exe) && x.Arguments.SequenceEqual(["--backgroundtask", "backgroundupdate"]));
+        Assert.Empty(runner.Upgrades);
+    }
+
+    /// <summary>A VS Code updater whose service cannot be used: its plan has no program to run, and its in-process way answers nothing.</summary>
+    private sealed class UnusableCode(ICommandRunner runner, IUninstallHost host) : VsCodeUpdater(runner, host)
+    {
+        public int Asked;
+        public override (NativeUpdatePlan? Plan, string? Note) Plan(ManagedPackage app, bool interactive) =>
+            (new NativeUpdatePlan("Visual Studio Code’s official update service", "", [], false, Background: false)
+            {
+                InProcessMethod = "its official update service",
+                InProcess = (_, _) => { Asked++; return Task.FromResult<CommandResult?>(null); }
+            }, null);
+    }
+
+    [Fact]
+    public async Task AnInProcessOnlyUpdaterThatCannotBeUsedFallsThroughToWinGetWithoutRunningAnEmptyProgram()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, _) => runner!.Done("2.0.0")) { Id = "Microsoft.VisualStudioCode", Name = "Visual Studio Code", Version = "1.0.0" };
+        var host = new Host();
+        var code = new UnusableCode(runner, host);
+        var native = new NativeUpdate(runner, host) { VsCode = code, FileExists = _ => true, FolderExists = _ => true, ProtectedProblem = _ => null };
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudioCode", "Visual Studio Code", "1.0.0", "2.0.0", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), host, runner, new Diag(), native)).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal(1, code.Asked);
+        Assert.Single(runner.Upgrades);
+        Assert.DoesNotContain(runner.Commands, x => string.IsNullOrEmpty(x.FileName));
+        Assert.Contains("has no program to run", result.Detail);
+    }
+
     [Fact]
     public async Task AnAppWithANativeUpdaterIsNotHiddenBecauseWinGetOnceRejectedItsUpdate()
     {
@@ -546,7 +592,7 @@ public sealed class UpdateRecoveryTests : IDisposable
         skipped.Skip(edge, "141.0");
         const string updates = "Name           Id              Version Available Source\n------------------------------------------------------\nMicrosoft Edge Microsoft.Edge  140.0   141.0     winget\n1 upgrades available.\n";
         var runner = new Winget((_, _) => new(0, "", "")) { Id = "Microsoft.Edge", Name = "Microsoft Edge", Version = "140.0" };
-        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        runner.Other = c => c.Arguments.Contains("--include-unknown") ? new(0, updates, "") : null;
         var without = await Service(runner, Recovery(Pc(), new Host(), runner, native: Native(runner)), skipped).ReadAsync(Ready());
         Assert.Equal("141.0", Assert.Single(without.Packages).AvailableVersion);
         var legacy = await Service(runner, null, skipped).ReadAsync(Ready());
@@ -580,10 +626,11 @@ public sealed class UpdateRecoveryTests : IDisposable
     {
         const string updates = "Name    Id               Version                       Available Source\n--------------------------------------------------------------------\nT3 Code T3Tools.T3Code   0.1.14-nightly.20261205.5748  0.1.14    winget\n1 upgrades available.\n";
         var runner = new Winget((_, _) => new(0, "", "")) { Id = "T3Tools.T3Code", Name = "T3 Code", Version = "0.1.14-nightly.20261205.5748" };
-        runner.Other = c => c.Arguments.Contains("--upgrade-available") ? new(0, updates, "") : null;
+        runner.Other = c => c.Arguments.Contains("--include-unknown") ? new(0, updates, "") : null;
         var app = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
         Assert.Null(app.AvailableVersion);
         Assert.Contains("pre-release", app.Note);
+        Assert.Equal(PackageNoteKind.PreRelease, app.NoteKind);
         Assert.DoesNotContain("--ignore", app.Note);
 
         runner.Version = "0.1.13";

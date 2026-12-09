@@ -348,20 +348,16 @@
    <Grid x:Name="QuarantineTab" Visibility="Collapsed" RowSpacing="12">
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <StackPanel Spacing="12" Margin="0,8,0,0">
-     <local:ArchiveToolbar DataContext="{Binding QuarantineState}" />
-     <!-- Choosing several: the tick selects everything that is shown, and the bar offers what can be done to the chosen ones. -->
-     <local:SelectionBar Visibility="{Binding SelectionRowVisibility}" SelectAllLabel="Select all shown" ShowSelectAll="{Binding CanSelectShown}" IsAllSelected="{Binding AllShownSelected}" SelectAllClick="SelectAllShownClick" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" ClearClick="ClearSelectionClick">
-      <local:SelectionBar.Actions>
-       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="KeepSelectedClick" IsEnabled="{Binding CanScan}" Padding="12,6" FontSize="12" Content="Put back" AutomationProperties.Name="Put the selected items back where they were" />
-        <Button Click="RemoveSelectedClick" IsEnabled="{Binding CanScan}" Padding="12,6" FontSize="12" Content="Remove for good" AutomationProperties.Name="Remove the selected items for good" />
-       </StackPanel>
-      </local:SelectionBar.Actions>
-     </local:SelectionBar>
+     <!-- Choosing several: the tick before "how much is shown" selects everything shown; what to do with the chosen ones floats over the list. -->
+     <local:ArchiveToolbar DataContext="{Binding QuarantineState}">
+      <local:ArchiveToolbar.Lead>
+       <local:SelectAllCheck Margin="17,0,14,0" State="{Binding DataContext.AllShownSelected, ElementName=QuarantineTab}" Visibility="{Binding DataContext.SelectAllShownVisibility, ElementName=QuarantineTab}" Requested="SelectAllShownClick" AutomationProperties.Name="Select all shown" />
+      </local:ArchiveToolbar.Lead>
+     </local:ArchiveToolbar>
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
      <Grid>
-      <ListView ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Things repairs removed and kept">
+      <ListView x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Things repairs removed and kept">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
@@ -378,6 +374,18 @@
       </StackPanel>
      </Grid>
     </Border>
+    <local:SelectionBar Grid.Row="1" Margin="0,0,0,12" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=QuarantineListView}" ClearClick="ClearSelectionClick">
+     <local:SelectionBar.Actions>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+       <Button Click="KeepSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" AutomationProperties.Name="Put the selected items back where they were">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+       </Button>
+       <Button Click="RemoveSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" AutomationProperties.Name="Remove the selected items for good">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove for good" FontSize="12" /></StackPanel>
+       </Button>
+      </StackPanel>
+     </local:SelectionBar.Actions>
+    </local:SelectionBar>
    </Grid>
 
    <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Text="Checking installed programs…" />

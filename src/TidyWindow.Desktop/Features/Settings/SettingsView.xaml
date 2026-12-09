@@ -8,7 +8,7 @@
    <Style x:Key="Tag" TargetType="Border">
     <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="9,2" />
     <Setter Property="VerticalAlignment" Value="Center" />
    </Style>
@@ -204,8 +204,8 @@
             <StackPanel Spacing="4">
              <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{Binding Tag}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding CurrentVisibility}"><TextBlock Text="Current" FontSize="11" /></Border>
-              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding LatestVisibility}"><TextBlock Text="Latest" FontSize="11" /></Border>
+              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding CurrentVisibility}"><TextBlock Text="Current" FontSize="11" /></Border>
+              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding LatestVisibility}"><TextBlock Text="Latest" FontSize="11" /></Border>
               <TextBlock Text="{Binding When}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <TextBlock Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />

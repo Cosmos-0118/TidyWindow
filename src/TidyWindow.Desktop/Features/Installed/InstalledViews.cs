@@ -1,0 +1,176 @@
+using TidyWindow.Next.Core;
+
+namespace TidyWindow.Next.Desktop;
+
+/// <summary>Which installed apps the Installed page shows.</summary>
+public enum InstalledFilterMode
+{
+    All,
+    /// <summary>Apps that have a newer version, whether TidyWindow can install it or can only point to it.</summary>
+    Updates,
+    /// <summary>Apps TidyWindow can update: a package manager installed them, or the WinGet catalog was verified to know them.</summary>
+    Managed,
+    /// <summary>Everything else Windows lists: programs and apps with no package-manager update path.</summary>
+    Other
+}
+
+/// <summary>One thing the "more" menu of a row can do. <see cref="Id"/> is what the page acts on.</summary>
+public sealed record RowAction(string Id, string Label, string Glyph);
+
+/// <summary>The rules behind the Installed page that do not need a window to be tested: what each filter shows, how an update is described, and what a row offers when it has no update of its own.</summary>
+public static class InstalledViews
+{
+    /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
+    public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
+        package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Note = "", NoteKind = PackageNoteKind.None };
+
+    /// <summary>
+    /// What the page already knew about updates, put on the same app's first answer (what is installed, before its check for updates) so the list does not blink while the check runs.
+    /// An update the installed version has already caught up with (the person just installed it) is not carried: it would show for the whole check.
+    /// </summary>
+    public static ManagedPackage CarryUpdates(ManagedPackage before, ManagedPackage package)
+    {
+        var available = PackageVersionComparer.IsNewer(package.Version, before.AvailableVersion) ? before.AvailableVersion : package.AvailableVersion;
+        var store = Version.TryParse(before.StoreVersion, out var storeVersion) && StoreUpdateCheck.IsNewer(package.Version, storeVersion);
+        var external = PackageVersionComparer.IsNewer(package.Version, before.ExternalVersion);
+        // A note belongs to the version it was written about: once the installed version changes, it is stale.
+        var note = before.Note.Length > 0 && package.Version.Equals(before.Version, StringComparison.OrdinalIgnoreCase);
+        return package with
+        {
+            AvailableVersion = available,
+            StoreVersion = store ? before.StoreVersion : null, StoreProductId = store ? before.StoreProductId : null,
+            ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null,
+            Held = package.Held || before.Held,
+            Note = note ? before.Note : package.Note, NoteKind = note ? before.NoteKind : package.NoteKind
+        };
+    }
+
+    /// <summary>The Available column: a version to update to, or in a word why there is none ("Pinned", "Updates itself", "Pre-release", "Update in app"). "Needs attention" is kept for a real problem the package manager reported.</summary>
+    public static string AvailableStatus(ManagedPackage package)
+    {
+        if (package.Held) return "Pinned";
+        if (package.AvailableVersion is { Length: > 0 } available) return available;
+        if (package.HasStoreUpdate) return package.StoreVersion!;
+        if (package.HasExternalUpdate) return package.ExternalVersion!;
+        if (package.NoteKind == PackageNoteKind.SelfManaged || SelfManagedEnvironments.Find(package) is not null) return "Updates itself";
+        if (package.NoteKind == PackageNoteKind.PreRelease) return "Pre-release";
+        if (package.NoteKind == PackageNoteKind.UpdateInApp) return "Update in app";
+        if (package.Note.Length > 0) return "Needs attention";
+        return "—";
+    }
+
+    /// <summary>The tooltip of the Available column: the update path in words, or null (never an empty string, which would show an empty box) when there is nothing to say.</summary>
+    public static string? AvailableTooltip(ManagedPackage package) => UpdatePath(package) is { Length: > 0 } tip ? tip : null;
+
+    /// <summary>
+    /// Which of the rows already on the page each incoming package is, so it is updated where it stands instead of being replaced. Best evidence first: the same key; WinGet's id for a program the PC first named
+    /// by its registry id (and the other way round); then the same name, only when no other app on either side has it and <paramref name="nameMayMatch"/> allows it.
+    /// </summary>
+    /// <param name="nameMayMatch">Whether the previous package at that index may be matched by its name alone: only while the list is still settling, never between two settled reads.</param>
+    /// <returns>For each incoming package, the index of the previous one it is (each at most once), or -1.</returns>
+    public static int[] MatchPrevious(IReadOnlyList<ManagedPackage> previous, IReadOnlyList<ManagedPackage> incoming, Func<int, bool> nameMayMatch)
+    {
+        var result = new int[incoming.Count];
+        Array.Fill(result, -1);
+        var taken = new bool[previous.Count];
+        void Pass(Func<ManagedPackage, string?> incomingKey, Func<ManagedPackage, string?> previousKey, StringComparer comparer)
+        {
+            var lookup = new Dictionary<string, int>(comparer);
+            for (var p = 0; p < previous.Count; p++)
+                if (!taken[p] && previousKey(previous[p]) is { Length: > 0 } key) lookup.TryAdd(key, p);
+            for (var i = 0; i < incoming.Count; i++)
+            {
+                if (result[i] >= 0 || incomingKey(incoming[i]) is not { Length: > 0 } key || !lookup.TryGetValue(key, out var p) || taken[p]) continue;
+                result[i] = p; taken[p] = true;
+            }
+        }
+        Pass(x => x.Key, x => x.Key, StringComparer.Ordinal);
+        // The first answer names a program by its registry id and WinGet's names it by its package id; the row carries the one it was matched to.
+        Pass(x => x.Id, x => x.CatalogId, StringComparer.OrdinalIgnoreCase);
+        Pass(x => x.CatalogId, x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var before = previous.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
+        var after = incoming.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
+        var beforeCount = before.Where(x => x.Length > 0).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+        var afterCount = after.Where(x => x.Length > 0).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            if (result[i] >= 0 || after[i].Length == 0 || afterCount[after[i]] != 1 || beforeCount.GetValueOrDefault(after[i]) != 1) continue;
+            var p = Array.IndexOf(before, after[i]);
+            if (p < 0 || taken[p] || !nameMayMatch(p)) continue;
+            result[i] = p; taken[p] = true;
+        }
+        return result;
+    }
+    public static bool Matches(ManagedPackage package, InstalledFilterMode mode) => mode switch
+    {
+        InstalledFilterMode.Updates => package.HasUpdateInfo,
+        InstalledFilterMode.Managed => package.Updatable || package.CanUpdateFromStore,
+        InstalledFilterMode.Other => !(package.Updatable || package.CanUpdateFromStore),
+        _ => true
+    };
+
+    /// <summary>What "Update all" queues: apps with an update TidyWindow can install, not pinned ones, and not ones whose only update is in the Microsoft Store's own page.</summary>
+    public static IReadOnlyList<ManagedPackage> Updatable(IEnumerable<ManagedPackage> packages) =>
+        packages.Where(x => x.CanQueueUpdate && !(x.AvailableVersion is null && x.HasStoreUpdate && !x.CanUpdateFromStore)).ToArray();
+
+    /// <summary>Who updates the app, in words: the update path a person would otherwise have to guess.</summary>
+    public static string UpdatePath(ManagedPackage package)
+    {
+        if (package.Held) return "Pinned in package manager";
+        // A game a launcher installs is updated by that launcher; neither WinGet nor TidyWindow can do it.
+        // An environment that updates itself (MSYS2, Conda, Rustup) is never run through its fresh-only installer.
+        if (SelfManagedEnvironments.Find(package) is { } environment) return environment.Note;
+        if (LauncherGames.UpdatedBy(package.Id, package.Publisher, package.InstallLocation, package.UninstallString) is { } launcher) return $"Updated by {launcher}. Open {launcher} to update it.";
+        if (package.AvailableVersion is { Length: > 0 } latest)
+        {
+            if (package.Origin == AppOrigin.Package) return $"Update to {latest} using {(package.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? "WinGet and the Microsoft Store" : package.ManagerName)}";
+            if (package.HasNativeUpdater)
+                return package.IsCorrelated ? $"Update to {latest} with the app’s own updater, matched to WinGet’s {package.CatalogId}" : $"Update to {latest} with the app’s own updater";
+            if (package.IsCorrelated) return $"Update to {latest} using WinGet, matched to its catalog package {package.CatalogId}";
+            return $"Update to {latest}";
+        }
+        if (package.HasExternalUpdate)
+            return $"Version {package.ExternalVersion} is {(VendorUpdateCheck.Repository(package.ExternalReleaseUrl) is not null ? "out on GitHub" : "available from the vendor")}. TidyWindow does not install downloads it cannot verify: use Get update to open the release page.";
+        if (package.CanUpdateFromStore) return $"The Microsoft Store has version {package.StoreVersion}. Update installs it from the Microsoft Store.";
+        if (package.HasStoreUpdate) return $"The Microsoft Store has version {package.StoreVersion}. {package.ManagerName} can’t install it: update it in the Microsoft Store or in the app itself.";
+        if (package.Note.Length > 0) return package.Note;
+        if (package.HasNativeUpdater) return "Keeps itself up to date. Use the ⋯ menu to run its updater.";
+        if (package.Origin == AppOrigin.Portable) return "Found in a folder; it has no installer or uninstaller. Use the ⋯ menu to open its folder.";
+        if (package.IsCorrelated) return $"Matched to WinGet’s {package.CatalogId}: up to date.";
+        return "";
+    }
+
+    /// <summary>
+    /// What a row offers beside Update and Uninstall, so an app with no package-manager update still has a way forward without every row growing a button.
+    /// Empty when there is nothing worth a menu. Whatever is listed also gets "Copy details".
+    /// </summary>
+    public static IReadOnlyList<RowAction> Fallbacks(ManagedPackage package)
+    {
+        var actions = new List<RowAction>();
+        // The command is only copied: pacman.exe is unsigned and can end its own terminal, so TidyWindow never runs it in the background.
+        if (SelfManagedEnvironments.Find(package) is { Command: { Length: > 0 } command }) actions.Add(new("copy-update-cmd", $"Copy “{command}”", ""));
+        if (package.ExternalLink is not null) actions.Add(new("release", "Get update (open the release page)", ""));
+        // The app's own updater is always worth running for an app that keeps itself current, even when no newer version was found.
+        if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", "Check for updates (run its updater)", ""));
+        if (package.Origin == AppOrigin.StoreApp && !package.CanUpdateFromStore) actions.Add(new("store", "Open in Microsoft Store", ""));
+        if (package.UpdateUrl is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && !package.CanQueueUpdate)
+            actions.Add(new("website", "Open website", ""));
+        if (package.InstallLocation is { Length: > 0 } && Path.IsPathFullyQualified(package.InstallLocation) && (package.Origin != AppOrigin.Package || actions.Count > 0))
+            actions.Add(new("folder", "Open install folder", ""));
+        if (actions.Count > 0) actions.Add(new("copy", "Copy details", ""));
+        return actions;
+    }
+
+    /// <summary>The text "Copy details" puts on the clipboard: everything the page knows that helps someone find or fix the app.</summary>
+    public static string Details(ManagedPackage package)
+    {
+        var lines = new List<string> { package.Name, $"Id: {package.Id}", $"Version: {(package.Version.Length > 0 ? package.Version : "Unknown")}" };
+        if (package.AvailableVersion is { Length: > 0 } available) lines.Add($"Available: {available}");
+        if (package.CatalogId is { Length: > 0 } catalog) lines.Add($"WinGet package: {catalog}");
+        if (package.Publisher is { Length: > 0 } publisher) lines.Add($"Publisher: {publisher}");
+        if (package.InstallLocation is { Length: > 0 } location) lines.Add($"Folder: {location}");
+        if (package.UpdateUrl is { Length: > 0 } update) lines.Add($"Website: {update}");
+        if (package.ProductCode is { Length: > 0 } code) lines.Add($"Product code: {code}");
+        return string.Join(Environment.NewLine, lines);
+    }
+}

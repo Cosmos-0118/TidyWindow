@@ -5,11 +5,31 @@ namespace TidyWindow.Next.Core;
 
 /// <param name="feed">Searches Chocolatey without starting its command line. When absent, or when it fails, the command line is used.</param>
 /// <param name="scoop">Searches Scoop's buckets on disk without starting Scoop. When absent, or when the buckets cannot be read, Scoop itself is asked.</param>
-public sealed class PackageService(ICommandRunner runner, IExecutableLocator locator, IChocolateyFeed? feed = null, ScoopCatalog? scoop = null)
+/// <param name="wingetIndex">Opens WinGet's own package index on disk for one search (see <see cref="WingetCatalogIndex.Opener"/>), which answers in milliseconds. When absent, unreadable or failing, <c>winget search</c> is run.</param>
+/// <param name="local">What this PC itself reports as installed (programs, Store apps, portable apps and launcher games, each checked against WinGet's catalog), so the Install page also knows apps no package manager installed.</param>
+public sealed class PackageService(ICommandRunner runner, IExecutableLocator locator, IChocolateyFeed? feed = null, ScoopCatalog? scoop = null, Func<WingetCatalogIndex>? wingetIndex = null, LocalInventory? local = null)
 {
+    private const int StoreSearchLimit = 30;
+    /// <summary>Scoop's and Chocolatey's installed apps are read from their own files (milliseconds) instead of their command lines. Off, they are always asked.</summary>
+    public bool UseDiskReaders { get; init; } = true;
+    /// <summary>Where Scoop keeps apps installed for all users. Null leaves them out (tests).</summary>
+    public string? ScoopGlobal { get; init; } = ScoopDisk.GlobalRoot();
     private const int SearchLimit = 60;
     private readonly SemaphoreSlim installGate = new(1, 1);
     internal SemaphoreSlim OperationGate => installGate;
+    /// <summary>
+    /// WinGet reads its package database (SQLite) on every <c>list</c>, <c>upgrade</c> and <c>source update</c>; two of them at once can see it half-written and answer with an empty list or an
+    /// error. Every read-only WinGet call takes this lock, so they run one after another. Installs, updates and uninstalls have the operation gate and do not wait here (they can take hours).
+    /// </summary>
+    internal SemaphoreSlim WingetCliLock { get; } = new(1, 1);
+
+    internal async Task<CommandResult> RunWingetReadAsync(CommandSpec command, CancellationToken token)
+    {
+        await WingetCliLock.WaitAsync(token).ConfigureAwait(false);
+        try { return await runner.RunAsync(command, token).ConfigureAwait(false); }
+        finally { WingetCliLock.Release(); }
+    }
+
     private readonly PackageSearchCache searchCache = new();
     public void ClearSearchCache() => searchCache.Clear();
 
@@ -19,13 +39,73 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
     /// <summary>Where a fast search path that stops working is noted, once per source per session, so a search that turned slow has an explanation. Searches work without it.</summary>
     public ActivityLog? Log { get; set; }
     private int fastPathNoted;
-    public async Task<InstalledInventory> GetInstalledAsync(IReadOnlyList<ManagerStatus> managers, CancellationToken token = default)
+    /// <param name="early">Told what is installed as soon as everything that needs no WinGet process is read (Scoop and Chocolatey from disk, Windows' own list), so a page need not wait for <c>winget list</c>, which takes seconds.</param>
+    /// <param name="prefetched">Lists a health check already read this very moment. A ready WinGet with a list that read without an error is not asked again, which would run <c>winget list</c> twice in a row.</param>
+    public async Task<InstalledInventory> GetInstalledAsync(IReadOnlyList<ManagerStatus> managers, CancellationToken token = default, IProgress<InstalledInventory>? early = null, IReadOnlyDictionary<ManagerKind, InventoryResult>? prefetched = null)
     {
-        var tasks = managers.Where(x => x.Health == ManagerHealth.Ready).Select(x => ReadInstalledAsync(x, token)).ToArray();
-        var windows = await Task.Run(() => OperatingSystem.IsWindows() ? WindowsInstalledApps.Read() : (Apps: (IReadOnlyList<InstalledApp>)Array.Empty<InstalledApp>(), Errors: (IReadOnlyList<string>)Array.Empty<string>()), token).ConfigureAwait(false);
-        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-        return new InstalledInventory(results.SelectMany(x => x.Apps).Concat(windows.Apps),
-            results.Where(x => x.Error is not null).Select(x => $"{x.Manager}: Installed status could not be checked. {x.Error}").Concat(windows.Errors));
+        var ready = managers.Where(x => x.Health == ManagerHealth.Ready).ToArray();
+        // WinGet's list is the slow one and starts first; the rest is read from disk while it runs.
+        var wingetTask = ready.Where(x => x.Definition.Kind == ManagerKind.Winget)
+            .Select(x => prefetched is not null && prefetched.TryGetValue(x.Definition.Kind, out var known) && known.Error is null ? Task.FromResult(known) : ReadInstalledAsync(x, token)).ToArray();
+        var others = ready.Where(x => x.Definition.Kind != ManagerKind.Winget).Select(x => ReadInstalledFastAsync(x, token)).ToArray();
+        var windows = await Task.Run(ReadWindows, token).ConfigureAwait(false);
+        var fast = await Task.WhenAll(others).ConfigureAwait(false);
+        if (early is not null && wingetTask.Length > 0)
+        {
+            try { early.Report(Combine(fast, windows)); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* A display failure must not stop the read. */ }
+        }
+        var slow = await Task.WhenAll(wingetTask).ConfigureAwait(false);
+        return Combine([.. slow, .. fast], windows);
+    }
+
+    private static InstalledInventory Combine(IEnumerable<InventoryResult> results, (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) windows)
+    {
+        var list = results.ToArray();
+        return new(list.SelectMany(x => x.Apps).Concat(windows.Apps),
+            list.Where(x => x.Error is not null).Select(x => $"{x.Manager}: Installed status could not be checked. {x.Error}").Concat(windows.Errors));
+    }
+
+    /// <summary>Windows' own list with Store and portable apps and launcher games, each tied to the WinGet package it is when the catalog proves it, so Chrome installed by hand is "Installed" for <c>Google.Chrome</c>.</summary>
+    private (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) ReadWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return ([], []);
+        if (local is null) return WindowsInstalledApps.Read();
+        try
+        {
+            var read = local.Read();
+            return ([.. read.Apps.Select(ToInstalled)], read.Errors);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return WindowsInstalledApps.Read(); }
+    }
+
+    private static InstalledApp ToInstalled(ManagedPackage x) =>
+        new(x.Manager, x.Id, x.Name, x.Version, x.Source, Publisher: x.Publisher, InstallLocation: x.InstallLocation, UninstallString: x.UninstallString, ProductCode: x.ProductCode,
+            CatalogId: x.CatalogId, StoreProductId: x.StoreProductId, PackageFamilyName: FamilyOf(x));
+
+    /// <summary>A Store app's id is <c>MSIX\Name_Version_Arch_ResourceId_PublisherId</c>; its package family name is the name and the publisher id.</summary>
+    private static string? FamilyOf(ManagedPackage x) =>
+        x.Origin == AppOrigin.StoreApp && x.Id[5..].Split('_') is { Length: >= 5 } parts && parts[0].Length > 0 && parts[4].Length > 0 ? parts[0] + "_" + parts[4] : null;
+
+    /// <summary>Scoop and Chocolatey from their own files when those can be read, else from their command lines.</summary>
+    private async Task<InventoryResult> ReadInstalledFastAsync(ManagerStatus manager, CancellationToken token)
+    {
+        var kind = manager.Definition.Kind;
+        if (UseDiskReaders)
+        {
+            IReadOnlyList<InstalledApp>? disk = null;
+            try
+            {
+                // Scoop's search names a package by its bucket (main/git), so an installed one is named the same way.
+                if (kind == ManagerKind.Scoop && ScoopDisk.RootFor(manager.Executable) is { } root && ScoopDisk.ReadInstalled(root, ScoopGlobal) is { } scoopApps)
+                    disk = [.. scoopApps.Select(x => new InstalledApp(x.Manager, ScoopDisk.BucketOf(x.Global && ScoopGlobal is not null ? ScoopGlobal : root, x.Id) is { } bucket ? bucket + "/" + x.Id : x.Id, x.Name, x.Version, x.Source))];
+                else if (kind == ManagerKind.Chocolatey && ChocolateyDisk.RootFor(manager.Executable) is { } choco && ChocolateyDisk.ReadInstalled(choco) is { } chocoApps)
+                    disk = [.. chocoApps.Select(x => new InstalledApp(x.Manager, x.Id, x.Name, x.Version, x.Source))];
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { disk = null; }
+            if (disk is not null) return new(kind, disk);
+        }
+        return await ReadInstalledAsync(manager, token).ConfigureAwait(false);
     }
 
     /// <param name="windowsApps">Also return what WinGet finds on the PC that no source installed: programs from the registry and Store apps. Without it only WinGet's own packages are listed.</param>
@@ -44,7 +124,8 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         };
         try
         {
-            var result = await runner.RunAsync(BuildCommand(kind, manager.Executable, arguments, windowsApps ? WindowsAppsInventoryLimit : TimeSpan.FromSeconds(20)), token).ConfigureAwait(false);
+            var command = BuildCommand(kind, manager.Executable, arguments, windowsApps ? WindowsAppsInventoryLimit : TimeSpan.FromSeconds(20));
+            var result = kind == ManagerKind.Winget ? await RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
             if (result.ExitCode == unchecked((int)0x8A150014)) return new(kind, []);
             if (kind == ManagerKind.Scoop && result.ExitCode == 1 && result.Output.Contains("There aren't any apps installed", StringComparison.OrdinalIgnoreCase)) return new(kind, []);
             if (result.ExitCode != 0) return new(kind, [], Failure(result));
@@ -124,6 +205,8 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
             {
                 if (manager.Definition.Kind == ManagerKind.Chocolatey && feed is not null) tasks.Add(feed.WarmAsync(token));
                 else if (manager.Definition.Kind == ManagerKind.Scoop && scoop is not null && ScoopCatalog.RootFor(manager.Executable) is { } root) tasks.Add(Task.Run(() => scoop.Warm(root, token), token));
+                // Finds where WinGet's index is (that takes a moment) and reads it once, so the first search is as fast as the rest.
+                else if (manager.Definition.Kind == ManagerKind.Winget && wingetIndex is not null) tasks.Add(Task.Run(() => { using var index = wingetIndex(); if (index.IsAvailable) index.Search("git", 1); }, token));
             }
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
@@ -140,6 +223,9 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
                 return new(kind, await feed.SearchAsync(query, SearchLimit, token).ConfigureAwait(false));
             if (kind == ManagerKind.Scoop && scoop is not null && ScoopCatalog.RootFor(manager.Executable) is { } root)
                 return await Task.Run(() => scoop.Search(root, query, SearchLimit, token) is { } found ? new SearchResult(kind, found) : null, token).ConfigureAwait(false);
+            // WinGet's own package index on disk: no process, no wait on WinGet's lock. An index that is missing or unreadable returns null, and winget.exe is asked.
+            if (kind == ManagerKind.Winget && wingetIndex is not null)
+                return await Task.Run(() => { using var index = wingetIndex(); return index.IsAvailable ? new SearchResult(kind, index.Search(query, SearchLimit)) : null; }, token).ConfigureAwait(false);
         }
         // A timeout or a feed that changed shape is not the person's cancelling, so it falls back instead of failing.
         catch (Exception ex) when (!token.IsCancellationRequested)
@@ -150,6 +236,40 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         }
         return null;
     }
+
+    /// <summary>
+    /// What the Microsoft Store has for <paramref name="query"/>, through WinGet's <c>msstore</c> source (the Store has no catalog on disk). It takes a second or two, so a page shows WinGet's answer first and this one when it arrives.
+    /// The packages are WinGet packages with the source <c>msstore</c>, installed by their Store product id (<c>9NKSQGP7F2NH</c>).
+    /// </summary>
+    public async Task<SearchResult> SearchStoreAsync(ManagerStatus manager, string query, CancellationToken token = default)
+    {
+        query = query.Trim();
+        if (QueryProblem(query) is { } problem) throw new ArgumentException(problem);
+        if (manager.Definition.Kind != ManagerKind.Winget || manager.Health != ManagerHealth.Ready || manager.Executable is null)
+            return new(ManagerKind.Winget, [], "WinGet is not ready, so the Microsoft Store was not searched. Refresh its status on Overview.") { Label = StoreLabel };
+        return await searchCache.GetAsync($"{manager.Definition.Kind}|{manager.Executable}|{query}|msstore",
+            cancellation => SearchStoreCoreAsync(manager, query, cancellation), token).ConfigureAwait(false);
+    }
+
+    private async Task<SearchResult> SearchStoreCoreAsync(ManagerStatus manager, string query, CancellationToken token)
+    {
+        const ManagerKind kind = ManagerKind.Winget;
+        try
+        {
+            var command = BuildCommand(kind, manager.Executable!, ["search", "--query", query, "--source", "msstore", "--count", StoreSearchLimit.ToString(), "--accept-source-agreements", "--disable-interactivity"], TimeSpan.FromSeconds(35));
+            var result = await RunWingetReadAsync(command, token).ConfigureAwait(false);
+            if (result.ExitCode == unchecked((int)0x8A150014)) return new(kind, []) { Label = StoreLabel };
+            if (result.ExitCode != 0) return new(kind, [], Failure(result)) { Label = StoreLabel };
+            var packages = PackageOutputParser.Parse(kind, result.Output, StoreSearchLimit, source: "msstore");
+            if (packages.Count == 0 && !string.IsNullOrWhiteSpace(result.Output) && PackageOutputParser.LooksLikeTable(result.Output) &&
+                !result.Output.Contains("No matches", StringComparison.OrdinalIgnoreCase) && !result.Output.Contains("No package", StringComparison.OrdinalIgnoreCase))
+                return new(kind, [], "The Microsoft Store source returned no installable rows. Its output format may have changed.") { Label = StoreLabel };
+            return new(kind, packages) { Label = StoreLabel };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return new(kind, [], ex.Message) { Label = StoreLabel }; }
+    }
+
+    private const string StoreLabel = "Microsoft Store";
 
     private async Task<SearchResult> SearchSourceAsync(ManagerStatus manager, string query, CancellationToken token, bool viaCommandLine = false)
     {
@@ -167,7 +287,8 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         try
         {
             var command = BuildCommand(kind, manager.Executable!, arguments, TimeSpan.FromSeconds(35));
-            var result = await runner.RunAsync(command, token).ConfigureAwait(false);
+            // WinGet reads its package database on every call, so a search through its command line waits for any other read.
+            var result = kind == ManagerKind.Winget ? await RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
             // WinGet's documented no-match HRESULT; Scoop uses 1 for an empty search.
             if (result.ExitCode == unchecked((int)0x8A150014) || (kind == ManagerKind.Scoop && result.ExitCode == 1 && result.Output.Contains("No matches found", StringComparison.OrdinalIgnoreCase)))
                 return new(kind, []);
@@ -189,7 +310,7 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         if (!PackageOutputParser.IsSafeId(package.Id)) throw new ArgumentException("The package identifier is incomplete or invalid. Search for its full name.");
         string[] args = package.Manager switch
         {
-            ManagerKind.Winget => ["install", "--id", package.Id, "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
+            ManagerKind.Winget => ["install", "--id", package.Id, "--exact", "--source", FromStore(package) ? "msstore" : "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
             ManagerKind.Chocolatey => ["install", package.Id, "--yes", "--no-progress", "--source=https://community.chocolatey.org/api/v2/"],
             _ => ["install", package.Id]
         };
@@ -214,9 +335,12 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         finally { installGate.Release(); }
     }
 
+    /// <summary>The package is a Microsoft Store one: WinGet installs it from its <c>msstore</c> source, not from its own catalog.</summary>
+    private static bool FromStore(Package package) => package.Manager == ManagerKind.Winget && package.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase);
+
     public static string DisplayInstallCommand(Package package) => package.Manager switch
     {
-        ManagerKind.Winget => $"winget install --id {package.Id} --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity",
+        ManagerKind.Winget => $"winget install --id {package.Id} --exact --source {(FromStore(package) ? "msstore" : "winget")} --accept-package-agreements --accept-source-agreements --disable-interactivity",
         ManagerKind.Chocolatey => $"choco install {package.Id} --yes --no-progress --source=https://community.chocolatey.org/api/v2/",
         _ => $"scoop install {package.Id}"
     };

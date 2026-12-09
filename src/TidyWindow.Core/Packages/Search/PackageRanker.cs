@@ -13,7 +13,7 @@ public static partial class PackageRanker
         var documents = packages.DistinctBy(x => x.Key).Select(x => new Document(x)).ToArray();
         if (terms.Length == 0 || documents.Length == 0) return documents.Select(x => x.Package).ToArray();
         var compactQuery = string.Concat(terms);
-        var averages = new[] { 0, 1, 2 }.Select(field => Math.Max(1, documents.Average(x => x.Fields[field].Length))).ToArray();
+        var averages = new[] { 0, 1, 2, 3 }.Select(field => Math.Max(1, documents.Average(x => x.Fields[field].Length))).ToArray();
         var idf = terms.Select(term =>
         {
             var frequency = documents.Count(x => x.Fields.Any(field => field.Contains(term, StringComparer.Ordinal)));
@@ -24,12 +24,12 @@ public static partial class PackageRanker
         {
             // Explicit IDs and exact product names cannot be displaced by term frequency.
             var exactId = string.Equals(query.Trim(), document.Package.Id, StringComparison.OrdinalIgnoreCase);
-            var exactProduct = string.Concat(document.Fields[0]) == compactQuery || string.Concat(document.Fields[1]) == compactQuery;
+            var exactProduct = string.Concat(document.Fields[0]) == compactQuery || string.Concat(document.Fields[1]) == compactQuery || document.Fields[3].Length > 0 && string.Concat(document.Fields[3]) == compactQuery;
             var coverage = terms.Select(term => document.Fields.Max(field => BestMatch(term, field))).ToArray();
             var tier = exactId ? 6 : exactProduct ? 5 : coverage.All(x => x == 1) ? 4 :
                 coverage.All(x => x >= 0.8) ? 3 : coverage.All(x => x >= 0.6) ? 2 : coverage.All(x => x > 0) ? 1 : 0;
             double score = 0;
-            double[] weights = [3, 2.5, 0.5]; // Product name and ID leaf outweigh publisher/bucket tokens.
+            double[] weights = [3, 2.5, 0.5, 2]; // Product name and ID leaf outweigh publisher/bucket tokens; a moniker is nearly as good as the name.
             for (var field = 0; field < document.Fields.Length; field++)
             {
                 for (var term = 0; term < terms.Length; term++)
@@ -57,7 +57,7 @@ public static partial class PackageRanker
         {
             Package = package;
             var leaf = package.Id[(Math.Max(package.Id.LastIndexOf('.'), package.Id.LastIndexOf('/')) + 1)..];
-            Fields = [Tokens(package.Name), Tokens(leaf), Tokens(package.Id)];
+            Fields = [Tokens(package.Name), Tokens(leaf), Tokens(package.Id), Tokens(package.Hint)];
         }
     }
 

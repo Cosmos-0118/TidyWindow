@@ -45,6 +45,9 @@ public sealed class InstallationTests(ITestOutputHelper output)
         Assert.Equal("python", apps[0].Id);
         Assert.Equal("", apps[1].Version);
         Assert.Equal("Install failed", apps[1].Note);
+        Assert.Equal(PackageNoteKind.Attention, apps[1].NoteKind);
+        // Global and Held are their own flags, not a note: a healthy global or held app has nothing to look at.
+        Assert.Equal(("", PackageNoteKind.None), (apps[0].Note, apps[0].NoteKind));
         Assert.Throws<FormatException>(() => InstallationOutput.ParseScoop("broken config", false));
     }
 
@@ -182,9 +185,27 @@ public sealed class InstallationTests(ITestOutputHelper output)
         var skipped = Assert.Single((await service.ReadAsync(manager)).Packages);
         Assert.Null(skipped.AvailableVersion);
         Assert.Contains("2.0", skipped.Note);
+        Assert.Equal(PackageNoteKind.UpdateInApp, skipped.NoteKind);
 
         offered = "3.0";
         Assert.Equal("3.0", Assert.Single((await service.ReadAsync(manager)).Packages).AvailableVersion);
+    }
+
+    [Theory]
+    [InlineData("Global install", "", false)]
+    [InlineData("Held package", "", false)]
+    [InlineData("Global install, Held package", "", false)]
+    [InlineData("Install failed", "Install failed", true)]
+    [InlineData("Global install, Install failed", "Install failed", true)]
+    [InlineData("Held package, Global install, Install failed, Deprecated", "Install failed, Deprecated", true)]
+    public void ScoopInfoKeepsOnlyWhatNeedsAttentionInTheNote(string info, string note, bool attention)
+    {
+        var json = "TIDYWINDOW_JSON:[{\"Name\":\"tool\",\"Version\":\"1.0\",\"Info\":\"" + info + "\"}]";
+        var app = Assert.Single(InstallationOutput.ParseScoop(json, false));
+        Assert.Equal(note, app.Note);
+        Assert.Equal(attention ? PackageNoteKind.Attention : PackageNoteKind.None, app.NoteKind);
+        Assert.Equal(info.Contains("Global install"), app.Global);
+        Assert.Equal(info.Contains("Held package"), app.Held);
     }
 
     [Fact]
