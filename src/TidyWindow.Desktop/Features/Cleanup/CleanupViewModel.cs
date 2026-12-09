@@ -461,25 +461,46 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         Groups.Clear();
         Status = "Scanning…";
         Notify(); Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility));
-        var empty = 0;
+        // Findings arrive from worker threads, several within a few milliseconds. They are collected and applied together every ~50 ms, so the list, each touched
+        // group's total and the selection summary are updated once per batch instead of once per finding.
+        var batcher = new CleanupFindingBatcher();
+        var touched = new HashSet<CleanupGroup>();
+        void Flush()
+        {
+            if (current != generation) { batcher.Discard(); return; }
+            touched.Clear();
+            var added = batcher.Flush(finding => touched.Add(Insert(finding)));
+            foreach (var group in touched) group.Refresh();
+            if (added > 0) Recount();
+        }
+        using var flushStop = new CancellationTokenSource();
+        var flushing = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(CleanupFindingBatcher.Interval);
+            try { while (await timer.WaitForNextTickAsync(flushStop.Token).ConfigureAwait(false)) if (batcher.HasPending) post(Flush); }
+            catch (OperationCanceledException) { }
+        });
+        async Task FlushLastAsync()
+        {
+            flushStop.Cancel();
+            await flushing.ConfigureAwait(true);
+            Flush();
+        }
         try
         {
-            var progress = new Reporter(finding => post(() =>
-            {
-                if (current != generation) return;
-                if (finding.HasContent) Add(finding);
-                else empty++;
-            }));
+            var progress = new Reporter(batcher.Enqueue);
             var findings = await scanner.ScanAsync(rules, progress, token);
+            await FlushLastAsync();
             if (current != generation) return;
             scanned = true;
             var total = findings.Where(x => x.Skipped is null).Sum(x => x.Bytes);
             Status = total == 0 ? "Nothing to clean right now" : $"{ByteSize.Format(total)} can be cleaned.";
-            log.Write(ActivityLevel.Info, ActivityArea.App, "Cleanup scan finished", $"{ByteSize.Format(total)} found in {findings.Count(x => x.HasContent)} areas; {empty} areas were already clean; {findings.Count(x => x.NeedsAdmin && x.HasContent)} need administrator permission to clean.");
+            log.Write(ActivityLevel.Info, ActivityArea.App, "Cleanup scan finished", $"{ByteSize.Format(total)} found in {findings.Count(x => x.HasContent)} areas; {batcher.Empty} areas were already clean; {findings.Count(x => x.NeedsAdmin && x.HasContent)} need administrator permission to clean.");
         }
-        catch (OperationCanceledException) { Status = "Scan stopped"; statusWarn = true; }
+        catch (OperationCanceledException) { await FlushLastAsync(); Status = "Scan stopped"; statusWarn = true; }
         catch (Exception ex)
         {
+            await FlushLastAsync();
             Status = "The scan could not finish: " + ex.Message;
             statusWarn = true;
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Cleanup scan could not finish", ex.Message);
@@ -494,22 +515,20 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         }
     }
 
-    private void Add(CleanupFinding finding)
+    /// <summary>Puts a finding's row in its group (creating the group in its place) and returns the group. The caller refreshes the group and recounts once per batch.</summary>
+    private CleanupGroup Insert(CleanupFinding finding)
     {
         var group = Groups.FirstOrDefault(x => x.Name == finding.Rule.Group);
         if (group is null)
         {
             group = new CleanupGroup(finding.Rule.Group);
-            var position = Groups.TakeWhile(x => Rank(x.Name) < Rank(group.Name)).Count();
-            Groups.Insert(position, group);
+            Groups.Insert(CleanupFindingOrder.GroupIndex(Groups.Select(x => x.Name), group.Name, GroupOrder), group);
             Changed(nameof(ScanOverlay)); Changed(nameof(EmptyVisibility));
         }
         var row = new CleanupRow(finding, RowChanged);
         row.SizeChanged += group.Refresh;
-        var index = group.Rows.TakeWhile(x => x.Finding.Bytes >= finding.Bytes).Count();
-        group.Rows.Insert(index, row);
-        group.Refresh();
-        Recount();
+        group.Rows.Insert(CleanupFindingOrder.RowIndex(group.Rows.Select(x => x.Finding.Bytes), finding.Bytes), row);
+        return group;
     }
 
     /// <summary>Opens a folder of the tree in File Explorer, or the special place a system item stands for.</summary>
@@ -536,8 +555,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         try { Process.Start(start); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("clean-open", ToastKind.Warning, "Could not open Explorer", ToastCenter.Flat(ex.Message)); }
     }
-
-    private static int Rank(string group) { var i = Array.IndexOf(GroupOrder, group); return i < 0 ? GroupOrder.Length : i; }
 
     public async Task CleanAsync()
     {

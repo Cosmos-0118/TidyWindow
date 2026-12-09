@@ -26,17 +26,37 @@ public interface ISystemTools
     /// <summary>Turns the slot off for every handler, so an interrupted earlier run or another script cannot make the unattended run clean more than was asked for.</summary>
     void ClearCleanupHandlers(int slot);
     long FreeBytes(string drive);
+    /// <summary>
+    /// Asks one Windows Disk Cleanup handler how much it could free on a drive, directly and without cleaning. <see cref="VolumeCacheStatus.Unavailable"/> means this machine cannot ask (no such handler,
+    /// or not Windows), so the size stays unknown until Disk Cleanup has run.
+    /// </summary>
+    Task<VolumeCacheResult> MeasureVolumeCacheAsync(string drive, string handler, TimeSpan timeout, CancellationToken cancellationToken) =>
+        Task.FromResult(new VolumeCacheResult(VolumeCacheStatus.Unavailable, 0, 0));
+    /// <summary>
+    /// Has one Windows Disk Cleanup handler clean a drive directly, isolated from this process, and report what it freed through <paramref name="onProgress"/>. <see cref="VolumeCacheStatus.Unavailable"/>
+    /// tells the caller to use Disk Cleanup itself for this handler.
+    /// </summary>
+    Task<VolumeCacheResult> PurgeVolumeCacheAsync(string drive, string handler, TimeSpan timeout, TimeSpan stallLimit, Action<VolumeCacheProgress>? onProgress, CancellationToken cancellationToken) =>
+        Task.FromResult(new VolumeCacheResult(VolumeCacheStatus.Unavailable, 0, 0));
 }
 
-public sealed class WindowsSystemTools : ISystemTools
+/// <param name="volumeCacheWorker">The program that runs a Disk Cleanup handler in isolation. By default the helper itself (TidyWindow.CleanHost.exe); when this process is not the helper, handlers run on a thread of this process.</param>
+public sealed class WindowsSystemTools(string? volumeCacheWorker = null) : ISystemTools
 {
     private const string Handlers = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches";
+    private static readonly TimeSpan MeasureStallLimit = TimeSpan.FromSeconds(60);
 
     public async Task<int> RunAsync(string fileName, string[] arguments, TimeSpan timeout, CancellationToken cancellationToken) =>
         (await RunForOutputAsync(fileName, arguments, timeout, cancellationToken).ConfigureAwait(false)).ExitCode;
 
     public Task<ToolOutcome> RunWindowToolAsync(string fileName, string[] arguments, TimeSpan timeout, TimeSpan stallLimit, CancellationToken cancellationToken) =>
-        SupervisedTool.RunAsync(fileName, arguments, timeout, stallLimit, lockWindows: true, endWithUs: true, cancellationToken, alsoWatch: ["TiWorker", "TrustedInstaller"]);
+        SupervisedTool.RunAsync(fileName, arguments, timeout, stallLimit, lockWindows: true, endWithUs: true, cancellationToken, alsoWatch: ["TiWorker", "TrustedInstaller", "dismhost"]);
+
+    public Task<VolumeCacheResult> MeasureVolumeCacheAsync(string drive, string handler, TimeSpan timeout, CancellationToken cancellationToken) =>
+        VolumeCacheHost.RunAsync("measure", drive, handler, timeout, MeasureStallLimit, null, cancellationToken, volumeCacheWorker);
+
+    public Task<VolumeCacheResult> PurgeVolumeCacheAsync(string drive, string handler, TimeSpan timeout, TimeSpan stallLimit, Action<VolumeCacheProgress>? onProgress, CancellationToken cancellationToken) =>
+        VolumeCacheHost.RunAsync("purge", drive, handler, timeout, stallLimit, onProgress, cancellationToken, volumeCacheWorker);
 
     public async Task<(int ExitCode, string Output)> RunForOutputAsync(string fileName, string[] arguments, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -105,6 +125,8 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
     private const string StalledNote = "Windows Disk Cleanup kept stopping responding and was ended. Whatever it had removed stays removed.";
     internal const string StoppedNote = "Cleaning was stopped before it finished. Anything already removed stays removed.";
     private const string FreeSpaceNote = "The space freed here is approximate: it is measured from the change in free space on the system drive while Windows worked.";
+    /// <summary>One handler's own cleaning can take a long time (the previous Windows installation is tens of gigabytes), but one that does no work at all for this long is hung.</summary>
+    private static readonly TimeSpan VolumeCachePurgeLimit = TimeSpan.FromMinutes(45), VolumeCacheStallLimit = TimeSpan.FromSeconds(90), VolumeCacheMeasureLimit = TimeSpan.FromMinutes(2);
 
     public async Task<SystemCleanReport> RunAsync(IReadOnlyList<CleanupRule> catalog, IReadOnlyCollection<string> ruleIds, IProgress<CleanupProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -168,6 +190,8 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
             {
                 var note = finding.Unmeasured ? "Windows reports the size only after it has cleaned." : null;
                 item = new MeasuredItem(rule.Id, finding.Bytes, finding.Files, finding.Unreadable, finding.Unmeasured, note);
+                // Windows' cleanup handlers can size themselves when asked directly; only when every one of them answers is the size real.
+                if (rule.Action == CleanupAction.DiskCleanup && finding.Unmeasured && await MeasureDiskCleanupAsync(rule, cancellationToken).ConfigureAwait(false) is { } sized) item = sized;
             }
             measured[rule.Id] = item;
             progress?.Report(item);
@@ -183,7 +207,7 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
         try
         {
             var (exit, output) = await tools.RunForOutputAsync(Path.Combine(windows, "System32", "Dism.exe"), ["/Online", "/Cleanup-Image", "/AnalyzeComponentStore"], ComponentStoreAnalysisLimit, token).ConfigureAwait(false);
-            if (exit != 0) return Unknown($"Windows could not estimate this (error code {exit}).");
+            if (exit != 0) return Unknown(DismAnalyzeFailure(exit));
             return ComponentStoreAnalysis.Reclaimable(output) is { } bytes
                 ? new MeasuredItem(rule.Id, bytes, bytes > 0 ? 1 : 0, 0, false, "Estimated by Windows; the space actually freed is shown afterwards.", Estimated: true)
                 : Unknown("Windows did not give a size for this.");
@@ -211,6 +235,88 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
         return run;
     }
 
+    /// <summary>
+    /// Has one Disk Cleanup handler clean the drive directly (see <see cref="VolumeCacheHost"/>), telling the person which handler is working and what it has freed so far.
+    /// A stop request ends the whole action; every other outcome is returned for the caller to judge.
+    /// </summary>
+    private async Task<VolumeCacheResult> PurgeHandlerAsync(string drive, string handler, string step, long freedSoFar, int total, int index, IProgress<CleanupProgress>? progress, CancellationToken token)
+    {
+        progress?.Report(new CleanupProgress(step, 0, 0, Starting: true, Detail: total > 1 ? $"Cleaning {handler} ({index + 1} of {total})…" : $"Cleaning {handler}…"));
+        var result = await tools.PurgeVolumeCacheAsync(drive, handler, VolumeCachePurgeLimit, VolumeCacheStallLimit,
+            p => progress?.Report(new CleanupProgress(step, freedSoFar + p.SpaceFreed, 0, Partial: true, Detail: string.IsNullOrWhiteSpace(p.Status) ? handler : $"{handler}: {p.Status}")), token).ConfigureAwait(false);
+        if (result.Status == VolumeCacheStatus.Cancelled) throw new OperationCanceledException(token);
+        return result;
+    }
+
+    /// <summary>What to tell the person about a handler that did not finish, or null when it did (or had nothing to do).</summary>
+    private static string? HandlerProblem(string handler, VolumeCacheResult result) => result.Status switch
+    {
+        VolumeCacheStatus.Stalled => $"Windows stopped responding while cleaning “{handler}”, so it was ended and skipped.",
+        VolumeCacheStatus.TimedOut => $"Windows was still cleaning “{handler}” after {VolumeCachePurgeLimit.TotalMinutes:0} minutes, so it was ended.",
+        VolumeCacheStatus.Failed => $"Windows could not clean “{handler}”{(string.IsNullOrWhiteSpace(result.Detail) ? "." : ": " + result.Detail)}",
+        _ => null
+    };
+
+    /// <summary>
+    /// Disk Cleanup itself, for the handlers that could not be asked directly: they are switched on for the unattended run, the run is watched and started again if it hangs,
+    /// and every handler is switched back off whatever happens. Returns whether it stayed hung, and the handlers given up on when it was run for each of them in turn.
+    /// </summary>
+    private async Task<(bool Stalled, List<string> Skipped)> RunCleanmgrAsync(string system32, string step, IReadOnlyList<string> handlers, IProgress<CleanupProgress>? progress, CancellationToken token)
+    {
+        var armed = new List<string>();
+        var skipped = new List<string>();
+        var stalled = false;
+        try
+        {
+            tools.ClearCleanupHandlers(HandlerSlot);
+            foreach (var handler in handlers) { tools.SetCleanupHandler(handler, HandlerSlot, true); armed.Add(handler); }
+            var run = await RunDiskCleanupAsync(system32, step, CleanmgrAttempts, progress, token).ConfigureAwait(false);
+            if (run.End == ToolEnd.Stalled)
+            {
+                // Still hung after every try with everything switched on. One handler is the likely cause, so each gets a run of its own: the others are still cleaned,
+                // and only the one that hangs is given up on.
+                stalled = handlers.Count == 1;
+                if (handlers.Count > 1)
+                    foreach (var handler in handlers)
+                    {
+                        tools.ClearCleanupHandlers(HandlerSlot);
+                        tools.SetCleanupHandler(handler, HandlerSlot, true);
+                        if ((await RunDiskCleanupAsync(system32, step, HandlerAttempts, progress, token).ConfigureAwait(false)).End == ToolEnd.Stalled) skipped.Add(handler);
+                    }
+            }
+        }
+        finally
+        {
+            foreach (var handler in armed)
+                try { tools.SetCleanupHandler(handler, HandlerSlot, false); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return (stalled, skipped);
+    }
+
+    /// <summary>
+    /// Sizes a Disk Cleanup rule by asking each of its handlers directly. Null (the size stays unknown until Windows has cleaned) unless every present handler gave a real answer:
+    /// one that cannot be asked, hangs or fails could be hiding any amount.
+    /// </summary>
+    private async Task<MeasuredItem?> MeasureDiskCleanupAsync(CleanupRule rule, CancellationToken token)
+    {
+        if (context.Variable("SYSTEMDRIVE") is not { Length: > 0 } drive) return null;
+        long total = 0;
+        var answered = 0;
+        foreach (var handler in rule.Handlers.Where(handler => context.HandlerFolders(handler) is not null))
+        {
+            token.ThrowIfCancellationRequested();
+            var result = await tools.MeasureVolumeCacheAsync(drive, handler, VolumeCacheMeasureLimit, token).ConfigureAwait(false);
+            switch (result.Status)
+            {
+                case VolumeCacheStatus.Ok: total += result.SpaceUsed; answered++; break;
+                case VolumeCacheStatus.NothingToClean: answered++; break;
+                case VolumeCacheStatus.Cancelled: throw new OperationCanceledException(token);
+                default: return null;
+            }
+        }
+        return answered > 0 ? new MeasuredItem(rule.Id, total, total > 0 ? 1 : 0, 0, Unmeasured: false) : null;
+    }
+
     private async Task<(long Freed, int Removed, string? Note)> RunActionAsync(CleanupFinding finding, IProgress<CleanupProgress>? progress, CancellationToken token)
     {
         var windows = context.Variable("WINDIR") ?? throw new InvalidOperationException("The Windows folder is unknown.");
@@ -227,60 +333,75 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
                 int exit;
                 try { exit = await tools.RunAsync(Path.Combine(system32, "Dism.exe"), ["/Online", "/Cleanup-Image", "/StartComponentCleanup"], ComponentStoreLimit, CancellationToken.None).ConfigureAwait(false); }
                 catch (TimeoutException) { throw new InvalidOperationException($"Windows was still cleaning its update files after {ComponentStoreLimit.TotalMinutes:0} minutes and was stopped. If Windows Update reports a pending operation, restart the PC."); }
-                if (exit is not (0 or 3010)) throw new InvalidOperationException($"Windows reported error code {exit}.");
+                var needsRestart = exit is 3010 or unchecked((int)0x80070BC2);
+                if (exit != 0 && !needsRestart) throw new InvalidOperationException(DismCleanupFailure(exit));
                 var gained = Math.Max(0, tools.FreeBytes(drive) - before);
-                return (gained, gained > 0 ? 1 : 0, (exit == 3010 ? "Windows needs a restart to finish cleaning its update files. " : "") + FreeSpaceNote);
+                return (gained, gained > 0 ? 1 : 0, (needsRestart ? "Windows needs a restart to finish cleaning its update files. " : "") + FreeSpaceNote);
             }
             case CleanupAction.PreviousWindows:
             {
                 var folder = finding.Roots.FirstOrDefault() ?? Path.Combine(drive + Path.DirectorySeparatorChar, "Windows.old");
-                tools.ClearCleanupHandlers(HandlerSlot);
-                tools.SetCleanupHandler("Previous Installations", HandlerSlot, true);
-                ToolOutcome run;
-                try { run = await RunDiskCleanupAsync(system32, finding.Rule.Name, CleanmgrAttempts, progress, token).ConfigureAwait(false); }
-                finally { tools.SetCleanupHandler("Previous Installations", HandlerSlot, false); }
-                var stalled = run.End == ToolEnd.Stalled ? StalledNote : null;
+                const string handler = "Previous Installations";
+                var result = await PurgeHandlerAsync(drive, handler, finding.Rule.Name, 0, 1, 0, progress, token).ConfigureAwait(false);
+                string? problem = null;
+                if (result.Status == VolumeCacheStatus.Unavailable)
+                {
+                    // This Windows cannot be asked directly, so Disk Cleanup itself is used, for this one handler.
+                    var (cleanmgrStalled, _) = await RunCleanmgrAsync(system32, finding.Rule.Name, [handler], progress, token).ConfigureAwait(false);
+                    if (cleanmgrStalled) problem = StalledNote;
+                }
+                else if (HandlerProblem(handler, result) is { } text) problem = text;
                 return Directory.Exists(folder)
-                    ? (0, 0, "Windows did not remove the previous Windows installation. It may need a restart first." + (stalled is null ? "" : " " + stalled))
-                    : (finding.Bytes, finding.Files, stalled);
+                    ? (0, 0, "Windows did not remove the previous Windows installation. It may need a restart first." + (problem is null ? "" : " " + problem))
+                    : (finding.Bytes, finding.Files, problem);
             }
             case CleanupAction.DiskCleanup:
             {
-                // Same honest measure as the component store: these handlers report no sizes, so free space before and after is the answer.
                 var handlers = finding.Rule.Handlers.Where(handler => context.HandlerFolders(handler) is not null).ToList();
                 var before = tools.FreeBytes(drive);
-                var armed = new List<string>();
-                var skipped = new List<string>();
-                var stalled = false;
-                try
+                long comFreed = 0;
+                var answered = 0;
+                var unavailable = new List<string>();
+                var problems = new List<string>();
+                // Each handler is asked directly and in a worker of its own, so one that hangs or fails costs only itself and the rest are still cleaned.
+                for (var i = 0; i < handlers.Count; i++)
                 {
-                    tools.ClearCleanupHandlers(HandlerSlot);
-                    foreach (var handler in handlers) { tools.SetCleanupHandler(handler, HandlerSlot, true); armed.Add(handler); }
-                    var run = await RunDiskCleanupAsync(system32, finding.Rule.Name, CleanmgrAttempts, progress, token).ConfigureAwait(false);
-                    if (run.End == ToolEnd.Stalled)
+                    token.ThrowIfCancellationRequested();
+                    var handler = handlers[i];
+                    var result = await PurgeHandlerAsync(drive, handler, finding.Rule.Name, comFreed, handlers.Count, i, progress, token).ConfigureAwait(false);
+                    switch (result.Status)
                     {
-                        // Still hung after every try with everything switched on. One handler is the likely cause, so each gets a run of its own: the others are still cleaned,
-                        // and only the one that hangs is given up on.
-                        stalled = handlers.Count == 1;
-                        if (handlers.Count > 1)
-                            foreach (var handler in handlers)
-                            {
-                                tools.ClearCleanupHandlers(HandlerSlot);
-                                tools.SetCleanupHandler(handler, HandlerSlot, true);
-                                if ((await RunDiskCleanupAsync(system32, finding.Rule.Name, HandlerAttempts, progress, token).ConfigureAwait(false)).End == ToolEnd.Stalled) skipped.Add(handler);
-                            }
+                        case VolumeCacheStatus.Ok:
+                            comFreed += result.FreedBytes > 0 ? result.FreedBytes : result.SpaceUsed;
+                            answered++;
+                            break;
+                        case VolumeCacheStatus.NothingToClean:
+                            break;
+                        case VolumeCacheStatus.Unavailable:
+                            unavailable.Add(handler);
+                            break;
+                        default:
+                            comFreed += result.FreedBytes;
+                            if (HandlerProblem(handler, result) is { } text) problems.Add(text);
+                            break;
                     }
                 }
-                finally
-                {
-                    foreach (var handler in armed)
-                        try { tools.SetCleanupHandler(handler, HandlerSlot, false); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException) { }
-                }
-                var gained = Math.Max(0, tools.FreeBytes(drive) - before);
-                var note = FreeSpaceNote;
+                // Only a handler Windows could not be asked directly is left to Disk Cleanup itself, as before.
+                var cleanmgrRan = unavailable.Count > 0;
+                var stalled = false;
+                var skipped = new List<string>();
+                if (cleanmgrRan) (stalled, skipped) = await RunCleanmgrAsync(system32, finding.Rule.Name, unavailable, progress, token).ConfigureAwait(false);
+                // Handlers count what they freed. When Disk Cleanup itself ran, or a handler cleaned but counted nothing, free space before and after is the honest measure instead.
+                var delta = Math.Max(0, tools.FreeBytes(drive) - before);
+                var gained = comFreed;
+                var estimated = false;
+                if (cleanmgrRan) { gained = Math.Max(delta, comFreed); estimated = true; }
+                else if (comFreed == 0 && answered > 0 && delta > 0) { gained = delta; estimated = true; }
+                var note = estimated ? FreeSpaceNote : "";
                 if (stalled) note += " " + StalledNote;
                 if (skipped.Count > 0) note += $" Windows Disk Cleanup kept hanging on {string.Join(", ", skipped)} even after a retry, so {(skipped.Count == 1 ? "that one was" : "those were")} skipped. The rest was cleaned.";
-                return (gained, gained > 0 ? 1 : 0, note);
+                if (problems.Count > 0) note += " " + string.Join(" ", problems) + " The rest was cleaned.";
+                return (gained, gained > 0 ? 1 : 0, note.Trim().Length == 0 ? null : note.Trim());
             }
             case CleanupAction.Hibernation:
             {
@@ -295,6 +416,22 @@ public sealed class SystemCleanJob(CleanupContext context, ISystemTools tools)
             default: throw new InvalidOperationException("This is not a system action.");
         }
     }
+    /// <summary>Turns DISM's raw exit code (often a negative HRESULT such as 0x800F0806 / CBS_E_PENDING) into a plain-language explanation.</summary>
+    internal static string DismCleanupFailure(int exit) => unchecked((uint)exit) switch
+    {
+        0x800F0806 => "Windows has a pending update that needs a restart first. Restart the PC and try again (0x800F0806).",
+        0x80070020 or 0x800F0805 or 0x800F080D => $"Windows Update is busy right now. Wait a moment for it to finish and try again (0x{exit:X8}).",
+        0x80070422 => "The Windows Modules Installer service is disabled, so Windows could not clean its update files (0x80070422).",
+        0x800F081F or 0x800F0906 or 0x800F0907 or 0x800F0831 => $"The Windows component store needs repair before it can be cleaned (0x{exit:X8}).",
+        _ => exit < 0 ? $"Windows reported error code 0x{exit:X8}." : $"Windows reported error code {exit}."
+    };
+
+    private static string DismAnalyzeFailure(int exit) => unchecked((uint)exit) switch
+    {
+        0x800F0806 => "Windows has a pending update that needs a restart first (0x800F0806).",
+        0x80070422 => "The Windows Modules Installer service is disabled (0x80070422).",
+        _ => exit < 0 ? $"Windows could not estimate this (error code 0x{exit:X8})." : $"Windows could not estimate this (error code {exit})."
+    };
 }
 
 /// <summary>Reads the report of <c>Dism /AnalyzeComponentStore</c>.</summary>

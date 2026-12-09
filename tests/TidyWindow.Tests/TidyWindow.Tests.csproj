@@ -25,6 +25,7 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/DownloadMeter.cs" Link="Desktop/DownloadMeter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Health/HealthIconPaths.cs" Link="Desktop/HealthIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupTreeBuilder.cs" Link="Desktop/CleanupTreeBuilder.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupFindingBatcher.cs" Link="Desktop/CleanupFindingBatcher.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixPresentation.cs" Link="Desktop/FixPresentation.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixIconPaths.cs" Link="Desktop/FixIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupDetails.cs" Link="Desktop/CleanupDetails.cs" />
