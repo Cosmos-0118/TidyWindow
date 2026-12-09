@@ -136,6 +136,8 @@ public sealed class MozillaNativeUpdateTests : IDisposable
         var native = new NativeUpdate(new Recorder(), new Host())
         {
             LocalAppData = Path.Combine(folder, "Local"), ProgramFiles = PF, ProgramFilesX86 = X86, ProtectedProblem = _ => "it is in a folder this account can change.",
+            // Only the copy this test creates exists; a real Firefox in Program Files on the machine must not be seen.
+            FileExists = path => string.Equals(path, file, StringComparison.OrdinalIgnoreCase),
             Verify = _ => (InstallerSignature.Valid, "Mozilla Corporation")
         };
 
