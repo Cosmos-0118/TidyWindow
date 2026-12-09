@@ -213,6 +213,9 @@ public sealed class VendorUpdateCheckTests : IDisposable
 
     private const string ChromeJson = """{"versions":[{"name":"chrome/platforms/win64/channels/stable/versions/159.0.8154.59","version":"159.0.8154.59"}],"nextPageToken":"2977418057"}""";
     private const string FirefoxJson = """{"FIREFOX_DEVEDITION":"163.0b1","FIREFOX_ESR":"153.9.0esr","LATEST_FIREFOX_RELEASED_DEVEL_VERSION":"163.0b1","LATEST_FIREFOX_VERSION":"162.0","FIREFOX_NIGHTLY":"164.0a1"}""";
+    private const string StableCodeJson = """{"url":"https://example.invalid/VSCodeUserSetup-x64-1.150.0.exe","name":"1.150.0","version":"1c2d3e4f","productVersion":"1.150.0","sha256hash":"0000000000000000000000000000000000000000000000000000000000000000"}""";
+    private const string ThunderbirdJson = """{"LATEST_THUNDERBIRD_DEVEL_VERSION":"164.0b3","LATEST_THUNDERBIRD_NIGHTLY_VERSION":"165.0a1","LATEST_THUNDERBIRD_VERSION":"163.0","THUNDERBIRD_ESR":"153.9.0esr","THUNDERBIRD_ESR_NEXT":""}""";
+    private const string EdgeJson = """[{"Product":"Stable","Releases":[{"Platform":"Windows","Architecture":"x64","ProductVersion":"157.0.1.1"},{"Platform":"Windows","Architecture":"x64","ProductVersion":"158.0.4370.61"},{"Platform":"Windows","Architecture":"arm64","ProductVersion":"158.0.4370.50"},{"Platform":"MacOS","Architecture":"universal","ProductVersion":"159.0.1.1"}]},{"Product":"Beta","Releases":[{"Platform":"Windows","Architecture":"x64","ProductVersion":"159.0.4400.10"}]},{"Product":"Dev","Releases":[{"Platform":"Windows","Architecture":"x64","ProductVersion":"160.0.4420.1"}]},{"Product":"Canary","Releases":[{"Platform":"Windows","Architecture":"x64","ProductVersion":"161.0.4440.0"}]}]""";
     private const string InsidersJson = """{"url":"https://example.invalid/VSCodeUserSetup-x64-1.150.0-insider.exe","name":"1.150.0-insider","version":"455c7d91","productVersion":"1.150.0-insider"}""";
     private static ManagedPackage Pkg(string id, string version) => new(ManagerKind.Winget, id, id, version);
 
@@ -279,8 +282,8 @@ public sealed class VendorUpdateCheckTests : IDisposable
 
         Assert.Equal("https://product-details.mozilla.org/1.0/firefox_versions.json", Assert.Single(handler.Requests).Url);
         Assert.Equal(["162.0", "162.0", "163.0b1", "163.0b1", "153.9.0", "153.9.0"], new[] { stable, german, beta, dev, esr, esrFrench }.Select(x => found[x.Key].Version));
-        // Firefox has no updater TidyWindow runs: a link is all there is.
-        Assert.All(found.Values, x => Assert.Equal(("https://www.mozilla.org/firefox/new/", false), (x.ReleaseUrl, x.Direct)));
+        // Firefox updates itself in the background (NativeUpdate): the offer is an installable update, not a link.
+        Assert.All(found.Values, x => Assert.Equal((null, true), (x.ReleaseUrl, x.Direct)));
     }
 
     [Theory]
@@ -294,47 +297,383 @@ public sealed class VendorUpdateCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task AFirefoxUpdateIsOnlyNotedWhenWingetOffersNothingItself()
+    public async Task AFirefoxUpdateIsQueuedLikeAnyOtherAndWingetsOwnLaterOfferIsKept()
     {
         using var check = new VendorUpdateCheck(new Fake(_ => Json(FirefoxJson)));
         var firefox = Pkg("Mozilla.Firefox", "161.0");
         var info = Assert.Single(await check.NewerAsync([firefox])).Value;
 
-        var noted = InstallationService.WithVendorUpdate(firefox, info);
-        Assert.Equal(("162.0", "https://www.mozilla.org/firefox/new/", null), (noted.ExternalVersion, noted.ExternalReleaseUrl, noted.AvailableVersion));
-        Assert.False(noted.CanQueueUpdate);
-        // Once WinGet has caught up its own offer is the answer, and the vendor's note is not added beside it.
+        var updated = InstallationService.WithVendorUpdate(firefox, info);
+        Assert.Equal(("162.0", null, true), (updated.AvailableVersion, updated.ExternalVersion, updated.HasNativeUpdater));
+        // A WinGet that is already at the vendor's number keeps its own offer.
         var offered = firefox with { AvailableVersion = "162.0" };
         Assert.Equal(offered, InstallationService.WithVendorUpdate(offered, info));
     }
 
     [Fact]
-    public async Task VsCodeStableIsReadFromTheFirstEntryOfItsReleaseList()
+    public async Task VsCodeStableIsReadFromItsUpdateServiceAndIsADirectUpdate()
     {
-        var handler = new Fake(_ => Json("""["1.149.1","1.149.0","1.148.0"]"""));
+        var handler = new Fake(_ => Json(StableCodeJson));
         using var check = new VendorUpdateCheck(handler);
         var code = Pkg("Microsoft.VisualStudioCode", "1.148.0");
 
         var info = Assert.Single(await check.NewerAsync([code])).Value;
 
-        Assert.Equal(("1.149.1", "https://code.visualstudio.com/updates", false), (info.Version, info.ReleaseUrl, info.Direct));
-        Assert.Equal("https://update.code.visualstudio.com/api/releases/stable", Assert.Single(handler.Requests).Url);
-        Assert.Equal("1.149.1", InstallationService.WithVendorUpdate(code, info).ExternalVersion);
-        Assert.Equal(code with { AvailableVersion = "1.149.1" }, InstallationService.WithVendorUpdate(code with { AvailableVersion = "1.149.1" }, info));
+        Assert.Equal(("1.150.0", null, true), (info.Version, info.ReleaseUrl, info.Direct));
+        Assert.Equal("https://update.code.visualstudio.com/api/update/win32-x64-user/stable/latest", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(code, info);
+        Assert.Equal(("1.150.0", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        Assert.Equal(code with { AvailableVersion = "1.150.0" }, InstallationService.WithVendorUpdate(code with { AvailableVersion = "1.150.0" }, info));
     }
 
     [Fact]
-    public async Task VsCodeInsidersIsReadFromItsLatestBuild()
+    public async Task VsCodeInsidersIsReadFromItsLatestBuildAndIsADirectUpdate()
     {
         var handler = new Fake(_ => Json(InsidersJson));
         using var check = new VendorUpdateCheck(handler);
+        var insiders = Pkg("Microsoft.VisualStudioCode.Insiders", "1.149.0-insider");
 
-        var info = Assert.Single(await check.NewerAsync([Pkg("Microsoft.VisualStudioCode.Insiders", "1.149.0-insider")])).Value;
+        var info = Assert.Single(await check.NewerAsync([insiders])).Value;
 
-        Assert.Equal(("1.150.0-insider", false), (info.Version, info.Direct));
+        Assert.Equal(("1.150.0-insider", null, true), (info.Version, info.ReleaseUrl, info.Direct));
         Assert.Equal("https://update.code.visualstudio.com/api/update/win32-x64-user/insider/latest", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(insiders, info);
+        Assert.Equal(("1.150.0-insider", true), (updated.AvailableVersion, updated.HasNativeUpdater));
         using var current = new VendorUpdateCheck(new Fake(_ => Json(InsidersJson)));
         Assert.Empty(await current.NewerAsync([Pkg("Microsoft.VisualStudioCode.Insiders", "1.150.0-insider")]));
+    }
+
+    [Fact]
+    public async Task VsCodeOnAnArm64PcAsksForTheArm64Build()
+    {
+        var handler = new Fake(_ => Json(StableCodeJson));
+        using var check = new VendorUpdateCheck(handler) { Architecture = "arm64" };
+        Assert.Single(await check.NewerAsync([Pkg("Microsoft.VisualStudioCode", "1.148.0")]));
+        Assert.Equal("https://update.code.visualstudio.com/api/update/win32-arm64-user/stable/latest", Assert.Single(handler.Requests).Url);
+    }
+
+    // ---- Discord's update manifest and Vivaldi's Sparkle appcast ----
+
+    private const string DiscordJson = """{"full":{"host_version":[1,0,9272],"url":"https://example.invalid/discord.nupkg"},"modules":{}}""";
+
+    private const string VivaldiAppcast = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+          <channel>
+            <title>Vivaldi</title>
+            <item>
+              <title>Vivaldi 7.5.3735.54</title>
+              <enclosure url="https://downloads.vivaldi.com/stable/Vivaldi.7.5.3735.54.x64.exe" sparkle:version="7.5.3735.54" length="123" type="application/octet-stream" />
+            </item>
+          </channel>
+        </rss>
+        """;
+
+    [Theory]
+    [InlineData("Discord.Discord", "stable")]
+    [InlineData("Discord.Discord.PTB", "ptb")]
+    [InlineData("Discord.Discord.Canary", "canary")]
+    public async Task DiscordIsReadFromItsManifestOfItsChannelAndIsADirectUpdate(string id, string channel)
+    {
+        var handler = new Fake(_ => Json(DiscordJson));
+        using var check = new VendorUpdateCheck(handler);
+        var discord = Pkg(id, "1.0.9200");
+
+        var info = Assert.Single(await check.NewerAsync([discord])).Value;
+
+        Assert.Equal(("1.0.9272", null, true, false), (info.Version, info.ReleaseUrl, info.Direct, info.Authoritative));
+        Assert.Equal($"https://discord.com/api/updates/distributions/app/manifests/latest?channel={channel}&platform=win&arch=x64", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(discord, info);
+        Assert.Equal(("1.0.9272", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        // WinGet already at the vendor's number keeps its own offer; a current Discord gets nothing.
+        Assert.Equal(discord with { AvailableVersion = "1.0.9272" }, InstallationService.WithVendorUpdate(discord with { AvailableVersion = "1.0.9272" }, info));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json(DiscordJson)));
+        Assert.Empty(await current.NewerAsync([Pkg(id, "1.0.9272")]));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"modules":{}}""")]
+    [InlineData("""{"full":{}}""")]
+    [InlineData("""{"full":[1,0,9272]}""")]
+    [InlineData("""{"full":{"host_version":[]}}""")]
+    [InlineData("""{"full":{"host_version":"1.0.9272"}}""")]
+    [InlineData("""{"full":{"host_version":[1,"0",9272]}}""")]
+    [InlineData("""{"full":{"host_version":[1,-2,9272]}}""")]
+    [InlineData("""{"full":{"host_version":[1,0.5,9272]}}""")]
+    [InlineData("""{"full":{"host_version":[1,null,9272]}}""")]
+    public async Task ADiscordManifestThatIsNotAListOfWholeNumbersSaysNothing(string json)
+    {
+        Assert.Null(VendorUpdateCheck.DiscordVersion(json));
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(json)));
+        Assert.Empty(await check.NewerAsync([Pkg("Discord.Discord", "1.0.9200")]));
+    }
+
+    [Fact]
+    public async Task VivaldiStableIsReadFromItsSparkleAppcastAndIsADirectUpdate()
+    {
+        var handler = new Fake(_ => Json(VivaldiAppcast));
+        using var check = new VendorUpdateCheck(handler);
+        var vivaldi = Pkg("Vivaldi.Vivaldi", "7.4.3684.55");
+
+        var info = Assert.Single(await check.NewerAsync([vivaldi])).Value;
+
+        Assert.Equal(("7.5.3735.54", null, true, false), (info.Version, info.ReleaseUrl, info.Direct, info.Authoritative));
+        Assert.Equal("https://update.vivaldi.com/update/1.0/public/appcast.x64.xml", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(vivaldi, info);
+        Assert.Equal(("7.5.3735.54", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        Assert.Equal(vivaldi with { AvailableVersion = "7.5.3735.54" }, InstallationService.WithVendorUpdate(vivaldi with { AvailableVersion = "7.5.3735.54" }, info));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json(VivaldiAppcast)));
+        Assert.Empty(await current.NewerAsync([Pkg("Vivaldi.Vivaldi", "7.5.3735.54")]));
+    }
+
+    [Fact]
+    public void TheHighestSparkleVersionOfTheAppcastWinsAndAnEnclosureWithoutOneIsSkipped()
+    {
+        const string xml = """
+            <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+              <item><enclosure url="https://example.invalid/a.exe" sparkle:version="7.4.3684.55" /></item>
+              <item><enclosure url="https://example.invalid/b.exe" /></item>
+              <item><enclosure url="https://example.invalid/c.exe" sparkle:version="7.5.3735.54" /></item>
+              <item><enclosure url="https://example.invalid/d.exe" sparkle:version="latest" /></item>
+            </channel></rss>
+            """;
+        Assert.Equal("7.5.3735.54", VendorUpdateCheck.VivaldiVersion(xml));
+    }
+
+    [Fact]
+    public async Task ADocumentTypeDefinitionInTheAppcastIsRefusedAndNeverExpanded()
+    {
+        var secret = Path.Combine(folder, "secret.txt");
+        File.WriteAllText(secret, "9.9.9.9");
+        var xml = $"""
+            <?xml version="1.0"?>
+            <!DOCTYPE rss [<!ENTITY version SYSTEM "{new Uri(secret).AbsoluteUri}">]>
+            <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+              <item><enclosure url="https://example.invalid/a.exe" sparkle:version="7.5.3735.54" /></item>
+            </channel></rss>
+            """;
+
+        Assert.Null(VendorUpdateCheck.VivaldiVersion(xml));
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(xml)));
+        Assert.Empty(await check.NewerAsync([Pkg("Vivaldi.Vivaldi", "7.4.3684.55")]));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not xml")]
+    [InlineData("<rss><channel><item><enclosure")]
+    [InlineData("""<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><enclosure sparkle:version="7.5.3735.54"></item></channel></rss>""")]
+    [InlineData("""<rss><channel><item><enclosure url="https://example.invalid/a.exe" /></item></channel></rss>""")]
+    public async Task AnAppcastThatIsNotWellFormedOrNamesNoVersionSaysNothing(string xml)
+    {
+        Assert.Null(VendorUpdateCheck.VivaldiVersion(xml));
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(xml)));
+        Assert.Empty(await check.NewerAsync([Pkg("Vivaldi.Vivaldi", "7.4.3684.55")]));
+    }
+
+    [Theory]
+    [InlineData("Vivaldi.Vivaldi.Snapshot")]
+    [InlineData("Spotify.Spotify")]
+    public async Task VivaldiSnapshotAndSpotifyHaveNoPublicFeedSoNothingIsAsked(string id)
+    {
+        var handler = new Fake(_ => Json(VivaldiAppcast));
+        using var check = new VendorUpdateCheck(handler);
+        Assert.Empty(await check.NewerAsync([Pkg(id, "1.0")]));
+        Assert.Empty(handler.Requests);
+    }
+
+    // ---- Cursor and Windsurf (VS Code forks with their own update services) ----
+
+    private const string CursorJson = """{"version":"3.33.38","url":"https://downloads.cursor.com/production/abc/win32/x64/user-setup/CursorUserSetup-x64-3.33.38.exe","productVersion":"3.33.38"}""";
+    private const string WindsurfJson = """{"url":"https://windsurf-stable.codeiumdata.com/win32-x64-user/stable/abc/DevinUserSetup-x64-3.16.16.exe","productVersion":"1.141.2","windsurfVersion":"3.16.16","sha256hash":"44dcbc0000000000000000000000000000000000000000000000000000000000"}""";
+
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    public async Task CursorIsReadFromItsUpdateServiceAndIsADirectUpdate(string architecture)
+    {
+        var handler = new Fake(_ => Json(CursorJson));
+        using var check = new VendorUpdateCheck(handler) { Architecture = architecture };
+        var cursor = Pkg("Anysphere.Cursor", "3.30.0");
+
+        var info = Assert.Single(await check.NewerAsync([cursor])).Value;
+
+        Assert.Equal(("3.33.38", null, true), (info.Version, info.ReleaseUrl, info.Direct));
+        Assert.Equal($"https://api2.cursor.sh/updates/api/update/win32-{architecture}-user/cursor/0.0.0/0000000000000000000000000000000000000000/stable", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(cursor, info);
+        Assert.Equal(("3.33.38", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json(CursorJson)));
+        Assert.Empty(await current.NewerAsync([Pkg("Anysphere.Cursor", "3.33.38")]));
+    }
+
+    [Fact]
+    public async Task WindsurfsOwnVersionNotTheVsCodeItIsBuiltOnIsWhatIsComparedWithTheInstalledApp()
+    {
+        var handler = new Fake(_ => Json(WindsurfJson));
+        using var check = new VendorUpdateCheck(handler);
+        var windsurf = Pkg("Codeium.Windsurf", "3.15.0");
+
+        var info = Assert.Single(await check.NewerAsync([windsurf])).Value;
+
+        // productVersion (1.141.2) is the VS Code base: against the installed 3.15.0 it would look like an older release.
+        Assert.Equal(("3.16.16", null, true), (info.Version, info.ReleaseUrl, info.Direct));
+        Assert.Equal("https://windsurf-stable.codeium.com/api/update/win32-x64-user/stable/latest", Assert.Single(handler.Requests).Url);
+        var updated = InstallationService.WithVendorUpdate(windsurf, info);
+        Assert.Equal(("3.16.16", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json(WindsurfJson)));
+        Assert.Empty(await current.NewerAsync([Pkg("Codeium.Windsurf", "3.16.16")]));
+        using var arm = new VendorUpdateCheck(new Fake(_ => Json(WindsurfJson))) { Architecture = "arm64" };
+        Assert.Single(await arm.NewerAsync([windsurf]));
+    }
+
+    [Theory]
+    [InlineData("""{"windsurfVersion":"3.16.16","productVersion":"1.141.2"}""", "3.16.16")]
+    [InlineData("""{"productVersion":"1.141.2"}""", "1.141.2")]
+    [InlineData("""{"windsurfVersion":"latest","productVersion":"1.141.2"}""", "1.141.2")]
+    [InlineData("""{"windsurfVersion":3,"productVersion":"1.141.2"}""", "1.141.2")]
+    [InlineData("""{"windsurfVersion":"stable"}""", null)]
+    [InlineData("""{"url":"https://example.invalid/a.exe"}""", null)]
+    [InlineData("[]", null)]
+    public void WindsurfsWindsurfVersionComesFirstThenItsProductVersion(string json, string? expected) => Assert.Equal(expected, VendorUpdateCheck.WindsurfVersion(json));
+
+    [Theory]
+    [InlineData("version: 7.50.0\npath: Signal.exe\n", "7.50.0")]
+    [InlineData("files:\n  - url: Signal.exe\nversion: 7.50.1\r\nreleaseDate: '2026-12-01T00:00:00.000Z'\n", "7.50.1")]
+    [InlineData("\uFEFFversion: \"4.14.0\"\n", "4.14.0")]
+    [InlineData("version: '4.14.0' # the release\n", "4.14.0")]
+    [InlineData("version: 4.14.0   # note\n", "4.14.0")]
+    [InlineData("version:    4.14.0-beta.1  \n", "4.14.0-beta.1")]
+    [InlineData("  version: 9.9.9\nversion: 1.2.3\n", "1.2.3")]
+    [InlineData("files:\n  - version: 9.9.9\n", null)]
+    [InlineData("version: latest\n", null)]
+    [InlineData("version: '4.14.0\n", null)]
+    [InlineData("path: Signal.exe\n", null)]
+    [InlineData("", null)]
+    public void ElectronBuildersLatestYmlNamesItsVersionOnATopLevelLine(string yml, string? expected) => Assert.Equal(expected, VendorUpdateCheck.ElectronBuilderVersion(yml));
+
+    [Theory]
+    [InlineData("OpenWhisperSystems.Signal", "https://updates.signal.org/desktop/latest.yml")]
+    [InlineData("Notion.Notion", "https://desktop-release.notion-static.com/latest.yml")]
+    public async Task SignalAndNotionAreReadFromTheirElectronBuilderUpdateFileAndAreDirectUpdates(string id, string url)
+    {
+        var handler = new Fake(_ => Json("version: 9.1.0\nfiles:\n  - url: Setup.exe\n"));
+        using var check = new VendorUpdateCheck(handler);
+        var app = Pkg(id, "9.0.0");
+
+        var info = Assert.Single(await check.NewerAsync([app])).Value;
+
+        Assert.Equal(("9.1.0", null, true), (info.Version, info.ReleaseUrl, info.Direct));
+        Assert.Equal((HttpMethod.Get, url), Assert.Single(handler.Requests));
+        var updated = InstallationService.WithVendorUpdate(app, info);
+        Assert.Equal(("9.1.0", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json("version: 9.0.0\n")));
+        Assert.Empty(await current.NewerAsync([app]));
+    }
+
+    [Theory]
+    [InlineData("GitHub.GitHubDesktop", "desktop", "desktop", "release-3.4.9", "3.4.9", "3.4.8")]
+    [InlineData("Telegram.TelegramDesktop", "telegramdesktop", "tdesktop", "v6.1.2", "6.1.2", "6.0.9")]
+    [InlineData("Obsidian.Obsidian", "obsidianmd", "obsidian-releases", "v1.9.14", "1.9.14", "1.9.10")]
+    public async Task GitHubDesktopTelegramAndObsidianAreReadFromTheirLatestReleaseRedirectAndAreDirectUpdates(string id, string owner, string repo, string tag, string version, string installed)
+    {
+        var handler = new Fake(_ => Redirect($"https://github.com/{owner}/{repo}/releases/tag/{tag}"));
+        using var check = new VendorUpdateCheck(handler);
+        var app = Pkg(id, installed);
+
+        var info = Assert.Single(await check.NewerAsync([app])).Value;
+
+        // Installable (the app updates itself), so there is no release page to open; and still only GitHub's web redirect, never its API.
+        Assert.Equal((version, null, true), (info.Version, info.ReleaseUrl, info.Direct));
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal((HttpMethod.Head, $"https://github.com/{owner}/{repo}/releases/latest"), request);
+        var updated = InstallationService.WithVendorUpdate(app, info);
+        Assert.Equal((version, null, true), (updated.AvailableVersion, updated.ExternalVersion, updated.HasNativeUpdater));
+        using var current = new VendorUpdateCheck(new Fake(_ => Redirect($"https://github.com/{owner}/{repo}/releases/tag/{tag}")));
+        Assert.Empty(await current.NewerAsync([Pkg(id, version)]));
+    }
+
+    [Fact]
+    public async Task AGitHubReleaseFeedAppIsAskedAboutOnceEvenWhenItsEntryLinksToItsRepositoryAndANonVersionTagSaysNothing()
+    {
+        var handler = new Fake(_ => Redirect("https://github.com/desktop/desktop/releases/tag/release-3.4.9"));
+        using var check = new VendorUpdateCheck(handler);
+        var linked = Pkg("GitHub.GitHubDesktop", "3.4.8") with { UpdateUrl = "https://github.com/desktop/desktop" };
+        var other = Program("Other Tool", "1.0.0", "https://github.com/desktop/desktop", "Other");
+
+        var found = await check.NewerAsync([linked, other]);
+
+        // The same repository is one request for both; the app with its own updater is direct, the unknown one only noted.
+        Assert.Single(handler.Requests);
+        Assert.Equal((true, null), (found[linked.Key].Direct, found[linked.Key].ReleaseUrl));
+        Assert.False(found[other.Key].Direct);
+        using var tagless = new VendorUpdateCheck(new Fake(_ => Redirect("https://github.com/desktop/desktop/releases/tag/nightly")));
+        Assert.Empty(await tagless.NewerAsync([linked]));
+        using var none = new VendorUpdateCheck(new Fake(_ => new(HttpStatusCode.NotFound)));
+        Assert.Empty(await none.NewerAsync([linked]));
+    }
+
+    [Fact]
+    public async Task OneEdgeFeedRequestCoversEveryChannelAndEachGetsItsOwnWindowsVersion()
+    {
+        var handler = new Fake(_ => Json(EdgeJson));
+        using var check = new VendorUpdateCheck(handler);
+        var apps = new[] { Pkg("Microsoft.Edge", "157.0.1.1"), Pkg("Microsoft.Edge.Beta", "158.0.1.1"), Pkg("Microsoft.Edge.Dev", "159.0.1.1"), Pkg("Microsoft.Edge.Canary", "160.0.1.1") };
+
+        var found = await check.NewerAsync(apps);
+
+        Assert.Equal("https://edgeupdates.microsoft.com/api/products", Assert.Single(handler.Requests).Url);
+        // The macOS entry (159.0.1.1) and the older Windows build never win; each channel's highest x64 Windows build does.
+        Assert.Equal(["158.0.4370.61", "159.0.4400.10", "160.0.4420.1", "161.0.4440.0"], apps.Select(x => found[x.Key].Version));
+        Assert.All(found.Values, x => Assert.Equal((null, true, false), (x.ReleaseUrl, x.Direct, x.Authoritative)));
+    }
+
+    [Fact]
+    public async Task EdgeOnAnArm64PcIsCheckedAgainstTheArm64Release()
+    {
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(EdgeJson))) { Architecture = "arm64" };
+        var edge = Pkg("Microsoft.Edge", "157.0.1.1");
+        Assert.Equal("158.0.4370.50", Assert.Single(await check.NewerAsync([edge])).Value.Version);
+    }
+
+    [Fact]
+    public async Task AnEdgeUpdateIsQueuedThroughItsOwnUpdaterAndACurrentEdgeGetsNothing()
+    {
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(EdgeJson)));
+        var edge = Pkg("Microsoft.Edge", "157.0.1.1");
+        var info = Assert.Single(await check.NewerAsync([edge])).Value;
+
+        var updated = InstallationService.WithVendorUpdate(edge, info);
+        Assert.Equal(("158.0.4370.61", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        // The catalog-correlated registry entry is the same app.
+        var arp = Pkg(@"ARP\Machine\X64\Microsoft Edge", "157.0.1.1") with { CatalogId = "Microsoft.Edge" };
+        Assert.Equal("158.0.4370.61", Assert.Single(await check.NewerAsync([arp])).Value.Version);
+        Assert.Empty(await check.NewerAsync([Pkg("Microsoft.Edge", "158.0.4370.61"), Pkg("Microsoft.Edge.Beta", "160.0.1.1")]));
+    }
+
+    [Fact]
+    public async Task OneThunderbirdFeedRequestCoversEveryChannelAndEachGetsItsOwnVersion()
+    {
+        var handler = new Fake(_ => Json(ThunderbirdJson));
+        using var check = new VendorUpdateCheck(handler);
+        var stable = Pkg("Mozilla.Thunderbird", "162.0");
+        var german = Pkg("Mozilla.Thunderbird.de", "162.0");
+        var beta = Pkg("Mozilla.Thunderbird.Beta", "164.0b1");
+        var esr = Pkg("Mozilla.Thunderbird.ESR", "153.8.0");
+        var esrFrench = Pkg("Mozilla.Thunderbird.ESR.fr", "153.8.0");
+        var apps = new[] { stable, german, beta, esr, esrFrench };
+
+        var found = await check.NewerAsync(apps);
+
+        Assert.Equal("https://product-details.mozilla.org/1.0/thunderbird_versions.json", Assert.Single(handler.Requests).Url);
+        Assert.Equal(["163.0", "163.0", "164.0b3", "153.9.0", "153.9.0"], apps.Select(x => found[x.Key].Version));
+        Assert.All(found.Values, x => Assert.Equal((null, true), (x.ReleaseUrl, x.Direct)));
+        var updated = InstallationService.WithVendorUpdate(stable, found[stable.Key]);
+        Assert.Equal(("163.0", true), (updated.AvailableVersion, updated.HasNativeUpdater));
+        using var current = new VendorUpdateCheck(new Fake(_ => Json(ThunderbirdJson)));
+        Assert.Empty(await current.NewerAsync([Pkg("Mozilla.Thunderbird.ESR", "153.9.0esr")]));
     }
 
     [Fact]
@@ -376,12 +715,12 @@ public sealed class VendorUpdateCheckTests : IDisposable
     [Fact]
     public async Task AnAppWithAVendorFeedIsNotAlsoLookedUpOnGitHub()
     {
-        var handler = new Fake(request => request.RequestUri!.Host == "github.com" ? Redirect("https://github.com/o/r/releases/tag/v9.0.0") : Json("""["1.149.1"]"""));
+        var handler = new Fake(request => request.RequestUri!.Host == "github.com" ? Redirect("https://github.com/o/r/releases/tag/v9.0.0") : Json(StableCodeJson));
         using var check = new VendorUpdateCheck(handler);
 
         var found = await check.NewerAsync([Pkg("Microsoft.VisualStudioCode", "1.148.0") with { UpdateUrl = "https://github.com/microsoft/vscode" }]);
 
-        Assert.Equal("1.149.1", Assert.Single(found).Value.Version);
+        Assert.Equal("1.150.0", Assert.Single(found).Value.Version);
         Assert.DoesNotContain(handler.Requests, x => x.Url.Contains("github.com"));
     }
 
@@ -389,7 +728,8 @@ public sealed class VendorUpdateCheckTests : IDisposable
     [InlineData("Google.ChromeRemoteDesktop")]
     [InlineData("Google.Chrome.Nightly")]
     [InlineData("Mozilla.Firefox.Nightly")]
-    [InlineData("Mozilla.Thunderbird")]
+    [InlineData("Mozilla.Thunderbird.Nightly")]
+    [InlineData("Microsoft.Edge.WebView2Runtime")]
     [InlineData("Microsoft.VisualStudioCode.CLI")]
     [InlineData("Microsoft.VisualStudio.2022.Community")]
     public async Task OtherPackagesOfTheSameVendorsAreNotAskedAbout(string id)

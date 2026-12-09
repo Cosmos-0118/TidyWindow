@@ -48,7 +48,8 @@ public static class InstalledViews
             if (package.IsCorrelated) return $"Update to {latest} using WinGet, matched to its catalog package {package.CatalogId}";
             return $"Update to {latest}";
         }
-        if (package.HasExternalUpdate) return $"Version {package.ExternalVersion} is out on GitHub. TidyWindow does not install downloads it cannot verify: use Get update to open the release page.";
+        if (package.HasExternalUpdate)
+            return $"Version {package.ExternalVersion} is {(VendorUpdateCheck.Repository(package.ExternalReleaseUrl) is not null ? "out on GitHub" : "available from the vendor")}. TidyWindow does not install downloads it cannot verify: use Get update to open the release page.";
         if (package.CanUpdateFromStore) return $"The Microsoft Store has version {package.StoreVersion}. Update installs it from the Microsoft Store.";
         if (package.HasStoreUpdate) return $"The Microsoft Store has version {package.StoreVersion}. {package.ManagerName} can’t install it: update it in the Microsoft Store or in the app itself.";
         if (package.Note.Length > 0) return package.Note;

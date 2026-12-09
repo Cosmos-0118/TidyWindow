@@ -16,8 +16,10 @@ public sealed record VendorUpdateInfo(string Version, string? ReleaseUrl, bool D
 /// only on GitHub. Three sources, all bounded and quiet:
 /// <list type="bullet">
 /// <item>The vendor's own version feed, for an app TidyWindow can also update itself (Roblox Player and Studio). A newer version is offered as an ordinary update, ahead of WinGet's.</item>
-/// <item>The vendor's public version feed, for a fast-moving app WinGet lags (no sign-in, one cached request per feed): Chrome's version history is a direct update through Chrome's own updater; Firefox's product details and VS Code's release feeds
-/// only note the newer version with a link, and only while WinGet offers nothing itself.</item>
+/// <item>The vendor's public version feed, for a fast-moving app WinGet lags (no sign-in, one cached request per feed). Each is a direct update, because the app is also one TidyWindow updates itself (see <see cref="NativeUpdate"/>):
+/// Chrome's version history, Edge's update feed, Mozilla's product details (Firefox and Thunderbird), the update services of VS Code, Cursor and Windsurf, Discord's update manifest, Vivaldi's Sparkle appcast,
+/// the electron-builder <c>latest.yml</c> of Signal and Notion, and the latest GitHub release (read from the redirect of <c>/releases/latest</c>, as below) of GitHub Desktop, Telegram Desktop and Obsidian.
+/// The version is offered as an ordinary update, ahead of WinGet's. (Spotify publishes no such feed; it is only updated through its own program, see <see cref="NativeUpdate"/>.)</item>
 /// <item>GitHub's latest release, for an app that is in no package manager and whose registry entry links to its GitHub repository. Only <c>HEAD https://github.com/{owner}/{repo}/releases/latest</c>
 /// is asked, and only its redirect read: that is GitHub's web page, not its API, so the 60-requests-an-hour API limit does not apply. The release is shown with a link, never installed.</item>
 /// </list>
@@ -27,6 +29,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
 {
     private const string RobloxFeed = "https://clientsettingscdn.roblox.com/v2/client-version/";
     private const string FirefoxFeed = "https://product-details.mozilla.org/1.0/firefox_versions.json";
+    private const string ThunderbirdFeed = "https://product-details.mozilla.org/1.0/thunderbird_versions.json";
+    private const string EdgeFeed = "https://edgeupdates.microsoft.com/api/products";
     private const int Concurrency = 6;
     /// <summary>The most GitHub repositories asked about in one check: a PC with hundreds of unmanaged apps must not make hundreds of requests.</summary>
     private const int MaxRepositories = 60;
@@ -41,6 +45,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
     public TimeSpan Budget { get; init; } = TimeSpan.FromSeconds(15);
     /// <summary>Whether a file exists. Replaceable in tests.</summary>
     public Func<string, bool> FileExists { get; init; } = File.Exists;
+    /// <summary>The processor the PC's builds are for, <c>x64</c> or <c>arm64</c>: which Edge release and which VS Code build the feeds are asked about. Replaceable in tests.</summary>
+    public string Architecture { get; init; } = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
 
     /// <param name="handler">Tests replace the network. Redirects are never followed by the default handler: the redirect itself is the answer.</param>
     public VendorUpdateCheck(HttpMessageHandler? handler = null)
@@ -75,8 +81,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
         return PackageVersionComparer.IsComparable(version) ? version : null;
     }
 
-    /// <summary>A public version feed: where it is, how its answer is read, and what a newer version means for the app.</summary>
-    private sealed record Feed(string Url, Func<string, string?> Version, string? ReleaseUrl, bool Direct, Func<string, string>? Installed = null);
+    /// <summary>A public version feed: where it is, how its answer is read, and what a newer version means for the app. A feed with a <paramref name="Repository"/> is GitHub's latest release of it (the redirect of <c>/releases/latest</c>, read by <see cref="VersionOfTag"/>) and has no text to parse.</summary>
+    private sealed record Feed(string Url, Func<string, string?> Version, string? ReleaseUrl, bool Direct, Func<string, string>? Installed = null, (string Owner, string Repo)? Repository = null);
 
     [GeneratedRegex(@"^Google\.Chrome(?:\.(?<channel>Beta|Dev|Canary))?(?:\.EXE)?$", RegexOptions.IgnoreCase)]
     private static partial Regex ChromeId();
@@ -85,8 +91,42 @@ public sealed partial class VendorUpdateCheck : IDisposable
     [GeneratedRegex(@"^Mozilla\.Firefox(?:\.(?<edition>Beta|DeveloperEdition|ESR))?(?:\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex FirefoxId();
 
+    [GeneratedRegex(@"^Mozilla\.Thunderbird(?:\.(?<edition>Beta|ESR))?(?:\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ThunderbirdId();
+
+    [GeneratedRegex(@"^Microsoft\.Edge(?:\.(?<channel>Beta|Dev|Canary))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex EdgeId();
+
     [GeneratedRegex(@"^Microsoft\.VisualStudioCode(?<insiders>\.Insiders)?$", RegexOptions.IgnoreCase)]
     private static partial Regex VsCodeId();
+
+    [GeneratedRegex(@"^Discord\.Discord(?:\.(?<channel>PTB|Canary))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex DiscordId();
+
+    // Only Stable has an appcast: Snapshot has none to ask.
+    [GeneratedRegex(@"^Vivaldi\.Vivaldi$", RegexOptions.IgnoreCase)]
+    private static partial Regex VivaldiId();
+
+    [GeneratedRegex(@"^Anysphere\.Cursor$", RegexOptions.IgnoreCase)]
+    private static partial Regex CursorId();
+
+    [GeneratedRegex(@"^Codeium\.Windsurf$", RegexOptions.IgnoreCase)]
+    private static partial Regex WindsurfId();
+
+    // Signal and Notion publish their newest build in the electron-builder update file the app itself reads.
+    private const string SignalFeed = "https://updates.signal.org/desktop/latest.yml";
+    private const string NotionFeed = "https://desktop-release.notion-static.com/latest.yml";
+
+    // Apps whose newest release is the latest GitHub release of a repository: its redirect names the tag, and no API (so no rate limit) is asked.
+    private static readonly Dictionary<string, (string Owner, string Repo)> GitHubReleases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["GitHub.GitHubDesktop"] = ("desktop", "desktop"),
+        ["Telegram.TelegramDesktop"] = ("telegramdesktop", "tdesktop"),
+        ["Obsidian.Obsidian"] = ("obsidianmd", "obsidian-releases")
+    };
+
+    private const string SparkleNamespace = "http://www.andymatuschak.org/xml-namespaces/sparkle";
+    private const string VivaldiFeed = "https://update.vivaldi.com/update/1.0/public/appcast.x64.xml";
 
     // Firefox ESR numbers its builds "153.9.0esr"; the installed program says "153.9.0", and "esr" would read as a pre-release tail.
     [GeneratedRegex(@"(?<=\d)\s*esr$", RegexOptions.IgnoreCase)]
@@ -94,8 +134,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
 
     private static string WithoutEsr(string version) => EsrTail().Replace(version.Trim(), "");
 
-    /// <summary>The public feed for a Chrome, Firefox or VS Code package (by its WinGet id or verified catalog id), or null for any other app.</summary>
-    private static Feed? FeedFor(ManagedPackage app)
+    /// <summary>The public feed for a Chrome, Edge, Firefox, Thunderbird, VS Code, Cursor, Windsurf, Discord, Vivaldi, Signal, Notion, GitHub Desktop, Telegram Desktop or Obsidian package (by its WinGet id or verified catalog id), or null for any other app.</summary>
+    private Feed? FeedFor(ManagedPackage app)
     {
         var id = app.UpdateId;
         if (ChromeId().Match(id) is { Success: true } chrome)
@@ -110,13 +150,40 @@ public sealed partial class VendorUpdateCheck : IDisposable
             {
                 "beta" => "LATEST_FIREFOX_RELEASED_DEVEL_VERSION", "developeredition" => "FIREFOX_DEVEDITION", "esr" => "FIREFOX_ESR", _ => "LATEST_FIREFOX_VERSION"
             };
-            return new(FirefoxFeed, json => FirefoxVersion(json, key), "https://www.mozilla.org/firefox/new/", Direct: false, WithoutEsr);
+            // Firefox updates itself in the background (NativeUpdate), so a version newer than WinGet's is a real, installable update.
+            return new(FirefoxFeed, json => MozillaVersion(json, key), null, Direct: true, WithoutEsr);
+        }
+        if (ThunderbirdId().Match(id) is { Success: true } thunderbird)
+        {
+            var key = thunderbird.Groups["edition"].Value.ToLowerInvariant() switch { "beta" => "LATEST_THUNDERBIRD_DEVEL_VERSION", "esr" => "THUNDERBIRD_ESR", _ => "LATEST_THUNDERBIRD_VERSION" };
+            return new(ThunderbirdFeed, json => MozillaVersion(json, key), null, Direct: true, WithoutEsr);
+        }
+        if (EdgeId().Match(id) is { Success: true } edge)
+        {
+            var channel = edge.Groups["channel"].Success ? edge.Groups["channel"].Value : "Stable";
+            // One request serves every channel; Edge has its own updater (NativeUpdate).
+            return new(EdgeFeed, json => EdgeVersion(json, channel, Architecture), null, Direct: true);
         }
         if (VsCodeId().Match(id) is { Success: true } code)
-            return code.Groups["insiders"].Success
-                // There is no release list for Insiders; its update service names the latest build of the 64-bit user setup.
-                ? new("https://update.code.visualstudio.com/api/update/win32-x64-user/insider/latest", VsCodeInsidersVersion, "https://code.visualstudio.com/insiders", Direct: false)
-                : new("https://update.code.visualstudio.com/api/releases/stable", VsCodeStableVersion, "https://code.visualstudio.com/updates", Direct: false);
+        {
+            // VS Code's update service names the latest build of the setup program for this processor, which is also what TidyWindow installs: a version it lists is one that can be installed.
+            var quality = code.Groups["insiders"].Success ? "insider" : "stable";
+            return new($"https://update.code.visualstudio.com/api/update/win32-{Architecture}-user/{quality}/latest", VsCodeUpdateVersion, null, Direct: true);
+        }
+        if (DiscordId().Match(id) is { Success: true } discord)
+        {
+            // Discord's own update manifest for the channel; Discord updates itself (NativeUpdate), so a newer version is a real, installable update.
+            var channel = discord.Groups["channel"].Success ? discord.Groups["channel"].Value.ToLowerInvariant() : "stable";
+            return new($"https://discord.com/api/updates/distributions/app/manifests/latest?channel={channel}&platform=win&arch=x64", DiscordVersion, null, Direct: true);
+        }
+        if (VivaldiId().IsMatch(id)) return new(VivaldiFeed, VivaldiVersion, null, Direct: true);
+        // Cursor's and Windsurf's own update services; both are updated by TidyWindow itself (VsCodeUpdater), which installs only what these services list.
+        if (CursorId().IsMatch(id)) return new($"https://api2.cursor.sh/updates/api/update/win32-{Architecture}-user/cursor/0.0.0/0000000000000000000000000000000000000000/stable", VsCodeUpdateVersion, null, Direct: true);
+        if (WindsurfId().IsMatch(id)) return new($"https://windsurf-stable.codeium.com/api/update/win32-{Architecture}-user/stable/latest", WindsurfVersion, null, Direct: true);
+        if (id.Equals("OpenWhisperSystems.Signal", StringComparison.OrdinalIgnoreCase)) return new(SignalFeed, ElectronBuilderVersion, null, Direct: true);
+        if (id.Equals("Notion.Notion", StringComparison.OrdinalIgnoreCase)) return new(NotionFeed, ElectronBuilderVersion, null, Direct: true);
+        // The app has an updater of its own (NativeUpdate), so the release is a real, installable update, not a page to open (ReleaseUrl stays null).
+        if (GitHubReleases.TryGetValue(id, out var repository)) return new($"https://github.com/{repository.Owner}/{repository.Repo}/releases/latest", _ => null, null, Direct: true, Repository: repository);
         return null;
     }
 
@@ -131,28 +198,113 @@ public sealed partial class VendorUpdateCheck : IDisposable
         return first.ValueKind == JsonValueKind.Object && first.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String ? Comparable(version.GetString()) : null;
     }
 
-    /// <summary>One entry of Mozilla's <c>firefox_versions.json</c> (<c>LATEST_FIREFOX_VERSION</c>, <c>FIREFOX_ESR</c>…), without the ESR tail. A channel that has no build right now has an empty value.</summary>
-    internal static string? FirefoxVersion(string json, string key)
+    /// <summary>One entry of Mozilla's <c>firefox_versions.json</c> or <c>thunderbird_versions.json</c> (<c>LATEST_FIREFOX_VERSION</c>, <c>THUNDERBIRD_ESR</c>…), without the ESR tail. A channel that has no build right now has an empty value.</summary>
+    internal static string? MozillaVersion(string json, string key)
     {
         using var document = JsonDocument.Parse(json);
         return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
             ? Comparable(WithoutEsr(value.GetString() ?? "")) : null;
     }
 
-    /// <summary>VS Code's release list: a JSON array of version strings, newest first.</summary>
-    internal static string? VsCodeStableVersion(string json)
+    /// <summary>
+    /// Edge's update feed: <c>[{"Product":"Stable","Releases":[{"Platform":"Windows","Architecture":"x64","ProductVersion":"158.0.4370.61"}]}]</c>. The highest Windows version of the channel for the processor.
+    /// </summary>
+    internal static string? EdgeVersion(string json, string channel, string architecture)
     {
         using var document = JsonDocument.Parse(json);
-        return document.RootElement.ValueKind == JsonValueKind.Array && document.RootElement.GetArrayLength() > 0 && document.RootElement[0].ValueKind == JsonValueKind.String
-            ? Comparable(document.RootElement[0].GetString()) : null;
+        if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
+        static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        string? best = null;
+        foreach (var product in document.RootElement.EnumerateArray())
+        {
+            if (!channel.Equals(Text(product, "Product"), StringComparison.OrdinalIgnoreCase) || product.ValueKind != JsonValueKind.Object || !product.TryGetProperty("Releases", out var releases) || releases.ValueKind != JsonValueKind.Array) continue;
+            foreach (var release in releases.EnumerateArray())
+                if ("Windows".Equals(Text(release, "Platform"), StringComparison.OrdinalIgnoreCase) && architecture.Equals(Text(release, "Architecture"), StringComparison.OrdinalIgnoreCase)
+                    && Comparable(Text(release, "ProductVersion")) is { } version && (best is null || PackageVersionComparer.IsNewer(best, version))) best = version;
+        }
+        return best;
     }
 
-    /// <summary>The <c>productVersion</c> (<c>1.150.0-insider</c>) of VS Code Insiders' latest build.</summary>
-    internal static string? VsCodeInsidersVersion(string json)
+    /// <summary>The <c>productVersion</c> (<c>1.150.0</c>, <c>1.150.0-insider</c>) of VS Code's latest build from its update service.</summary>
+    internal static string? VsCodeUpdateVersion(string json)
     {
         using var document = JsonDocument.Parse(json);
         return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("productVersion", out var value) && value.ValueKind == JsonValueKind.String
             ? Comparable(value.GetString()) : null;
+    }
+
+    /// <summary>Discord's update manifest: <c>{"full":{"host_version":[1,0,9272],...},...}</c>. The integer parts joined by dots; null when they are not a list of non-negative integers.</summary>
+    internal static string? DiscordVersion(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("full", out var full) || full.ValueKind != JsonValueKind.Object
+                || !full.TryGetProperty("host_version", out var parts) || parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() == 0) return null;
+            var numbers = new List<string>();
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.ValueKind != JsonValueKind.Number || !part.TryGetInt32(out var number) || number < 0) return null;
+                numbers.Add(number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            return Comparable(string.Join('.', numbers));
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// Vivaldi's Sparkle appcast (<c>appcast.x64.xml</c>): the highest <c>sparkle:version</c> of an <c>&lt;enclosure&gt;</c>. A document type definition is refused outright (no entity is ever expanded or fetched),
+    /// and a document that is not well-formed says nothing.
+    /// </summary>
+    internal static string? VivaldiVersion(string xml)
+    {
+        var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4_000_000, IgnoreComments = true };
+        string? best = null;
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(xml), settings);
+            while (reader.Read())
+            {
+                if (reader.NodeType != System.Xml.XmlNodeType.Element || reader.LocalName != "enclosure") continue;
+                if (Comparable(reader.GetAttribute("version", SparkleNamespace)) is { } version && (best is null || PackageVersionComparer.IsNewer(best, version))) best = version;
+            }
+        }
+        catch (System.Xml.XmlException) { return null; }
+        return best;
+    }
+
+    /// <summary>
+    /// Windsurf's update service: <c>{"url":"…","productVersion":"1.141.2","windsurfVersion":"3.16.16","sha256hash":"…"}</c>. <c>windsurfVersion</c> is the number WinGet and the registry know Windsurf by; <c>productVersion</c> is the
+    /// VS Code it is built on, which is used only when there is no <c>windsurfVersion</c>.
+    /// </summary>
+    internal static string? WindsurfVersion(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+        foreach (var key in new[] { "windsurfVersion", "productVersion" })
+            if (document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && Comparable(value.GetString()) is { } version) return version;
+        return null;
+    }
+
+    /// <summary>
+    /// An electron-builder update file (<c>latest.yml</c>): the top-level <c>version:</c> line, without its quotes or a trailing comment. Nothing else of the file is read, and it is not parsed as YAML.
+    /// </summary>
+    internal static string? ElectronBuilderVersion(string yml)
+    {
+        foreach (var line in yml.TrimStart('\uFEFF').Split('\n'))
+        {
+            if (!line.StartsWith("version:", StringComparison.Ordinal)) continue;
+            var value = line["version:".Length..].Trim();
+            if (value.Length > 0 && value[0] is '"' or '\'')
+            {
+                var end = value.IndexOf(value[0], 1);
+                if (end < 0) return null;
+                value = value[1..end];
+            }
+            else if (value.IndexOf('#') is var hash and >= 0 && (hash == 0 || char.IsWhiteSpace(value[hash - 1]))) value = value[..hash];
+            return Comparable(value.Trim());
+        }
+        return null;
     }
 
     // Roblox: the id WinGet knows it by, or the key its own installer registers.
@@ -194,8 +346,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
                     fed.Add(app.Key);
                     work.Add(Guarded(limit, async () =>
                     {
-                        var body = await CachedAsync("feed:" + publicFeed.Url, () => FetchTextAsync(publicFeed.Url, budget.Token), budget.Token).ConfigureAwait(false);
-                        if (body is not null && publicFeed.Version(body) is { } version && PackageVersionComparer.IsNewer((publicFeed.Installed ?? (v => v))(current.Version), version))
+                        if (await LatestVersionAsync(publicFeed, budget.Token).ConfigureAwait(false) is { } version && PackageVersionComparer.IsNewer((publicFeed.Installed ?? (v => v))(current.Version), version))
                             lock (found) found.Add((current, new(version, publicFeed.ReleaseUrl, publicFeed.Direct)));
                     }));
                 }
@@ -225,6 +376,18 @@ public sealed partial class VendorUpdateCheck : IDisposable
         // Offline, behind a firewall, too slow or an unreadable answer: no answer, not a problem.
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or FormatException or IOException) { }
         return result;
+    }
+
+    /// <summary>The newest version a public feed lists, or null. A GitHub release feed shares its answer (the release tag) with the lookup of unmanaged apps by repository, so one request serves both.</summary>
+    private async Task<string?> LatestVersionAsync(Feed feed, CancellationToken token)
+    {
+        if (feed.Repository is { } repository)
+        {
+            var tag = await CachedAsync("github:" + repository.Owner.ToLowerInvariant() + "/" + repository.Repo.ToLowerInvariant(), () => FetchLatestTagAsync(repository.Owner, repository.Repo, token), token).ConfigureAwait(false);
+            return VersionOfTag(tag);
+        }
+        var body = await CachedAsync("feed:" + feed.Url, () => FetchTextAsync(feed.Url, token), token).ConfigureAwait(false);
+        return body is null ? null : feed.Version(body);
     }
 
     /// <summary>The Roblox feed for an installed Roblox app, or null. Studio is only asked about when its client is really there: its Start menu shortcut alone is not Studio.</summary>

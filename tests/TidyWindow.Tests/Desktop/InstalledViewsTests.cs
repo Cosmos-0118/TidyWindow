@@ -91,6 +91,17 @@ public sealed class InstalledViewsTests
     }
 
     [Fact]
+    public void OnlyAGitHubReleaseIsSaidToBeOutOnGitHub()
+    {
+        Assert.Contains("is out on GitHub", InstalledViews.UpdatePath(Parley));
+        var vendor = Parley with { ExternalReleaseUrl = "https://example.invalid/downloads/parley" };
+        var path = InstalledViews.UpdatePath(vendor);
+        Assert.DoesNotContain("GitHub", path);
+        Assert.Contains("Version 1.4.0 is available from the vendor.", path);
+        Assert.Contains("Get update", path);
+    }
+
+    [Fact]
     public void RobloxWithANewerVersionIsQueuedAndUpdatedByItsOwnUpdater()
     {
         var roblox = Winget("Roblox.Roblox", "Roblox Player", "0.749.0.7491426", "0.750.0.7502041");

@@ -17,8 +17,8 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
 {
     /// <summary>The WinGet package this app was verified to be (see <see cref="WingetCatalogIndex"/>) when WinGet itself did not tie it to one: a registry program, Store app or portable app that the catalog knows.</summary>
     public bool IsCorrelated => CatalogId is { Length: > 0 };
-    /// <summary>An app with an updater of its own that TidyWindow can run (Chrome, Edge, Brave, Roblox, Office, Visual Studio), by its WinGet id or the verified catalog id.</summary>
-    public bool HasNativeUpdater => NativeUpdate.Handles(CatalogId ?? Id);
+    /// <summary>An app with an updater of its own that TidyWindow can run (the browsers, Visual Studio, Microsoft 365, VS Code and its forks Cursor and Windsurf, Roblox, Discord and the other Squirrel.Windows apps, and headful self-updaters such as Vivaldi, Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password and Git for Windows): by its WinGet id or verified catalog id, or, for any other Squirrel app, by its uninstall entry (<c>Update.exe --uninstall</c>). See <see cref="NativeUpdate"/>.</summary>
+    public bool HasNativeUpdater => NativeUpdate.Handles(this);
     /// <summary>The id WinGet is asked about for this app: the catalog id when it was correlated, else its own id.</summary>
     public string UpdateId => CatalogId ?? Id;
     /// <summary>The package is installed more than once (two versions, or 32-bit and 64-bit), which WinGet will not choose between.</summary>
@@ -208,6 +208,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         { return new(kind, installed, UpdateError: ex.Message); }
     }
 
+    // "its COM interface" read after a name: "Google Chrome’s own updater’s COM interface".
+    private static string PlainMethod(string? method) => method is null ? "own updater" : method.StartsWith("its ", StringComparison.Ordinal) ? method[4..] : method;
+
     /// <summary>A vendor's own feed puts its version in place of WinGet's older one, for an app TidyWindow can update itself; a release page is only noted, never queued.</summary>
     internal static ManagedPackage WithVendorUpdate(ManagedPackage app, VendorUpdateInfo info)
     {
@@ -237,7 +240,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (update.AvailableVersion is { Length: > 0 } stable && PreReleaseGuard.WouldDowngrade(app.Version, stable))
                 return app with { Note = $"{app.Version} is a pre-release build, so TidyWindow does not offer the older release {stable}." };
             // An app with an updater of its own (Edge) is updated through it, so a version WinGet once rejected is not hidden.
-            if (update.AvailableVersion is { Length: > 0 } latest && !(NativeUpdate.Handles(app.UpdateId) && updateRecovery?.Native is not null) && skipped.IsSkipped(app, latest))
+            if (update.AvailableVersion is { Length: > 0 } latest && !(NativeUpdate.Handles(app) && updateRecovery?.Native is not null) && skipped.IsSkipped(app, latest))
                 return app with { Note = $"{manager.Definition.Name} can’t apply the {latest} update. Update it from the app itself." };
             if (update.AvailableVersion is { Length: > 0 } offered)
             {
@@ -393,28 +396,29 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 if (found is not null)
                 {
                     // An updater in a folder this account can write to is held open (no one can swap it) and checked once more on that very file while it runs.
-                    var (held, holdProblem) = nativeUpdate.Hold(found);
+                    var (held, holdProblem) = string.IsNullOrEmpty(found.FileName) ? (null, null) : nativeUpdate.Hold(found);
                     if (holdProblem is not null) trailLines.Add($"Did not run {found.Engine}: {holdProblem} TidyWindow used WinGet instead.");
                     else try
                     {
-                        var spec = ElevatedProgram.Checked(new CommandSpec(found.FileName, found.Arguments, PackageService.OperationTimeout, found.Elevate) { Progress = progress, MayShowInstaller = true }, locator);
                         try { progress?.Report(new($"Updating {app.Name} with {found.Engine}…", CommandOutputKind.Notice)); } catch { /* A display failure must not stop the update. */ }
-                        // A browser's updater is asked through its own COM interface first: it waits for the update and does not obey the scheduler's cooldown. Without it, its command line runs.
+                        // An app's own in-process way (a browser's COM interface: it waits for the update and does not obey the scheduler's cooldown; VS Code's update service) goes first. Without one, its command line runs.
                         var direct = found.InProcess is { } inProcess ? await inProcess(progress, token).ConfigureAwait(false) : null;
                         if (direct is not null)
                         {
                             nativeResult = direct;
-                            plan = found with { Background = false };
-                            trailLines.Add($"Asked {found.Engine} to update {app.Name} through its COM interface; it returned {direct.ExitCode}.");
+                            plan = found.InProcessWaits ? found with { Background = false } : found;
+                            trailLines.Add($"Asked {found.Engine} to update {app.Name} through {found.InProcessMethod ?? "its own updater"}; it returned {direct.ExitCode}.");
                         }
+                        else if (string.IsNullOrEmpty(found.FileName)) trailLines.Add($"{found.Engine} could not be used here and has no program to run, so TidyWindow used WinGet.");
                         else
                         {
-                            if (found.InProcess is not null) trailLines.Add($"{found.Engine}’s COM interface was not available, so its command line was used.");
+                            if (found.InProcess is not null) trailLines.Add($"{found.Engine}’s {PlainMethod(found.InProcessMethod)} was not available, so its command line was used.");
+                            var spec = ElevatedProgram.Checked(new CommandSpec(found.FileName, found.Arguments, PackageService.OperationTimeout, found.Elevate) { Progress = progress, MayShowInstaller = true }, locator);
                             nativeResult = await runner.RunAsync(spec, token).ConfigureAwait(false);
                             plan = found;
                             trailLines.Add($"Ran {found.Engine} ({found.FileName}); it returned {nativeResult.ExitCode}.");
                         }
-                        if (nativeResult.ExitCode is not (0 or 1641 or 3010) && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
+                        if (nativeResult is { ExitCode: not (0 or 1641 or 3010) } && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
                             nativeResult = nativeResult with { Output = (nativeResult.Output + $"\nInstaller failed with exit code: {nativeResult.ExitCode}").Trim() };
                     }
                     catch (InvalidOperationException ex) { trailLines.Add($"Did not run {found.Engine}: {ex.Message} TidyWindow used WinGet instead."); }

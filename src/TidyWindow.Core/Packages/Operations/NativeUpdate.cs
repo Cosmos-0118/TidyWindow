@@ -10,17 +10,25 @@ namespace TidyWindow.Next.Core;
 public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyList<string> Arguments, bool Elevate, bool Background, string? SignedBy = null)
 {
     /// <summary>
-    /// A way to do the update in this process that is better than running <see cref="FileName"/> (a browser's on-demand COM interface: it waits for the update and ignores the updater's schedule). It returns null when it
-    /// cannot be used, and nothing was started: the caller then runs <see cref="FileName"/> with <see cref="Arguments"/>. A result is final, and the update is complete when it is returned.
+    /// A way to do the update in this process that is better than running <see cref="FileName"/> (a browser's on-demand COM interface: it waits for the update and ignores the updater's schedule; VS Code's
+    /// official update service, which has no updater program at all and so leaves <see cref="FileName"/> empty). It returns null when it cannot be used, and nothing was started: the caller then runs
+    /// <see cref="FileName"/> with <see cref="Arguments"/>, or, with no <see cref="FileName"/>, goes on with WinGet. A result is final.
     /// </summary>
     public Func<IProgress<CommandOutput>?, CancellationToken, Task<CommandResult?>>? InProcess { get; init; }
+    /// <summary>How <see cref="InProcess"/> does the work, for the trail ("its COM interface"). Null reads as "its own updater".</summary>
+    public string? InProcessMethod { get; init; }
+    /// <summary>The update is complete when <see cref="InProcess"/> returns. False when it only starts a background updater (Firefox's), so <see cref="Background"/> stays and a version that has not changed yet is not a failure.</summary>
+    public bool InProcessWaits { get; init; } = true;
 }
 
 /// <summary>
 /// Tier 1 of an update: some apps are kept current by their own engine, and WinGet fights it (Visual Studio, Microsoft 365) or cannot do it at all (Edge and Chrome update
-/// themselves). Where such an engine is installed in a place only administrators can change, it is run directly. An updater in the person's own profile (Roblox, a per-user
+/// themselves; so do Discord, Vivaldi and Spotify, whose own updaters run in the person's profile and show or start the app). Where such an engine is installed in a place only administrators can change, it is run directly. An updater in the person's own profile (Roblox, a per-user
 /// Chrome) is run only when Windows vouches for its signature (certificate not revoked) and the signer is the app's publisher, and only without administrator rights: a program
 /// anyone running as this account could replace is never trusted by its location. Nothing is guessed: no engine, no match, or an updater that fails either test, and the caller goes on with WinGet.
+/// <para>Four kinds of own updater are known beside the browsers and Microsoft's: the Squirrel.Windows apps (<c>Update.exe --processStart</c>: the ones in <see cref="KnownSquirrels"/> by their WinGet id, and any other
+/// Squirrel app by the <c>Update.exe --uninstall</c> command of its uninstall entry, with its main program found and signature-checked together with <c>Update.exe</c>), the VS Code family (<see cref="VsCodeUpdater"/>:
+/// VS Code, Cursor, Windsurf), and the headful self-updaters of <see cref="Headfuls"/> that update when started or asked (Vivaldi, Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password, Git for Windows).</para>
 /// </summary>
 public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost host)
 {
@@ -33,12 +41,18 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     public Func<string, string?> ProtectedProblem { get; init; } = ElevatedProgram.ProtectedPathProblem;
     /// <summary>The current user's local application data folder, where per-user apps and updaters live.</summary>
     public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    /// <summary>The current user's roaming application data folder, where Spotify installs itself.</summary>
+    public string AppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     /// <summary>The folders directly inside a folder. Replaceable in tests.</summary>
     public Func<string, IEnumerable<string>> SubFolders { get; init; } = DefaultSubFolders;
+    /// <summary>The programs (<c>*.exe</c>) directly inside a folder: where a Squirrel app's own program is looked for. Replaceable in tests.</summary>
+    public Func<string, IEnumerable<string>> Files { get; init; } = DefaultFiles;
     /// <summary>Whether a file is a link (symbolic link or junction) that could be pointed at another program. Replaceable in tests.</summary>
     public Func<string, bool> IsLink { get; init; } = DefaultIsLink;
     /// <summary>Windows' verdict on a file's Authenticode signature (revocation checked) and who signed it. Replaceable in tests.</summary>
     public Func<string, (InstallerSignature Signature, string Signer)> Verify { get; init; } = DefaultVerify;
+    /// <summary>Visual Studio Code has no updater program: its update service, the installer it names and that installer's checks are in <see cref="VsCodeUpdater"/>. Replaceable in tests.</summary>
+    public VsCodeUpdater VsCode { get; init; } = new(runner, host);
 
     /// <summary>Opens a browser updater's on-demand COM interface: its ProgID and the application id of the app. Null (the default) leaves the COM path off, so only the command line is used; the app sets <see cref="OmahaComUpdater.OpenBundle"/>. Replaceable in tests.</summary>
     public Func<string, string, IOmahaBundle>? OpenOmaha { get; init; }
@@ -102,26 +116,32 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
-    private static IEnumerable<string> DefaultSubFolders(string folder)
+    internal static IEnumerable<string> DefaultSubFolders(string folder)
     {
         try { return Directory.EnumerateDirectories(folder).ToArray(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
+    internal static IEnumerable<string> DefaultFiles(string folder)
+    {
+        try { return Directory.EnumerateFiles(folder, "*.exe").ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
     // Version folders are named by a hash, so the newest is the one created last.
-    private static DateTime Created(string folder)
+    internal static DateTime Created(string folder)
     {
         try { return Directory.GetCreationTimeUtc(folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return DateTime.MinValue; }
     }
 
-    private static bool DefaultIsLink(string path)
+    internal static bool DefaultIsLink(string path)
     {
         try { var file = new FileInfo(path); return file.LinkTarget is not null || (file.Attributes & FileAttributes.ReparsePoint) != 0; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return true; }
     }
 
-    private static (InstallerSignature Signature, string Signer) DefaultVerify(string path) =>
+    internal static (InstallerSignature Signature, string Signer) DefaultVerify(string path) =>
         OperatingSystem.IsWindows() ? InstallerTrust.Verify(path) : (InstallerSignature.Unknown, "");
 
     // One Omaha updater serves every channel of a browser (Stable, Beta, Dev, Canary/Nightly): the channels share the updater's folder and the signer.
@@ -168,16 +188,113 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     [GeneratedRegex(@"^(?:Roblox\.(?<winget>Roblox|RobloxStudio)|ARP\\[^\\]+\\[^\\]+\\roblox-(?<arp>player|studio))$", RegexOptions.IgnoreCase)]
     private static partial Regex RobloxId();
 
-    /// <summary>Whether TidyWindow knows an updater of the app's own for this package id. It does not say the updater is installed.</summary>
+    // Firefox's and Thunderbird's ids carry a locale after the edition (Mozilla.Firefox.de, Mozilla.Firefox.ESR.en-GB); the edition alone says which product folder and feed are meant.
+    [GeneratedRegex(@"^Mozilla\.Firefox(?:\.(?<edition>Beta|DeveloperEdition|ESR))?(?:\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex FirefoxId();
+
+    [GeneratedRegex(@"^Mozilla\.Thunderbird(?:\.(?<edition>Beta|ESR))?(?:\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ThunderbirdId();
+
+    /// <summary>A Squirrel.Windows app TidyWindow knows by its WinGet id: its name, its folder under <c>%LOCALAPPDATA%</c> (where its <c>Update.exe</c> lives), its main program and the companies that sign it.</summary>
+    private sealed record SquirrelApp(string Name, string Folder, string Exe, string[] Publishers);
+
+    // Squirrel installs per user: Update.exe sits in the app's folder and the app itself in its newest app-<version> folder. Discord's channels each have a folder and an Update.exe of their own.
+    private static readonly Dictionary<string, SquirrelApp> KnownSquirrels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Discord.Discord"] = new("Discord", "Discord", "Discord.exe", ["Discord Inc."]),
+        ["Discord.Discord.PTB"] = new("Discord PTB", "DiscordPTB", "DiscordPTB.exe", ["Discord Inc."]),
+        ["Discord.Discord.Canary"] = new("Discord Canary", "DiscordCanary", "DiscordCanary.exe", ["Discord Inc."]),
+        ["GitHub.GitHubDesktop"] = new("GitHub Desktop", "GitHubDesktop", "GitHubDesktop.exe", ["GitHub"]),
+        ["SlackTechnologies.Slack"] = new("Slack", "slack", "slack.exe", ["Slack Technologies", "Salesforce"]),
+        ["Postman.Postman"] = new("Postman", "Postman", "Postman.exe", ["Postman"]),
+        ["Figma.Figma"] = new("Figma", "Figma", "Figma.exe", ["Figma"])
+    };
+
+    /// <summary>
+    /// An app that updates itself when it is started or asked, with no separate updater to wait for: the program to run and its switches, the folders it may be in (the registry's own folder, if any, is given to
+    /// <paramref name="Folders"/>) and the companies that sign it. Whatever is outside Program Files must carry a valid signature of one of them (<c>RefusedUserScoped</c>).
+    /// </summary>
+    private sealed record HeadfulApp(string Name, string File, string[] Arguments, string[] Publishers, Func<NativeUpdate, string?, IEnumerable<string>> Folders);
+
+    private static IEnumerable<string> Within(string? folder, params string[] relative) => folder is null ? [] : relative.Select(x => x.Length == 0 ? folder : Path.Combine(folder, x));
+
+    private static readonly Dictionary<string, HeadfulApp> Headfuls = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Vivaldi: its update notifier checks and applies a new version; Snapshot has its own folders.
+        ["Vivaldi.Vivaldi"] = new("Vivaldi", "update_notifier.exe", ["--auto-check"], ["Vivaldi Technologies AS"],
+            (n, where) => [.. Within(where, "", "Application"), Path.Combine(n.ProgramFiles, "Vivaldi", "Application"), Path.Combine(n.LocalAppData, "Vivaldi", "Application")]),
+        ["Vivaldi.Vivaldi.Snapshot"] = new("Vivaldi Snapshot", "update_notifier.exe", ["--auto-check"], ["Vivaldi Technologies AS"],
+            (n, where) => [.. Within(where, "", "Application"), Path.Combine(n.ProgramFiles, "Vivaldi Snapshot", "Application"), Path.Combine(n.LocalAppData, "Vivaldi Snapshot", "Application")]),
+        // The apps below check for and apply their own update when they start (the window shows, headful).
+        ["Spotify.Spotify"] = new("Spotify", "Spotify.exe", [], ["Spotify AB"], (n, where) => [.. Within(where, ""), Path.Combine(n.AppData, "Spotify")]),
+        ["OpenWhisperSystems.Signal"] = new("Signal", "Signal.exe", [], ["Signal Messenger"], (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "signal-desktop")]),
+        ["Notion.Notion"] = new("Notion", "Notion.exe", [], ["Notion Labs"], (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Notion")]),
+        ["Telegram.TelegramDesktop"] = new("Telegram Desktop", "Telegram.exe", [], ["Telegram FZ-LLC"],
+            (n, where) => [.. Within(where, ""), Path.Combine(n.AppData, "Telegram Desktop"), Path.Combine(n.ProgramFiles, "Telegram Desktop")]),
+        ["Obsidian.Obsidian"] = new("Obsidian", "Obsidian.exe", [], ["Dynalist", "Obsidian"],
+            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Obsidian"), Path.Combine(n.LocalAppData, "Obsidian"), Path.Combine(n.ProgramFiles, "Obsidian")]),
+        ["Bitwarden.Bitwarden"] = new("Bitwarden", "Bitwarden.exe", [], ["Bitwarden"],
+            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Bitwarden"), Path.Combine(n.ProgramFiles, "Bitwarden")]),
+        ["Zoom.Zoom"] = new("Zoom Workplace", "Zoom.exe", [], ["Zoom Communications", "Zoom Video Communications"],
+            (n, where) => [.. Within(where, "", "bin"), Path.Combine(n.AppData, "Zoom", "bin"), Path.Combine(n.ProgramFiles, "Zoom", "bin"), Path.Combine(n.ProgramFilesX86, "Zoom", "bin")]),
+        ["AgileBits.1Password"] = new("1Password", "1Password.exe", [], ["AgileBits"],
+            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "1Password", "app", "8"), Path.Combine(n.ProgramFiles, "1Password", "app", "8")]),
+        // Git for Windows updates itself on request: it downloads and runs its own signed installer.
+        ["Git.Git"] = new("Git for Windows", "git.exe", ["update-git-for-windows", "--yes"], ["Johannes Schindelin", "Git for Windows"],
+            (n, where) => [.. Within(where, "cmd", "bin"), Path.Combine(n.ProgramFiles, "Git", "cmd"), Path.Combine(n.LocalAppData, "Programs", "Git", "cmd")])
+    };
+
+    /// <summary>
+    /// Whether TidyWindow knows an updater of the app's own for this package id (Visual Studio, Microsoft 365, the browsers, VS Code and its forks Cursor and Windsurf, Roblox, and the Squirrel and headful apps of
+    /// <see cref="KnownSquirrels"/> and <see cref="Headfuls"/>). It does not say the updater is installed. A Squirrel app that is in neither list is recognised by its uninstall entry: use <see cref="Handles(ManagedPackage)"/>.
+    /// </summary>
     public static bool Handles(string id) =>
-        VisualStudioId().IsMatch(id) || RobloxId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || BrowserFor(id) is not null || OperaId().IsMatch(id);
+        VisualStudioId().IsMatch(id) || RobloxId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || BrowserFor(id) is not null || OperaId().IsMatch(id)
+        || VsCodeUpdater.Handles(id) || FirefoxId().IsMatch(id) || ThunderbirdId().IsMatch(id) || KnownSquirrels.ContainsKey(id) || Headfuls.ContainsKey(id);
+
+    /// <summary>Whether TidyWindow has an updater of the app's own for it: one it knows by the app's package id (<see cref="Handles(string)"/>), or the app is a Squirrel.Windows app (<see cref="IsSquirrel"/>).</summary>
+    public static bool Handles(ManagedPackage app) => Handles(app.UpdateId) || IsSquirrel(app);
+
+    /// <summary>
+    /// Whether the app is a Squirrel.Windows install WinGet or the registry lists: its uninstall command is <c>Update.exe --uninstall</c>. Read from the command alone, nothing on disk is touched. A Store app and a
+    /// portable app have no such entry.
+    /// </summary>
+    public static bool IsSquirrel(ManagedPackage app) =>
+        app.Manager == ManagerKind.Winget && app.Origin != AppOrigin.StoreApp && app.Origin != AppOrigin.Portable && SquirrelUpdateExe(app.UninstallString) is not null;
+
+    /// <summary>
+    /// The <c>Update.exe</c> an uninstall command runs with <c>--uninstall</c> (<c>"C:\Users\x\AppData\Local\Linear\Update.exe" --uninstall -s</c>, quoted or not), or null when the command is anything else.
+    /// </summary>
+    internal static string? SquirrelUpdateExe(string? command)
+    {
+        var text = command?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        string path, rest;
+        if (text[0] == '"')
+        {
+            var end = text.IndexOf('"', 1);
+            if (end < 0) return null;
+            (path, rest) = (text[1..end].Trim(), text[(end + 1)..]);
+        }
+        else
+        {
+            var end = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (end < 0) return null;
+            (path, rest) = (text[..(end + 4)], text[(end + 4)..]);
+            if (rest.Length > 0 && !char.IsWhiteSpace(rest[0])) return null;
+        }
+        if (path.Length == 0 || !Path.GetFileName(path).Equals("Update.exe", StringComparison.OrdinalIgnoreCase)) return null;
+        return rest.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Any(x => x.Trim('"').Equals("--uninstall", StringComparison.OrdinalIgnoreCase)) ? path : null;
+    }
 
     /// <summary>The updater to run for <paramref name="app"/> and, when the app has one that could not be used, the reason (so the trail can say why WinGet was used).</summary>
     public async Task<(NativeUpdatePlan? Plan, string? Note)> PlanAsync(ManagedPackage app, bool interactive, CancellationToken token)
     {
         // A registry program WinGet never tied to a package (ARP\Machine\X86\Google Chrome) has its package id in CatalogId once the catalog proved who it is; either way the same engine is meant.
         var id = app.UpdateId;
-        if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.Portable || !Handles(id)) return (null, null);
+        if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.Portable || !Handles(app)) return (null, null);
+        // Not an app TidyWindow knows by its id: a Squirrel app found by its uninstall entry.
+        if (!Handles(id)) return GenericSquirrel(app);
         if (RobloxId().Match(id) is { Success: true } roblox) return Roblox(app, roblox.Groups["winget"].Success ? roblox.Groups["winget"].Value.Equals("RobloxStudio", StringComparison.OrdinalIgnoreCase) : roblox.Groups["arp"].Value.Equals("studio", StringComparison.OrdinalIgnoreCase), interactive);
         if (VisualStudioId().Match(id) is { Success: true } vs) return await VisualStudioAsync(vs, interactive, token).ConfigureAwait(false);
         if (id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase))
@@ -188,6 +305,11 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
             return (new("Microsoft 365’s own updater", client, ["/update", "user", $"displaylevel={(interactive ? "true" : "false")}", "forceappshutdown=false"], false, Background: true), null);
         }
         if (OperaId().Match(id) is { Success: true } opera) return Opera(app, opera.Groups["product"].Value);
+        if (KnownSquirrels.TryGetValue(id, out var squirrel)) return KnownSquirrel(app, squirrel);
+        if (Headfuls.TryGetValue(id, out var headful)) return Headful(app, headful);
+        if (VsCodeUpdater.Handles(id)) return VsCode.Plan(app, interactive);
+        if (FirefoxId().Match(id) is { Success: true } firefox) return Mozilla(app, thunderbird: false, firefox.Groups["edition"].Value);
+        if (ThunderbirdId().Match(id) is { Success: true } thunderbird) return Mozilla(app, thunderbird: true, thunderbird.Groups["edition"].Value);
         var browser = BrowserFor(id)!;
         // The PC-wide updater (an administrators-only folder) first; a per-user installation keeps its updater in the person's own profile and is trusted by its signature instead.
         var updater = Path.Combine(ProgramFilesX86, browser.Folder, browser.File);
@@ -249,6 +371,7 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         }
         return plan with
         {
+            InProcessMethod = "its COM interface",
             InProcess = async (progress, token) =>
             {
                 IDisposable? serverHold = null;
@@ -310,35 +433,192 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         return (new($"{name}’s own updater", file, ["--scheduledtask", "--bypasslauncher"], false, Background: true, SignedBy: signedBy), null);
     }
 
+    private static string? InstallFolder(ManagedPackage app) =>
+        app.InstallLocation?.Trim().Trim('"') is { Length: > 0 } where && Path.IsPathFullyQualified(where) ? where : null;
+
+    /// <summary>
+    /// A Squirrel.Windows app TidyWindow knows (Discord and its channels, GitHub Desktop, Slack, Postman, Figma) updates itself through <c>Update.exe --processStart &lt;app.exe&gt;</c>: it checks for, downloads and applies a
+    /// new version and then starts the app (so the window shows, headful). <c>Update.exe</c> sits in the app's folder under <c>%LOCALAPPDATA%</c>; the registry often names the <c>app-1.0.xxxx</c> folder inside it, so its parent is tried too.
+    /// It lives in the person's profile, so it must carry a valid signature of one of the app's companies.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) KnownSquirrel(ManagedPackage app, SquirrelApp squirrel)
+    {
+        const string Updater = "Update.exe";
+        var candidates = new List<string>();
+        if (InstallFolder(app) is { } where)
+        {
+            candidates.Add(Path.Combine(where, Updater));
+            if (Path.GetDirectoryName(where.TrimEnd('\\', '/')) is { Length: > 0 } parent) candidates.Add(Path.Combine(parent, Updater));
+        }
+        candidates.Add(Path.Combine(LocalAppData, squirrel.Folder, Updater));
+        var file = candidates.Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(FileExists);
+        if (file is null) return (null, $"{squirrel.Name}’s own updater ({Updater}) was not found, so TidyWindow used WinGet.");
+        if (RefusedUserScoped(file, $"{squirrel.Name}’s updater", squirrel.Publishers, out var publisher) is { } refused) return (null, refused);
+        return (new($"{squirrel.Name}’s own updater", file, ["--processStart", squirrel.Exe], Elevate: false, Background: true, SignedBy: publisher), null);
+    }
+
+    // Programs in an app-<version> folder that are part of the app but are not the app: they are never the program Update.exe is asked to start.
+    private static readonly string[] HelperWords = ["crash", "helper", "elevat", "stub", "updater"];
+
+    private static bool IsHelperProgram(string fileName) =>
+        fileName.Equals("Update.exe", StringComparison.OrdinalIgnoreCase) || fileName.Equals("Squirrel.exe", StringComparison.OrdinalIgnoreCase) || fileName.StartsWith("unins", StringComparison.OrdinalIgnoreCase)
+        || HelperWords.Any(x => fileName.Contains(x, StringComparison.OrdinalIgnoreCase));
+
+    private static string Squash(string text) => new string(text.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+    [GeneratedRegex(@"^app-(?<version>\d+(?:\.\d+){0,3})", RegexOptions.IgnoreCase)]
+    private static partial Regex SquirrelFolder();
+
+    // app-1.0.9272 → 1.0.9272; a folder whose name carries no version sorts last and is told apart by when it was created.
+    private static Version SquirrelVersion(string folder)
+    {
+        if (SquirrelFolder().Match(Path.GetFileName(folder)) is not { Success: true } match) return new Version(0, 0);
+        var text = match.Groups["version"].Value;
+        return Version.TryParse(text.Contains('.') ? text : text + ".0", out var version) ? version : new Version(0, 0);
+    }
+
+    /// <summary>
+    /// Any other Squirrel.Windows app (Linear, Loom, Insomnia…) is found by its uninstall entry (<c>Update.exe --uninstall</c>): <c>Update.exe</c> is that program, and the app's own program is the one in the newest
+    /// <c>app-&lt;version&gt;</c> folder next to it that is not a helper (the one named like the app, else the only one). Nothing is guessed: no such program, or several that cannot be told apart, and WinGet is used.
+    /// Because the program to start was found, not named, both files must carry a valid signature of the same company (and of the publisher the entry names), and neither may be a link; a copy anyone running as this account
+    /// could change is never run while TidyWindow has administrator rights.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) GenericSquirrel(ManagedPackage app)
+    {
+        const string Updater = "Update.exe";
+        var what = $"{app.Name}’s updater";
+        if (SquirrelUpdateExe(app.UninstallString) is not { } updateExe || !Path.IsPathFullyQualified(updateExe) || !FileExists(updateExe))
+            return (null, $"{app.Name}’s own updater ({Updater}) was not found, so TidyWindow used WinGet.");
+        string Said(string reason) => Declined(what, updateExe, reason);
+        var root = Path.GetDirectoryName(updateExe)!;
+        var newest = SubFolders(root).Where(x => Path.GetFileName(x).StartsWith("app-", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(SquirrelVersion).ThenByDescending(Created).FirstOrDefault();
+        if (newest is null) return (null, $"{app.Name}’s own program was not found next to {Updater} (there is no app-<version> folder), so TidyWindow used WinGet.");
+
+        var programs = Files(newest).Where(x => Path.GetExtension(x).Equals(".exe", StringComparison.OrdinalIgnoreCase) && !IsHelperProgram(Path.GetFileName(x))).ToList();
+        var names = new[] { Squash(app.Name), Squash(Path.GetFileName(root)) }.Where(x => x.Length > 0).ToHashSet();
+        var named = programs.Where(x => names.Contains(Squash(Path.GetFileNameWithoutExtension(x)))).ToList();
+        var chosen = named.Count == 1 ? named[0] : programs.Count == 1 ? programs[0] : null;
+        if (chosen is null) return (null, programs.Count == 0 ? $"No program of {app.Name} was found in {newest}, so TidyWindow used WinGet." : $"{app.Name}’s main program could not be told apart from the other programs in {newest}, so TidyWindow used WinGet.");
+
+        var protectedUpdater = ProtectedProblem(updateExe) is null;
+        if (!protectedUpdater)
+        {
+            if (host.IsAdministrator) return (null, Said("it is in a folder this account can change, and TidyWindow is running as administrator."));
+            if (IsLink(updateExe)) return (null, Said("it is a link, and a link can be pointed at any program."));
+            if (IsLink(chosen)) return (null, Said($"{Path.GetFileName(chosen)} is a link, and a link can be pointed at any program."));
+        }
+        var (updateSignature, updateSigner) = Verify(updateExe);
+        if (updateSignature != InstallerSignature.Valid) return (null, Said(SignatureProblem(updateSignature)));
+        var (appSignature, appSigner) = Verify(chosen);
+        if (appSignature != InstallerSignature.Valid) return (null, Said($"{Path.GetFileName(chosen)} is not trusted: {SignatureProblem(appSignature)}"));
+        if (updateSigner.Trim().Length == 0 || appSigner.Trim().Length == 0) return (null, Said("the name of the company that signed it or the app’s program could not be read."));
+        if (!SamePublisher(updateSigner, appSigner)) return (null, Said($"it is signed by {updateSigner}, but {Path.GetFileName(chosen)} is signed by {appSigner}."));
+        if (PublisherNames.Tidy(app.Publisher) is { Length: > 0 } publisher && !SamePublisher(updateSigner, publisher)) return (null, Said($"it is signed by {updateSigner}, not by {publisher}, the publisher of {app.Name}."));
+        return (new($"{app.Name}’s own updater", updateExe, ["--processStart", Path.GetFileName(chosen)], Elevate: false, Background: true, SignedBy: protectedUpdater ? null : updateSigner), null);
+    }
+
+    /// <summary>
+    /// A headful self-updater (<see cref="Headfuls"/>) is its own program, run with its own switches: Vivaldi's update notifier asks its update service and applies a new version, Git for Windows downloads and runs its signed
+    /// installer, and the rest (Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password) check for and apply an update when they start, so their window shows. The folder the registry names is tried first, then the
+    /// standard folders. In Program Files only administrators can change it; anywhere else it must carry a valid signature of one of the app's companies and is held while it runs.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) Headful(ManagedPackage app, HeadfulApp headful)
+    {
+        var file = headful.Folders(this, InstallFolder(app)).Distinct(StringComparer.OrdinalIgnoreCase).Select(x => Path.Combine(x, headful.File)).FirstOrDefault(FileExists);
+        if (file is null) return (null, $"{headful.Name}’s own updater ({headful.File}) was not found, so TidyWindow used WinGet.");
+        if (RefusedUserScoped(file, $"{headful.Name}’s updater", headful.Publishers, out var publisher) is { } refused) return (null, refused);
+        return (new($"{headful.Name}’s own updater", file, headful.Arguments, Elevate: false, Background: true, SignedBy: publisher), null);
+    }
+
+    // Thunderbird has been signed by Mozilla Corporation and, since it moved to its own company, by MZLA Technologies Corporation; Firefox only by Mozilla Corporation.
+    private static readonly string[] ThunderbirdPublishers = ["MZLA Technologies Corporation", "Mozilla Corporation"];
+
+    /// <summary>
+    /// Firefox and Thunderbird update themselves in the background: <c>--backgroundtask backgroundupdate</c> asks Mozilla's update service (the Mozilla Maintenance Service applies a Program Files installation
+    /// without a prompt) and exits. The folder the registry names is tried first, then the standard folders of the product and edition. In Program Files only administrators can change the program; in the
+    /// person's profile it must carry a valid signature of Mozilla and is held while it runs. The task's own exit codes say why nothing was updated (<see cref="MozillaResult"/>).
+    /// </summary>
+    private (NativeUpdatePlan?, string?) Mozilla(ManagedPackage app, bool thunderbird, string edition)
+    {
+        edition = edition.ToLowerInvariant();
+        var (name, exe, folders) = thunderbird
+            ? ("Thunderbird", "thunderbird.exe", new[] { "Mozilla Thunderbird" })
+            : edition switch
+            {
+                "developeredition" => ("Firefox Developer Edition", "firefox.exe", new[] { "Firefox Developer Edition" }),
+                "beta" => ("Firefox Beta", "firefox.exe", new[] { "Mozilla Firefox Beta", "Mozilla Firefox" }),
+                _ => ("Firefox", "firefox.exe", new[] { "Mozilla Firefox" })
+            };
+        var roots = new List<string>();
+        if (app.InstallLocation?.Trim().Trim('"') is { Length: > 0 } where && Path.IsPathFullyQualified(where)) roots.Add(where);
+        foreach (var folder in folders)
+            foreach (var parent in new[] { ProgramFiles, ProgramFilesX86 }) roots.Add(Path.Combine(parent, folder));
+        // Beta installs only per machine under its own folder or Firefox's; every other edition may also be per user.
+        if (!folders.Contains("Mozilla Firefox Beta")) foreach (var folder in folders) roots.Add(Path.Combine(LocalAppData, folder));
+        var file = roots.Distinct(StringComparer.OrdinalIgnoreCase).Select(root => Path.Combine(root, exe)).FirstOrDefault(FileExists);
+        if (file is null) return (null, $"{name}’s own updater ({exe}) was not found, so TidyWindow used WinGet.");
+        if (RefusedUserScoped(file, $"{name}’s updater", thunderbird ? ThunderbirdPublishers : ["Mozilla Corporation"], out var publisher) is { } refused) return (null, refused);
+        // Only a file outside the protected folders is trusted by its signature, and so held and checked again right before it starts: publisher is null for the others.
+        var signedBy = publisher;
+        string[] arguments = ["--backgroundtask", "backgroundupdate"];
+        return (new NativeUpdatePlan($"{name}’s own updater", file, arguments, false, Background: true, SignedBy: signedBy)
+        {
+            InProcessMethod = "its background update task",
+            InProcessWaits = false,
+            InProcess = async (progress, token) => MozillaResult(name, await runner.RunAsync(new CommandSpec(file, arguments, PackageService.OperationTimeout) { Progress = progress, MayShowInstaller = true }, token).ConfigureAwait(false))
+        }, null);
+    }
+
+    /// <summary>What the background update task's exit code means (Mozilla's <c>BackgroundUpdate</c>): 0 is done or started downloading, 21 another copy is open, 11 to 13 the default profile cannot be used.</summary>
+    internal static CommandResult MozillaResult(string name, CommandResult result) => result.ExitCode switch
+    {
+        21 => result with { Error = $"{name} is currently open, so its background updater could not apply the update. Close {name} and try again." },
+        11 or 12 or 13 => result with { Error = $"{name}’s background updater could not access the default profile (exit {result.ExitCode}). Open {name} once or update it directly." },
+        _ => result
+    };
+
     private string? Refused(string file, string what) =>
         ProtectedProblem(file) is { } problem ? $"TidyWindow did not run {what} ({file}): {problem} It used WinGet instead." : null;
+
+    private static string Declined(string what, string file, string reason) => $"TidyWindow did not run {what} ({file}): {reason} It used WinGet instead.";
+
+    private static string SignatureProblem(InstallerSignature signature) => signature switch
+    {
+        InstallerSignature.Unsigned => "it is not signed.",
+        InstallerSignature.Revoked => "its signing certificate has been revoked.",
+        InstallerSignature.Unchecked => "its signing certificate could not be checked for revocation (this PC may be offline).",
+        InstallerSignature.Invalid => "Windows does not accept its signature.",
+        _ => "its signature could not be checked."
+    };
 
     /// <summary>
     /// Why an updater that lives in the person's own profile must not be run, or null when it may: TidyWindow itself is not running as administrator (the updater would inherit that),
     /// the file is a real file and not a link, Windows accepts its signature with the certificate not revoked, and the signer is <paramref name="publisher"/>.
     /// An updater in an administrators-only folder needs none of that (<see cref="ProtectedProblem"/> already vouches for it).
     /// </summary>
-    private string? RefusedUserScoped(string file, string what, string publisher)
+    private string? RefusedUserScoped(string file, string what, string publisher) => RefusedUserScoped(file, what, [publisher], out _);
+
+    /// <summary>
+    /// The same check for an app that has been signed by more than one company over the years: the signer must be one of <paramref name="publishers"/>. <paramref name="matched"/> is the one it
+    /// is, for a file that is trusted by its signature (and so must be held and checked again: <see cref="NativeUpdatePlan.SignedBy"/>), and null for a file in a protected folder, which is trusted by where it is.
+    /// </summary>
+    private string? RefusedUserScoped(string file, string what, IReadOnlyList<string> publishers, out string? matched)
     {
-        string Said(string reason) => $"TidyWindow did not run {what} ({file}): {reason} It used WinGet instead.";
+        matched = null;
+        string Said(string reason) => Declined(what, file, reason);
         if (ProtectedProblem(file) is null) return null;
         if (host.IsAdministrator) return Said("it is in a folder this account can change, and TidyWindow is running as administrator.");
         if (!FileExists(file)) return Said("it does not exist.");
         if (IsLink(file)) return Said("it is a link, and a link can be pointed at any program.");
         var (signature, signer) = Verify(file);
-        if (signature != InstallerSignature.Valid) return Said(signature switch
-        {
-            InstallerSignature.Unsigned => "it is not signed.",
-            InstallerSignature.Revoked => "its signing certificate has been revoked.",
-            InstallerSignature.Unchecked => "its signing certificate could not be checked for revocation (this PC may be offline).",
-            InstallerSignature.Invalid => "Windows does not accept its signature.",
-            _ => "its signature could not be checked."
-        });
-        if (!SamePublisher(signer, publisher)) return Said($"it is signed by {(signer.Length > 0 ? signer : "someone else")}, not by {publisher}.");
+        if (signature != InstallerSignature.Valid) return Said(SignatureProblem(signature));
+        matched = publishers.FirstOrDefault(x => SamePublisher(signer, x));
+        if (matched is null) return Said($"it is signed by {(signer.Length > 0 ? signer : "someone else")}, not by {string.Join(" or ", publishers)}.");
         return null;
     }
 
-    private static bool SamePublisher(string signer, string publisher) => OperatingSystem.IsWindows() && InstallerTrust.SamePublisher(signer, publisher);
+    internal static bool SamePublisher(string signer, string publisher) => OperatingSystem.IsWindows() && InstallerTrust.SamePublisher(signer, publisher);
 
     /// <summary>
     /// For an updater in a folder this account can write to: opens the file so nobody can change or replace it (read access only is shared, not writing, renaming or deleting), then checks its
