@@ -97,9 +97,11 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     /// <summary>Reads what is installed and applied. Cheap, and safe to call whenever something may have changed.</summary>
     public async Task RefreshAsync()
     {
+        if (lifetime.IsCancellationRequested) return;
         TerminalStatus read;
         try { read = await Task.Run(() => setup.Inspect(id => queue.Contains(ManagerKind.Winget, id)), lifetime.Token); }
         catch (OperationCanceledException) { return; }
+        if (lifetime.IsCancellationRequested) return;
         Apply(read);
     }
 
@@ -153,7 +155,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
 
     private async Task InstallAppsAsync()
     {
-        if (status is null || !wingetReady()) return;
+        if (lifetime.IsCancellationRequested || status is null || !wingetReady()) return;
         var wanted = status.Missing.Where(x => !queue.Contains(ManagerKind.Winget, x.WingetId)).ToList();
         if (wanted.Count == 0) return;
         // Remembered first, so every app the setup adds can be taken away again, and nothing that was already on the PC ever is.
@@ -167,7 +169,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
 
     private async Task RemoveAppsAsync()
     {
-        if (status is null || !wingetReady()) return;
+        if (lifetime.IsCancellationRequested || status is null || !wingetReady()) return;
         var added = status.Added.Where(x => !queue.Contains(ManagerKind.Winget, x.WingetId)).ToList();
         if (added.Count == 0) return;
         if (!await confirm($"Uninstall {added.Count} app{(added.Count == 1 ? "" : "s")} added by this setup?",
@@ -180,28 +182,28 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
 
     private async Task RemoveModuleAsync()
     {
-        if (busy) return;
+        if (busy || lifetime.IsCancellationRequested) return;
         if (!await confirm("Uninstall PSFzf?", "This removes the PSFzf PowerShell module that this setup installed. Ctrl+R and Ctrl+T fall back to PowerShell's normal behaviour.", "Uninstall")) return;
         working = nameof(Module); Busy = true;
         try { Report(await setup.UninstallPsFzfAsync(runner, null, lifetime.Token), "PSFzf removal"); }
-        finally { Busy = false; working = ""; await RefreshAsync(); }
+        finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
     private async Task InstallModuleAsync()
     {
-        if (busy) return;
+        if (busy || lifetime.IsCancellationRequested) return;
         working = nameof(Module); Busy = true;
         try
         {
             var result = await setup.InstallPsFzfAsync(runner, null, lifetime.Token);
             Report(result, "PSFzf");
         }
-        finally { Busy = false; working = ""; await RefreshAsync(); }
+        finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
     private async Task InstallFontAsync()
     {
-        if (busy || status is null || status.Font) return;
+        if (busy || lifetime.IsCancellationRequested || status is null || status.Font) return;
         if (!await confirm($"Install {TerminalKit.FontFace}?",
             "This downloads the Caskaydia Cove Nerd Font (about 55 MB) from its official GitHub release and checks it against a fixed checksum before anything is installed. Windows then asks for administrator permission once, because Windows Terminal only reliably sees fonts installed for everyone on the PC.\n\nOnly the four Mono font files are added, and Uninstall removes just those.", "Install")) return;
         // Remembered only when it was missing before, so a font the person already had is never offered for removal.
@@ -210,7 +212,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
 
     private async Task RemoveFontAsync()
     {
-        if (busy) return;
+        if (busy || lifetime.IsCancellationRequested) return;
         if (!await confirm($"Uninstall {TerminalKit.FontFace}?", "This removes the four font files this setup installed, for everyone on this PC. Windows asks for administrator permission. Icons in the prompt draw as empty boxes until a Nerd Font is installed again.", "Uninstall")) return;
         await RunFontAsync(progress => fonts.RemoveAsync(null, progress, lifetime.Token), "Nerd Font removal", ok => setup.RememberFont(false));
     }
@@ -218,6 +220,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     /// <summary>Runs a font change with a progress bar on its row: running without an end while Windows asks for permission, then filling as the helper reports.</summary>
     private async Task RunFontAsync(Func<IProgress<FontProgress>, Task<TerminalResult>> run, string what, Action<TerminalResult> onSuccess)
     {
+        if (lifetime.IsCancellationRequested) return;
         // Made here, on the interface thread, so the helper's updates arrive on it.
         var progress = new Progress<FontProgress>(step =>
         {
@@ -231,12 +234,12 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
             if (result.Ok) onSuccess(result);
             Report(result, what);
         }
-        finally { Font.HideProgress(); fontStep = ""; Busy = false; working = ""; await RefreshAsync(); }
+        finally { Font.HideProgress(); fontStep = ""; Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
     private async Task ApplyAsync()
     {
-        if (busy || status is null) return;
+        if (busy || lifetime.IsCancellationRequested || status is null) return;
         var extra = status.Font ? "" : $"\n\nThe {TerminalKit.FontFace} font is not installed yet, so icons will show as empty boxes until it is.";
         if (!await confirm("Apply this terminal look?",
             "This replaces your PowerShell 7 profile and Starship config, and sets the Catppuccin Mocha theme, font and colours in Windows Terminal. Your other Windows Terminal settings stay.\n\nEverything it changes is backed up first. Restore previous puts it all back exactly as it was." + extra, "Apply")) return;
@@ -246,12 +249,12 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
             var result = await Task.Run(setup.Apply, lifetime.Token);
             Report(result, "Terminal setup");
         }
-        finally { Busy = false; working = ""; await RefreshAsync(); }
+        finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
     private async Task RestoreAsync()
     {
-        if (busy) return;
+        if (busy || lifetime.IsCancellationRequested) return;
         if (!await confirm("Restore your previous terminal setup?",
             "This puts back the PowerShell profile, Starship config and Windows Terminal settings as they were before the last time you applied this look. Any edits you made to those files since will be replaced.\n\nThe apps stay installed.", "Restore")) return;
         working = nameof(Look); Busy = true;
@@ -260,7 +263,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
             var result = await Task.Run(setup.Restore, lifetime.Token);
             Report(result, "Terminal restore");
         }
-        finally { Busy = false; working = ""; await RefreshAsync(); }
+        finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
     private void Report(TerminalResult result, string what)
@@ -276,5 +279,6 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
         Message = text; Detail = more;
     }
 
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    // Cancelled but not disposed: a plain CancellationTokenSource owns no unmanaged resources, and late continuations still read lifetime.Token.
+    public void Dispose() => lifetime.Cancel();
 }

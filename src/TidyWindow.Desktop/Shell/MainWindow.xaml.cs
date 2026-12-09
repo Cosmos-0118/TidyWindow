@@ -231,8 +231,11 @@ public sealed partial class MainWindow : Window
             ReportInterruptedRun();
             ApplyResponsiveLayout();
             _ = CheckCrashesLaterAsync();
+            if (ShuttingDown) return;
             await Refresh();
+            if (ShuttingDown) return;
             await terminal.RefreshAsync();
+            if (ShuttingDown) return;
             if (page == Page.Installed) await installations.RefreshAsync();
         }, "starting up");
         AppWindow.Closing += OnClosing;
@@ -860,9 +863,10 @@ public sealed partial class MainWindow : Window
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(10));
-            if (!initialized) return;
+            if (!initialized || ShuttingDown) return;
             await crashes.CheckQuietlyAsync();
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Crash records could not be checked at startup", ex.Message); }
     }
 
@@ -1210,13 +1214,23 @@ public sealed partial class MainWindow : Window
     private void QueueStateChanged() => Run(QueueStateChangedAsync, "catching up after the queue finished");
     private async Task QueueStateChangedAsync()
     {
+        if (ShuttingDown) return;
         scout.SetInstallationPending(operationQueue.Snapshot.Entries.Any(x => x.State is QueueItemState.Waiting or QueueItemState.Running
             && x.Operation.Kind == PackageOperationKind.Install
             && (x.Operation.Id.Equals("voidtools.Everything", StringComparison.OrdinalIgnoreCase) || x.Operation.Manager == ManagerKind.Chocolatey && x.Operation.Id.Equals("everything", StringComparison.OrdinalIgnoreCase))));
         if (operationQueue.HasWork || operationQueue.Snapshot.Completions <= reconciledCompletions) return;
         reconciledCompletions = operationQueue.Snapshot.Completions;
         // Quietly: the person may already be queueing the next job, so nothing is covered or locked while this catches up.
-        try { await RefreshScoutBackendAsync(); await Refresh(quiet: true); await terminal.RefreshAsync(); if (page == Page.Installed) await installations.RefreshAsync(); await paths.PackagesChangedAsync(page == Page.Paths); }
+        try
+        {
+            await RefreshScoutBackendAsync(); if (ShuttingDown) return;
+            await Refresh(quiet: true); if (ShuttingDown) return;
+            await terminal.RefreshAsync(); if (ShuttingDown) return;
+            if (page == Page.Installed) await installations.RefreshAsync();
+            if (ShuttingDown) return;
+            await paths.PackagesChangedAsync(page == Page.Paths);
+        }
+        catch (OperationCanceledException) { }
         catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.Install, "Package status could not refresh after the queue finished", ex.Message); }
     }
     private void UninstallInstalledClick(object sender, RoutedEventArgs e) => Run(async () =>
@@ -1320,7 +1334,9 @@ public sealed partial class MainWindow : Window
     private void RefreshClick(object sender, RoutedEventArgs e) => Run(() => Refresh(), "refreshing the package managers");
     private async Task Refresh(bool quiet = false)
     {
+        if (ShuttingDown) return;
         await model.RefreshAsync(quiet);
+        if (ShuttingDown) return;
         installations.NeedsRefresh = true;
         if (SearchBox.Text.Trim().Length >= 2 && !model.Searching && model.Packages.Count == 0)
             await model.SearchAsync(SearchBox.Text, Filter, false);
@@ -1540,6 +1556,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>True from the moment closing has begun, while the hidden window waits for the last programs to end.</summary>
     internal bool IsClosing => finishingForClose || closeConfirmed;
+
+    /// <summary>True once the pages have been released or closing has begun; a continuation that resumes after that must not touch a disposed view model.</summary>
+    private bool ShuttingDown => released || IsClosing;
 
     private async Task CloseQuietlyAsync()
     {

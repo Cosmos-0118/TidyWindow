@@ -210,7 +210,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     /// Used to catch up after the queue finishes a job, when the person is already looking at a list and may want to queue the next thing.</param>
     public async Task RefreshAsync(bool quiet = false)
     {
-        if (Detecting || Busy || quietRefreshing) return;
+        if (lifetime.IsCancellationRequested || Detecting || Busy || quietRefreshing) return;
         if (quiet) { await QuietRefreshAsync(); return; }
         foreach (var manager in Managers) manager.CanRecover = false;
         service.ClearSearchCache();
@@ -242,12 +242,14 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         }
         catch (OperationCanceledException) { }
         finally { Detecting = false; foreach (var manager in Managers) manager.CanRecover = !Busy && !inventoryChecking; }
+        if (lifetime.IsCancellationRequested) return;
         // A bucket list that is open should reflect the Scoop that was just checked.
         foreach (var manager in Managers.Where(x => x.BucketsOpen)) await LoadBucketsAsync(manager);
     }
 
     private async Task QuietRefreshAsync()
     {
+        if (lifetime.IsCancellationRequested) return;
         quietRefreshing = true;
         try
         {
@@ -278,7 +280,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
 
     private async Task LoadBucketsAsync(ManagerRow row)
     {
-        if (row.Buckets is not { } buckets || row.Status is not { Health: ManagerHealth.Ready } status) return;
+        if (lifetime.IsCancellationRequested || row.Buckets is not { } buckets || row.Status is not { Health: ManagerHealth.Ready } status) return;
         buckets.Loading = !buckets.Loaded;
         try { buckets.Apply(await Task.Run(() => scoopBuckets.Read(status), lifetime.Token)); }
         catch (OperationCanceledException) { }
@@ -358,6 +360,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
 
     public async Task SearchAsync(string query, ManagerKind? filter, bool debounce = true)
     {
+        if (lifetime.IsCancellationRequested) return;
         var generation = ++searchGeneration;
         searchCancellation?.Cancel();
         searchCancellation?.Dispose();
@@ -461,5 +464,5 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private void UpdateErrors() => Errors = string.Join("\n", new[] { sourceErrors, inventoryErrors }.Where(x => x.Length > 0));
 
 
-    public void Dispose() { queue.StateChanged -= QueueChanged; lifetime.Cancel(); searchCancellation?.Cancel(); lifetime.Dispose(); searchCancellation?.Dispose(); updateCheck.Dispose(); }
+    public void Dispose() { queue.StateChanged -= QueueChanged; lifetime.Cancel(); searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = null; updateCheck.Dispose(); }
 }

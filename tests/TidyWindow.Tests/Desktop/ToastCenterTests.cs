@@ -155,4 +155,22 @@ public sealed class ToastCenterTests
         center.Show("later", ToastKind.Info, "Late");
         Assert.DoesNotContain(center.Items, x => x.Key == "later");
     }
+
+    [Fact]
+    public async Task ClosingAndShowingAfterTheLoopEndedNeverThrows()
+    {
+        for (var round = 0; round < 25; round++)
+        {
+            var center = new ToastCenter(ui.Enqueue);
+            center.Show("k", ToastKind.Info, "Open", seconds: 0);
+            var item = center.Items.Single();
+            center.Dispose();
+            await center.Loop.WaitAsync(TimeSpan.FromSeconds(5));
+            // The loop has finished, so anything that still reads the lifetime token must find it usable.
+            center.Close(item);
+            center.Remove("k");
+            center.Show("later", ToastKind.Info, "Late");
+            center.Dispose();
+        }
+    }
 }

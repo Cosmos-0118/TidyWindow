@@ -722,7 +722,12 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     }
 
     public void Cancel() { work?.Cancel(); }
-    public void Dispose() { lifetime.Cancel(); work?.Dispose(); lifetime.Dispose(); }
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        work?.Cancel(); work?.Dispose(); work = null;
+        estimateWork?.Cancel(); estimateWork?.Dispose(); estimateWork = null;
+    }
 
     private sealed class Reporter(Action<CleanupFinding> action) : IProgress<CleanupFinding> { public void Report(CleanupFinding value) => action(value); }
     private sealed class Reporter<T>(Action<T> action) : IProgress<T> { public void Report(T value) => action(value); }

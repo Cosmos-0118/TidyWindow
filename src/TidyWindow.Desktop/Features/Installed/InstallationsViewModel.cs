@@ -226,16 +226,18 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     }
     public async Task RefreshAsync()
     {
+        if (lifetime.IsCancellationRequested) return;
         // Something finished while a read was already going, so what that read saw may be out of date: read once more when it ends.
         if (Refreshing || Updating) { if (workspace.CanRefresh) refreshAgain = true; return; }
         if (!CanRefresh) { SetWaiting(true); return; }
         SetWaiting(false);
         do { refreshAgain = false; await ReadAsync(); }
-        while (refreshAgain && workspace.CanRefresh);
+        while (refreshAgain && workspace.CanRefresh && !lifetime.IsCancellationRequested);
     }
 
     private async Task ReadAsync()
     {
+        if (lifetime.IsCancellationRequested) return;
         Errors = "";
         var mine = Interlocked.Increment(ref generation);
         // Nothing here is cleared before the first answer: the page shows what it already has (the last read, or the saved list from the last run) and
@@ -473,5 +475,5 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     { if (!selecting && e.PropertyName == nameof(InstalledRow.IsSelected)) NotifySelection(); }
     private void NotifySelection()
     { foreach (var name in new[] { nameof(AllSelected), nameof(CanSelect), nameof(CanUpdateSelected), nameof(CanUninstallSelected), nameof(SelectedCount), nameof(HiddenSelectedCount) }) Changed(name); }
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; queue.StateChanged -= NotifyState; workspace.PropertyChanged -= WorkspaceChanged; lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { IconService.DarkChanged -= ReloadIcons; queue.StateChanged -= NotifyState; workspace.PropertyChanged -= WorkspaceChanged; lifetime.Cancel(); }
 }
