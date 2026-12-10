@@ -6,7 +6,8 @@ namespace TidyWindow.Next.Core;
 
 public enum ScoutItemKind { All, Files, Folders }
 /// <param name="IsReparse">A symbolic link, junction or mount point, which folder discovery never follows. A cloud placeholder (OneDrive) is a reparse point too, but not a link, so it is walked like any folder.</param>
-public sealed record ScoutEntry(string FullPath, bool IsFolder, long? Size, DateTimeOffset? Modified, bool IsReparse = false)
+/// <param name="RunCount">How many times Everything has seen the item opened (its run history); 0 when unknown.</param>
+public sealed record ScoutEntry(string FullPath, bool IsFolder, long? Size, DateTimeOffset? Modified, bool IsReparse = false, int RunCount = 0)
 {
     public string Name => Path.GetFileName(FullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
     private string? searchName;
@@ -22,11 +23,23 @@ public sealed record ScoutEntry(string FullPath, bool IsFolder, long? Size, Date
         }
     }
 }
-public sealed record ScoutRequest(string Query, string? Root, ScoutItemKind Kind = ScoutItemKind.All);
-public sealed record ScoutReply(bool Ready, IReadOnlyList<ScoutEntry> Entries, long Total = 0, bool Limited = false, string? Error = null, bool Indexing = false);
+/// <param name="Offset">How many matches to skip, so the next page follows the last one shown.</param>
+/// <param name="Limit">How many matches one page holds.</param>
+public sealed record ScoutRequest(string Query, string? Root, ScoutItemKind Kind = ScoutItemKind.All, int Offset = 0, int Limit = 150);
+/// <param name="Limited">The matches were ranked from a capped set of candidates, so a better one may exist that was never considered. False for a globally sorted page.</param>
+/// <param name="HasMore">More matches follow this page.</param>
+/// <param name="EngineVersion">The version of Everything that answered, such as 1.4.1.</param>
+/// <param name="IndexedItems">Everything in the index, files and folders.</param>
+/// <param name="FastSort">Everything keeps the name, date and size orders ready, so sorted pages are quick.</param>
+public sealed record ScoutReply(bool Ready, IReadOnlyList<ScoutEntry> Entries, long Total = 0, bool Limited = false, string? Error = null, bool Indexing = false,
+    long TotalFiles = 0, long TotalFolders = 0, int ElapsedMs = 0, bool HasMore = false, string? EngineVersion = null, long IndexedItems = 0, bool FastSort = false);
 /// <param name="Error">Why the search failed; the page treats it as a problem that needs attention.</param>
 /// <param name="Notice">Something worth knowing about an otherwise good result, such as changes the folder index could not track. Shown quietly, never as a problem.</param>
-public sealed record ScoutResult(IReadOnlyList<ScoutEntry> Entries, string Engine, long Checked, int Skipped, bool Complete, bool Limited = false, string? Error = null, string? Notice = null);
+public sealed record ScoutResult(IReadOnlyList<ScoutEntry> Entries, string Engine, long Checked, int Skipped, bool Complete, bool Limited = false, string? Error = null, string? Notice = null,
+    long TotalFiles = 0, long TotalFolders = 0, int ElapsedMs = 0, bool HasMore = false, string? EngineVersion = null, long IndexedItems = 0, bool FastSort = false);
+
+/// <summary>How far a search for close matches goes: swapped neighbouring letters only (quick, no noise), or every one-letter edit and abbreviation too.</summary>
+public enum ScoutSmartTier { Swaps, Full }
 
 public sealed partial class ScoutQuery
 {
@@ -40,12 +53,14 @@ public sealed partial class ScoutQuery
     private readonly string whole;
     private readonly Dictionary<string, Regex> globs = new();
     private readonly string? home;
+    private readonly DateTimeOffset rankNow;
     /// <param name="home">The user's profile folder. Files there rank above equally good matches in system folders.</param>
     /// <param name="now">What "today" means for date filters.</param>
     public ScoutQuery(string text, string? home = null, DateTimeOffset? now = null)
     {
         // A drive root keeps its separator in TrimEndingDirectorySeparator; trimming it by hand makes "C:" + "\" line up with every path on that drive.
         this.home = string.IsNullOrWhiteSpace(home) ? null : home.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        rankNow = now ?? DateTimeOffset.Now;
         Text = text.Trim();
         if (Text.Length is < 1 or > 200 || Text.Any(char.IsControl)) throw new ArgumentException("Enter a name or path between 1 and 200 characters.");
         Filter = ScoutFilter.Parse(Text, now);
@@ -66,7 +81,7 @@ public sealed partial class ScoutQuery
     /// <summary>The order the index should return candidates in, so the limit on candidates keeps the ones the person wants most.</summary>
     public uint NativeSort => Filter.Sort switch
     {
-        ScoutSort.Newest => 14, ScoutSort.Oldest => 13, ScoutSort.Largest => 6, ScoutSort.Smallest => 5, ScoutSort.Name => 1,
+        ScoutSort.Newest => 14, ScoutSort.Oldest => 13, ScoutSort.Largest => 6, ScoutSort.Smallest => 5, ScoutSort.Name => 1, ScoutSort.Frequent => 20,
         _ => Terms.Count == 0 || Filter.HasDates ? 14u : 1u
     };
     /// <summary>A bare extension such as .png means every file ending that way.</summary>
@@ -119,6 +134,42 @@ public sealed partial class ScoutQuery
     public string? ExactStemExpression(ScoutItemKind kind) =>
         globs.Count > 0 || Terms.Count == 0 || Filter.Plain.Contains('"') || RegexLiteral(Filter.Plain.Trim()) is not { } literal ? null : (Prefix(kind) is { Length: > 0 } prefix ? prefix + " " : "") + "regex:\"^" + literal + "([.][^.]+)?$\"";
 
+    private static readonly char[] UnsafeInExact = ['"', '*', '?', '|', '<', '>', '!', ':', '\\', '/'];
+
+    /// <summary>
+    /// One native name pass for "exactly this name, or this name with any extension" (readme, readme.txt, readme.tar.gz), in place of an exact pass and a regular-expression pass.
+    /// It honours the folder and the filters, which the regular expression could not, and costs a few milliseconds instead of dozens.
+    /// Null unless the text is plain: no wildcards, and none of the characters the index would read as a command.
+    /// </summary>
+    public string? ExactAndStemExpression(ScoutItemKind kind, string? root)
+    {
+        if (globs.Count > 0 || Terms.Count == 0) return null;
+        var plain = Filter.Plain.Trim();
+        if (plain.Length == 0 || plain.IndexOfAny(UnsafeInExact) >= 0 || plain.Any(char.IsControl)) return null;
+        return Compose(kind, ["<wfn:" + Literal(plain) + "|wfn:" + Literal(plain + ".*") + ">"], root, false);
+    }
+
+    /// <summary>Names that begin with the one word typed, so the most recent of them reach the ranking even when a broad pass is cut off alphabetically. Null for anything but one plain word.</summary>
+    public string? StartWithExpression(ScoutItemKind kind, string? root) =>
+        Terms.Count != 1 || globs.Count > 0 || NeedsPathMatch ? null : Compose(kind, ["startwith:" + Literal(Terms[0])], root, false);
+
+    /// <summary>
+    /// For two or three words: the last word in the file name and the others anywhere in the path, then the first word in the name and the rest in the path.
+    /// The index narrows by file name first, so this costs a fraction of matching every word against whole paths.
+    /// </summary>
+    public IReadOnlyList<string> SplitNameExpressions(ScoutItemKind kind, string? root)
+    {
+        if (NeedsPathMatch || globs.Count > 0 || Terms.Count is < 2 or > 3) return [];
+        static string InName(string term) => "nowildcards:" + Literal(term);
+        static string InPath(string term) => "path:nowildcards:" + Literal(term);
+        var last = Terms.Count - 1;
+        return
+        [
+            Compose(kind, new[] { InName(Terms[last]) }.Concat(Terms.Take(last).Select(InPath)), root, false),
+            Compose(kind, new[] { InName(Terms[0]) }.Concat(Terms.Skip(1).Select(InPath)), root, false)
+        ];
+    }
+
     // Written without a backslash: Everything takes one in a term as a path separator. A character class stands in for each escape; the few characters
     // that would still need one cannot be in a file name or are too rare to matter.
     private static string? RegexLiteral(string text)
@@ -136,16 +187,25 @@ public sealed partial class ScoutQuery
 
     /// <summary>Close matches: missing, extra, wrong or swapped letters, and abbreviations. Null when the query is not suited to it.
     /// Variants are native wildcards, which Everything evaluates far faster than one large pattern.</summary>
-    public string? SmartExpression(ScoutItemKind kind, string? root)
+    public string? SmartExpression(ScoutItemKind kind, string? root) => SmartExpression(kind, root, ScoutSmartTier.Full);
+
+    /// <summary>The first tier tries swapped neighbouring letters only, the commonest typo, which is quick and finds no noise; null when no word is long enough to swap.</summary>
+    public string? SmartExpression(ScoutItemKind kind, string? root, ScoutSmartTier tier)
     {
         if (globs.Count > 0 || Terms.Count is < 1 or > 3 || Terms.Any(term => term.Length is < 3 or > 24 || term.IndexOfAny(['"', '<', '>', '|', '!', '*', '?']) >= 0)) return null;
-        var groups = Terms.Select(term => "<" + string.Join("|", SmartVariants(term)) + ">");
+        if (tier == ScoutSmartTier.Swaps && Terms.All(term => term.Length < 4)) return null;
+        var groups = Terms.Select(term => "<" + string.Join("|", SmartVariants(term, tier == ScoutSmartTier.Swaps)) + ">");
         return Compose(kind, groups, root, false);
     }
 
-    private static IEnumerable<string> SmartVariants(string term)
+    private static IEnumerable<string> SmartVariants(string term, bool swapsOnly = false)
     {
         var variants = new List<string> { "*" + term + "*" };
+        if (swapsOnly)
+        {
+            for (var i = 0; i + 1 < term.Length && term.Length >= 4; i++) variants.Add("*" + term[..i] + term[i + 1] + term[i] + term[(i + 2)..] + "*");
+            return variants.Distinct();
+        }
         // Abbreviation: the letters appear in order, as in rdme for readme.
         variants.Add("regex:\"" + Regex.Escape(term[..1]) + string.Concat(term.Skip(1).Select(c => "(?>[^" + Regex.Escape(c.ToString()).Replace("]", "\\]").Replace("-", "\\-") + "]*)" + Regex.Escape(c.ToString()))) + "\"");
         if (term.Length >= 4)
@@ -171,7 +231,7 @@ public sealed partial class ScoutQuery
     internal int Score(in ScoutView entry)
     {
         var name = entry.SearchName; var stem = Path.GetFileNameWithoutExtension(name);
-        if (name.SequenceEqual(whole) || !entry.IsFolder && stem.SequenceEqual(whole)) return ExactScore + Bonus(entry.FullPath);
+        if (name.SequenceEqual(whole) || !entry.IsFolder && stem.SequenceEqual(whole)) return ExactScore + Bonus(entry.FullPath) + Activity(in entry);
         var score = 0;
         foreach (var term in termList)
         {
@@ -187,10 +247,24 @@ public sealed partial class ScoutQuery
             if (term.Length >= 4 && stem.Length <= 80 && TypoWord(term, stem)) { score += 40; continue; }
             return -1;
         }
-        return score + Bonus(entry.FullPath);
+        return score + Bonus(entry.FullPath) + Activity(in entry);
+    }
+
+    /// <summary>What is opened often, or changed lately, comes before an equally good match that sits untouched. Small enough never to lift a worse name match over a better one.</summary>
+    private int Activity(in ScoutView entry)
+    {
+        var boost = entry.RunCount > 0 ? Math.Min(250, 40 + (int)(Math.Log2(entry.RunCount + 1) * 45)) : 0;
+        if (entry.Modified is { } modified)
+        {
+            var age = rankNow - modified;
+            boost += age <= TimeSpan.FromDays(7) ? 25 : age <= TimeSpan.FromDays(30) ? 12 : 0;
+        }
+        return boost;
     }
 
     private static readonly string[] Junk = ["\\node_modules\\", "\\.git\\", "\\$Recycle.Bin\\", "\\Windows\\", "\\WinSxS\\", "\\Program Files", "\\ProgramData\\", "\\msys64\\", "\\site-packages\\", "\\.nuget\\", "\\.gradle\\", "\\__pycache__\\", "\\.cache\\"];
+    /// <summary>Folders that mostly hold what a tool keeps for itself. Left alone once the search names them.</summary>
+    private static readonly string[] Noise = ["\\cache\\", "\\caches\\", "\\scoop\\", "\\obj\\", "\\bin\\"];
     private static readonly string[] Personal = ["\\Desktop\\", "\\Documents\\", "\\Downloads\\", "\\Pictures\\", "\\Videos\\", "\\Music\\", "\\OneDrive"];
     /// <summary>Small adjustments that only separate matches of the same quality: your own folders first, system and tooling folders last, shallower before deeper.</summary>
     private int Bonus(ReadOnlySpan<char> path)
@@ -199,12 +273,30 @@ public sealed partial class ScoutQuery
         if (home is not null && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) && path.Length > home.Length && path[home.Length] == Path.DirectorySeparatorChar)
         {
             bonus += 40;
-            foreach (var folder in Personal) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase)) { bonus += 30; break; }
-            if (path.Contains("\\AppData\\", StringComparison.OrdinalIgnoreCase)) bonus -= 40;
+            // Only the folders directly in the profile are the person's own; a documents folder deep inside a tool's cache is not.
+            var rest = path[home.Length..];
+            foreach (var folder in Personal) if (rest.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) { bonus += 30; break; }
+            if (rest.Contains("\\AppData\\", StringComparison.OrdinalIgnoreCase)) bonus -= 40;
+            // A hidden tool folder in the profile (.codex, .cargo, .vscode) is not where documents live, unless the search is for it.
+            if (rest.Length > 2 && rest[1] == '.' && rest[2..].IndexOf(Path.DirectorySeparatorChar) is var dot and >= 0 && !Mentions(rest.Slice(2, dot))) bonus -= 60;
         }
         foreach (var folder in Junk) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase)) { bonus -= 60; break; }
+        foreach (var folder in Noise) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase) && !Mentions(folder.AsSpan(1, folder.Length - 2))) { bonus -= 60; break; }
         var depth = 0; foreach (var c in path) if (c == Path.DirectorySeparatorChar) depth++;
         return bonus + Math.Max(0, 20 - depth);
+    }
+    /// <summary>Whether the search names a folder (a word that is, or is part of, its name), which then is what is wanted rather than noise.</summary>
+    private bool Mentions(ReadOnlySpan<char> folder)
+    {
+        foreach (var raw in termList)
+        {
+            var term = raw.TrimStart('.');
+            if (term.Length == 0) continue;
+            if (folder.Equals(term, StringComparison.OrdinalIgnoreCase)) return true;
+            if (term.Length >= 3 && folder.Contains(term, StringComparison.OrdinalIgnoreCase)) return true;
+            if (folder.Length >= 3 && term.AsSpan().Contains(folder, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
     public IReadOnlyList<ScoutEntry> Rank(IEnumerable<ScoutEntry> entries, ScoutItemKind kind, int limit = 150, CancellationToken token = default)
     {
@@ -268,6 +360,7 @@ public sealed partial class ScoutQuery
                 ScoutSort.Largest => -(view.Size ?? -1),
                 ScoutSort.Smallest => view.Size ?? long.MaxValue,
                 ScoutSort.Name => 0,
+                ScoutSort.Frequent => -(long)view.RunCount,
                 _ => -(view.Modified ?? DateTimeOffset.MinValue).UtcTicks
             };
             var match = new Match(index, score, key, sort == ScoutSort.Name ? view.SearchName.ToString() : null);

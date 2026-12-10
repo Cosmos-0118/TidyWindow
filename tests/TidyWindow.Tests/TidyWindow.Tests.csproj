@@ -34,5 +34,6 @@
     <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/EmptyScene.cs" Link="Desktop/EmptyScene.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Installed/InstalledViews.cs" Link="Desktop/InstalledViews.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Install/InstallPageViews.cs" Link="Desktop/InstallPageViews.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Features/Scout/ScoutViewModel.cs" Link="Desktop/ScoutViewModel.cs" />
   </ItemGroup>
 </Project>

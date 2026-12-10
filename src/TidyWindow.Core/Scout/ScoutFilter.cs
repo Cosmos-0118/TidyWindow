@@ -3,13 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace TidyWindow.Next.Core;
 
-public enum ScoutSort { Best, Newest, Oldest, Largest, Smallest, Name }
+/// <summary><see cref="Frequent"/> puts what is opened most often first, from the run history Everything keeps.</summary>
+public enum ScoutSort { Best, Newest, Oldest, Largest, Smallest, Name, Frequent }
 
 /// <summary>
 /// The filters in a Scout search, as typed: <c>kind:image|video</c> (a kind of file, or folder / file), <c>ext:png|jpg</c>, <c>size:&gt;100mb</c>
 /// (also &lt;, &gt;=, &lt;=, =, <c>1mb..10mb</c>, empty, tiny, small, medium, large, huge), <c>date:</c> / <c>modified:</c> (today, yesterday, week, month, year,
 /// 7d, 2w, 3m, 1y, 2026-10-25, 2026-10, 2026), <c>after:</c>, <c>before:</c>, <c>in:</c> (a folder name or path), <c>name:</c>, <c>sort:</c> (newest, oldest, largest,
-/// smallest, name) and <c>-word</c> to leave out whatever has it. <c>|</c> inside a value means "or". Whatever is left is the text to search for.
+/// smallest, name, used), <c>is:empty</c> (empty folders), <c>child:package.json</c> / <c>has:</c> (folders that hold such a file), <c>depth:3</c> / <c>depth:2..4</c> (folder nesting),
+/// <c>dupe:name</c> / <c>dupe:size</c> (duplicates; needs Everything) and <c>-word</c> to leave out whatever has it. <c>|</c> inside a value means "or". Whatever is left is the text to search for.
 /// A filter that is not understood stays part of that text, so a typo never quietly matches everything.
 /// </summary>
 public sealed partial class ScoutFilter
@@ -28,15 +30,24 @@ public sealed partial class ScoutFilter
     private readonly List<DateTest> dates = [];
     private readonly List<TextTest> texts = [];
     private readonly List<string> chips = [];
+    private sealed record ChildTest(IReadOnlyList<string> Names, bool Not);
+    private sealed record DepthTest(int Min, int Max, bool Not);
+    private readonly List<ChildTest> children = [];
+    private readonly List<DepthTest> depths = [];
+    private bool? emptyFolders;
+    private bool dupeNames, dupeSizes;
 
     public static readonly ScoutFilter Empty = new();
 
     /// <summary>The search text left after the filters were taken out.</summary>
     public string Plain { get; private set; } = "";
     public ScoutSort Sort { get; private set; }
-    public bool IsEmpty => kinds.Count == 0 && sizes.Count == 0 && dates.Count == 0 && texts.Count == 0 && Sort == ScoutSort.Best;
+    public bool IsEmpty => kinds.Count == 0 && sizes.Count == 0 && dates.Count == 0 && texts.Count == 0 && children.Count == 0 && depths.Count == 0 && emptyFolders is null && !dupeNames && !dupeSizes && Sort == ScoutSort.Best;
     /// <summary>Whether at least one filter asks for something, so a search can stand on filters alone. Only leaving things out does not.</summary>
-    public bool Narrows => kinds.Any(x => !x.Not) || sizes.Any(x => !x.Not) || dates.Any(x => !x.Not) || texts.Any(x => !x.Not);
+    public bool Narrows => kinds.Any(x => !x.Not) || sizes.Any(x => !x.Not) || dates.Any(x => !x.Not) || texts.Any(x => !x.Not)
+        || children.Any(x => !x.Not) || depths.Any(x => !x.Not) || emptyFolders is true || dupeNames || dupeSizes;
+    /// <summary>Filters only Everything can answer (duplicates). A folder search cannot judge them, so it finds nothing and says why.</summary>
+    public bool RequiresEverything => dupeNames || dupeSizes;
     public bool HasDates => dates.Any(x => !x.Not);
     /// <summary>One short phrase for each thing understood, so the person can see how the search was read.</summary>
     public IReadOnlyList<string> Chips => chips;
@@ -92,8 +103,46 @@ public sealed partial class ScoutFilter
         if (choices.Length == 0) return false;
         switch (field)
         {
+            case "empty":
+            {
+                if (choices.Length != 1 || choices[0].ToLowerInvariant() is not ("yes" or "true" or "1" or "no" or "false" or "0")) return false;
+                var want = choices[0].ToLowerInvariant() is "yes" or "true" or "1";
+                emptyFolders = want != not;
+                chips.Add(emptyFolders is true ? "Empty folders" : "Not empty");
+                return true;
+            }
+            case "has" or "child":
+            {
+                if (choices.Any(x => !ChildName().IsMatch(x))) return false;
+                children.Add(new(choices, not));
+                chips.Add($"{no}Contains: {string.Join(" or ", choices.Select(x => $"“{x}”"))}");
+                return true;
+            }
+            case "depth":
+            {
+                if (DepthOf(value, not) is not { } depth) return false;
+                depths.Add(depth);
+                chips.Add($"{no}Depth {DescribeDepth(depth)}");
+                return true;
+            }
+            case "dupe" or "dupes" or "duplicate" or "duplicates":
+            {
+                if (not || choices.Length != 1) return false;
+                switch (choices[0].ToLowerInvariant())
+                {
+                    case "name" or "names" or "filename": dupeNames = true; chips.Add("Duplicate names"); return true;
+                    case "size" or "sizes": dupeSizes = true; chips.Add("Duplicate sizes"); return true;
+                    default: return false;
+                }
+            }
             case "kind" or "type" or "is":
             {
+                if (choices.Length == 1 && choices[0].Equals("empty", StringComparison.OrdinalIgnoreCase))
+                {
+                    emptyFolders = !not;
+                    chips.Add(not ? "Not empty" : "Empty folders");
+                    return true;
+                }
                 var folders = false; var files = false; var categories = new List<ScoutCategory>();
                 foreach (var part in choices)
                 {
@@ -164,16 +213,41 @@ public sealed partial class ScoutFilter
                     "largest" or "biggest" or "large" or "big" => ScoutSort.Largest,
                     "smallest" or "small" => ScoutSort.Smallest,
                     "name" or "az" or "alphabetical" => ScoutSort.Name,
+                    "used" or "frequent" or "popular" or "runs" or "mostused" => ScoutSort.Frequent,
                     _ => (ScoutSort?)null
                 };
                 if (sort is not { } chosen) return false;
                 Sort = chosen;
-                if (chosen != ScoutSort.Best) chips.Add($"Sorted by {chosen.ToString().ToLowerInvariant()}");
+                if (chosen != ScoutSort.Best) chips.Add(chosen == ScoutSort.Frequent ? "Sorted by most used" : $"Sorted by {chosen.ToString().ToLowerInvariant()}");
                 return true;
             }
             default:
                 return false;
         }
+    }
+
+    [GeneratedRegex(@"^[^""\\/:*?<>|\p{C}]{1,100}$")]
+    private static partial Regex ChildName();
+
+    private static string DescribeDepth(DepthTest depth) =>
+        depth.Min == depth.Max ? $"is {depth.Min}" : depth.Max == int.MaxValue ? $"at least {depth.Min}" : depth.Min == 0 ? $"up to {depth.Max}" : $"{depth.Min} to {depth.Max}";
+
+    /// <summary>How many folders deep: 3 (exactly), 2..4, &gt;2, &gt;=2, &lt;4, &lt;=4. Counted as Everything counts it, in parent folders (C:\a\b.txt has 2).</summary>
+    private static DepthTest? DepthOf(string value, bool not)
+    {
+        value = value.Trim();
+        static int? Number(string text) => int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n <= 255 ? n : null;
+        var dots = value.IndexOf("..", StringComparison.Ordinal);
+        if (dots > 0) return Number(value[..dots]) is { } low && Number(value[(dots + 2)..]) is { } high && low <= high ? new(low, high, not) : null;
+        if (Comparison().Match(value) is not { Success: true } match || Number(match.Groups["rest"].Value) is not { } depth) return null;
+        return match.Groups["op"].Value switch
+        {
+            ">" => depth == 255 ? null : new(depth + 1, int.MaxValue, not),
+            ">=" => new(depth, int.MaxValue, not),
+            "<" => depth == 0 ? null : new(0, depth - 1, not),
+            "<=" => new(0, depth, not),
+            _ => new(depth, depth, not)
+        };
     }
 
     private static SizeTest? SizeOf(string value, bool not)
@@ -247,6 +321,7 @@ public sealed partial class ScoutFilter
     /// <summary>The same test on a <see cref="ScoutView"/>, which is how a search over the folder index sees an entry without making an object for it.</summary>
     internal bool Allows(in ScoutView entry)
     {
+        if (RequiresEverything) return false;
         foreach (var test in kinds) if (Matches(test, in entry) == test.Not) return false;
         foreach (var test in sizes)
         {
@@ -269,7 +344,40 @@ public sealed partial class ScoutFilter
             }
             if (found == test.Not) return false;
         }
+        if (depths.Count > 0)
+        {
+            var depth = Depth(entry.FullPath);
+            foreach (var test in depths) if ((depth >= test.Min && depth <= test.Max) == test.Not) return false;
+        }
+        // The tests that read the disk come last, so only entries that passed everything else are looked at.
+        foreach (var test in children)
+        {
+            var found = entry.IsFolder && HasChild(entry.FullPath.ToString(), test.Names);
+            if (found == test.Not) return false;
+        }
+        if (emptyFolders is { } wanted && (entry.IsFolder && IsEmptyFolder(entry.FullPath.ToString())) != wanted) return false;
         return true;
+    }
+
+    /// <summary>The number of parent folders, as Everything counts them: C:\Users\me\a.txt has three.</summary>
+    private static int Depth(ReadOnlySpan<char> path)
+    {
+        path = path.TrimEnd(['\\', '/']);
+        var depth = 0; foreach (var c in path) if (c is '\\' or '/') depth++;
+        return depth;
+    }
+
+    private static bool HasChild(string folder, IReadOnlyList<string> names)
+    {
+        try { foreach (var name in names) if (Path.Exists(Path.Join(folder, name))) return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return false;
+    }
+
+    private static bool IsEmptyFolder(string folder)
+    {
+        try { using var items = Directory.EnumerateFileSystemEntries(folder).GetEnumerator(); return !items.MoveNext(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
     private static bool Matches(KindTest test, in ScoutView entry)
@@ -301,8 +409,8 @@ public sealed partial class ScoutFilter
 
     /// <summary>
     /// The same filters as Everything search terms, so the index narrows the candidates itself instead of handing back the first few thousand.
-    /// It may return a little more than <see cref="Allows"/> (an <c>.exe</c> that is not called setup); never less. Everything here is built from
-    /// validated extensions and numbers, never from typed text.
+    /// It may return a little more than <see cref="Allows"/> (an <c>.exe</c> that is not called setup) unless <see cref="IsFullyNative"/>; never less.
+    /// Everything here is built from validated extensions and numbers, or from typed text inside quotes (which the index reads as plain text), never as a command.
     /// </summary>
     public string Native()
     {
@@ -310,20 +418,78 @@ public sealed partial class ScoutFilter
         foreach (var test in kinds)
         {
             var list = test.Extensions.Concat(test.Categories.SelectMany(x => test.Not ? x.Extensions : x.PossibleExtensions)).Distinct().ToArray();
-            if (test.Folders && list.Length == 0 && !test.Files) parts.Add(test.Not ? "file:" : "folder:");
-            else if (test.Files && list.Length == 0 && !test.Folders) parts.Add(test.Not ? "folder:" : "file:");
-            else if (!test.Folders && !test.Files && list.Length > 0) parts.Add((test.Not ? "!ext:" : "ext:") + string.Join(';', list));
+            var joined = string.Join(';', list);
+            if (test.Files && test.Folders) continue; // everything (or, negated, nothing); nothing to push down
+            if (test.Files) parts.Add(test.Not ? "folder:" : "file:"); // every file counts, whatever the extensions
+            else if (test.Folders && list.Length == 0) parts.Add(test.Not ? "file:" : "folder:");
+            else if (test.Folders) parts.Add((test.Not ? "!" : "") + "<folder:|ext:" + joined + ">");
+            else if (list.Length > 0) parts.Add((test.Not ? "!ext:" : "ext:") + joined);
         }
-        foreach (var test in sizes.Where(x => !x.Not))
-            parts.Add(test.Min == test.Max ? $"size:{test.Min}" : test.Max == long.MaxValue ? $"size:>={test.Min}" : test.Min == 0 ? $"size:<={test.Max}" : $"size:{test.Min}..{test.Max}");
-        foreach (var test in dates.Where(x => !x.Not))
+        // A folder has no size here, so the tests above reject it; a negated size has to as well, which "!size:" alone would not.
+        if (sizes.Any(x => x.Not) && !parts.Contains("file:")) parts.Add("file:");
+        foreach (var test in sizes) parts.Add((test.Not ? "!" : "") + SizeTerm(test));
+        foreach (var test in dates)
+            if (DateTerm(test) is { } term) parts.Add((test.Not ? "!" : "") + term);
+        foreach (var test in texts)
         {
-            var from = test.From == DateTimeOffset.MinValue ? null : test.From.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var last = test.To == DateTimeOffset.MaxValue ? null : test.To.ToLocalTime().AddTicks(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (from is not null && last is not null) parts.Add($"dm:{from}..{last}");
-            else if (from is not null) parts.Add($"dm:>={from}");
-            else if (last is not null) parts.Add($"dm:<={last}");
+            // A name filter looks at the name only; a plain word to leave out, or a folder to leave out, looks in the whole path, as Allows does.
+            var modifier = test.Field == "name" ? "nopath:" : "path:";
+            var choices = test.Choices.Select(Quote).Where(x => x.Length > 2).Select(x => modifier + "nowildcards:" + x).ToArray();
+            if (choices.Length == 0) continue;
+            // Positive folder (in:) filters are matched against whole paths by the search itself.
+            if (!test.Not && test.Field != "name") continue;
+            var group = choices.Length == 1 ? choices[0] : "<" + string.Join("|", choices) + ">";
+            parts.Add((test.Not ? "!" : "") + group);
         }
+        if (emptyFolders is { } empty) parts.Add(empty ? "empty:" : "!empty:");
+        foreach (var test in children)
+        {
+            var choices = test.Names.Select(x => "child:" + Quote(x)).ToArray();
+            parts.Add((test.Not ? "!" : "") + (choices.Length == 1 ? choices[0] : "<" + string.Join("|", choices) + ">"));
+        }
+        foreach (var test in depths)
+        {
+            var term = test.Min == test.Max ? $"depth:{test.Min}" : test.Max == int.MaxValue ? $"depth:>={test.Min}" : test.Min == 0 ? $"depth:<={test.Max}" : $"depth:{test.Min}..{test.Max}";
+            parts.Add((test.Not ? "!" : "") + term);
+        }
+        if (dupeNames) parts.Add("dupe:");
+        if (dupeSizes) parts.Add("sizedupe:");
         return string.Join(' ', parts);
+    }
+
+    // File names cannot contain a quote, so dropping one never loses a match and keeps typed text inside its quotes.
+    private static string Quote(string text) => "\"" + text.Replace("\"", "") + "\"";
+
+    private static string SizeTerm(SizeTest test) =>
+        test.Min == test.Max ? $"size:{test.Min}" : test.Max == long.MaxValue ? $"size:>={test.Min}" : test.Min == 0 ? $"size:<={test.Max}" : $"size:{test.Min}..{test.Max}";
+
+    private static string? DateTerm(DateTest test)
+    {
+        var from = test.From == DateTimeOffset.MinValue ? null : test.From.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var last = test.To == DateTimeOffset.MaxValue ? null : test.To.ToLocalTime().AddTicks(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return from is not null && last is not null ? $"dm:{from}..{last}" : from is not null ? $"dm:>={from}" : last is not null ? $"dm:<={last}" : null;
+    }
+
+    /// <summary>
+    /// Whether <see cref="Native"/> says exactly what <see cref="Allows"/> does, so the index's answer needs no second look. A category that only counts some
+    /// extensions when the name fits (an .exe called setup), a name the index would compare differently (accents), or a date that is not a whole day is not.
+    /// </summary>
+    public bool IsFullyNative
+    {
+        get
+        {
+            foreach (var test in kinds)
+            {
+                if (test.Files && test.Folders && test.Not) return false;
+                if (test.Categories.Any(x => x.HintedExtensions.Count > 0)) return false;
+            }
+            foreach (var test in dates)
+            {
+                if (test.From != DateTimeOffset.MinValue && test.From.ToLocalTime().TimeOfDay != TimeSpan.Zero) return false;
+                if (test.To != DateTimeOffset.MaxValue && test.To.ToLocalTime().TimeOfDay != TimeSpan.Zero) return false;
+            }
+            foreach (var test in texts) if (!test.Choices.All(x => System.Text.Ascii.IsValid(x))) return false;
+            return true;
+        }
     }
 }

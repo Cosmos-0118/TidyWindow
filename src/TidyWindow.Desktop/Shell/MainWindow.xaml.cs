@@ -395,6 +395,7 @@ public sealed partial class MainWindow : Window
         operationQueue.SetOutputHeight(Math.Clamp((Root.ActualHeight - 180) * 0.45, 96, 280));
         var wrapSearch = Root.ActualWidth < 640;
         var wrapScout = Root.ActualWidth < 900;
+        scout.SetWindowWidth(Root.ActualWidth);
         Grid.SetColumnSpan(ScoutSearchBox, wrapScout ? 3 : 1);
         Grid.SetRow(ScoutLocation, wrapScout ? 1 : 0); Grid.SetColumn(ScoutLocation, wrapScout ? 0 : 1); Grid.SetColumnSpan(ScoutLocation, wrapScout ? 2 : 1);
         Grid.SetRow(ScoutType, wrapScout ? 1 : 0);
@@ -1088,6 +1089,20 @@ public sealed partial class MainWindow : Window
         }
         await SearchScoutAsync(false);
     }
+    // The popup sits outside the page's tree, so it is handed the page's data context each time it opens.
+    private void ScoutInfoFlyoutOpening(object? sender, object e) => ScoutInfoPanel.DataContext = scout;
+    private void ScoutListLoaded(object sender, RoutedEventArgs e) => ListLane.Attach(ScoutList, ScoutHeader);
+    /// <summary>A click on a column title sorts by it. The Sort box is moved to match with its own change ignored, so the one search that follows is the only one.</summary>
+    private void ScoutColumnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || !Enum.TryParse<ScoutColumn>(tag, out var column)) return;
+        var next = scout.SortAfterClick(column);
+        scoutResetting = true;
+        try { ScoutSort.SelectedIndex = ScoutChoices.SortIndex(next); }
+        finally { scoutResetting = false; }
+        Run(() => SearchScoutAsync(false), "searching for files");
+    }
+    private void ScoutMoreClick(object sender, RoutedEventArgs e) => Run(scout.LoadMoreAsync, "loading more results");
     private void ScoutRefreshClick(object sender, RoutedEventArgs e) => Run(async () =>
     { scout.Cancel(); scout.RefreshFolder(); await scout.CheckBackendAsync(); await SearchScoutAsync(false); }, "refreshing the search index");
     private void ScoutCancelClick(object sender, RoutedEventArgs e) => scout.Cancel();
@@ -1106,16 +1121,65 @@ public sealed partial class MainWindow : Window
         model.QueueInstall(new(new(kind, kind == ManagerKind.Winget ? "voidtools.Everything" : "everything", "Everything", "", kind == ManagerKind.Winget ? "winget" : "chocolatey")));
         ShowPage(Page.Queue);
     }
-    private async void ScoutOpenClick(object sender, RoutedEventArgs e)
+    private void ScoutOpenClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ScoutRow row }) return;
+        if (sender is FrameworkElement { DataContext: ScoutRow row }) Run(() => RevealScoutRowAsync(row), "opening this location");
+    }
+    /// <summary>Opens File Explorer with the file selected (a folder is simply opened), and counts it as used in Everything's run history.</summary>
+    private async Task RevealScoutRowAsync(ScoutRow row)
+    {
         try
         {
             var folder = row.Entry.IsFolder ? row.Path : Path.GetDirectoryName(row.Path);
             if (folder is null || !Directory.Exists(folder)) throw new DirectoryNotFoundException("This location is no longer available. Refresh the search.");
-            if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException("File Explorer could not open this location.");
+            if (!row.Entry.IsFolder && File.Exists(row.Path))
+            {
+                // Explorer reads /select, with the path in quotes (a file name cannot hold a quote), and selects the file in its folder.
+                using var explorer = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{row.Path}\"", UseShellExecute = false });
+            }
+            else if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException("File Explorer could not open this location.");
+            scout.Touch(row.Path);
         }
         catch (Exception ex) { scout.ReportError(ex.Message); log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout could not open this location", ex.Message); }
+    }
+    /// <summary>Opens the file with its own program, or the folder in File Explorer, as double-clicking it there would.</summary>
+    private void OpenScoutRow(ScoutRow row)
+    {
+        try
+        {
+            if (!File.Exists(row.Path) && !Directory.Exists(row.Path)) throw new FileNotFoundException("This item is no longer there. Refresh the search.");
+            using var started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(row.Path) { UseShellExecute = true });
+            scout.Touch(row.Path);
+        }
+        catch (Exception ex) { scout.ReportError(ex.Message); log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout could not open this item", ex.Message); }
+    }
+    private void ScoutRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ScoutRow row }) return;
+        // A double click on one of the row's own buttons is two uses of that button, not a request to open the item.
+        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return;
+        e.Handled = true;
+        OpenScoutRow(row);
+    }
+    private void ScoutRowContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (sender is not FrameworkElement { DataContext: ScoutRow row } element) return;
+        var menu = new MenuFlyout();
+        void Add(string text, string glyph, Action action)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        Add("Open", "", () => OpenScoutRow(row));
+        Add("Show in File Explorer", "", () => Run(() => RevealScoutRowAsync(row), "opening this location"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("Copy path", "", () => TryCopy(row.Path));
+        Add("Copy file name", "", () => TryCopy(row.Name));
+        Add("Copy folder path", "", () => TryCopy(row.FolderPath));
+        if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point }); else menu.ShowAt(element);
+        args.Handled = true;
     }
     private void ScoutCopyClick(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { DataContext: ScoutRow row }) TryCopy(row.Path); }
     private void InstalledClick(object sender, RoutedEventArgs e) => Run(async () =>

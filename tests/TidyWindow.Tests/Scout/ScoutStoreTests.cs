@@ -12,6 +12,8 @@ namespace TidyWindow.Next.Tests;
 public sealed class ScoutStoreTests(ITestOutputHelper output)
 {
     private const string Home = @"C:\Users\me";
+    // Ranking prefers what changed lately, so every query and the original ranking below agree on what "now" is.
+    private static readonly DateTimeOffset Today = DateTimeOffset.Now;
 
     // ---- a repeatable pile of entries that looks like a real profile: deep folders, mixed case, accents, wide letters, junk folders ----
     private static readonly string[] Roots = [@"C:\Users\me\Documents", @"C:\Users\me\Desktop", @"C:\Users\me\Downloads", @"C:\Users\me\AppData\Local", @"C:\Users\me\Project\node_modules", @"C:\Program Files\Tool", @"C:\Windows\System32"];
@@ -63,7 +65,7 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
         foreach (var text in Queries)
             foreach (var kind in Enum.GetValues<ScoutItemKind>())
             {
-                var query = new ScoutQuery(text, Home);
+                var query = new ScoutQuery(text, Home, Today);
                 var expected = query.Rank(entries, kind);
                 var actual = query.Rank(new ScoutStoreSource(snapshot), kind);
                 Assert.True(Show(expected) == Show(actual), $"'{text}' ({kind}) gave different results over the store");
@@ -79,7 +81,7 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
         foreach (var text in Queries)
             foreach (var kind in Enum.GetValues<ScoutItemKind>())
             {
-                var query = new ScoutQuery(text, Home);
+                var query = new ScoutQuery(text, Home, Today);
                 if (query.HasWildcards) continue; // the original reads its wildcard patterns from private state
                 var expected = Legacy.Rank(query, Home, entries, kind);
                 Assert.True(Show(expected) == Show(query.Rank(entries, kind)), $"'{text}' ({kind}) changed for entries");
@@ -97,7 +99,7 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
         foreach (var limit in new[] { 1, 7, 150, 5000, 100000 })
             foreach (var text in new[] { "report", "sort:largest kind:file", "kind:image sort:oldest", "sort:name photo" })
             {
-                var query = new ScoutQuery(text, Home);
+                var query = new ScoutQuery(text, Home, Today);
                 Assert.Equal(Show(Legacy.Rank(query, Home, entries, ScoutItemKind.All, limit)), Show(query.Rank(new ScoutStoreSource(snapshot), ScoutItemKind.All, limit)));
             }
     }
@@ -195,6 +197,7 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
     {
         private static readonly string[] Junk = ["\\node_modules\\", "\\.git\\", "\\$Recycle.Bin\\", "\\Windows\\", "\\WinSxS\\", "\\Program Files", "\\ProgramData\\", "\\msys64\\", "\\site-packages\\", "\\.nuget\\", "\\.gradle\\", "\\__pycache__\\", "\\.cache\\"];
         private static readonly string[] Personal = ["\\Desktop\\", "\\Documents\\", "\\Downloads\\", "\\Pictures\\", "\\Videos\\", "\\Music\\", "\\OneDrive"];
+        private static readonly string[] Noise = ["\\cache\\", "\\caches\\", "\\scoop\\", "\\obj\\", "\\bin\\"];
 
         public static IReadOnlyList<ScoutEntry> Rank(ScoutQuery query, string home, IEnumerable<ScoutEntry> entries, ScoutItemKind kind, int limit = 150)
         {
@@ -241,7 +244,7 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
         {
             var whole = ScoutQuery.Normalize(query.Filter.Plain.Trim('"'));
             var name = entry.SearchName; var stem = Path.GetFileNameWithoutExtension(name);
-            if (name == whole || !entry.IsFolder && stem == whole) return ScoutQuery.ExactScore + Bonus(home, entry.FullPath);
+            if (name == whole || !entry.IsFolder && stem == whole) return ScoutQuery.ExactScore + Bonus(query, home, entry.FullPath) + Activity(entry);
             var path = ""; var score = 0;
             foreach (var term in query.Terms)
             {
@@ -253,19 +256,32 @@ public sealed class ScoutStoreTests(ITestOutputHelper output)
                 if (term.Length >= 4 && stem.Length <= 80 && TypoWord(term, stem)) { score += 40; continue; }
                 return -1;
             }
-            return score + Bonus(home, entry.FullPath);
+            return score + Bonus(query, home, entry.FullPath) + Activity(entry);
         }
 
-        private static int Bonus(string home, string path)
+        private static int Activity(ScoutEntry entry)
+        {
+            var boost = entry.RunCount > 0 ? Math.Min(250, 40 + (int)(Math.Log2(entry.RunCount + 1) * 45)) : 0;
+            if (entry.Modified is { } modified) { var age = Today - modified; boost += age <= TimeSpan.FromDays(7) ? 25 : age <= TimeSpan.FromDays(30) ? 12 : 0; }
+            return boost;
+        }
+
+        private static bool Mentions(ScoutQuery query, string folder) => query.Terms.Select(x => x.TrimStart('.')).Any(term => term.Length > 0
+            && (folder.Equals(term, StringComparison.OrdinalIgnoreCase) || term.Length >= 3 && folder.Contains(term, StringComparison.OrdinalIgnoreCase) || folder.Length >= 3 && term.Contains(folder, StringComparison.OrdinalIgnoreCase)));
+
+        private static int Bonus(ScoutQuery query, string home, string path)
         {
             var bonus = 0;
             if (path.StartsWith(home, StringComparison.OrdinalIgnoreCase) && path.Length > home.Length && path[home.Length] == Path.DirectorySeparatorChar)
             {
                 bonus += 40;
-                foreach (var folder in Personal) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase)) { bonus += 30; break; }
-                if (path.Contains("\\AppData\\", StringComparison.OrdinalIgnoreCase)) bonus -= 40;
+                var rest = path[home.Length..];
+                foreach (var folder in Personal) if (rest.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) { bonus += 30; break; }
+                if (rest.Contains("\\AppData\\", StringComparison.OrdinalIgnoreCase)) bonus -= 40;
+                if (rest.Length > 2 && rest[1] == '.' && rest.IndexOf('\\', 2) is var dot and >= 0 && !Mentions(query, rest[2..dot])) bonus -= 60;
             }
             foreach (var folder in Junk) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase)) { bonus -= 60; break; }
+            foreach (var folder in Noise) if (path.Contains(folder, StringComparison.OrdinalIgnoreCase) && !Mentions(query, folder[1..^1])) { bonus -= 60; break; }
             var depth = 0; foreach (var c in path) if (c == Path.DirectorySeparatorChar) depth++;
             return bonus + Math.Max(0, 20 - depth);
         }

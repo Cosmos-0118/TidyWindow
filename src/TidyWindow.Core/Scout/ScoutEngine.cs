@@ -8,7 +8,10 @@ public sealed record ScoutEngineInstallation(string? ExecutablePath, bool UserPr
 {
     public bool Installed => ExecutablePath is not null || UserProcessRunning || Registered;
 }
-public sealed record ScoutBackendStatus(bool Installed, bool Ready, bool Indexing = false, string? Error = null);
+/// <param name="EngineVersion">The version of Everything that answered, once it is ready.</param>
+/// <param name="IndexedItems">How many files and folders its index holds.</param>
+/// <param name="FastSort">Whether it keeps the name, date and size orders ready.</param>
+public sealed record ScoutBackendStatus(bool Installed, bool Ready, bool Indexing = false, string? Error = null, string? EngineVersion = null, long IndexedItems = 0, bool FastSort = false);
 public interface IScoutEngine
 {
     ScoutEngineInstallation Inspect();
