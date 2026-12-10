@@ -144,7 +144,14 @@ public sealed class HelperPipeWatchTests
         if (!OperatingSystem.IsWindows()) return;
         var name = HelperPipe.NewName("watch");
         // A second program plays the app: it makes the pipe and waits for the helper to connect, so the pipe's server is not this test.
-        var script = $"$s = New-Object System.IO.Pipes.NamedPipeServerStream('{name}', 'InOut', 1, 'Byte', 'Asynchronous'); $s.WaitForConnection(); Start-Sleep -Seconds 120";
+        // Like the real app (HelperPipe.CreateServer) it names its own account as the pipe's owner; an elevated process otherwise owns new
+        // objects as the Administrators group (as on the CI runner), which the helper rightly refuses.
+        var script = "$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User; " +
+                     "$sec = New-Object System.IO.Pipes.PipeSecurity; " +
+                     "$sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($me, 'FullControl', 'Allow'))); " +
+                     "$sec.SetOwner($me); " +
+                     $"$s = New-Object System.IO.Pipes.NamedPipeServerStream('{name}', 'InOut', 1, 'Byte', 'Asynchronous', 0, 0, $sec); " +
+                     "$s.WaitForConnection(); Start-Sleep -Seconds 120";
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
         {
             UseShellExecute = false,
