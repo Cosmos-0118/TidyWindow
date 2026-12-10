@@ -256,5 +256,24 @@ public sealed partial class WingetCatalogIndex : IDisposable
         return string.Concat(text.EnumerateRunes().Where(x => Rune.IsLetterOrDigit(x) || x.Value is '+' or '#').Select(x => Rune.ToLowerInvariant(x).ToString()));
     }
 
+    /// <summary>
+    /// The catalog's own spelling of each id (WinGet ids are matched case-insensitively, but the community manifests are stored under the exact one) and its newest version, for the ids the catalog has.
+    /// The result is keyed case-insensitively by the id asked for; an id that is not in the catalog, or an index that cannot be read, is simply missing.
+    /// </summary>
+    public IReadOnlyDictionary<string, (string Id, string LatestVersion)> LookupLatestVersions(IEnumerable<string> ids)
+    {
+        var result = new Dictionary<string, (string Id, string LatestVersion)>(StringComparer.OrdinalIgnoreCase);
+        if (db is null) return result;
+        var wanted = ids.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        try
+        {
+            lock (packageCache)
+                foreach (var chunk in wanted.Chunk(300))
+                    foreach (var row in db.Query($"SELECT id, latest_version FROM packages WHERE id COLLATE NOCASE IN ({Holders(chunk.Length)})", chunk) ?? [])
+                        if (row[0] is { Length: > 0 } id && row[1] is { Length: > 0 } version) result[id] = (id, version);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or FormatException or ArgumentException) { return new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase); }
+        return result;
+    }
     public void Dispose() => db?.Dispose();
 }

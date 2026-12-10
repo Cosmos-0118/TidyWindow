@@ -96,6 +96,7 @@ public static class InstalledViews
             StoreVersion = store ? before.StoreVersion : null, StoreProductId = store ? before.StoreProductId : null,
             ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null,
             Held = package.Held || before.Held,
+            UpdateUrl = package.UpdateUrl ?? before.UpdateUrl,
             Note = note ? before.Note : package.Note, NoteKind = note ? before.NoteKind : package.NoteKind
         };
     }
@@ -199,6 +200,18 @@ public static class InstalledViews
         return "";
     }
 
+    /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by its own id when that is one (WinGet's <c>msstore</c> packages), else by the family name (a Store app's id carries it), else a search for its name.</summary>
+    public static string StoreLink(ManagedPackage package, string name) =>
+        ManagedPackage.IsStoreProductId(package.StoreProductId) ? $"ms-windows-store://pdp/?ProductId={package.StoreProductId}"
+        : ManagedPackage.IsStoreProductId(package.Id) ? $"ms-windows-store://pdp/?ProductId={package.Id}"
+        : package.StoreFamily is { Length: > 0 } family ? $"ms-windows-store://pdp/?PFN={Uri.EscapeDataString(family)}"
+        : $"ms-windows-store://search/?query={Uri.EscapeDataString(name)}";
+
+    /// <summary>A Microsoft Store app: one Windows lists as a Store package, or one WinGet installed from its <c>msstore</c> source (its id is the Store's product id).</summary>
+    public static bool IsStoreApp(ManagedPackage package) =>
+        package.Origin == AppOrigin.StoreApp || package.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase)
+        || ManagedPackage.IsStoreProductId(package.Id) || ManagedPackage.IsStoreProductId(package.StoreProductId);
+
     /// <summary>
     /// What a row offers beside Update and Uninstall, so an app with no package-manager update still has a way forward without every row growing a button.
     /// Empty when there is nothing worth a menu. Whatever is listed also gets "Copy details".
@@ -211,11 +224,11 @@ public static class InstalledViews
         if (package.ExternalLink is not null) actions.Add(new("release", "Get update (open the release page)", ""));
         // The app's own updater is always worth running for an app that keeps itself current, even when no newer version was found.
         if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", "Check for updates (run its updater)", ""));
-        if (package.Origin == AppOrigin.StoreApp && !package.CanUpdateFromStore) actions.Add(new("store", "Open in Microsoft Store", ""));
-        if (package.UpdateUrl is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && !package.CanQueueUpdate)
+        if (IsStoreApp(package) && !package.CanUpdateFromStore) actions.Add(new("store", "Open in Microsoft Store", ""));
+        if (package.UpdateUrl is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             actions.Add(new("website", "Open website", ""));
-        if (package.InstallLocation is { Length: > 0 } && Path.IsPathFullyQualified(package.InstallLocation) && (package.Origin != AppOrigin.Package || actions.Count > 0))
-            actions.Add(new("folder", "Open install folder", ""));
+        if (package.InstallLocation is { Length: > 0 } && Path.IsPathFullyQualified(package.InstallLocation))
+            actions.Add(new("folder", "Open install folder", ""));
         if (actions.Count > 0) actions.Add(new("copy", "Copy details", ""));
         return actions;
     }

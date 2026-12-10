@@ -109,9 +109,53 @@ public sealed class InstalledViewsTests
         Assert.Equal(["folder", "copy"], InstalledViews.Fallbacks(portable).Select(x => x.Id).ToArray());
         // A plain, up-to-date package has nothing to add: no menu.
         Assert.Empty(InstalledViews.Fallbacks(Current));
-        Assert.Empty(InstalledViews.Fallbacks(Git with { InstallLocation = @"C:\Program Files\Git" }));
+        // A package with a known folder can always open it; one with nothing known stays without a menu.
+        Assert.Equal(["folder", "copy"], InstalledViews.Fallbacks(Git with { InstallLocation = @"C:\Program Files\Git" }).Select(x => x.Id).ToArray());
+        Assert.Empty(InstalledViews.Fallbacks(Current with { InstallLocation = @"relative\folder" }));
         // A website that is not a web address is never offered.
         Assert.DoesNotContain(InstalledViews.Fallbacks(chrome with { UpdateUrl = "file:///C:/Windows/System32/calc.exe" }), x => x.Id == "website");
+    }
+
+    [Fact]
+    public void AWingetStoreProductIsOfferedItsStorePageEvenThoughWingetListsItAsAPackage()
+    {
+        var product = Winget("9P1J8S7CCWWT", "Clipchamp", "4.0") with { Source = "msstore" };
+        Assert.Equal(AppOrigin.Package, product.Origin);
+        Assert.True(InstalledViews.IsStoreApp(product));
+        Assert.Equal(["store", "copy"], InstalledViews.Fallbacks(product).Select(x => x.Id).ToArray());
+        // Its product id alone says it is a Store product, whatever source the list gave.
+        Assert.True(InstalledViews.IsStoreApp(Winget("9WZDNCRFJBMP")));
+        Assert.True(InstalledViews.IsStoreApp(Current with { StoreProductId = "9NBLGGH4NNS1" }));
+        Assert.False(InstalledViews.IsStoreApp(Current));
+        // A Store update WinGet can install itself needs no Store page.
+        Assert.DoesNotContain(InstalledViews.Fallbacks(product with { StoreVersion = "5.0", StoreProductId = "9P1J8S7CCWWT" }), x => x.Id == "store");
+    }
+
+    [Fact]
+    public void TheWebsiteAndFolderAreOfferedBesideAnUpdate()
+    {
+        var updatable = Git with { UpdateUrl = "https://git-scm.com", InstallLocation = @"C:\Program Files\Git" };
+        Assert.True(updatable.CanQueueUpdate);
+        Assert.Equal(["website", "folder", "copy"], InstalledViews.Fallbacks(updatable).Select(x => x.Id).ToArray());
+    }
+
+    [Fact]
+    public void ARefreshedRowKeepsItsWebsiteWhileTheBackgroundLookupRuns()
+    {
+        var before = Git with { UpdateUrl = "https://git-scm.com" };
+        Assert.Equal("https://git-scm.com", InstalledViews.CarryUpdates(before, Git with { AvailableVersion = null }).UpdateUrl);
+        // What the new read found wins.
+        Assert.Equal("https://example.invalid", InstalledViews.CarryUpdates(before, Git with { UpdateUrl = "https://example.invalid" }).UpdateUrl);
+    }
+
+    [Fact]
+    public void StoreLinkPrefersTheProductIdThenTheIdThenTheFamilyThenASearch()
+    {
+        Assert.Equal("ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1", InstalledViews.StoreLink(Current with { StoreProductId = "9NBLGGH4NNS1" }, "App"));
+        Assert.Equal("ms-windows-store://pdp/?ProductId=9P1J8S7CCWWT", InstalledViews.StoreLink(Winget("9P1J8S7CCWWT") with { Source = "msstore" }, "App"));
+        Assert.Equal("ms-windows-store://pdp/?PFN=Contoso.Clip_abc123", InstalledViews.StoreLink(Winget(@"MSIX\Contoso.Clip_1.0.0.0_x64__abc123", "Clip"), "Clip"));
+        Assert.Equal("ms-windows-store://pdp/?PFN=Contoso.Clip_abc123", InstalledViews.StoreLink(Current with { PackageFamilyName = "Contoso.Clip_abc123" }, "App"));
+        Assert.Equal("ms-windows-store://search/?query=App", InstalledViews.StoreLink(Current, "App"));
     }
 
     private const string Release = "https://github.com/o/Parley/releases/tag/v1.4.0";

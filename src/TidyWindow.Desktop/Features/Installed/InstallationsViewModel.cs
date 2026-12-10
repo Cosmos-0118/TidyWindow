@@ -163,10 +163,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string? ReleaseLink => Package.ExternalLink;
     public string StoreName => $"Open {Name} in the Microsoft Store";
     /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by the family name (a Store app's id carries it), else a search for its name.</summary>
-    public string StoreLink => ManagedPackage.IsStoreProductId(Package.StoreProductId) ? $"ms-windows-store://pdp/?ProductId={Package.StoreProductId}"
-        : Package.Origin == AppOrigin.StoreApp && Package.Id[5..].Split('_') is { Length: >= 5 } parts
-        ? $"ms-windows-store://pdp/?PFN={Uri.EscapeDataString(parts[0] + "_" + parts[4])}"
-        : $"ms-windows-store://search/?query={Uri.EscapeDataString(Name)}";
+    public string StoreLink => InstalledViews.StoreLink(Package, Name);
     public string UpdateName => $"Update {Name} using {Package.ManagerName}";
     public string UninstallName => Package.Origin == AppOrigin.Package ? $"Uninstall {Name} using {Package.ManagerName}" : $"Uninstall {Name}";
     public Visibility UpdateVisibility => Package.CanQueueUpdate && !UseStoreLink ? Visibility.Visible : Visibility.Collapsed;

@@ -93,7 +93,7 @@ public sealed partial class MainWindow : Window
         var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx), updateRecovery,
-            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck());
+            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck(), new WingetWebsiteLookup(WingetCatalogIndex.Opener(appx)));
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
