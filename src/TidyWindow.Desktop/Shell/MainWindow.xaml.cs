@@ -1239,7 +1239,7 @@ public sealed partial class MainWindow : Window
         var rows = installations.Selected.Where(x => x.CanUninstall).ToArray();
         if (rows.Length == 0) return;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {rows.Length} apps?",
-            Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock { Text = "Save your work and close these apps. Each will be uninstalled in order.\n\n" + string.Join("\n", rows.Select(x => $"{x.Name} · {x.Source}" + (x.Package.HasCopies ? $" · all {x.Package.Copies!.Count} installed copies" : ""))), TextWrapping = TextWrapping.Wrap } },
+            Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock { Text = "Save your work and close these apps. Each will be uninstalled in order.\n\n" + string.Join("\n", rows.Select(x => $"{x.Name} · {x.Source}" + (x.Package.HasCopies ? $" · all {x.Package.Copies!.Count} installed copies" : "") + (x.Package.Companions is { Count: > 0 } extra ? $" · includes {string.Join(", ", extra)}" : ""))), TextWrapping = TextWrapping.Wrap } },
             PrimaryButtonText = "Queue uninstalls", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
             operationQueue.Enqueue(rows.Where(x => x.CanUninstall).Select(x => PackageOperation.Manage(x.Package.HasCopies ? x.Package with { AllCopies = true } : x.Package, PackageAction.Uninstall)));
@@ -1329,7 +1329,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {row.Name}?",
-            Content = new TextBlock { Text = $"This removes {row.Name} using {row.Package.ManagerName}{(row.Package.Global ? " for all users" : "")}. Save your work and close the app first.\n\nThe app’s uninstaller may ask for administrator permission. Personal settings are handled by the uninstaller; Scoop’s persistent data is kept.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+            Content = new TextBlock { Text = $"This removes {row.Name}{(row.Package.Companions is { Count: > 0 } companions ? $" (including {string.Join(", ", companions)})" : "")} using {row.Package.ManagerName}{(row.Package.Global ? " for all users" : "")}. Save your work and close the app first.\n\nThe app’s uninstaller may ask for administrator permission. Personal settings are handled by the uninstaller; Scoop’s persistent data is kept.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
             PrimaryButtonText = "Uninstall", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
         if (row.Package.HasCopies)

@@ -62,6 +62,8 @@ public static partial class InstallFailure
         // A fresh-only installer (MSYS2’s) that finds the app’s folder already there says so in its own words; no WinGet code covers it.
         if (known is null && !uninstall && result.ExitCode != 0 && RefusesExistingFolder(result))
             return "This installer can’t install over the existing folder. Update the app from inside itself, or uninstall the older version first.";
+        if (known is null && result.ExitCode != 0 && ChocolateyPromptTimedOut(result))
+            return "Chocolatey stopped to ask a question that nobody could answer here, so it gave up. Try again, or finish removing the app from Windows’ Installed apps.";
         var inner = InnerCode().Match(PackageOutputParser.Clean(result.Output + "\n" + result.Error));
         if (inner.Success && TryParseCode(inner.Groups[1].Value, out var code))
         {
@@ -111,6 +113,32 @@ public static partial class InstallFailure
         0x8A150109 or 0x8A15010B => ActionOutcome.RestartRequired,
         _ => null
     };
+
+    /// <summary>
+    /// Chocolatey skipped the app's own uninstaller because it could not tell how to run it silently (it asks "Uninstall may not be silent. Proceed?" and, unanswered, says no).
+    /// It still removes its own record and exits 0, so the app itself may be installed. <c>Skipping auto uninstaller - No registry snapshot.</c> is normal for a package with no app of its own and is not this.
+    /// </summary>
+    public static bool SkippedNonSilentUninstaller(CommandResult result)
+    {
+        var text = PackageOutputParser.Clean(result.Output + "\n" + result.Error);
+        return text.Contains("Skipping auto uninstaller - Installer type was not detected", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("please remove it from Programs and Features manually", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The companion packages Chocolatey says are still installed after removing a metapackage: <c>To finish removing 7zip, please also run the command: `choco uninstall 7zip.install`</c>.</summary>
+    public static IReadOnlyList<string> UnfinishedCompanions(CommandResult result) =>
+        [.. UnfinishedCompanion().Matches(PackageOutputParser.Clean(result.Output + "\n" + result.Error)).Select(x => x.Groups[1].Value.TrimEnd('.', ',', ';')).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Chocolatey asked a question nobody could answer: the helper has no keyboard, so the question timed out with an empty answer.</summary>
+    public static bool ChocolateyPromptTimedOut(CommandResult result)
+    {
+        var text = PackageOutputParser.Clean(result.Output + "\n" + result.Error);
+        return text.Contains("Timeout or your choice of '' is not a valid selection", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("You must select an answer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [GeneratedRegex(@"To finish removing [^\r\n]*?please also run the command:\s*`?choco(?:latey)? uninstall ([^\s`'""]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex UnfinishedCompanion();
 
     /// <summary>WinGet downloaded an installer whose checksum is not the one its catalog recorded (WinGet code 0x8A150011).</summary>
     public static bool HashMismatch(CommandResult result) =>

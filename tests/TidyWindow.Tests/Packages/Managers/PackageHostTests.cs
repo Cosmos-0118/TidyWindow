@@ -53,6 +53,58 @@ public sealed class PackagePlannerTests : IDisposable
     }
 
     [Fact]
+    public void ChocolateyCompanionsAreNamedRightAfterThePackageSoChocolateyNeverAsksToRemoveThem()
+    {
+        var all = Choco(PackageHostAction.Uninstall, "7zip") with { Companions = ["7zip.install", "7zip.portable", "7zip.commandline"] };
+        Assert.Equal("uninstall 7zip 7zip.install 7zip.portable 7zip.commandline --yes --no-progress", string.Join(' ', PackagePlanner.Arguments(all)));
+        Assert.Equal("uninstall 7zip 7zip.INSTALL --yes --no-progress", string.Join(' ', PackagePlanner.Arguments(Choco(PackageHostAction.Uninstall, "7zip") with { Companions = ["7zip.INSTALL"] })));
+        // None, or an empty list, is the plain uninstall.
+        Assert.Equal("uninstall 7zip --yes --no-progress", string.Join(' ', PackagePlanner.Arguments(Choco(PackageHostAction.Uninstall, "7zip") with { Companions = [] })));
+        Assert.Equal("uninstall 7zip --yes --no-progress", string.Join(' ', PackagePlanner.Arguments(Choco(PackageHostAction.Uninstall, "7zip") with { Companions = null })));
+        var request = Choco(PackageHostAction.Uninstall, "7zip") with { Companions = ["7zip.install"] };
+        Assert.Equal(request, PackagePlanner.Matching(request, ["uninstall", "7zip", "7zip.install", "--yes", "--no-progress"]));
+        Assert.Null(PackagePlanner.Matching(request, ["uninstall", "7zip", "--yes", "--no-progress"]));
+    }
+
+    [Fact]
+    public void CompanionsThatAreNotTheOwnOfTheUninstalledChocolateyPackageAreRefused()
+    {
+        PackageRequest Uninstall(params string?[] companions) => Choco(PackageHostAction.Uninstall, "7zip") with { Companions = companions! };
+        PackageRequest[] refused =
+        [
+            Uninstall("git"),
+            Uninstall("git.install"),
+            Uninstall("7zip"),
+            Uninstall("7zip.extension"),
+            Uninstall("7zip.install.install"),
+            Uninstall("all"),
+            Uninstall("ALL"),
+            Uninstall((string?)null),
+            Uninstall("7zip.install", "7ZIP.INSTALL"),
+            Uninstall("7zip.install", "7zip.portable", "7zip.commandline", "7zip.install"),
+            Uninstall("7zip.install; calc"),
+            Uninstall("7zip.install --source=evil"),
+            Uninstall("-y"),
+            Choco(PackageHostAction.Uninstall, "7zip") with { Companions = ["7zip.install", "7zip.portable", "7zip.commandline", "7zip.extra"] },
+            Choco(PackageHostAction.Install, "7zip") with { Companions = ["7zip.install"] },
+            Choco(PackageHostAction.Upgrade, "7zip") with { Companions = ["7zip.install"] },
+            Winget_(PackageHostAction.Uninstall, "7zip.7zip") with { Companions = ["7zip.7zip.install"] },
+            Winget_(PackageHostAction.Install, "7zip.7zip") with { Companions = ["7zip.7zip.install"] }
+        ];
+        foreach (var request in refused) Assert.Throws<PackageHostException>(() => PackagePlanner.Arguments(request));
+    }
+
+    [Fact]
+    public void AnUninstallRequestWithCompanionsSurvivesTheHelperPipeAsFields()
+    {
+        var request = Choco(PackageHostAction.Uninstall, "7zip") with { Companions = ["7zip.install", "7zip.portable"] };
+        var message = JsonSerializer.Deserialize<PackageMessage>(JsonSerializer.Serialize(new PackageMessage("package", request), PackageHost.Json), PackageHost.Json)!;
+        Assert.Equal(["7zip.install", "7zip.portable"], message.Package!.Companions);
+        Assert.Equal("uninstall 7zip 7zip.install 7zip.portable --yes --no-progress", string.Join(' ', PackagePlanner.Arguments(message.Package)));
+        Assert.Null(JsonSerializer.Deserialize<PackageMessage>(JsonSerializer.Serialize(new PackageMessage("package", Choco()), PackageHost.Json), PackageHost.Json)!.Package!.Companions);
+    }
+
+    [Fact]
     public void AnythingThatIsNotAnAllowedFieldOrValueIsRefusedBeforeAnythingRuns()
     {
         PackageRequest[] refused =
@@ -377,6 +429,22 @@ public sealed class PackageHostTests : IDisposable
         Assert.Equal(Environment.SystemDirectory, ran.WorkingDirectory);
         Assert.Null(ran.Package);
         Assert.Equal(TimeSpan.FromMinutes(5), ran.Timeout);
+    }
+
+    [Fact]
+    public async Task ACompanionUninstallRunsAsOneChocolateyCommandThatNamesTheCompanionsAndStillClosesStandardInput()
+    {
+        var runner = new Script((_, _) => Task.FromResult(new CommandResult(0, "done", "")));
+        using var session = Session(Planner(), runner);
+        await session.OpenAsync();
+        var request = new PackageRequest(ManagerKind.Chocolatey, PackageHostAction.Uninstall, "7zip", Companions: ["7zip.install"]);
+        Assert.Equal(0, (await session.RunAsync(Spec(request))).ExitCode);
+        var ran = Assert.Single(runner.Commands);
+        Assert.Equal(["uninstall", "7zip", "7zip.install", "--yes", "--no-progress"], ran.Arguments);
+        Assert.True(ran.CloseStandardInput);
+        // A companion that is not the package's own is refused by the helper itself, and nothing runs.
+        await Assert.ThrowsAnyAsync<Exception>(() => session.RunAsync(Spec(request with { Companions = ["git.install"] })));
+        Assert.Single(runner.Commands);
     }
 
     private sealed class LiveProgress(RecordedProgress inner, TaskCompletionSource first) : IProgress<CommandOutput>

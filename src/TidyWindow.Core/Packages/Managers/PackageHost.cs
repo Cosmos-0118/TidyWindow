@@ -20,8 +20,9 @@ public enum PackageHostAction { Install, Upgrade, Uninstall }
 /// <param name="ProductCode">WinGet uninstall only: the key of one installed copy's list entry, used instead of the package id.</param>
 /// <param name="IncludeUnknown">WinGet upgrade only: an installed version WinGet cannot read must not make it refuse.</param>
 /// <param name="Force">WinGet install only: the Store's copy over an existing one.</param>
+/// <param name="Companions">Chocolatey uninstall only: <c>Id.install</c>, <c>Id.portable</c> or <c>Id.commandline</c>, named in the same command so Chocolatey does not stop to ask whether to remove them too.</param>
 public sealed record PackageRequest(ManagerKind Manager, PackageHostAction Action, string Id, string? Source = null, string? Version = null, bool AllVersions = false,
-    string? ProductCode = null, bool Interactive = false, bool IncludeUnknown = false, bool Force = false);
+    string? ProductCode = null, bool Interactive = false, bool IncludeUnknown = false, bool Force = false, IReadOnlyList<string>? Companions = null);
 
 /// <summary>An elevated install, repair or update of a package manager itself. The helper loads the recovery scripts from its own copy of TidyWindow.Core.</summary>
 /// <param name="Job">The recovery job folder, which the app made under the account's own recovery folder.</param>
@@ -104,7 +105,8 @@ public partial class PackagePlanner
         if (request.Version is not null && (request.AllVersions || request.ProductCode is not null || ManagedPackage.UsableVersion(request.Version) is null)) throw new PackageHostException("The version is not one WinGet can match.");
         if (request.ProductCode is not null && (request.AllVersions || source is not null || !Code().IsMatch(request.ProductCode))) throw new PackageHostException("The product code is invalid.");
 
-        if (choco) return [action switch { PackageHostAction.Install => "install", PackageHostAction.Upgrade => "upgrade", _ => "uninstall" }, request.Id, "--yes", "--no-progress",
+        var companions = Companions(request, choco, uninstall);
+        if (choco) return [action switch { PackageHostAction.Install => "install", PackageHostAction.Upgrade => "upgrade", _ => "uninstall" }, request.Id, .. companions, "--yes", "--no-progress",
             .. (action == PackageHostAction.Install ? new[] { "--source=https://community.chocolatey.org/api/v2/" } : [])];
 
         var agreements = new[] { "--accept-package-agreements", "--accept-source-agreements" };
@@ -119,6 +121,25 @@ public partial class PackagePlanner
         };
         // The same as the unelevated run: WinGet is let show its installer's own window, which the helper's hidden console does not stop.
         return request.Interactive && !uninstall ? [.. arguments, "--interactive"] : arguments;
+    }
+
+    /// <summary>
+    /// The companions of a Chocolatey uninstall. Chocolatey asks whether to remove <c>Id.install</c> too and ignores <c>--yes</c> for that question; naming them up front is the same as answering yes.
+    /// Only those three ids derived from the request's own package are accepted, so this can never remove an unrelated package.
+    /// </summary>
+    private static string[] Companions(PackageRequest request, bool choco, bool uninstall)
+    {
+        if (request.Companions is not { Count: > 0 } list) return [];
+        if (!(choco && uninstall)) throw new PackageHostException("Companion packages only apply to a Chocolatey uninstall.");
+        if (list.Count > InstallationOutput.ChocolateyCompanionSuffixes.Count) throw new PackageHostException("Too many companion packages.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var companion in list)
+        {
+            if (companion is null || companion.Equals("all", StringComparison.OrdinalIgnoreCase) || !PackageOutputParser.IsSafeInstalledId(companion)
+                || !InstallationOutput.IsChocolateyCompanionOf(request.Id, companion) || !seen.Add(companion))
+                throw new PackageHostException("A companion package is invalid or not one of this package's own.");
+        }
+        return [.. list];
     }
 
     /// <summary>

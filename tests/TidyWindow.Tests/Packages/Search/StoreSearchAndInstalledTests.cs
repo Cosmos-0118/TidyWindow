@@ -291,7 +291,10 @@ public sealed class StoreSearchAndInstalledTests : IDisposable
         });
         var scoop = Path.Combine(folder, "scoop");
         var scoopExe = ScoopApp(scoop, "git", "2.50.0");
-        var service = new PackageService(runner, new Locator()) { ScoopGlobal = null };
+        // Windows' own list is stubbed empty: the real one scans this machine's registry, Store apps and launchers, which on a cold CI runner can outlast the wait below.
+        var local = new LocalInventory(null, () => WingetCatalogIndex.Empty, new PortableAppScanner { LocalAppData = Path.Combine(folder, "none"), StartMenuFolders = [] })
+        { ReadRegistry = () => ([], []), Epic = null, ScanPortable = false };
+        var service = new PackageService(runner, new Locator(), local: local) { ScoopGlobal = null };
         var pending = service.GetInstalledAsync([Ready(ManagerKind.Winget), Ready(ManagerKind.Scoop, scoopExe)], early: new Progress<InstalledInventory>(value => early.TrySetResult(value)));
 
         var first = await early.Task.WaitAsync(TimeSpan.FromSeconds(10));

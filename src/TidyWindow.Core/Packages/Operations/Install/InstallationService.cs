@@ -28,7 +28,7 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     IReadOnlyList<InstalledCopy>? Copies = null, InstalledCopy? OnlyCopy = null, bool AllCopies = false, string? StoreProductId = null,
     string? CatalogId = null, string? InstallLocation = null, string? Publisher = null, string? UninstallString = null, string? UpdateUrl = null, string? ProductCode = null, bool VersionUnknown = false,
     string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None,
-    string? DisplayIcon = null, string? PackageFamilyName = null)
+    string? DisplayIcon = null, string? PackageFamilyName = null, IReadOnlyList<string>? Companions = null)
 {
     /// <summary>The WinGet package this app was verified to be (see <see cref="WingetCatalogIndex"/>) when WinGet itself did not tie it to one: a registry program, Store app or portable app that the catalog knows.</summary>
     public bool IsCorrelated => CatalogId is { Length: > 0 };
@@ -362,6 +362,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         // WinGet's own packages keep their source; a registry program or Store app has none to name, and Store packages are uninstalled from msstore.
         string[] winget = withoutSource || app.Origin != AppOrigin.Package ? []
             : app.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? ["--source", "msstore"] : ["--source", "winget"];
+        // Chocolatey asks, and ignores --yes, whether to remove `id.install` (or .portable, .commandline) along with `id`; naming them in the same command is the same as answering yes, without removing any dependency.
+        string[] companions = app.Manager == ManagerKind.Chocolatey && uninstall && app.Companions is { Count: > 0 } named
+            ? [.. named.Where(x => InstallationOutput.IsChocolateyCompanionOf(app.Id, x) && PackageOutputParser.IsSafeInstalledId(x)).Distinct(StringComparer.OrdinalIgnoreCase).Take(InstallationOutput.ChocolateyCompanionSuffixes.Count)] : [];
         string[] args = app.Manager switch
         {
             ManagerKind.Winget when uninstall && productCode is not null && Regex.IsMatch(productCode, @"^[\w{}.() \-]{1,128}$") =>
@@ -378,7 +381,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     // --include-unknown: an installed version WinGet cannot read (or that Windows' own records supplied) must not make it refuse the update.
                     : ["upgrade", "--id", storeId ?? updateId, "--exact", "--source", fromStore ? "msstore" : "winget", "--include-unknown",
                     "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
-            ManagerKind.Chocolatey => [uninstall ? "uninstall" : "upgrade", app.Id, "--yes", "--no-progress"],
+            ManagerKind.Chocolatey => [uninstall ? "uninstall" : "upgrade", app.Id, .. companions, "--yes", "--no-progress"],
             _ => app.Global ? [uninstall ? "uninstall" : "update", app.Id, "--global"] : [uninstall ? "uninstall" : "update", app.Id]
         };
         // WinGet only: Chocolatey's --not-silent wipes the package's own installer arguments (see PackageService.InstallCommand).
@@ -387,7 +390,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         var productCoded = app.Manager == ManagerKind.Winget && uninstall && productCode is not null && Regex.IsMatch(productCode, @"^[\w{}.() \-]{1,128}$");
         var request = app.Manager switch
         {
-            ManagerKind.Chocolatey => new PackageRequest(app.Manager, uninstall ? PackageHostAction.Uninstall : PackageHostAction.Upgrade, app.Id),
+            ManagerKind.Chocolatey => new PackageRequest(app.Manager, uninstall ? PackageHostAction.Uninstall : PackageHostAction.Upgrade, app.Id, Companions: companions.Length > 0 ? companions : null),
             ManagerKind.Winget when productCoded => new(app.Manager, PackageHostAction.Uninstall, app.Id, ProductCode: productCode, Interactive: interactive),
             ManagerKind.Winget when uninstall => new(app.Manager, PackageHostAction.Uninstall, app.Id, winget.Length > 0 ? winget[1] : null,
                 !allVersions ? ManagedPackage.UsableVersion(version) : null, allVersions, Interactive: interactive),
@@ -442,6 +445,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             // What the queued row knew about a newer Store version (the fresh read above does not look for updates) decides whether the Store's own copy is installed.
             var subject = action == PackageAction.Update ? current with { AvailableVersion = app.AvailableVersion, StoreVersion = app.StoreVersion, StoreProductId = app.StoreProductId } : current;
+            // A Chocolatey metapackage (7zip) and the companion packages that carry its files (7zip.install) are one app: all of them must be gone for the uninstall to count.
+            List<string> watched = action == PackageAction.Uninstall && app.Manager == ManagerKind.Chocolatey ? [.. current.Companions ?? []] : [];
             var started = DateTimeOffset.UtcNow;
             var trailLines = new List<string>();
             // Tier 1: an app with an updater of its own (Visual Studio, Microsoft 365, Edge, Chrome) is updated by it, when it is installed where it can be trusted.
@@ -528,18 +533,29 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             IReadOnlyList<string> trail = trailLines;
             var entryRemoved = false;
-            Task<CommandResult> RerunWith(bool elevated, bool interactiveRun, bool withoutSource, bool useStore)
+            // After a partly finished Chocolatey uninstall the metapackage can be gone while a companion stays; naming the removed one again would only fail with "not installed", so the retry names what is still installed.
+            async Task<ManagedPackage> RemainingAsync()
             {
-                if (wingetMissing) return Task.FromResult(missingWinget);
-                var again = Launchable(ActionCommand(manager, subject, action, interactiveRun, withoutSource, version, allCopies, productCode, useStore, useInstall) with { Progress = progress }, manager);
+                if (watched.Count == 0) return subject;
+                var now = await ReadAsync(manager, checkUpdates: false, token).ConfigureAwait(false);
+                if (now.Error is not null) return subject;
+                if (now.Packages.FirstOrDefault(x => x.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase)) is { } parent) return subject with { Companions = parent.Companions };
+                var left = watched.FirstOrDefault(id => now.Packages.Any(x => x.Manager == ManagerKind.Chocolatey && x.Id.Equals(id, StringComparison.OrdinalIgnoreCase)));
+                return left is null ? subject : subject with { Id = left, Name = left, Companions = null };
+            }
+            async Task<CommandResult> RerunWith(bool elevated, bool interactiveRun, bool withoutSource, bool useStore)
+            {
+                if (wingetMissing) return missingWinget;
+                var target = await RemainingAsync().ConfigureAwait(false);
+                var again = Launchable(ActionCommand(manager, target, action, interactiveRun, withoutSource, version, allCopies, productCode, useStore, useInstall) with { Progress = progress }, manager);
                 if (elevated && !again.Elevate)
                 {
                     // Nothing starts when the program must not be given administrator rights, the same way nothing starts when the prompt is declined; the ladder reads the reason from the error text.
                     var (file, problem) = locator.Elevated(again.FileName);
-                    if (problem is not null) return Task.FromResult(new CommandResult(-1, "", problem));
+                    if (problem is not null) return new CommandResult(-1, "", problem);
                     again = again with { FileName = file, Elevate = true };
                 }
-                return runner.RunAsync(again, token);
+                return await runner.RunAsync(again, token).ConfigureAwait(false);
             }
             Task<CommandResult> Rerun(UninstallRecovery.Variant variant) => RerunWith(variant.Elevated, variant.Interactive, variant.WithoutSource, false);
             if (ladder is not null && result.ExitCode is not (0 or 1641 or 3010))
@@ -582,6 +598,19 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             // An app whose installed version cannot be read would be offered this same version again after every refresh; remember that it was applied.
             if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } appliedVersion && (current.VersionUnknown || ManagedPackage.UsableVersion(current.Version) is null)) applied.Record(current, appliedVersion);
             if (result.ExitCode is 1641 or 3010) return new(ActionOutcome.RestartRequired, $"{app.Name}: restart required", detail + "\nRestart Windows to finish applying the change.");
+            var chocolateyUninstalled = action == PackageAction.Uninstall && app.Manager == ManagerKind.Chocolatey && result.ExitCode == 0;
+            // Chocolatey could not tell how to uninstall the app silently, so it skipped the app's own uninstaller, forgot the package, and still exited 0. The package is gone from its list; the app may not be.
+            if (chocolateyUninstalled && InstallFailure.SkippedNonSilentUninstaller(result))
+                return new(ActionOutcome.Unverified, $"{app.Name}: Chocolatey package removed; app may still be installed",
+                    detail + $"\nChocolatey removed its own record of {app.Name} but skipped the app’s uninstaller, because it could not confirm that the uninstaller runs silently. Check Installed apps or Windows’ Installed apps, and remove {app.Name} there if it is still listed.");
+            // Chocolatey says a companion is still installed (it was not named in the command): that companion is part of this app, so it is watched and removed too.
+            var foreignCompanion = false;
+            if (chocolateyUninstalled)
+                foreach (var unfinished in InstallFailure.UnfinishedCompanions(result))
+                {
+                    if (!InstallationOutput.IsChocolateyCompanionOf(app.Id, unfinished) || !PackageOutputParser.IsSafeInstalledId(unfinished)) foreignCompanion = true;
+                    else if (!watched.Contains(unfinished, StringComparer.OrdinalIgnoreCase)) watched.Add(unfinished);
+                }
             // A program updated through its verified catalog package can come back under a new registry key (a new MSI product code), and a Store app's MSIX id embeds its version,
             // so when the exact key is gone we match by verified catalog id or Store package family name.
             // Once the Store product has been installed through the msstore source, WinGet lists the app by that product id instead of its MSIX id: the family name (kept by the merge with Windows' own list) or the product id still tie the two.
@@ -599,7 +628,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 && !(p.Copies ?? [new InstalledCopy(p.Name, p.Version)]).Any(c => c.Name == onlyCopy.Name && PackageOutputParser.SameVersion(c.Version, onlyCopy.Version));
             if (allCopies) detail += $"\nAll {current.Copies!.Count} installed copies of {app.Name} were removed.";
             else if (onlyCopy is not null) detail += $"\nOnly “{onlyCopy.Name}” was removed; the other {(current.Copies!.Count == 2 ? "copy was" : "copies were")} kept.";
-            Func<ManagedInventory, bool> settled = x => action == PackageAction.Uninstall ? Gone(Find(x)) : Find(x) is { } now && VersionChanged(current.Version, now.Version);
+            // The companions of a Chocolatey package that are still installed: once the metapackage is gone, a surviving companion is listed on its own.
+            string[] Leftover(ManagedInventory x) => watched.Count == 0 ? [] : [.. x.Packages.Where(p => p.Manager == ManagerKind.Chocolatey && watched.Contains(p.Id, StringComparer.OrdinalIgnoreCase)).Select(p => p.Id)];
+            Func<ManagedInventory, bool> settled = x => action == PackageAction.Uninstall ? Gone(Find(x)) && Leftover(x).Length == 0 : Find(x) is { } now && VersionChanged(current.Version, now.Version);
             var after = await ReadSettledAsync(manager, settled, token).ConfigureAwait(false);
             if ((action == PackageAction.Uninstall && app.Manager == ManagerKind.Winget || plan?.Background == true) && after.Error is null && !settled(after) && LateVerifyDelays.Count > 0)
             {
@@ -609,9 +640,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             var remaining = Find(after);
             if (after.Error is not null) return new(ActionOutcome.Unverified, "The manager finished; verification failed", detail + "\n" + after.Error);
-            var verified = action == PackageAction.Uninstall ? Gone(remaining) : remaining is not null && VersionChanged(current.Version, remaining.Version);
+            var verified = action == PackageAction.Uninstall ? Gone(remaining) && Leftover(after).Length == 0 : remaining is not null && VersionChanged(current.Version, remaining.Version);
             // Scoop prints "ERROR … still running" and exits 0. A manager that says success while the app is still installed has failed in everything but its exit code.
-            if (!verified && ladder is not null && app.Manager != ManagerKind.Winget && remaining is not null)
+            if (!verified && ladder is not null && app.Manager != ManagerKind.Winget && (remaining is not null || Leftover(after).Length > 0))
             {
                 var silent = await ladder.RecoverAsync(current, result with { ExitCode = 1 }, Rerun, progress, token).ConfigureAwait(false);
                 if (silent.Trail.Count > 0) detail += "\nThe manager reported success, but the app is still installed.\nWhat TidyWindow tried:\n" + string.Join("\n", silent.Trail.Select(x => "• " + x));
@@ -621,9 +652,15 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     after = await ReadSettledAsync(manager, settled, token).ConfigureAwait(false);
                     remaining = Find(after);
                     if (after.Error is not null) return new(ActionOutcome.Unverified, "The manager finished; verification failed", detail + "\n" + after.Error);
-                    verified = remaining is null;
+                    verified = remaining is null && Leftover(after).Length == 0;
                 }
             }
+            // Chocolatey named a companion that is not this package's own: it may be unfinished work this app does not account for.
+            if (verified && foreignCompanion)
+                return new(ActionOutcome.Unverified, $"{app.Name}: Chocolatey says removal is unfinished", detail + "\nChocolatey reported another package still to remove. Check Installed apps.");
+            if (verified && watched.Count > 0) detail += $"\nAlso removed {string.Join(", ", watched)}.";
+            if (!verified && action == PackageAction.Uninstall && remaining is null && Leftover(after) is { Length: > 0 } leftover)
+                return new(ActionOutcome.Unverified, $"{app.Name}: {string.Join(", ", leftover)} is still installed", detail + $"\nChocolatey removed {app.Id} but not {string.Join(", ", leftover)}, which carries the app’s files. Close {app.Name} if it is running and try again.");
             if (verified && entryRemoved) detail += "\nThe program itself was already gone from this PC. Only its leftover entry in Windows’ list was removed.";
             // An updater that hands the work to a background service returns before the new version is installed; saying so is honest, saying it failed is not.
             if (!verified && plan?.Background == true)
@@ -679,9 +716,28 @@ public static partial class InstallationOutput
     {
         var list = packages.Where(x => !IsPlatformComponent(x)).ToList();
         var chocolatey = list.Where(x => x.Manager == ManagerKind.Chocolatey).Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return list.Where(x => !(x.Manager == ManagerKind.Chocolatey && (x.Id.EndsWith(".install", StringComparison.OrdinalIgnoreCase) || x.Id.EndsWith(".portable", StringComparison.OrdinalIgnoreCase))
-            && chocolatey.Contains(x.Id[..x.Id.LastIndexOf('.')]))).ToArray();
+        var result = new List<ManagedPackage>(list.Count);
+        foreach (var package in list)
+        {
+            if (package.Manager != ManagerKind.Chocolatey) { result.Add(package); continue; }
+            if (ChocolateyCompanionParent(package.Id) is { } parent && chocolatey.Contains(parent)) continue;
+            // The ids as installed (their own casing), in Chocolatey's own order.
+            var companions = ChocolateyCompanionSuffixes.Select(suffix => chocolatey.TryGetValue(package.Id + suffix, out var actual) ? actual : null).OfType<string>().ToArray();
+            result.Add(companions.Length > 0 ? package with { Companions = companions } : package);
+        }
+        return result;
     }
+
+    /// <summary>The suffixes Chocolatey itself treats as a package's companions: after uninstalling <c>x</c> it offers to uninstall <c>x.install</c>, <c>x.portable</c> and <c>x.commandline</c> too.</summary>
+    public static readonly IReadOnlyList<string> ChocolateyCompanionSuffixes = [".install", ".portable", ".commandline"];
+
+    /// <summary>The package a Chocolatey companion id is named after (<c>7zip</c> for <c>7zip.install</c>), or null when the id has none of the companion suffixes.</summary>
+    public static string? ChocolateyCompanionParent(string id) =>
+        ChocolateyCompanionSuffixes.FirstOrDefault(suffix => id.Length > suffix.Length && id.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) is { } found ? id[..^found.Length] : null;
+
+    /// <summary>Whether <paramref name="id"/> is exactly <paramref name="parent"/> plus one of Chocolatey's companion suffixes.</summary>
+    public static bool IsChocolateyCompanionOf(string parent, string? id) =>
+        id is not null && ChocolateyCompanionSuffixes.Any(suffix => id.Equals(parent + suffix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// One row per physical app. WinGet's rows (packages, plus <c>ARP\</c> and <c>MSIX\</c> rows for what it did not install) and what the PC itself reports (<paramref name="local"/>) overlap:
