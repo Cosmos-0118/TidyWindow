@@ -397,19 +397,33 @@
           <!-- A version to update to stands out in the accent colour; anything else (a dash, Pinned, a note) stays quiet. Two blocks, one shown, so each keeps a plain theme brush. -->
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableAccentVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableMutedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
+          <!-- A failure is a red pill with a glitching, smoking badge (a blown fuse); it opens the Logs. -->
           <Button Grid.Column="4" Visibility="{Binding FailedVisibility}" Click="FailedStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open the Logs to see why this failed" AutomationProperties.Name="Failed. Open the Logs">
            <Button.Template><ControlTemplate TargetType="Button">
-            <Border x:Name="Root" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" BorderBrush="{ThemeResource SystemFillColorCriticalBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3,10,3">
-             <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.AccessibilityView="Raw">
-              <FontIcon Glyph="&#xEA39;" FontSize="13" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="Failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Root" Background="{ThemeResource ErrorSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
+             <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
+              <local:PixelSprite Art="Failed" Visibility="{Binding FailedVisibility}" />
+              <TextBlock Text="Failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Border>
            </ControlTemplate></Button.Template>
           </Button>
-          <!-- Waiting, running, or needing a look: the status opens its entry in the Queue. -->
+          <!-- Running: an accent pill where bars drop and stack in a little pixel well; it opens the entry in the Queue. -->
+          <Button Grid.Column="4" Visibility="{Binding WorkingVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
+           <Button.Template><ControlTemplate TargetType="Button">
+            <Border x:Name="Root" Background="{ThemeResource AccentSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
+             <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
+              <local:PixelSprite Art="Working" Visibility="{Binding WorkingVisibility}" />
+              <TextBlock Text="Working" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+             </StackPanel>
+             <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+            </Border>
+           </ControlTemplate></Button.Template>
+          </Button>
+          <!-- Waiting, or needing a look: the status opens its entry in the Queue. -->
           <Button Grid.Column="4" Visibility="{Binding QueueLinkVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
            <Button.Template><ControlTemplate TargetType="Button">
             <Border x:Name="Root" Background="Transparent" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3,10,3">

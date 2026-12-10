@@ -81,7 +81,9 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public bool Failed => Mark == QueueMark.Failed;
     public Visibility FailedVisibility => Failed && !Compact ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The status is a button that opens the queue entry behind it (waiting, running, to be checked, or waiting for a restart).</summary>
-    public Visibility QueueLinkVisibility => InstalledViews.LinksToQueue(Mark) && !Compact ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility QueueLinkVisibility => InstalledViews.LinksToQueue(Mark) && Mark != QueueMark.Working && !Compact ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A running action has its own animated pill, which opens the queue entry like the others.</summary>
+    public Visibility WorkingVisibility => Mark == QueueMark.Working && !Compact ? Visibility.Visible : Visibility.Collapsed;
     public string QueueLinkName => $"{QueueStatus}. Open {Name} in the Queue";
     public Visibility AvailableVisibility => Failed || InstalledViews.LinksToQueue(Mark) || Compact ? Visibility.Collapsed : Visibility.Visible;
     public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink && !InstalledViews.BlocksUpdate(Mark);
@@ -102,7 +104,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         }
         if (mark == Mark) return;
         Mark = mark;
-        foreach (var name in new[] { nameof(Available), nameof(AvailableTip), nameof(CompactDetail), nameof(HasUpdate), nameof(AvailableAccentVisibility), nameof(AvailableMutedVisibility), nameof(AvailableVisibility), nameof(Failed), nameof(FailedVisibility), nameof(QueueLinkVisibility), nameof(QueueLinkName), nameof(CanUpdate) }) Changed(name);
+        foreach (var name in new[] { nameof(Available), nameof(AvailableTip), nameof(CompactDetail), nameof(HasUpdate), nameof(AvailableAccentVisibility), nameof(AvailableMutedVisibility), nameof(AvailableVisibility), nameof(Failed), nameof(FailedVisibility), nameof(QueueLinkVisibility), nameof(WorkingVisibility), nameof(QueueLinkName), nameof(CanUpdate) }) Changed(name);
     }
     // What the queue knew this app as before its id changed (an update moves a Store app from its MSIX id to its Store product id): its entry is still found.
     private readonly List<string> pastKeys = [];
@@ -169,7 +171,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
     private bool compact;
-    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(QueueLinkVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
+    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(QueueLinkVisibility)); Changed(nameof(WorkingVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
     public GridLength NameWidth => new(Compact ? 1 : 2.5, GridUnitType.Star);
     public GridLength MetadataWidth => Compact ? new(0) : new(1, GridUnitType.Star);
     public double ColumnGap => Compact ? 4 : 16;
