@@ -48,7 +48,7 @@ public static class ScoopDisk
     private static ManagedPackage? ReadApp(string directory, string name, bool global)
     {
         var current = Path.Combine(directory, "current");
-        var version = ManifestVersion(Path.Combine(current, "manifest.json"));
+        var (version, homepage) = ManifestInfo(Path.Combine(current, "manifest.json"));
         if (version is null)
         {
             // `current` is a junction Scoop makes; without it the newest version folder is the installed one.
@@ -56,7 +56,8 @@ public static class ScoopDisk
                 .OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
             if (folder is null) return null;
             current = folder;
-            version = ManifestVersion(Path.Combine(folder, "manifest.json")) ?? Path.GetFileName(folder);
+            (version, homepage) = ManifestInfo(Path.Combine(folder, "manifest.json"));
+            version ??= Path.GetFileName(folder);
         }
         var held = false;
         try
@@ -65,18 +66,35 @@ public static class ScoopDisk
             held = install.RootElement.TryGetProperty("hold", out var hold) && hold.ValueKind == JsonValueKind.True;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { /* No install record: not held. */ }
-        return new(ManagerKind.Scoop, name, name, version, Global: global, Held: held);
+        return new(ManagerKind.Scoop, name, name, version, Global: global, Held: held, InstallLocation: current, UpdateUrl: homepage);
     }
 
-    private static string? ManifestVersion(string path)
+    /// <summary>What a manifest says: its version and its <c>homepage</c> (kept only when it is a web address).</summary>
+    internal static (string? Version, string? Homepage) ManifestInfo(string path)
     {
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path));
-            return document.RootElement.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String && version.GetString() is { Length: > 0 } text ? text : null;
+            var root = document.RootElement;
+            var version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } text ? text : null;
+            var homepage = root.TryGetProperty("homepage", out var h) && h.ValueKind == JsonValueKind.String ? WebAddress.Http(h.GetString()) : null;
+            return (version, homepage);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return (null, null); }
     }
+
+    private static string? ManifestVersion(string path) => ManifestInfo(path).Version;
+
+    /// <summary>Scoop's own list (<c>scoop list</c>, when its files cannot be read) with each app's folder and homepage added from where Scoop keeps them.</summary>
+    internal static IReadOnlyList<ManagedPackage> WithDetails(string root, string? globalRoot, IReadOnlyList<ManagedPackage> apps) =>
+        apps.Select(app =>
+        {
+            var folder = app.Global ? globalRoot : root;
+            if (folder is null || !PackageOutputParser.IsSafeId(app.Id)) return app;
+            var current = Path.Combine(folder, "apps", app.Id, "current");
+            if (!Directory.Exists(current)) return app;
+            return app with { InstallLocation = app.InstallLocation ?? current, UpdateUrl = app.UpdateUrl ?? ManifestInfo(Path.Combine(current, "manifest.json")).Homepage };
+        }).ToArray();
 
     /// <summary>
     /// <paramref name="installed"/> with the update each one has, judged from the buckets on disk (what <c>scoop status --local</c> also uses). An app installed from a URL or a file has no
@@ -141,30 +159,67 @@ public static class ChocolateyDisk
             {
                 var nuspec = Directory.EnumerateFiles(directory, "*.nuspec", SearchOption.TopDirectoryOnly).FirstOrDefault();
                 if (nuspec is null || ReadNuspec(nuspec) is not { } package) continue;
-                result.Add(new(ManagerKind.Chocolatey, package.Id, package.Id, package.Version, Source: "chocolatey"));
+                result.Add(new(ManagerKind.Chocolatey, package.Id, package.Id, package.Version, Source: "chocolatey", InstallLocation: ProgramFolder(directory), Publisher: package.Publisher, UpdateUrl: package.Website));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         return result;
     }
 
-    internal static (string Id, string Version)? ReadNuspec(string path)
+    /// <summary>The folder a package's program is in: its <c>tools</c> folder (or the package folder itself) when an executable is directly in it. A package that only holds a <c>.nupkg</c> has no folder worth opening.</summary>
+    private static string? ProgramFolder(string packageFolder)
+    {
+        try
+        {
+            var tools = Path.Combine(packageFolder, "tools");
+            if (Directory.Exists(tools) && Directory.EnumerateFiles(tools, "*.exe", SearchOption.TopDirectoryOnly).Any()) return tools;
+            return Directory.EnumerateFiles(packageFolder, "*.exe", SearchOption.TopDirectoryOnly).Any() ? packageFolder : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>What a package's nuspec says: its id and version, the project's web address (<c>projectUrl</c>, else the docs, the source, or the package source) and who made it.</summary>
+    internal sealed record NuspecInfo(string Id, string Version, string? Website, string? Publisher);
+
+    internal static NuspecInfo? ReadNuspec(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, MaxCharactersFromEntities = 1024 });
-            string? id = null, version = null;
+            string? id = null, version = null, project = null, docs = null, source = null, packageSource = null, authors = null, owners = null;
             var more = reader.Read();
-            while (more && (id is null || version is null))
+            while (more)
             {
-                // Reading an element's text moves past it, so the reader is already on the next node and must not be advanced again.
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "id" && id is null) { id = reader.ReadElementContentAsString().Trim(); continue; }
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "version" && version is null) { version = reader.ReadElementContentAsString().Trim(); continue; }
+                // The fields are children of <metadata> (depth 2). Reading an element's text moves past it, so the reader is already on the next node and must not be advanced again.
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == 2)
+                {
+                    switch (reader.LocalName)
+                    {
+                        case "id" when id is null: id = reader.ReadElementContentAsString().Trim(); continue;
+                        case "version" when version is null: version = reader.ReadElementContentAsString().Trim(); continue;
+                        case "projectUrl" when project is null: project = reader.ReadElementContentAsString().Trim(); continue;
+                        case "docsUrl" when docs is null: docs = reader.ReadElementContentAsString().Trim(); continue;
+                        case "projectSourceUrl" when source is null: source = reader.ReadElementContentAsString().Trim(); continue;
+                        case "packageSourceUrl" when packageSource is null: packageSource = reader.ReadElementContentAsString().Trim(); continue;
+                        case "authors" when authors is null: authors = reader.ReadElementContentAsString().Trim(); continue;
+                        case "owners" when owners is null: owners = reader.ReadElementContentAsString().Trim(); continue;
+                    }
+                }
                 more = reader.Read();
             }
-            return id is { Length: > 0 } && version is { Length: > 0 } && PackageOutputParser.IsSafeId(id) ? (id, version) : null;
+            if (id is not { Length: > 0 } || version is not { Length: > 0 } || !PackageOutputParser.IsSafeId(id)) return null;
+            var website = new[] { project, docs, source, packageSource }.Select(WebAddress.Http).FirstOrDefault(x => x is not null);
+            var publisher = authors is { Length: > 0 } ? authors : owners is { Length: > 0 } ? owners : null;
+            return new(id, version, website, publisher);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException) { return null; }
     }
+}
+
+/// <summary>Web addresses read from files and registries: only an absolute http or https one is ever kept, because the page opens it.</summary>
+internal static class WebAddress
+{
+    public static string? Http(string? text) =>
+        text is { Length: > 0 } && Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.OriginalString : null;
 }

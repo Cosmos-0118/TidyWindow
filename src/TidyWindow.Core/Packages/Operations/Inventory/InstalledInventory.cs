@@ -112,6 +112,8 @@ internal static partial class WindowsInstalledApps
         var upgrades = upgradeCodes ? ReadUpgradeCodes() : null;
         // The current user's uninstall list is one list: Windows does not split it into a 64-bit and a 32-bit copy, so the 32-bit view of it shows the same entries again.
         var userSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hidden = new Dictionary<string, (string? InstallLocation, string? UpdateUrl)>(StringComparer.OrdinalIgnoreCase);
+        var bundles = new List<(int Index, string BundleKey)>();
         foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
         foreach (var view in Environment.Is64BitOperatingSystem ? new[] { RegistryView.Registry64, RegistryView.Registry32 } : new[] { RegistryView.Registry32 })
         {
@@ -129,6 +131,9 @@ internal static partial class WindowsInstalledApps
                     {
                         using var app = uninstall.OpenSubKey(key);
                         if (app?.GetValue("DisplayName") is not string name || string.IsNullOrWhiteSpace(name)) continue;
+                        // The hidden MSI entries are only read for what a bundle can inherit; they are never listed here unless Windows lists them.
+                        if (Guid().IsMatch(key) && app.GetValue("SystemComponent")?.ToString() == "1")
+                            hidden[key] = (Text("InstallLocation"), new[] { Text("URLUpdateInfo"), Text("URLInfoAbout"), Text("HelpLink") }.Select(WebAddress.Http).FirstOrDefault(x => x is not null));
                         if (listedByWindows && (!ListedByWindows(app) || UpdateName().IsMatch(name))) continue;
                         if (hive == RegistryHive.CurrentUser)
                         {
@@ -140,11 +145,14 @@ internal static partial class WindowsInstalledApps
                         var windowsInstaller = app.GetValue("WindowsInstaller")?.ToString() == "1";
                         var productCode = Guid().IsMatch(key) ? key : null;
                         var icon = Text("DisplayIcon");
-                        var location = LocationOf(Text("InstallLocation"), icon);
+                        var location = LocationOf(Text("InstallLocation"), icon, quietUninstall: Text("QuietUninstallString"), uninstall: Text("UninstallString"));
                         var version = Text("DisplayVersion") ?? "";
                         // A program that registers no version still has one in its own file: better than "Unknown", and it is what an update check needs.
                         if (version.Length == 0) version = VersionFromFiles(icon, location, name) ?? "";
-                        var update = new[] { Text("URLUpdateInfo"), Text("URLInfoAbout") }.FirstOrDefault(x => x is not null && Uri.TryCreate(x, UriKind.Absolute, out var u) && u.Scheme is "http" or "https");
+                        var update = new[] { Text("URLUpdateInfo"), Text("URLInfoAbout"), Text("HelpLink") }.Select(WebAddress.Http).FirstOrDefault(x => x is not null);
+                        // A WiX bundle (Burn) keeps its setup in the Package Cache and installs its parts as hidden MSI entries: the parts are asked for what the bundle's entry lacks.
+                        var bundleKey = Text("BundleProviderKey") ?? (Text("BundleCachePath") is not null && Guid().IsMatch(key) ? key : null);
+                        if (bundleKey is not null) bundles.Add((apps.Count, bundleKey));
                         string? upgrade = null;
                         if (productCode is not null && upgrades is not null) upgrades.TryGetValue(productCode.ToUpperInvariant(), out upgrade);
                         long size = 0;
@@ -160,7 +168,94 @@ internal static partial class WindowsInstalledApps
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             { errors.Add("Windows installed-app information could not be fully read."); }
         }
+        // A program that registered no folder may still be a Windows Installer package: its own records know where its files went. Only those are asked.
+        var children = InheritFromBundleChildren(apps, bundles, hidden, ReadBundleChildren);
+        ResolveMsiLocations(apps, children, MsiInstallLocator.Find);
         return (apps, errors.Distinct().ToArray());
+    }
+
+    /// <summary>
+    /// A WiX bundle's entry names no folder or website of its own (its setup is in the Package Cache): what its hidden MSI parts registered is used instead, and their product codes are kept
+    /// so the Windows Installer can still be asked. <paramref name="readChildren"/> maps bundle keys to the product codes of the packages the bundle installed, and is only called when a bundle lacks something.
+    /// </summary>
+    /// <returns>For each bundle's entry (by position in <paramref name="apps"/>), its parts' product codes.</returns>
+    internal static Dictionary<int, List<string>> InheritFromBundleChildren(List<InstalledApp> apps, IReadOnlyList<(int Index, string BundleKey)> bundles,
+        IReadOnlyDictionary<string, (string? InstallLocation, string? UpdateUrl)> hidden, Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, List<string>>> readChildren)
+    {
+        var result = new Dictionary<int, List<string>>();
+        var needy = bundles.Where(x => apps[x.Index].InstallLocation is null || apps[x.Index].UpdateUrl is null).ToList();
+        if (needy.Count == 0) return result;
+        var map = readChildren(needy.Select(x => x.BundleKey).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        foreach (var (index, bundleKey) in needy)
+        {
+            if (!map.TryGetValue(bundleKey, out var codes) || codes.Count == 0) continue;
+            var app = apps[index];
+            var location = app.InstallLocation;
+            var url = app.UpdateUrl;
+            foreach (var code in codes)
+            {
+                if (!hidden.TryGetValue(code, out var child)) continue;
+                if (location is null && LocationOf(child.InstallLocation, null) is { } folder) location = folder;
+                url ??= child.UpdateUrl;
+            }
+            apps[index] = app with { InstallLocation = location, UpdateUrl = url };
+            result[index] = codes;
+        }
+        return result;
+    }
+
+    /// <summary>The Windows Installer packages (and a bundle's parts) of entries that still have no folder are asked where their files went.</summary>
+    /// <param name="locate">Product code and display name to a folder. Replaceable in tests.</param>
+    internal static void ResolveMsiLocations(List<InstalledApp> apps, IReadOnlyDictionary<int, List<string>> children, Func<string, string, string?> locate)
+    {
+        for (var i = 0; i < apps.Count; i++)
+        {
+            var app = apps[i];
+            if (app.InstallLocation is not null) continue;
+            var codes = new List<string>();
+            if (app.WindowsInstaller && app.ProductCode is { Length: > 0 } own) codes.Add(own);
+            if (children.TryGetValue(i, out var parts)) codes.AddRange(parts);
+            foreach (var code in codes)
+            {
+                if (locate(code, app.Name) is not { } folder) continue;
+                apps[i] = app with { InstallLocation = folder };
+                break;
+            }
+        }
+    }
+
+    /// <summary>For each bundle key, the product codes of the packages the bundle installed: Windows' dependency records list a bundle as a dependent of each package it brought. Read once, for all bundles.</summary>
+    [SupportedOSPlatform("windows")]
+    private static Dictionary<string, List<string>> ReadBundleChildren(IReadOnlyCollection<string> bundleKeys)
+    {
+        var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (hive, path) in new[] { (RegistryHive.LocalMachine, @"SOFTWARE\Classes\Installer\Dependencies"), (RegistryHive.CurrentUser, @"SOFTWARE\Installer\Dependencies") })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using var dependencies = root.OpenSubKey(path);
+                if (dependencies is null) continue;
+                foreach (var name in dependencies.GetSubKeyNames())
+                {
+                    using var dependency = dependencies.OpenSubKey(name);
+                    using var dependents = dependency?.OpenSubKey("Dependents");
+                    if (dependency is null || dependents is null) continue;
+                    var registered = dependents.GetSubKeyNames();
+                    var prefix = name.Split(',', '_')[0].Trim();
+                    var child = Guid().IsMatch(prefix) ? prefix : dependency.GetValue("") as string is { } text && Guid().IsMatch(text.Trim()) ? text.Trim() : null;
+                    if (child is null) continue;
+                    foreach (var bundle in bundleKeys)
+                    {
+                        if (child.Equals(bundle, StringComparison.OrdinalIgnoreCase) || !registered.Contains(bundle, StringComparer.OrdinalIgnoreCase)) continue;
+                        if (!map.TryGetValue(bundle, out var list)) map[bundle] = list = [];
+                        if (!list.Contains(child, StringComparer.OrdinalIgnoreCase)) list.Add(child);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { /* No dependency records from this hive. */ }
+        }
+        return map;
     }
 
     // SystemComponent is a DWORD for most installers but a string for some, so it is read as text.
@@ -182,22 +277,106 @@ internal static partial class WindowsInstalledApps
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
     }
 
-    /// <summary>
-    /// Where the program is installed: the registered folder with its slashes made Windows ones (<c>C:/Riot Games/Riot Client</c>), or, when the entry names none, the folder of the program
-    /// its icon points at, unless that is in Windows' own folders (where an icon file is a shared resource, not the app).
-    /// </summary>
-    internal static string? LocationOf(string? registered, string? icon, string? windowsFolder = null)
+    /// <summary>Programs that only run another program: the folder of one of these says nothing about the app that asked for it.</summary>
+    private static readonly HashSet<string> GenericRunners = new(StringComparer.OrdinalIgnoreCase)
+    { "msiexec.exe", "rundll32.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "explorer.exe" };
+
+    private static string? NormalizeFolder(string? folder)
     {
-        if (registered is { Length: > 0 })
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        var text = folder.Trim().Trim('"').Replace('/', '\\');
+        return text.Length > 3 ? Path.TrimEndingDirectorySeparator(text) : text;
+    }
+
+    private static bool SameFolder(string folder, string? other) => NormalizeFolder(other) is { Length: > 0 } o && folder.Equals(o, StringComparison.OrdinalIgnoreCase);
+
+    private static bool InsideFolder(string folder, string? parent) =>
+        NormalizeFolder(parent) is { Length: > 3 } p && (folder.Equals(p, StringComparison.OrdinalIgnoreCase) || folder.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A folder that is never "where the app is installed": a drive's root, Windows' own folders, an installer's cache (<c>Package Cache</c>, where a WiX bundle keeps its setup), the temporary folders,
+    /// and the folders that hold every app (<c>Program Files</c>, <c>ProgramData</c>, the user's profile, <c>AppData</c>, <c>Local\Programs</c>) but are not one. Each folder defaults to the PC's own.
+    /// </summary>
+    internal static bool IsExcludedInstallFolder(string folder, string? windowsFolder = null, string? programDataFolder = null, string? localAppDataFolder = null, string? tempFolder = null,
+        string? userProfileFolder = null, string? programFilesFolder = null, string? programFilesX86Folder = null, string? appDataFolder = null)
+    {
+        if (NormalizeFolder(folder) is not { } path) return true;
+        try
         {
-            var fixedUp = registered.Trim().Trim('"').Replace('/', '\\');
-            return fixedUp.Length > 0 ? fixedUp : null;
+            if (path.Length <= 3 || (Path.GetPathRoot(path) is { } root && SameFolder(path, root))) return true;
+            windowsFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            programDataFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            localAppDataFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            userProfileFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            programFilesFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            programFilesX86Folder ??= Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            appDataFolder ??= Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string?[] temporary = tempFolder is not null ? [tempFolder] : [Path.GetTempPath(), Environment.GetEnvironmentVariable("TEMP"), Environment.GetEnvironmentVariable("TMP")];
+            if (InsideFolder(path, windowsFolder)) return true;
+            if (programDataFolder.Length > 0 && InsideFolder(path, Path.Combine(programDataFolder, "Package Cache"))) return true;
+            if (localAppDataFolder.Length > 0 && InsideFolder(path, Path.Combine(localAppDataFolder, "Package Cache"))) return true;
+            if (temporary.Any(x => InsideFolder(path, x))) return true;
+            return SameFolder(path, programFilesFolder) || SameFolder(path, programFilesX86Folder) || SameFolder(path, programDataFolder) || SameFolder(path, userProfileFolder)
+                || SameFolder(path, localAppDataFolder) || (localAppDataFolder.Length > 0 && SameFolder(path, Path.Combine(localAppDataFolder, "Programs"))) || SameFolder(path, appDataFolder);
         }
-        if (IconExecutable(icon) is not { } exe || Path.GetDirectoryName(exe) is not { Length: > 3 } folder) return null;
-        var windows = windowsFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        var parent = Path.TrimEndingDirectorySeparator(windows);
-        var inWindows = parent.Length > 3 && (folder.Equals(parent, StringComparison.OrdinalIgnoreCase) || folder.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-        return inWindows ? null : folder;
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return true; }
+    }
+
+    /// <summary>The existing file a <c>DisplayIcon</c> value (<c>"C:\App\app.exe",0</c>) names when it is a program, an icon or a library, or null.</summary>
+    internal static string? IconFile(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon)) return null;
+        var path = icon.Trim().Trim('"');
+        var comma = path.LastIndexOf(',');
+        if (comma > 1 && int.TryParse(path[(comma + 1)..], out _)) path = path[..comma].Trim('"');
+        path = path.Replace('/', '\\');
+        var known = path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        try { return known && Path.IsPathFullyQualified(path) && File.Exists(path) ? path : null; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+    }
+
+    /// <summary>The program an uninstall command runs (<c>"C:\App\unins000.exe" /S</c>), or null when it names none or only a program that runs others (<c>msiexec</c>, <c>cmd</c>).</summary>
+    internal static string? UninstallExecutable(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+        var text = command.Trim();
+        string path;
+        if (text[0] == '"')
+        {
+            var end = text.IndexOf('"', 1);
+            if (end < 2) return null;
+            path = text[1..end];
+        }
+        else
+        {
+            var match = UnquotedExecutable().Match(text);
+            if (!match.Success) return null;
+            path = match.Groups[1].Value;
+        }
+        path = path.Trim().Replace('/', '\\');
+        try
+        {
+            if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !Path.IsPathFullyQualified(path) || GenericRunners.Contains(Path.GetFileName(path))) return null;
+            return File.Exists(path) ? path : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+    }
+
+    [GeneratedRegex(@"^(.+?\.exe)(?:\s|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex UnquotedExecutable();
+
+    /// <summary>
+    /// Where the program is installed: the registered folder with its slashes made Windows ones (<c>C:/Riot Games/Riot Client</c>), or, when the entry names none, the folder of the file its icon
+    /// points at, or of the program its uninstall command runs. A folder that is never an app's own (Windows' folders, an installer's cache, a temporary folder, <c>Program Files</c> itself) is skipped.
+    /// </summary>
+    internal static string? LocationOf(string? registered, string? icon, string? windowsFolder = null, string? quietUninstall = null, string? uninstall = null, string? tempFolder = null)
+    {
+        bool Excluded(string folder) => IsExcludedInstallFolder(folder, windowsFolder, tempFolder: tempFolder);
+        if (NormalizeFolder(registered) is { } fixedUp && !Excluded(fixedUp)) return fixedUp;
+        if (IconFile(icon) is { } file && Path.GetDirectoryName(file) is { Length: > 0 } iconFolder && !Excluded(iconFolder)) return iconFolder;
+        foreach (var command in new[] { quietUninstall, uninstall })
+            if (UninstallExecutable(command) is { } program && Path.GetDirectoryName(program) is { Length: > 0 } folder && !Excluded(folder)) return folder;
+        return null;
     }
 
     /// <summary>

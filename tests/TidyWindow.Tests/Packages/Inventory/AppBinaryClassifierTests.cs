@@ -149,7 +149,7 @@ public sealed class AppBinaryClassifierTests : IDisposable
     {
         Assert.Equal(@"C:\Riot Games\Riot Client", WindowsInstalledApps.LocationOf("C:/Riot Games/Riot Client", null));
         var exe = Touch("LucidFrame", "LucidFrame.exe");
-        Assert.Equal(Path.Combine(folder, "LucidFrame"), WindowsInstalledApps.LocationOf(null, exe + ",0", windowsFolder: @"C:\Windows"));
+        Assert.Equal(Path.Combine(folder, "LucidFrame"), WindowsInstalledApps.LocationOf(null, exe + ",0", windowsFolder: @"C:\Windows", tempFolder: Path.Combine(folder, "not-here")));
         // An icon inside Windows' own folders is a shared resource, not where the app lives; no icon, nothing.
         var shell = Touch("Windows", "System32", "shell32.exe");
         Assert.Null(WindowsInstalledApps.LocationOf(null, shell, windowsFolder: Path.Combine(folder, "Windows")));

@@ -277,6 +277,86 @@ public sealed class LocalInventoryTests : IDisposable
     }
 
     [Fact]
+    public void ScoopAppsKnowTheirFolderAndTheirHomepageFromTheirManifest()
+    {
+        var root = Path.Combine(folder, "scoop-details");
+        void App(string name, string manifest)
+        {
+            var current = Path.Combine(root, "apps", name, "current");
+            Directory.CreateDirectory(current);
+            File.WriteAllText(Path.Combine(current, "manifest.json"), manifest);
+        }
+        App("ripgrep", """{"version":"14.1.0","homepage":"https://github.com/BurntSushi/ripgrep"}""");
+        App("odd", """{"version":"1.0","homepage":"file:///C:/Windows/System32/calc.exe"}""");
+        App("bare", """{"version":"2.0"}""");
+
+        var apps = ScoopDisk.ReadInstalled(root)!.ToDictionary(x => x.Id);
+
+        Assert.Equal(Path.Combine(root, "apps", "ripgrep", "current"), apps["ripgrep"].InstallLocation);
+        Assert.Equal("https://github.com/BurntSushi/ripgrep", apps["ripgrep"].UpdateUrl);
+        // Only a web address is kept; an app with none still has its folder.
+        Assert.Null(apps["odd"].UpdateUrl);
+        Assert.Null(apps["bare"].UpdateUrl);
+        Assert.Equal(Path.Combine(root, "apps", "bare", "current"), apps["bare"].InstallLocation);
+
+        // What `scoop list` printed gets the same two facts from disk.
+        var listed = ScoopDisk.WithDetails(root, null, [new(ManagerKind.Scoop, "ripgrep", "ripgrep", "14.1.0"), new(ManagerKind.Scoop, "gone", "gone", "1.0")]);
+        Assert.Equal("https://github.com/BurntSushi/ripgrep", listed[0].UpdateUrl);
+        Assert.Equal(Path.Combine(root, "apps", "ripgrep", "current"), listed[0].InstallLocation);
+        Assert.Null(listed[1].InstallLocation);
+    }
+
+    [Fact]
+    public void ChocolateyPackagesKnowTheirWebsitePublisherAndProgramFolder()
+    {
+        var root = Path.Combine(folder, "choco-details");
+        void Package(string id, string metadata, params string[] files)
+        {
+            var directory = Path.Combine(root, "lib", id);
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, id + ".nuspec"), $"<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd\"><metadata><id>{id}</id><version>1.0</version>{metadata}<dependencies><dependency id=\"other\" version=\"1.0\" /></dependencies></metadata></package>");
+            foreach (var file in files) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(directory, file))!); File.WriteAllText(Path.Combine(directory, file), "x"); }
+        }
+        Package("tool", "<authors>Acme</authors><owners>Owner</owners><projectUrl>https://acme.example/tool</projectUrl><docsUrl>https://acme.example/docs</docsUrl>", @"tools\tool.exe");
+        Package("docs", "<owners>Owner</owners><projectUrl>ftp://acme.example</projectUrl><docsUrl>https://acme.example/docs</docsUrl>", @"docs.exe");
+        Package("libonly", "<projectUrl>javascript:alert(1)</projectUrl>", "libonly.1.0.nupkg");
+
+        var apps = ChocolateyDisk.ReadInstalled(root)!.ToDictionary(x => x.Id);
+
+        Assert.Equal(("https://acme.example/tool", "Acme", Path.Combine(root, "lib", "tool", "tools")), (apps["tool"].UpdateUrl, apps["tool"].Publisher, apps["tool"].InstallLocation));
+        // The docs address stands in for a missing or non-web project address, the owners for missing authors, and the package folder holds a program directly.
+        Assert.Equal(("https://acme.example/docs", "Owner", Path.Combine(root, "lib", "docs")), (apps["docs"].UpdateUrl, apps["docs"].Publisher, apps["docs"].InstallLocation));
+        // A package that only holds its .nupkg has no folder worth opening, and a web address that is not one is dropped.
+        Assert.Null(apps["libonly"].UpdateUrl);
+        Assert.Null(apps["libonly"].Publisher);
+        Assert.Null(apps["libonly"].InstallLocation);
+    }
+
+    [Fact]
+    public void APackageInWingetsOwnFolderHasThatFolderWhenNothingElseNamedOne()
+    {
+        var packages = Path.Combine(folder, "winget-packages");
+        Directory.CreateDirectory(Path.Combine(packages, "Starship.Starship_Microsoft.Winget.Source_8wekyb3d8bbwe"));
+        Directory.CreateDirectory(Path.Combine(packages, "Other.Tool_Microsoft.Winget.Source_8wekyb3d8bbwe"));
+        var apps = new[]
+        {
+            Winget("Starship.Starship", "Starship", "1.0"),
+            Winget("Other.Tool", "Tool", "1.0") with { InstallLocation = @"C:\Tools\Other" },
+            Winget("Not.Installed", "Nope", "1.0"),
+            Winget(@"ARP\Machine\X64\Starship", "Starship ARP", "1.0"),
+            Winget("Starship.*", "Wild", "1.0")
+        };
+
+        var result = InstallationOutput.WithWingetPackageFolders(apps, [packages]);
+
+        Assert.Equal(Path.Combine(packages, "Starship.Starship_Microsoft.Winget.Source_8wekyb3d8bbwe"), result[0].InstallLocation);
+        Assert.Equal(@"C:\Tools\Other", result[1].InstallLocation);
+        Assert.All(result.Skip(2), x => Assert.Null(x.InstallLocation));
+        // No Packages folder at all leaves the list as it was.
+        Assert.Same(apps, InstallationOutput.WithWingetPackageFolders(apps, [Path.Combine(folder, "nowhere")]));
+    }
+
+    [Fact]
     public async Task ChocolateyIsListedFromDiskWhileOutdatedStillAsksChocolatey()
     {
         var root = ChocolateyRoot();

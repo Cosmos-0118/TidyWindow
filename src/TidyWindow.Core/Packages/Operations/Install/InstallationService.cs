@@ -79,7 +79,7 @@ public sealed record PackageActionResult(ActionOutcome Outcome, string Message, 
 /// <summary>Manages exact installed identities. Shares the install/setup operation gate.</summary>
 /// <param name="store">Asked about newer Microsoft Store versions after WinGet has answered. Without it only the package managers' own answers are shown.</param>
 public sealed class InstallationService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, SkippedUpdates? skipped = null, UninstallRecovery? recovery = null, StoreUpdateCheck? store = null, UpdateRecovery? updateRecovery = null,
-    LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null)
+    LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null, WingetWebsiteLookup? websites = null)
 {
     private readonly SkippedUpdates skipped = skipped ?? new();
     private readonly UnknownVersionTracker applied = applied ?? new();
@@ -153,7 +153,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 else wingetRows = inventory.Apps.Select(x => new ManagedPackage(kind, x.Id!, x.Name, x.Version, Source: x.Source, Copies: x.Copies,
                     VersionUnknown: x.Version.Length == 0 || x.Version.Equals("Unknown", StringComparison.OrdinalIgnoreCase))).ToArray();
             }
-            var merged = InstallationOutput.WithoutPlatformComponents(InstallationOutput.MergeWindowsApps(wingetRows, localApps.Apps));
+            var mergedApps = InstallationOutput.MergeWindowsApps(wingetRows, localApps.Apps);
+            var merged = InstallationOutput.WithoutPlatformComponents(UseDiskReaders ? InstallationOutput.WithWingetPackageFolders(mergedApps) : mergedApps);
             // WinGet failing does not empty the page: what Windows itself reports is still shown, and the failure is told as a problem with updates.
             // A PC without WinGet is not an error here: Windows' own list is the whole answer, empty or not, so what was uninstalled can be seen to be gone.
             if (wingetError is not null) return merged.Count == 0 && ready ? new(kind, [], wingetError) : new(kind, merged, UpdateError: wingetError);
@@ -170,10 +171,12 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         if (kind == ManagerKind.Scoop)
         {
             if (UseDiskReaders && ScoopRoot(manager.Executable) is { } root && ScoopDisk.ReadInstalled(root, ScoopGlobal) is { } fast) return (fast, null);
+            var fallbackRoot = UseDiskReaders ? ScoopRoot(manager.Executable) : null;
             var list = await runner.RunAsync(ScoopJson(manager, "list", "Name,Version,Source,Info"), token).ConfigureAwait(false);
             if (list.ExitCode == 1 && list.Output.Contains("There aren't any apps installed", StringComparison.OrdinalIgnoreCase)) return ([], null);
             if (list.ExitCode != 0) return ([], Failure(list));
-            return (InstallationOutput.ParseScoop(list.Output, updates: false), null);
+            var parsed = InstallationOutput.ParseScoop(list.Output, updates: false);
+            return (fallbackRoot is null ? parsed : ScoopDisk.WithDetails(fallbackRoot, ScoopGlobal, parsed), null);
         }
         if (kind == ManagerKind.Chocolatey && UseDiskReaders && ChocolateyRoot(manager.Executable) is { } chocolatey && ChocolateyDisk.ReadInstalled(chocolatey) is { } onDisk)
             return (InstallationOutput.WithoutPlatformComponents(onDisk), null);
@@ -195,6 +198,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             var vendorAsk = kind == ManagerKind.Winget && vendor is not null ? vendor.NewerAsync(installed, updateCts.Token, reportCurrent: true) : null;
             // WinGet lists no update for a Store app that updates itself, and its catalog lags a vendor's release. The Store's own catalog does not.
             var storeAsk = kind == ManagerKind.Winget && store is not null ? store.NewerAsync(installed, updateCts.Token) : null;
+            // A WinGet package whose Windows entry names no website has one in its manifest: asked in the same breath, for the page's website link, and never needed for an update.
+            var websiteAsk = kind == ManagerKind.Winget && websites is not null ? websites.FindAsync(installed, updateCts.Token) : null;
             IReadOnlyList<ManagedPackage> updates;
             if (kind == ManagerKind.Scoop && UseDiskReaders && ScoopRoot(manager.Executable) is { } scoopRoot)
                 updates = ScoopDisk.WithUpdates(scoopRoot, ScoopGlobal, installed).Where(x => x.AvailableVersion is not null).ToArray();
@@ -236,6 +241,11 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
                 if (newer.Count > 0) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
                     ? app with { StoreVersion = info.Version, StoreProductId = skipped.IsSkipped(app, info.Version) ? null : info.ProductId } : app).ToArray();
+            }
+            if (websiteAsk is not null)
+            {
+                var sites = await websiteAsk.ConfigureAwait(false);
+                if (sites.Count > 0) reconciled = reconciled.Select(app => app.UpdateUrl is null && sites.TryGetValue(app.Key, out var site) ? app with { UpdateUrl = site } : app).ToArray();
             }
             return new(kind, reconciled);
         }
@@ -683,6 +693,35 @@ public static partial class InstallationOutput
             byId[app.Id] = result.Count - 1;
         }
         return result;
+    }
+
+    /// <summary>
+    /// A package WinGet installed into its own <c>Packages</c> folder (a portable app, or one with no registered install folder) is in <c>Packages\&lt;Id&gt;_&lt;source&gt;</c>:
+    /// that folder is the app's when nothing else named one. Only the id's own folder is looked at, never a path built from anything else.
+    /// </summary>
+    /// <param name="roots">The <c>Packages</c> folders to look in. Defaults to the current user's and the machine's.</param>
+    public static IReadOnlyList<ManagedPackage> WithWingetPackageFolders(IReadOnlyList<ManagedPackage> apps, IEnumerable<string>? roots = null)
+    {
+        roots ??= [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinGet", "Packages")];
+        var existing = roots.Where(x => Path.IsPathFullyQualified(x) && Directory.Exists(x)).ToArray();
+        if (existing.Length == 0) return apps;
+        return apps.Select(app => app.Manager == ManagerKind.Winget && app.Origin == AppOrigin.Package && app.InstallLocation is null && PackageOutputParser.IsSafeId(app.Id)
+            && app.Id.IndexOfAny(['*', '?', '\\', '/', ':']) < 0 ? app with { InstallLocation = WingetPackageFolder(existing, app.Id) } : app).ToArray();
+    }
+
+    private static string? WingetPackageFolder(IEnumerable<string> roots, string id)
+    {
+        foreach (var root in roots)
+        {
+            try
+            {
+                var folder = Directory.EnumerateDirectories(root, id + "_*", SearchOption.TopDirectoryOnly).OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
+                if (folder is not null) return folder;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { /* Not readable: no folder from this root. */ }
+        }
+        return null;
     }
 
     private static ManagedPackage Inherit(ManagedPackage winget, ManagedPackage local, bool carryUpdate)
