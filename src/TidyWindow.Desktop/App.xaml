@@ -621,6 +621,30 @@
      </Setter.Value>
     </Setter>
    </Style>
+   <!-- A sortable column title: a quiet pill that fits the label and fades in and out, instead of the stock button flash. Padding is paid back by the caller's negative margin so the text stays on the column's edge. -->
+   <Style x:Key="ColumnHeaderButton" TargetType="Button">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Height" Value="26" />
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Frame" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
+        <ContentPresenter x:Name="ContentPresenter" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" /></Storyboard></VisualState>
+          <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.05" /></Storyboard><VisualState.Setters><Setter Target="ContentPresenter.Opacity" Value="0.7" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ContentPresenter.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
   </ResourceDictionary>
  </Application.Resources>
 </Application>
