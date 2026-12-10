@@ -35,7 +35,9 @@ public static class SystemCleanHost
 
         // Permission has been given and the helper is running; the app can stop saying it is waiting.
         await Send(new HostMessage("ready")).ConfigureAwait(false);
-        using var cancel = new CancellationTokenSource();
+        // The app ending (even by a crash, which leaves the pipe open if something else holds it) and Windows closing this program count as a stop too.
+        using var lifetime = new HelperLifetime(pipe);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         // The app asks to stop by writing a line; the helper finishes the file it is on and returns what it has done so far. A pipe that closes
         // or breaks means the app is gone, and that counts as a stop too: nothing keeps deleting with administrator rights once nobody is watching.
         _ = Task.Run(async () =>

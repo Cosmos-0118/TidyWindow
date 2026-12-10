@@ -88,7 +88,14 @@ jobs:
         run: Compress-Archive -Path artifacts/publish/* -DestinationPath "artifacts/TidyWindow-$env:VERSION-win-x64.zip"
       - name: Install Inno Setup
         # Pinned so the compiler that makes Setup.exe changes only on purpose. Bump it together with the note in installer/TidyWindow.iss.
-        run: choco install innosetup --version=6.7.1 --no-progress -y
+        # Chocolatey has no Inno Setup 7 yet, so the official 7.1.1 installer is downloaded from the GitHub release and its SHA-256 checked.
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'The Inno Setup installer does not match the pinned SHA-256.' }
+          $install = Start-Process -FilePath $file -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The Inno Setup installer exited with code $($install.ExitCode)." }
       - name: Build installer
         shell: pwsh
         run: ./installer/build.ps1 -Version $env:VERSION -PublishDir artifacts/publish

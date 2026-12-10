@@ -20,6 +20,12 @@ catch (Exception ex)
 var utf8 = new UTF8Encoding(false);
 if (args.Contains("--serve"))
 {
+    // The app names itself, and this helper leaves the moment that process ends, however it ends. Closing its end of the input is not enough: a program started beside this
+    // one can inherit the input and hold it open, and a helper that stays alive keeps Everything64.dll and its own program file locked, which stops an update from replacing them.
+    var parentAt = Array.IndexOf(args, "--parent-pid");
+    using var parentWatch = parentAt >= 0 && parentAt + 1 < args.Length && int.TryParse(args[parentAt + 1], out var parentId) ? HelperPipe.WatchProcessExit(parentId, static () => Environment.Exit(0)) : null;
+    // Windows (and the installer's Restart Manager) closing the console, signing out or shutting down: leave at once instead of being ended mid-query.
+    HelperPipe.InstallConsoleExitHandler(static () => Environment.Exit(0));
     using var input = new StreamReader(Console.OpenStandardInput(), utf8);
     using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true };
     // Ends when the app closes its end of the pipe, so the helper never outlives TidyWindow.

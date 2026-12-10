@@ -69,10 +69,17 @@ public sealed class PowerCfgProcess : IPowerCfg
         foreach (var argument in args) start.ArgumentList.Add(argument);
         try
         {
+            // Held until powercfg has ended, so closing the app waits for one that was just stopped.
+            using var lease = ChildProcesses.Begin();
             using var process = Process.Start(start) ?? throw new InvalidOperationException("powercfg could not be started.");
+            ProcessJob.TryAttach(process);
             var error = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEndAsync();
-            if (!process.WaitForExit(15_000)) { try { process.Kill(); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { } throw new TimeoutException("powercfg did not answer."); }
+            if (!process.WaitForExit(15_000))
+            {
+                try { process.Kill(entireProcessTree: true); process.WaitForExit(2000); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
+                throw new TimeoutException("powercfg did not answer.");
+            }
             var text = output.GetAwaiter().GetResult();
             if (process.ExitCode != 0) throw new InvalidOperationException((error.GetAwaiter().GetResult() + text).Trim() is { Length: > 0 } why ? why : $"powercfg failed with exit code {process.ExitCode}.");
             return text;

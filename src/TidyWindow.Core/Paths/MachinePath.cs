@@ -33,6 +33,7 @@ public static class MachinePathHost
         if (pipe is null) return 65;
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
 
         async Task Reply(PathReply reply)
         {
@@ -43,8 +44,10 @@ public static class MachinePathHost
         while (true)
         {
             string? line;
-            using (var timeout = new CancellationTokenSource(idle ?? TimeSpan.FromMinutes(10)))
+            // Ends the wait at once when the app is gone or Windows is closing this program, not only when the pipe closes.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
+                timeout.CancelAfter(idle ?? TimeSpan.FromMinutes(10));
                 try { line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException) { return 0; }
             }
@@ -181,86 +184,48 @@ public static class MachinePathGuard
 }
 
 /// <summary>The app side: starts the elevated helper once, then sends it each edit over a private pipe until editing is locked again.</summary>
-public sealed class MachinePathSession(Func<string, Task> launch) : IDisposable
+/// <param name="replyTimeout">How long one edit may take in the helper. Writing a registry value is immediate, so a helper that is quiet for the default two minutes is stuck and is let go.</param>
+/// <param name="helloTimeout">How long a helper that has connected may take to answer the greeting.</param>
+public sealed class MachinePathSession(Func<string, Task> launch, TimeSpan? replyTimeout = null, TimeSpan? helloTimeout = null) : IDisposable
 {
+    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromMinutes(2);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-    private readonly object gate = new();
-    private NamedPipeServerStream? pipe;
-    private PipeLineReader? reader;
-    private StreamWriter? writer;
+    private static readonly HelperWording Words = new(
+        NotRunning: "Editing the Windows-wide PATH is locked.",
+        Stopped: "The administrator helper stopped. Unlock editing again to continue.",
+        TimedOut: "The administrator helper did not answer in time, so it was closed. Unlock editing again to continue.");
+    private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
+    // The pipe, and the rule that closing never waits behind an edit that is still in flight, live in the channel.
+    private readonly HelperChannel channel = new(JsonSerializer.Serialize(new PathRequest("bye"), Json), helloTimeout);
 
-    public bool IsOpen => pipe is { IsConnected: true };
+    public bool IsOpen => channel.IsOpen;
 
     /// <summary>Starts the helper through the Windows permission prompt.</summary>
     public static MachinePathSession Elevated(string helperPath) => new(name => HelperPipe.LaunchElevated(helperPath, MachinePathHost.Command, name));
 
     /// <summary>Asks for permission and connects. Throws <see cref="OperationCanceledException"/> if the person says no.</summary>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsOpen) return;
-        Close();
-        var name = HelperPipe.NewName("path");
-        var server = HelperPipe.CreateServer(name);
-        try
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        channel.OpenAsync("path", launch, JsonSerializer.Serialize(new PathRequest("hello"), Json), line =>
         {
-            // Starting an elevated process waits for the permission prompt, so it never runs on the caller's thread and has no timer of its own.
-            var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
-            {
-                await launched.ConfigureAwait(false);
-                throw new IOException("The administrator helper stopped before it could connect.");
-            }
-            await connecting.ConfigureAwait(false);
-            var input = new PipeLineReader(server);
-            var output = new StreamWriter(server) { AutoFlush = true };
-            await output.WriteLineAsync(JsonSerializer.Serialize(new PathRequest("hello"), Json)).ConfigureAwait(false);
-            var reply = JsonSerializer.Deserialize<PathReply>(await input.ReadLineAsync().ConfigureAwait(false) ?? "", Json);
-            if (reply is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
-            lock (gate) { pipe = server; reader = input; writer = output; }
-        }
-        catch
-        {
-            server.Dispose();
-            throw;
-        }
-    }
+            if (JsonSerializer.Deserialize<PathReply>(line, Json) is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
+        }, cancellationToken);
 
     /// <summary>Replaces the Windows-wide PATH if it still equals <paramref name="expected"/>.</summary>
     public void Write(string? expected, string value)
     {
-        lock (gate)
-        {
-            if (!IsOpen || reader is null || writer is null) throw new InvalidOperationException("Editing the Windows-wide PATH is locked.");
-            PathReply? reply;
-            try
-            {
-                writer.WriteLine(JsonSerializer.Serialize(new PathRequest("write", expected ?? "", value), Json));
-                reply = JsonSerializer.Deserialize<PathReply>(reader.ReadLine() ?? "", Json);
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
-            {
-                CloseCore();
-                throw new IOException("The administrator helper stopped. Unlock editing again to continue.");
-            }
-            if (reply is null) { CloseCore(); throw new IOException("The administrator helper stopped. Unlock editing again to continue."); }
-            if (reply.Stale) throw new IOException(PathDoctor.Stale);
-            if (!reply.Ok) throw new IOException(reply.Error ?? "The Windows-wide PATH could not be saved.");
-        }
+        var reply = channel.Exchange(JsonSerializer.Serialize(new PathRequest("write", expected ?? "", value), Json), line => JsonSerializer.Deserialize<PathReply>(line, Json), timeout, Words);
+        if (reply.Stale) throw new IOException(PathDoctor.Stale);
+        if (!reply.Ok) throw new IOException(reply.Error ?? "The Windows-wide PATH could not be saved.");
     }
 
-    public void Close() { lock (gate) CloseCore(); }
+    /// <summary>Ends the session without waiting for the helper. An edit still in flight fails with "the helper stopped".</summary>
+    public void Close() => channel.Close();
 
-    private void CloseCore()
-    {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new PathRequest("bye"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-        try { pipe?.Dispose(); } catch (IOException) { }
-        pipe = null; reader = null; writer = null;
-    }
+    /// <summary>Closes the session unless a edit is in flight, which is left alone. True when it was closed. For letting go of a helper that is merely being kept open.</summary>
+    public bool CloseIfIdle() => channel.CloseIfIdle();
 
     public void Dispose() => Close();
 }
-
 /// <summary>Reads PATH the ordinary way and sends writes of the Windows-wide list through the elevated helper.</summary>
 public sealed class ElevatedPathStore(IPathStore inner, MachinePathSession session) : IPathStore
 {

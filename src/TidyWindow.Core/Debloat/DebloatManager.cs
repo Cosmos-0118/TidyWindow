@@ -186,6 +186,7 @@ public static class DebloatHost
         var owner = OperatingSystem.IsWindows() ? PipeOwner(pipe) : null;
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
 
         async Task Reply(DebloatOutcome reply)
         {
@@ -197,8 +198,10 @@ public static class DebloatHost
         while (true)
         {
             string? line;
-            using (var timeout = new CancellationTokenSource(idle ?? TimeSpan.FromMinutes(5)))
+            // Ends the wait at once when the app is gone or Windows is closing this program, not only when the pipe closes.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
+                timeout.CancelAfter(idle ?? TimeSpan.FromMinutes(5));
                 try { line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException) { return 0; }
             }
@@ -215,7 +218,9 @@ public static class DebloatHost
                 case "run" when admin && message.Request is { } request:
                     if (owner is not null) request = request with { UserSid = owner };
                     DebloatOutcome outcome;
-                    try { outcome = changer.Change(request); }
+                    try { using (DebloatProcess.StopWith(lifetime.Token)) outcome = changer.Change(request); }
+                    // The app is gone or Windows is closing this program: whatever program the removal was running has been ended, and there is nobody left to tell.
+                    catch (OperationCanceledException) when (lifetime.Token.IsCancellationRequested) { return 0; }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException or Win32Exception or JsonException or ArgumentException)
                     {
                         outcome = new(false, ex.Message);
@@ -240,18 +245,18 @@ public static class DebloatHost
 }
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each request over a private pipe.</summary>
-public sealed class DebloatSession(Func<string, Task> launch) : IDebloatChanger, IDisposable
+/// <param name="replyTimeout">How long one removal may take in the helper. The slowest steps (an uninstaller, a feature change) are allowed five minutes each and one request may run several, so a helper that is quiet for the default quarter of an hour is stuck and is let go.</param>
+/// <param name="helloTimeout">How long a helper that has connected may take to answer the greeting. It answers at once; one that stays silent has gone wrong.</param>
+public sealed class DebloatSession(Func<string, Task> launch, TimeSpan? replyTimeout = null, TimeSpan? helloTimeout = null) : IDebloatChanger, IDisposable
 {
+    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromMinutes(15);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-    /// <summary>How long a helper that has connected may take to answer the first message. It answers at once; one that stays silent has gone wrong.</summary>
-    private static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(30);
     private static readonly string? CurrentSid = OperatingSystem.IsWindows() ? ReadCurrentSid() : null;
-    private readonly object gate = new();
-    private NamedPipeServerStream? pipe;
-    private PipeLineReader? reader;
-    private StreamWriter? writer;
+    private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
+    // The pipe, and the rule that closing never waits behind a request that is still in flight, live in the channel.
+    private readonly HelperChannel channel = new(JsonSerializer.Serialize(new DebloatMessage("bye"), Json), helloTimeout);
 
-    public bool IsOpen => pipe is { IsConnected: true };
+    public bool IsOpen => channel.IsOpen;
 
     public static DebloatSession Elevated(string helperPath) => new(name => HelperPipe.LaunchElevated(helperPath, DebloatHost.Command, name));
 
@@ -265,78 +270,24 @@ public sealed class DebloatSession(Func<string, Task> launch) : IDebloatChanger,
     /// <summary>Asks for permission and connects. Throws <see cref="OperationCanceledException"/> if the person says no.</summary>
     /// <exception cref="IOException">The helper could not be started, or connected and then stopped or stayed silent.</exception>
     /// <exception cref="UnauthorizedAccessException">The helper is running without administrator rights.</exception>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsOpen) return;
-        Close();
-        var name = HelperPipe.NewName("debloat");
-        var server = HelperPipe.CreateServer(name);
-        try
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        channel.OpenAsync("debloat", launch, JsonSerializer.Serialize(new DebloatMessage("hello"), Json), line =>
         {
-            var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
-            {
-                await launched.ConfigureAwait(false);
-                throw new IOException("The administrator helper stopped before it could connect.");
-            }
-            await connecting.ConfigureAwait(false);
-            var input = new PipeLineReader(server);
-            var output = new StreamWriter(server) { AutoFlush = true };
-            await output.WriteLineAsync(JsonSerializer.Serialize(new DebloatMessage("hello"), Json)).ConfigureAwait(false);
-            string? line;
-            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
-            {
-                limit.CancelAfter(HelloTimeout);
-                try { line = await input.ReadLineAsync(limit.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new IOException("The administrator helper did not answer."); }
-            }
-            DebloatOutcome? reply;
-            try { reply = line is null ? null : JsonSerializer.Deserialize<DebloatOutcome>(line, Json); }
-            catch (JsonException) { reply = null; }
-            // An empty or unreadable answer means the helper stopped, not that permission was refused.
-            if (reply is null) throw new IOException("The administrator helper stopped before it answered.");
-            if (!reply.Ok) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
-            lock (gate) { pipe = server; reader = input; writer = output; }
-        }
-        catch
-        {
-            server.Dispose();
-            throw;
-        }
-    }
+            if (JsonSerializer.Deserialize<DebloatOutcome>(line, Json) is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
+        }, cancellationToken);
 
     public DebloatOutcome Change(DebloatRequest request)
     {
         // The helper may be running as another administrator; the request says which account asked, so per-account checks look at the right profile.
         if (request.UserSid is null && CurrentSid is not null) request = request with { UserSid = CurrentSid };
-        lock (gate)
-        {
-            if (!IsOpen || reader is null || writer is null) throw new InvalidOperationException("The administrator helper is not running.");
-            DebloatOutcome? reply;
-            try
-            {
-                writer.WriteLine(JsonSerializer.Serialize(new DebloatMessage("run", request), Json));
-                reply = JsonSerializer.Deserialize<DebloatOutcome>(reader.ReadLine() ?? "", Json);
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
-            {
-                CloseCore();
-                throw new IOException("The administrator helper stopped. Try again.");
-            }
-            if (reply is null) { CloseCore(); throw new IOException("The administrator helper stopped. Try again."); }
-            return reply;
-        }
+        return channel.Exchange(JsonSerializer.Serialize(new DebloatMessage("run", request), Json), line => JsonSerializer.Deserialize<DebloatOutcome>(line, Json), timeout, new());
     }
 
-    public void Close() { lock (gate) CloseCore(); }
+    /// <summary>Ends the session without waiting for the helper. A request still in flight fails with "the helper stopped".</summary>
+    public void Close() => channel.Close();
 
-    private void CloseCore()
-    {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new DebloatMessage("bye"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-        try { pipe?.Dispose(); } catch (IOException) { }
-        pipe = null; reader = null; writer = null;
-    }
+    /// <summary>Closes the session unless a request is in flight, which is left alone. True when it was closed. For letting go of a helper that is merely being kept open.</summary>
+    public bool CloseIfIdle() => channel.CloseIfIdle();
 
     public void Dispose() => Close();
 }

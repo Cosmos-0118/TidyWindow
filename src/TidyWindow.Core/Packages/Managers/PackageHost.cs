@@ -245,6 +245,8 @@ public static class PackageHost
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
         var gate = new object();
+        // The app ending (even by a crash, which leaves the pipe open if something else holds it) and Windows closing this program stop whatever is running.
+        using var lifetime = new HelperLifetime(pipe);
 
         void Send(FixEvent value)
         {
@@ -256,13 +258,13 @@ public static class PackageHost
         Task<string?>? pending = null;
         while (true)
         {
-            var read = pending ?? reader.ReadLineAsync();
+            var read = pending ?? reader.ReadLineAsync(lifetime.Token);
             pending = null;
             var first = await Task.WhenAny(read, Task.Delay(idle ?? TimeSpan.FromMinutes(5))).ConfigureAwait(false);
             if (first != read) return 0;
             string? line;
             try { line = await read.ConfigureAwait(false); }
-            catch (IOException) { return 0; }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException) { return 0; }
             if (line is null) return 0;
             PackageMessage? message;
             try { message = JsonSerializer.Deserialize<PackageMessage>(line, Json); }
@@ -283,7 +285,7 @@ public static class PackageHost
                     // While it runs, anything arriving on the pipe (a cancel, or the app closing) stops it, and the whole tree it started goes with it.
                     using (var cancel = new CancellationTokenSource())
                     {
-                        pending = reader.ReadLineAsync();
+                        pending = reader.ReadLineAsync(lifetime.Token);
                         _ = pending.ContinueWith(_ => { try { cancel.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
                         try
                         {
@@ -322,6 +324,8 @@ public static class PackageHost
 public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTimeout = null) : IDisposable
 {
     private readonly TimeSpan replyTimeout = replyTimeout ?? TimeSpan.FromSeconds(15);
+    /// <summary>The longest a helper that has connected may take to read one line, which it does at once; a helper that does not has stopped reading.</summary>
+    private static readonly TimeSpan WriteLimit = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim one = new(1, 1);
     private readonly object gate = new();
     private NamedPipeServerStream? pipe;
@@ -408,8 +412,8 @@ public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTim
             }
             try
             {
-                lock (gate) output.WriteLine(JsonSerializer.Serialize(message, PackageHost.Json));
-                using var register = cancellationToken.Register(() => { try { lock (gate) output.WriteLine(JsonSerializer.Serialize(new PackageMessage("cancel"), PackageHost.Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } });
+                lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(message, PackageHost.Json), WriteLimit);
+                using var register = cancellationToken.Register(() => { try { lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new PackageMessage("cancel"), PackageHost.Json), WriteLimit); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } });
                 while (true)
                 {
                     var line = await input.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) ?? throw new IOException("The administrator helper stopped. Try again.");
@@ -437,14 +441,27 @@ public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTim
 
     public void Close() { lock (gate) CloseCore(); }
 
+    /// <summary>Says goodbye, but never waits long for it: a helper that has stopped reading must not hold up whoever is closing (often the interface thread).</summary>
     private void CloseCore()
     {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new PackageMessage("bye"), PackageHost.Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        HelperChannel.SayBye(writer, JsonSerializer.Serialize(new PackageMessage("bye"), PackageHost.Json));
         try { pipe?.Dispose(); } catch (IOException) { }
         pipe = null; reader = null; writer = null;
     }
 
-    public void Dispose() { Close(); one.Dispose(); }
+    /// <summary>
+    /// Closes the helper when no operation is using it, so it is not left open needlessly (before an update starts, say). False when an operation is running, which is left alone.
+    /// </summary>
+    public bool CloseIfIdle()
+    {
+        if (!one.Wait(0)) return false;
+        try { Close(); return true; }
+        finally { one.Release(); }
+    }
+
+    // "one" is deliberately never disposed: an operation that is still finishing when the window closes must be able to release it, and it holds no handle of its own
+    // (nothing asks for its wait handle), so there is nothing to give back.
+    public void Dispose() => Close();
 }
 
 /// <summary>

@@ -114,11 +114,18 @@ public sealed partial class WingetFetcher : IInstallerFetcher
         {
             var start = new ProcessStartInfo("winget.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            // Held until WinGet has ended, so closing the app waits for one that was just stopped.
+            using var lease = ChildProcesses.Begin();
             using var process = Process.Start(start);
             if (process is null) return new(1, "WinGet could not be started.");
+            ProcessJob.TryAttach(process);
             var output = process.StandardOutput.ReadToEndAsync();
             using var stop = cancellationToken.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } });
-            if (!process.WaitForExit(timeout)) { try { process.Kill(true); } catch (InvalidOperationException) { } return new(1460, "WinGet did not finish in time."); }
+            if (!process.WaitForExit(timeout))
+            {
+                try { process.Kill(entireProcessTree: true); process.WaitForExit(2000); } catch (InvalidOperationException) { }
+                return new(1460, "WinGet did not finish in time.");
+            }
             return new(process.ExitCode, output.GetAwaiter().GetResult());
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { return new(1, "WinGet is not available: " + ex.Message); }

@@ -565,6 +565,8 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         {
             var start = new ProcessStartInfo(exePath) { UseShellExecute = shell, CreateNoWindow = !shell, WorkingDirectory = Path.GetDirectoryName(exePath) ?? "" };
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            // Counted, but never tied to this process's job: a setup program half way through its work must be let finish if the app goes.
+            using var lease = ChildProcesses.Begin();
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The setup program could not be started.");
             if (!process.WaitForExit(timeout)) { try { process.Kill(true); } catch (InvalidOperationException) { } return new(1460, "The setup program did not finish in time."); }
             return new(process.ExitCode, "");
@@ -622,6 +624,8 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var argument in new[] { flags, msiPath, ui, "/norestart", "/l*v", log }) start.ArgumentList.Add(argument);
         foreach (var prop in properties) start.ArgumentList.Add(prop);
+        // Counted, but never tied to this process's job: a repair that is ended half way is rolled back at best, so it is let finish if the app goes.
+        using var lease = ChildProcesses.Begin();
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Windows Installer could not be started.");
         // Windows Installer does the work in its service and unwinds it when its client goes; ending the client and everything it started is how a stop is asked for.
         using var stop = cancellationToken.Register(() => End(process));

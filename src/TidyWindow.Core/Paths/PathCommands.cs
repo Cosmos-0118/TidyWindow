@@ -124,7 +124,10 @@ public static class CommandProbe
         start.ArgumentList.Add(command is "java" or "javac" ? "-version" : "--version");
         try
         {
+            // Held until the program has ended, so closing the app waits for a probe it just stopped.
+            using var lease = ChildProcesses.Begin();
             using var process = StartQuietly(start) ?? throw new InvalidOperationException("The program could not be started.");
+            ProcessJob.TryAttach(process);
             process.StandardInput.Close();
             var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
             var errors = process.StandardError.ReadToEndAsync(cancellationToken);
@@ -133,7 +136,12 @@ public static class CommandProbe
             try { await process.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
             catch (OperationCanceledException)
             {
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                try
+                {
+                    if (!process.HasExited) process.Kill(entireProcessTree: true);
+                    process.WaitForExit(2000);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 if (cancellationToken.IsCancellationRequested) throw;
                 return new("", false);
             }

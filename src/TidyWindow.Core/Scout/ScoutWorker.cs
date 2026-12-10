@@ -71,16 +71,49 @@ public sealed class OneShotScoutWorker(ICommandRunner runner, string hostPath) :
 /// process start (about 150 ms). A helper that crashes or stalls is replaced on the next request, and a request that
 /// reached a crashing helper is retried once on a fresh one.
 /// </summary>
-public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = false, TimeSpan? statusLimit = null) : IScoutWorker
+/// <param name="processes">Counts the helper while it runs, so closing the app waits for it to be gone and release its files. The app-wide count unless a test supplies its own.</param>
+public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = false, TimeSpan? statusLimit = null, ChildProcessTracker? processes = null) : IScoutWorker
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private static readonly TimeSpan DefaultStatusLimit = TimeSpan.FromSeconds(3), SearchLimit = TimeSpan.FromSeconds(10), FuzzyLimit = TimeSpan.FromSeconds(20);
+    // Never disposed: a request that is still waiting its turn or finishing when the window closes must be able to release it. It holds no handle of its own unless
+    // its wait handle is asked for, which nothing does, so there is nothing to give back.
     private readonly SemaphoreSlim gate = new(1, 1);
+    // "session" and "disposed" change together: a helper that finishes starting after the worker was disposed must be ended, not kept.
+    private readonly object sessionGate = new();
+    private readonly ChildProcessTracker tracker = processes ?? ChildProcesses.Shared;
     private Session? session;
     private int nextId;
     private bool disposed;
 
     public bool SupportsFuzzy => true;
+
+    private bool IsDisposed { get { lock (sessionGate) return disposed; } }
+
+    /// <summary>The running helper, or a fresh one. A helper that was started while the worker was being disposed is ended on the spot.</summary>
+    /// <exception cref="ObjectDisposedException">The worker was disposed.</exception>
+    private async Task<Session> CurrentAsync(CancellationToken token)
+    {
+        Session? stale;
+        lock (sessionGate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (session is { Alive: true } alive) return alive;
+            stale = session; session = null;
+        }
+        stale?.Kill();
+        var started = await Task.Run(() => Session.Start(hostPath, Json, tracker), CancellationToken.None).ConfigureAwait(false);
+        bool lost;
+        lock (sessionGate)
+        {
+            lost = disposed;
+            // A helper that did not start has nothing to keep; the next request tries again.
+            if (!lost && started.StartError is null) session = started;
+        }
+        if (lost) { started.Kill(); throw new ObjectDisposedException(nameof(PersistentScoutWorker)); }
+        token.ThrowIfCancellationRequested();
+        return started;
+    }
 
     public async Task<ScoutReply> QueryAsync(ScoutRequest? request, bool fuzzy, CancellationToken token)
     {
@@ -92,9 +125,8 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 token.ThrowIfCancellationRequested();
-                ObjectDisposedException.ThrowIf(disposed, this);
-                var current = session is { Alive: true } ? session : session = await Task.Run(() => Session.Start(hostPath, Json), token).ConfigureAwait(false);
-                if (current.StartError is { } startError) { session = null; return new(false, [], Error: startError); }
+                var current = await CurrentAsync(token).ConfigureAwait(false);
+                if (current.StartError is { } startError) return new(false, [], Error: startError);
                 var id = ++nextId;
                 var answer = current.Expect(id);
                 try
@@ -126,20 +158,21 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             }
             return new(false, [], Error: failure);
         }
-        // The window can close while a search is waiting its turn or finishing; Dispose has then already disposed the gate under it.
-        finally { try { gate.Release(); } catch (ObjectDisposedException) { } }
+        // The window can close while a search is waiting its turn or finishing; the gate is never disposed, so this always has something to release.
+        finally { gate.Release(); }
     }
 
     public async Task TouchAsync(string fullPath, CancellationToken token)
     {
-        if (disposed || !File.Exists(hostPath)) return;
+        if (IsDisposed || !File.Exists(hostPath)) return;
         try
         {
             // A search in flight has the helper; opening a file never waits long for it, and never starts a helper of its own.
             if (!await gate.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false)) return;
             try
             {
-                if (session is not { Alive: true } current) return;
+                Session? running; lock (sessionGate) running = disposed ? null : session;
+                if (running is not { Alive: true } current) return;
                 var id = ++nextId;
                 var answer = current.Expect(id);
                 await current.SendAsync(new ScoutWorkerRequest(id, "touch", Path: fullPath)).ConfigureAwait(false);
@@ -147,18 +180,24 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 limit.CancelAfter(TimeSpan.FromSeconds(2));
                 await answer.WaitAsync(limit.Token).ConfigureAwait(false);
             }
-            finally { try { gate.Release(); } catch (ObjectDisposedException) { } }
+            finally { gate.Release(); }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException or ScoutWorkerExited) { }
     }
 
-    private void Drop(Session dead) { dead.Kill(); if (ReferenceEquals(session, dead)) session = null; }
+    private void Drop(Session dead)
+    {
+        lock (sessionGate) { if (ReferenceEquals(session, dead)) session = null; }
+        dead.Kill();
+    }
 
+    /// <summary>Ends the helper and waits, briefly, for it to be gone, so its files (the worker program and the Everything library) are no longer locked when this returns.</summary>
     public void Dispose()
     {
-        disposed = true;
-        session?.Kill(); session = null;
-        gate.Dispose();
+        Session? last;
+        lock (sessionGate) { disposed = true; last = session; session = null; }
+        // A helper that is still starting is ended by CurrentAsync as soon as it is up.
+        last?.Kill();
     }
 
     private sealed class ScoutWorkerExited(int exitCode, string detail) : Exception("The index worker exited.")
@@ -175,14 +214,18 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
         private readonly StringBuilder errors = new();
         private readonly JsonSerializerOptions json;
         private volatile bool answered, exited;
+        // Held from before the helper starts until it has really ended, so closing the app waits for it to let go of its files. Released once, by whichever of the
+        // reader (the helper ended by itself) and Kill (it was ended) sees it gone first.
+        private IDisposable? lease;
+        private int killed;
 
         public string? StartError { get; private init; }
         public bool Alive => StartError is null && !exited;
         public bool AnsweredAny => answered;
 
-        private Session(Process process, JsonSerializerOptions json)
+        private Session(Process process, JsonSerializerOptions json, IDisposable lease)
         {
-            this.process = process; this.json = json;
+            this.process = process; this.json = json; this.lease = lease;
             input = process.StandardInput;
             process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (errors) { errors.AppendLine(e.Data); if (errors.Length > 2000) errors.Remove(0, errors.Length - 2000); } };
             process.BeginErrorReadLine();
@@ -191,7 +234,7 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
 
         private Session(string error) { process = null!; input = null!; json = null!; StartError = error; }
 
-        public static Session Start(string hostPath, JsonSerializerOptions json)
+        public static Session Start(string hostPath, JsonSerializerOptions json, ChildProcessTracker tracker)
         {
             var start = new ProcessStartInfo(hostPath)
             {
@@ -200,9 +243,25 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 WorkingDirectory = Path.GetDirectoryName(hostPath) ?? ""
             };
             start.ArgumentList.Add("--serve");
-            try { return new Session(Process.Start(start) ?? throw new InvalidOperationException("The index worker could not be started."), json); }
+            // The helper watches this process itself, so it ends even when something else it was started beside holds the other end of its input open.
+            start.ArgumentList.Add("--parent-pid");
+            start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var lease = tracker.Begin();
+            Process? started = null;
+            try
+            {
+                started = Process.Start(start) ?? throw new InvalidOperationException("The index worker could not be started.");
+                // Ends with this process whatever happens to it: a crash must not leave the helper holding the Everything library open.
+                ProcessJob.TryAttach(started);
+                return new Session(started, json, lease);
+            }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
-            { return new Session("The index worker could not be started. " + ex.Message); }
+            {
+                try { if (started is { HasExited: false }) started.Kill(entireProcessTree: true); } catch (Exception inner) when (inner is InvalidOperationException or Win32Exception) { }
+                started?.Dispose();
+                lease.Dispose();
+                return new Session("The index worker could not be started. " + ex.Message);
+            }
         }
 
         public Task<ScoutReply> Expect(int id)
@@ -236,23 +295,49 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
             exited = true;
+            // The output closing normally means the helper ended; the lease is let go only once it really has.
+            if (WaitForExit()) ReleaseLease();
             foreach (var source in pending.Values) Fail(source);
         }
+
+        /// <summary>Waits a moment for the helper to end. True when it has. A helper that was already disposed counts as ended: Kill only disposes one it has seen end.</summary>
+        private bool WaitForExit()
+        {
+            try { return process.WaitForExit(2000) || process.HasExited; }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException) { return true; }
+        }
+
+        private void ReleaseLease() => Interlocked.Exchange(ref lease, null)?.Dispose();
 
         private void Fail(TaskCompletionSource<ScoutReply> source)
         {
             int code;
             try { process.WaitForExit(2000); code = process.HasExited ? process.ExitCode : -1; }
-            catch (InvalidOperationException) { code = -1; }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException) { code = -1; }
             string detail; lock (errors) detail = errors.ToString();
             source.TrySetException(new ScoutWorkerExited(code, detail));
         }
 
+        /// <summary>
+        /// Ends the helper and waits, briefly, for it to be gone: until it is, its program file and the Everything library it loaded stay locked, which would
+        /// stop an update from replacing them. Closing its input comes first, because that is how a well-behaved helper is asked to leave.
+        /// </summary>
         public void Kill()
         {
             exited = true;
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+            if (StartError is not null || Interlocked.Exchange(ref killed, 1) == 1) return;
+            try { input.Close(); } catch { /* The helper may already be gone, and with it the pipe. */ }
+            var gone = false;
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                gone = process.WaitForExit(2000);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { gone = true; }
+            // A helper that did not end in time keeps its lease and its process object; the reader lets both go when its output finally closes.
+            if (!gone) return;
             try { process.Dispose(); } catch (InvalidOperationException) { }
+            ReleaseLease();
         }
     }
 }
