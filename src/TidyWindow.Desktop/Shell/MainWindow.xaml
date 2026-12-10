@@ -572,15 +572,19 @@
       <Border x:Name="ScoutHeader" Visibility="{Binding ListHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="88" /></Grid.ColumnDefinitions>
-        <Button Tag="Name" Click="ScoutColumnClick" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by name" ToolTipService.ToolTip="Sort by name">
+       <Button Tag="Name" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,8,0" AutomationProperties.Name="Sort by name" ToolTipService.ToolTip="Sort by name">
          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding NameSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
         </Button>
-        <Button Grid.Column="1" Tag="Modified" Click="ScoutColumnClick" Visibility="{Binding DateColumnVisibility}" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" Width="148" HorizontalContentAlignment="Left" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by date modified" ToolTipService.ToolTip="Sort by date modified">
-         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date modified" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding ModifiedSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
-        </Button>
-        <Button Grid.Column="2" Tag="Size" Click="ScoutColumnClick" Visibility="{Binding SizeColumnVisibility}" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" Width="96" HorizontalContentAlignment="Right" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by size" ToolTipService.ToolTip="Sort by size">
-         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"><TextBlock Text="{Binding SizeSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="Size" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
-        </Button>
+       <Grid Grid.Column="1" Width="148" Margin="0,0,16,0" Visibility="{Binding DateColumnVisibility}">
+         <Button Tag="Modified" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" AutomationProperties.Name="Sort by date modified" ToolTipService.ToolTip="Sort by date modified">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date modified" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding ModifiedSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+         </Button>
+        </Grid>
+       <Grid Grid.Column="2" Width="96" Margin="0,0,16,0" Visibility="{Binding SizeColumnVisibility}">
+         <Button Tag="Size" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="Sort by size" ToolTipService.ToolTip="Sort by size">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding SizeSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="Size" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+         </Button>
+        </Grid>
        </Grid>
       </Border>
       <ListView x:Name="ScoutList" Grid.Row="1" Loaded="ScoutListLoaded" ItemsSource="{Binding Rows}" SelectionMode="None" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="File search results">
