@@ -474,17 +474,72 @@
       </local:SelectionBar>
      </Grid>
     </Grid>
-    <Grid x:Name="ScoutPage" Visibility="Collapsed" RowSpacing="16">
+    <Grid x:Name="ScoutPage" Visibility="Collapsed" RowSpacing="0">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <local:PageHeader Title="Scout" InfoSummary="Look up any file or folder on this PC.">
       <local:PageHeader.Actions>
-       <StackPanel Orientation="Horizontal" Spacing="10">
+       <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Button Content="{Binding SetupLabel}" Click="ScoutSetupClick" Visibility="{Binding SetupVisibility}" IsEnabled="{Binding CanSetup}" FontSize="12" Padding="10,7" />
+        <!-- Only while a search is running, so it can still be stopped now that the status line is gone. -->
+        <Button Click="ScoutCancelClick" Visibility="{Binding ProgressVisibility}" Padding="10,7" AutomationProperties.Name="Stop searching" ToolTipService.ToolTip="Stop searching">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="12" /><TextBlock Text="Stop" FontSize="12" /></StackPanel>
+        </Button>
+        <Button Click="ScoutClearClick" Visibility="{Binding ClearVisibility}" Padding="10,7" AutomationProperties.Name="Clear search and filters" ToolTipService.ToolTip="Clear search and filters">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE894;" FontSize="12" /><TextBlock Text="Clear" FontSize="12" /></StackPanel>
+        </Button>
+        <!-- What ran and how it went lives behind one quiet icon, as on Cleanup: blue normally, amber when results come from a stand-in, the index is not ready, or the ranking only saw the top candidates. -->
+        <Button x:Name="ScoutInfoButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Search status" ToolTipService.ToolTip="{Binding InfoSummary}">
+         <Grid Width="16" Height="16">
+          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+         </Grid>
+         <Button.Flyout>
+          <Flyout x:Name="ScoutInfoFlyout" Placement="BottomEdgeAlignedRight" Opening="ScoutInfoFlyoutOpening">
+           <StackPanel x:Name="ScoutInfoPanel" MinWidth="300" MaxWidth="380" Spacing="12">
+            <Grid ColumnSpacing="12">
+             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+             <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
+              <Grid Width="16" Height="16">
+               <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+               <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+              </Grid>
+             </Border>
+             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding InfoTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding InfoStatus}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+             </StackPanel>
+            </Grid>
+            <StackPanel Spacing="6" Visibility="{Binding MetricsVisibility}">
+             <Border Height="1" Background="{ThemeResource LineBrush}" />
+             <TextBlock Text="This search" Style="{StaticResource GroupLabel}" />
+             <TextBlock Text="{Binding MatchesLine}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
+             <TextBlock Text="{Binding BreakdownLine}" Visibility="{Binding BreakdownVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+             <Grid ColumnSpacing="12" Visibility="{Binding SpeedVisibility}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <TextBlock Text="Speed" Style="{StaticResource Muted}" /><TextBlock Grid.Column="1" Text="{Binding SpeedLine}" FontSize="13" Foreground="{ThemeResource InkBrush}" />
+             </Grid>
+             <Grid ColumnSpacing="12" Visibility="{Binding OrderVisibility}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <TextBlock Text="Order" Style="{StaticResource Muted}" /><TextBlock Grid.Column="1" Text="{Binding OrderLine}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
+             </Grid>
+             <TextBlock Text="{Binding SkippedLine}" Visibility="{Binding SkippedVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Spacing="6" Visibility="{Binding IndexVisibility}">
+             <Border Height="1" Background="{ThemeResource LineBrush}" />
+             <TextBlock Text="Index" Style="{StaticResource GroupLabel}" />
+             <TextBlock Text="{Binding IndexLine}" FontSize="13" Foreground="{ThemeResource InkBrush}" />
+             <TextBlock Text="{Binding FastSortLine}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <TextBlock Text="{Binding Notice}" Visibility="{Binding NoticeVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+           </StackPanel>
+          </Flyout>
+         </Button.Flyout>
+        </Button>
         <Button Click="ScoutRefreshClick" Padding="10,7" AutomationProperties.Name="Refresh search index" ToolTipService.ToolTip="Refresh search index"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
        </StackPanel>
       </local:PageHeader.Actions>
      </local:PageHeader>
-     <Grid Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
+     <Grid Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="ScoutLocationColumn" Width="180" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
       <TextBox x:Name="ScoutSearchBox" PlaceholderText="Search names and paths, or add kind:pdf size:&gt;10mb date:7d…" MaxLength="200" Height="38" VerticalContentAlignment="Center" TextChanged="ScoutTextChanged" AutomationProperties.Name="Search file and folder names" />
@@ -501,44 +556,64 @@
       <local:SearchTipsButton Grid.Column="4" Guide="Files" />
       </Grid>
      </Grid>
-     <StackPanel Grid.Row="2" Spacing="8">
-      <!-- How the typed filters were read. -->
+     <!-- How the typed filters were read, and a thin bar while a search runs. The status line that used to sit here is behind the status button; nothing here takes room when there is nothing to show. -->
+     <StackPanel Grid.Row="2" Spacing="8" Margin="0,12,0,0" Visibility="{Binding StripVisibility}">
       <ItemsControl ItemsSource="{Binding Chips}" Visibility="{Binding ChipsVisibility}" AutomationProperties.Name="How the search was read">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
         <Border Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="9,2"><TextBlock Text="{Binding}" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Border>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Grid ColumnSpacing="10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-       <HyperlinkButton Grid.Column="1" Click="ScoutClearClick" Visibility="{Binding ClearVisibility}" Padding="4,0" FontSize="12" Content="Clear search and filters" />
-       <Button Grid.Column="2" Content="Stop" Click="ScoutCancelClick" Visibility="{Binding ProgressVisibility}" Padding="10,4" FontSize="12" />
-      </Grid>
       <ProgressBar IsIndeterminate="True" Visibility="{Binding ProgressVisibility}" Height="2" />
      </StackPanel>
-     <Grid Grid.Row="3">
-      <ListView ItemsSource="{Binding Rows}" SelectionMode="None" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="File search results">
+     <Grid Grid.Row="3" Margin="0,12,0,0">
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+      <!-- The same columns as the rows below. A title is a button: it sorts by that column, and a second click turns the order round. -->
+      <Border x:Name="ScoutHeader" Visibility="{Binding ListHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="88" /></Grid.ColumnDefinitions>
+        <Button Tag="Name" Click="ScoutColumnClick" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by name" ToolTipService.ToolTip="Sort by name">
+         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding NameSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+        </Button>
+        <Button Grid.Column="1" Tag="Modified" Click="ScoutColumnClick" Visibility="{Binding DateColumnVisibility}" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" Width="148" HorizontalContentAlignment="Left" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by date modified" ToolTipService.ToolTip="Sort by date modified">
+         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date modified" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding ModifiedSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+        </Button>
+        <Button Grid.Column="2" Tag="Size" Click="ScoutColumnClick" Visibility="{Binding SizeColumnVisibility}" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="0" Height="28" Width="96" HorizontalContentAlignment="Right" HorizontalAlignment="Left" Margin="0,0,16,0" AutomationProperties.Name="Sort by size" ToolTipService.ToolTip="Sort by size">
+         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"><TextBlock Text="{Binding SizeSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="Size" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+        </Button>
+       </Grid>
+      </Border>
+      <ListView x:Name="ScoutList" Grid.Row="1" Loaded="ScoutListLoaded" ItemsSource="{Binding Rows}" SelectionMode="None" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="File search results">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="IsTabStop" Value="False" /><Setter Property="MinHeight" Value="0" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
-        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,12">
-         <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <FontIcon Glyph="{Binding Glyph}" FontSize="17" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-          <StackPanel Grid.Column="1" Spacing="4">
-           <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
-           <TextBlock Text="{Binding Path}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-          </StackPanel>
-          <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <!-- Double-click opens it; right-click (or the menu key) gives the other things to do. -->
+        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,9" Background="Transparent" DoubleTapped="ScoutRowDoubleTapped" ContextRequested="ScoutRowContextRequested">
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="88" /></Grid.ColumnDefinitions>
+          <Grid ColumnSpacing="12" Margin="0,0,16,0" ToolTipService.ToolTip="{Binding Path}">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <FontIcon Glyph="{Binding Glyph}" FontSize="17" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+            <TextBlock Text="{Binding Directory}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+           </StackPanel>
+          </Grid>
+          <TextBlock Grid.Column="1" Text="{Binding ModifiedText}" Visibility="{Binding DataContext.DateColumnVisibility, ElementName=ScoutPage}" Width="148" Margin="0,0,16,0" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ModifiedTooltip}" />
+          <TextBlock Grid.Column="2" Text="{Binding SizeText}" Visibility="{Binding DataContext.SizeColumnVisibility, ElementName=ScoutPage}" Width="96" Margin="0,0,16,0" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
            <Button Click="ScoutCopyClick" Padding="8,6" ToolTipService.ToolTip="Copy path" AutomationProperties.Name="{Binding CopyLabel}"><FontIcon Glyph="&#xE8C8;" FontSize="12" /></Button>
            <Button Click="ScoutOpenClick" Padding="8,6" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="{Binding OpenLabel}"><FontIcon Glyph="&#xE838;" FontSize="12" /></Button>
           </StackPanel>
          </Grid>
         </Border>
        </DataTemplate></ListView.ItemTemplate>
+       <ListView.Footer>
+        <Grid Padding="0,14,0,6" Visibility="{Binding DataContext.MoreVisibility, ElementName=ScoutPage}">
+         <Button Content="{Binding DataContext.MoreLabel, ElementName=ScoutPage}" IsEnabled="{Binding DataContext.MoreEnabled, ElementName=ScoutPage}" Click="ScoutMoreClick" HorizontalAlignment="Center" FontSize="12" Padding="16,7" AutomationProperties.Name="Load more results" />
+        </Grid>
+       </ListView.Footer>
       </ListView>
-      <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+      <StackPanel Grid.RowSpan="2" Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="{Binding Scene}" />
        <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />

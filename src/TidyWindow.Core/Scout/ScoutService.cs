@@ -26,23 +26,32 @@ public sealed class ScoutService(ICommandRunner runner, string hostPath, IScoutE
                 response = await worker.QueryAsync(null, false, token).ConfigureAwait(false);
             }
         }
-        return new(installation.Installed || response.Ready || response.Indexing, response.Ready, response.Indexing, response.Error);
+        return new(installation.Installed || response.Ready || response.Indexing, response.Ready, response.Indexing, response.Error, response.EngineVersion, response.IndexedItems, response.FastSort);
+    }
+
+    /// <summary>Counts a file as opened in Everything's own run history, so what people open comes first next time. Best effort and never waits.</summary>
+    public void Touch(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return;
+        _ = Task.Run(async () => { try { await worker.TouchAsync(fullPath, CancellationToken.None).ConfigureAwait(false); } catch (Exception ex) when (ex is not OutOfMemoryException) { } });
     }
 
     public async Task<ScoutResult> SearchAsync(ScoutRequest request, bool indexed, IProgress<ScoutResult>? progress, CancellationToken token)
     {
         if (!indexed) return await folder.SearchAsync(request, progress, token).ConfigureAwait(false);
         var strict = await worker.QueryAsync(request, false, token).ConfigureAwait(false);
-        var result = new ScoutResult(strict.Entries, "Everything index", strict.Total, 0, true, strict.Limited, strict.Error);
-        if (strict.Error is not null || fuzzyWorker is null || !fuzzyWorker.SupportsFuzzy || !WantsNearMatches(request, strict.Entries)) return result;
+        var result = new ScoutResult(strict.Entries, "Everything index", strict.Total, 0, true, strict.Limited, strict.Error, null,
+            strict.TotalFiles, strict.TotalFolders, strict.ElapsedMs, strict.HasMore, strict.EngineVersion, strict.IndexedItems, strict.FastSort);
+        // Later pages continue a result that is already on screen; close matches belong to the first page only.
+        if (strict.Error is not null || request.Offset > 0 || fuzzyWorker is null || !fuzzyWorker.SupportsFuzzy || !WantsNearMatches(request, strict.Entries)) return result;
 
         // Exact results are shown at once; the slower search for typos and abbreviations follows and is merged in.
         progress?.Report(result with { Engine = "Everything index · checking close matches…" });
         var near = await fuzzyWorker.QueryAsync(request, true, token).ConfigureAwait(false);
         if (near.Error is not null || near.Entries.Count == 0) return result;
         var query = new ScoutQuery(request.Query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        var merged = query.Rank(strict.Entries.Concat(near.Entries).DistinctBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase), request.Kind, token: token);
-        return new(merged, "Everything index", Math.Max(strict.Total, near.Total), 0, true, strict.Limited || near.Limited, null);
+        var merged = query.Rank(strict.Entries.Concat(near.Entries).DistinctBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase), request.Kind, Math.Clamp(request.Limit, 1, 500), token);
+        return result with { Entries = merged, Checked = Math.Max(strict.Total, near.Total), Limited = strict.Limited || near.Limited, HasMore = strict.HasMore || near.HasMore, ElapsedMs = strict.ElapsedMs + near.ElapsedMs };
     }
 
     private static bool WantsNearMatches(ScoutRequest request, IReadOnlyList<ScoutEntry> found)

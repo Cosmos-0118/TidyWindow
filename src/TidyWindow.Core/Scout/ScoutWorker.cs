@@ -7,7 +7,8 @@ using System.Text.Json;
 namespace TidyWindow.Next.Core;
 
 /// <summary>One line sent to the long-running search helper.</summary>
-public sealed record ScoutWorkerRequest(int Id, string Op, ScoutRequest? Request = null, bool Fuzzy = false);
+/// <param name="Op">status (is the index ready, and what is it), search, or touch (count that file as opened in Everything's run history).</param>
+public sealed record ScoutWorkerRequest(int Id, string Op, ScoutRequest? Request = null, bool Fuzzy = false, string? Path = null);
 /// <summary>One line the helper answers with.</summary>
 public sealed record ScoutWorkerReply(int Id, ScoutReply Reply);
 
@@ -18,6 +19,8 @@ public interface IScoutWorker : IDisposable
     bool SupportsFuzzy { get; }
     /// <summary>A null request asks whether the index is ready.</summary>
     Task<ScoutReply> QueryAsync(ScoutRequest? request, bool fuzzy, CancellationToken token);
+    /// <summary>Best effort: tells Everything this file was opened, so it ranks higher next time. Never throws.</summary>
+    Task TouchAsync(string fullPath, CancellationToken token) => Task.CompletedTask;
 }
 
 public static class ScoutWorkerErrors
@@ -51,6 +54,13 @@ public sealed class OneShotScoutWorker(ICommandRunner runner, string hostPath) :
         }
         catch (TimeoutException) { return new(false, [], Error: "The local file index took too long to respond. Try a more specific name or refresh instant search."); }
         catch (Exception ex) when (ex is not OperationCanceledException) { return new(false, [], Error: ex.Message); }
+    }
+
+    public async Task TouchAsync(string fullPath, CancellationToken token)
+    {
+        if (!File.Exists(hostPath)) return;
+        try { await runner.RunAsync(new(hostPath, ["--touch", fullPath], TimeSpan.FromSeconds(3)), token).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
     }
 
     public void Dispose() { }
@@ -118,6 +128,28 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
         }
         // The window can close while a search is waiting its turn or finishing; Dispose has then already disposed the gate under it.
         finally { try { gate.Release(); } catch (ObjectDisposedException) { } }
+    }
+
+    public async Task TouchAsync(string fullPath, CancellationToken token)
+    {
+        if (disposed || !File.Exists(hostPath)) return;
+        try
+        {
+            // A search in flight has the helper; opening a file never waits long for it, and never starts a helper of its own.
+            if (!await gate.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false)) return;
+            try
+            {
+                if (session is not { Alive: true } current) return;
+                var id = ++nextId;
+                var answer = current.Expect(id);
+                await current.SendAsync(new ScoutWorkerRequest(id, "touch", Path: fullPath)).ConfigureAwait(false);
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(TimeSpan.FromSeconds(2));
+                await answer.WaitAsync(limit.Token).ConfigureAwait(false);
+            }
+            finally { try { gate.Release(); } catch (ObjectDisposedException) { } }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException or ScoutWorkerExited) { }
     }
 
     private void Drop(Session dead) { dead.Kill(); if (ReferenceEquals(session, dead)) session = null; }

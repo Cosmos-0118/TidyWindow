@@ -22,7 +22,8 @@ public sealed partial class SearchTipsButton : UserControl
             new("Kind", [new("kind:image|video", "Either kind. Also document, pdf, spreadsheet, installer, archive, code, folder"), new("ext:psd|ai", "Exact extensions")]),
             new("Size", [new("size:>100mb", "Also <, >=, <=, ="), new("size:1mb..10mb", "A range"), new("size:empty", "Or tiny, small, medium, large, huge")]),
             new("Date", [new("date:today", "Or yesterday, week, month, 7d, 2w, 3m, 1y, 2026-10-25, 2026-10, 2026"), new("after:2026-10-01", "Only after that day"), new("before:2026-11-01", "Only before that day")]),
-            new("Where and order", [new("in:downloads", "Inside a folder"), new("name:setup", "In the file name only"), new("sort:newest", "Or oldest, largest, smallest, name")]),
+            new("Where and order", [new("in:downloads", "Inside a folder"), new("name:setup", "In the file name only"), new("sort:newest", "Or oldest, largest, smallest, name, used (opened most)")]),
+            new("Smart filters", [new("is:empty", "Empty folders"), new("child:package.json", "Folders holding that file (or has:.git)"), new("depth:3", "Folders three deep; also depth:2..4"), new("dupe:size", "Duplicate sizes, or dupe:name. Needs instant search")]),
         ],
         "Try: kind:installer in:downloads size:>50mb");
 

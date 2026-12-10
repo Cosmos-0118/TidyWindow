@@ -12,9 +12,9 @@ internal readonly ref struct ScoutView
     private readonly string? folder;
 
     /// <summary>A view of an entry that has its full path.</summary>
-    public ScoutView(ReadOnlySpan<char> fullPath, ReadOnlySpan<char> name, ReadOnlySpan<char> searchName, bool isFolder, long? size, DateTimeOffset? modified)
+    public ScoutView(ReadOnlySpan<char> fullPath, ReadOnlySpan<char> name, ReadOnlySpan<char> searchName, bool isFolder, long? size, DateTimeOffset? modified, int runCount = 0)
     {
-        path = fullPath; Name = name; SearchName = searchName; IsFolder = isFolder; Size = size; Modified = modified;
+        path = fullPath; Name = name; SearchName = searchName; IsFolder = isFolder; Size = size; Modified = modified; RunCount = runCount;
     }
 
     /// <summary>A view of an entry known by the folder it is in and its name. The full path is only put together if something asks for it, which most entries never need.</summary>
@@ -31,6 +31,8 @@ internal readonly ref struct ScoutView
     public bool IsFolder { get; }
     public long? Size { get; }
     public DateTimeOffset? Modified { get; }
+    /// <summary>How many times Everything has seen this item opened; 0 for the folder index, which keeps no history.</summary>
+    public int RunCount { get; }
 
     /// <summary>Whether the full path has this text in it, ignoring case. For text without a separator that is whether the folder or the name has it, so no path is needed.</summary>
     public bool PathContains(string text)
@@ -46,7 +48,7 @@ internal readonly ref struct ScoutView
     }
 
     public static ScoutView Of(ScoutEntry entry) =>
-        new(entry.FullPath, Path.GetFileName(entry.FullPath.AsSpan().TrimEnd(Separators)), entry.SearchName, entry.IsFolder, entry.Size, entry.Modified);
+        new(entry.FullPath, Path.GetFileName(entry.FullPath.AsSpan().TrimEnd(Separators)), entry.SearchName, entry.IsFolder, entry.Size, entry.Modified, entry.RunCount);
 }
 
 /// <summary>Buffers a source reuses to describe one entry after another. A <see cref="ScoutView"/> is only valid until the next entry is described with the same scratch.</summary>
