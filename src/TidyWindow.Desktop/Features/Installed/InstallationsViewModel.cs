@@ -64,37 +64,50 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility UninstallVisibility => Package.Origin == AppOrigin.Portable ? Visibility.Collapsed : Visibility.Visible;
     public Visibility FolderVisibility => Package.Origin == AppOrigin.Portable && Package.InstallLocation is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
     public string FolderName => $"Open the folder of {Name}";
-    private string queueStatus = "";
+    /// <summary>What the queue last did with this app (see <see cref="InstalledViews.MarkOf"/>).</summary>
+    public QueueMark Mark { get; private set; }
+    /// <summary>The queue entry the mark comes from, so a click on the status can open it in the Queue.</summary>
+    internal Guid? QueueEntryId { get; private set; }
+    private string QueueStatus => InstalledViews.StatusText(Mark);
     /// <summary>The Available column names a version to update to (not "Pinned", "Updates itself", "Pre-release", "Update in app", "Needs attention" or a queue state), so the page can make it stand out.</summary>
-    public bool HasUpdate => queueStatus.Length == 0 && Package.HasUpdateInfo;
+    public bool HasUpdate => Mark == QueueMark.None && Package.HasUpdateInfo;
     public Visibility AvailableAccentVisibility => HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AvailableMutedVisibility => !HasUpdate && AvailableVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-    public string Available => queueStatus.Length > 0 ? queueStatus : InstalledViews.AvailableStatus(Package);
+    public string Available => Mark != QueueMark.None ? QueueStatus : InstalledViews.AvailableStatus(Package);
     /// <summary>Why the Available column says what it does (who updates the app): the tooltip of the column. Null while a queue state is shown.</summary>
-    public string? AvailableTip => queueStatus.Length > 0 ? null : InstalledViews.AvailableTooltip(Package);
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (queueStatus.Length > 0 ? $" · {queueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
+    public string? AvailableTip => Mark != QueueMark.None ? null : InstalledViews.AvailableTooltip(Package);
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (Mark != QueueMark.None ? $" · {QueueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
-    public bool Failed { get; private set; }
-    public Visibility FailedVisibility => Failed ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AvailableVisibility => Failed || Compact ? Visibility.Collapsed : Visibility.Visible;
-    public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink;
+    public bool Failed => Mark == QueueMark.Failed;
+    public Visibility FailedVisibility => Failed && !Compact ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The status is a button that opens the queue entry behind it (waiting, running, to be checked, or waiting for a restart).</summary>
+    public Visibility QueueLinkVisibility => InstalledViews.LinksToQueue(Mark) && !Compact ? Visibility.Visible : Visibility.Collapsed;
+    public string QueueLinkName => $"{QueueStatus}. Open {Name} in the Queue";
+    public Visibility AvailableVisibility => Failed || InstalledViews.LinksToQueue(Mark) || Compact ? Visibility.Collapsed : Visibility.Visible;
+    public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink && !InstalledViews.BlocksUpdate(Mark);
     public bool CanUninstall => CanAct && Package.Origin != AppOrigin.Portable;
     /// <summary>The update is a Store one TidyWindow cannot install itself (no Store product id), or the last try to install it failed: the Microsoft Store is where to update it.</summary>
     private bool UseStoreLink => Package.AvailableVersion is null && Package.HasStoreUpdate && (!Package.CanUpdateFromStore || storeFailed);
     private bool storeFailed;
-    public void SetQueueEntry(QueueEntry? entry)
+    /// <param name="readSince">The entry finished before the latest full read began, so that read, not the queue, says how the app is now.</param>
+    public void SetQueueEntry(QueueEntry? entry, bool readSince)
     {
-        var status = entry?.State switch { QueueItemState.Waiting => "Queued", QueueItemState.Running => "Working…", QueueItemState.Finished when entry.Result?.Outcome == ActionOutcome.Failed => "Failed · see Logs", QueueItemState.Finished when entry.Result?.Outcome == ActionOutcome.RestartRequired => "Restart required", _ => "" };
+        var mark = InstalledViews.MarkOf(entry, readSince);
+        QueueEntryId = mark == QueueMark.None ? null : entry?.Id;
         var failedNow = entry is { State: QueueItemState.Finished, Result.Outcome: ActionOutcome.Failed } && Package.CanUpdateFromStore;
         if (failedNow != storeFailed)
         {
             storeFailed = failedNow;
             Changed(nameof(StoreVisibility)); Changed(nameof(UpdateVisibility)); Changed(nameof(CanUpdate));
         }
-        if (status == queueStatus) return;
-        queueStatus = status;
-        Changed(nameof(Available)); Changed(nameof(AvailableTip)); Changed(nameof(CompactDetail)); Changed(nameof(HasUpdate)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility));
+        if (mark == Mark) return;
+        Mark = mark;
+        foreach (var name in new[] { nameof(Available), nameof(AvailableTip), nameof(CompactDetail), nameof(HasUpdate), nameof(AvailableAccentVisibility), nameof(AvailableMutedVisibility), nameof(AvailableVisibility), nameof(Failed), nameof(FailedVisibility), nameof(QueueLinkVisibility), nameof(QueueLinkName), nameof(CanUpdate) }) Changed(name);
     }
+    // What the queue knew this app as before its id changed (an update moves a Store app from its MSIX id to its Store product id): its entry is still found.
+    private readonly List<string> pastKeys = [];
+    /// <summary>The keys the queue may know this app by: the current one first.</summary>
+    internal IEnumerable<string> QueueKeys => [PackageOperation.Resource(Package.Manager, Package.Id, Package.Global), .. pastKeys];
 
     // Everything the page shows that is worked out from the package: compared before and after an update, so only what really changed is announced.
     private static readonly (string Name, Func<InstalledRow, object?> Read)[] Derived =
@@ -123,6 +136,8 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         var before = new object?[Derived.Length];
         for (var i = 0; i < Derived.Length; i++) before[i] = Derived[i].Read(this);
         var identity = (Package.Manager, Package.Id, Package.Name, Package.Global, Package.Source);
+        var oldKey = PackageOperation.Resource(Package.Manager, Package.Id, Package.Global);
+        if (!oldKey.Equals(PackageOperation.Resource(next.Manager, next.Id, next.Global), StringComparison.OrdinalIgnoreCase) && !pastKeys.Contains(oldKey)) pastKeys.Add(oldKey);
         Package = next;
         // The words the search looks in are the name, the id, the manager and the source: only a change of those costs the row its prepared search.
         if ((next.Manager, next.Id, next.Name, next.Global, next.Source) != identity) search = null;
@@ -154,7 +169,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
     private bool compact;
-    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
+    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(QueueLinkVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
     public GridLength NameWidth => new(Compact ? 1 : 2.5, GridUnitType.Star);
     public GridLength MetadataWidth => Compact ? new(0) : new(1, GridUnitType.Star);
     public double ColumnGap => Compact ? 4 : 16;
@@ -191,7 +206,13 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public bool Updating { get => updating; private set { Set(ref updating, value); NotifyState(); } }
     private bool refreshAgain;
 
-    public bool CanRefresh => !Refreshing && !Updating && workspace.CanRefresh;
+    // Reading what is installed changes nothing, so it does not wait for the queue: the list can be refreshed while updates are still running.
+    public bool CanRefresh => !Refreshing && !Updating && workspace.CanReadInstalled;
+    // Finished queue entries a full read began after: that read saw their result, so their rows say what it found instead of what the queue did.
+    private HashSet<Guid> readSince = [];
+    /// <summary>The header's way to the Queue: its count while work is waiting or running, else a plain link while the queue still lists what finished.</summary>
+    public string QueueLabel => queue.HasWork ? queue.Label : "View queue";
+    public Visibility QueueVisibility => queue.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     // A read was asked for while the package managers were still being checked (or busy): it starts by itself as soon as they are free.
     private bool waiting;
     /// <summary>Covers the page only while there is nothing at all to show, whether the read is running or only waiting for its turn. With apps on screen (even the saved ones) progress is the status pill's.</summary>
@@ -241,15 +262,16 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     }
     private void WorkspaceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceViewModel.Busy) or nameof(WorkspaceViewModel.CanRefresh) or nameof(WorkspaceViewModel.CanQueue)) NotifyState();
+        if (e.PropertyName is nameof(WorkspaceViewModel.Busy) or nameof(WorkspaceViewModel.CanReadInstalled) or nameof(WorkspaceViewModel.CanQueue)) NotifyState();
+        // Whatever finished while this page was not being looked at is read the next time it opens.
         if (e.PropertyName == nameof(WorkspaceViewModel.Busy) && !workspace.Busy) NeedsRefresh = true;
-        if (waiting && e.PropertyName is nameof(WorkspaceViewModel.CanRefresh) or nameof(WorkspaceViewModel.Busy)) _ = ResumeAsync();
+        if (waiting && e.PropertyName is nameof(WorkspaceViewModel.CanReadInstalled) or nameof(WorkspaceViewModel.Busy)) _ = ResumeAsync();
     }
     // The managers report "free" a moment before they start checking what is installed, so let that settle before looking again.
     private async Task ResumeAsync()
     {
         await Task.Yield();
-        if (waiting && !lifetime.IsCancellationRequested && workspace.CanRefresh) await RefreshAsync();
+        if (waiting && !lifetime.IsCancellationRequested && workspace.CanReadInstalled) await RefreshAsync();
     }
     private void SetWaiting(bool value)
     {
@@ -260,21 +282,28 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private void NotifyState()
     {
         var index = queue.Index();
+        var updated = false;
         selecting = true;
         try
         {
             foreach (var row in all)
             {
-                index.TryGetValue(PackageOperation.Resource(row.Package.Manager, row.Package.Id, row.Package.Global), out var entry);
-                row.SetQueueEntry(entry);
-                row.CanAct = !Refreshing && !row.FromSnapshot && workspace.CanQueue && entry?.State is not (QueueItemState.Waiting or QueueItemState.Running);
+                // An update can change the id the app is listed by, so its entry is looked for under every id the row has had.
+                QueueEntry? entry = null;
+                foreach (var key in row.QueueKeys) if (index.TryGetValue(key, out entry)) break;
+                row.SetQueueEntry(entry, entry is not null && readSince.Contains(entry.Id));
+                // An update that went through shows its new version at once, while the rest of the queue is still running, and no longer offers it.
+                if (row.Mark is QueueMark.Updated or QueueMark.UpToDate) updated |= row.Update(InstalledViews.AfterUpdate(row.Package, entry!.Result!.UpdatedPackage), row.FromSnapshot);
+                row.CanAct = !Refreshing && !row.FromSnapshot && workspace.CanQueue && entry?.State is not (QueueItemState.Waiting or QueueItemState.Running) && row.Mark != QueueMark.Uninstalled;
                 // Only an app that is now queued loses its tick. One that is merely not actionable for a moment (the managers are being checked) keeps it.
                 if (entry?.State is QueueItemState.Waiting or QueueItemState.Running) row.IsSelected = false;
             }
         }
         finally { selecting = false; }
+        // An app that no longer has an update leaves the Updates list as soon as it is updated; in the other lists it keeps its place.
+        if (updated && mode != InstalledFilterMode.All) ApplyFilter(keepPosition: true);
         NotifySelection();
-        foreach (var name in new[] { nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(StatusPillActive), nameof(StatusPillText), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(QueueLabel), nameof(QueueVisibility), nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(StatusPillActive), nameof(StatusPillText), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
         NotifyHeader();
     }
     internal void ApplyLayout(AdaptiveLayout layout) { compact = layout.CompactResults; foreach (var row in all) row.Compact = compact; Changed(nameof(TableHeaderVisibility)); }
@@ -341,7 +370,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     {
         if (lifetime.IsCancellationRequested) return;
         // Something finished while a read was already going, so what that read saw may be out of date: read once more when it ends.
-        if (Refreshing || Updating) { if (workspace.CanRefresh) refreshAgain = true; return; }
+        if (Refreshing || Updating) { if (workspace.CanReadInstalled) refreshAgain = true; return; }
         if (!CanRefresh)
         {
             SetWaiting(true);
@@ -351,7 +380,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         }
         SetWaiting(false);
         do { refreshAgain = false; await ReadAsync(); }
-        while (refreshAgain && workspace.CanRefresh && !lifetime.IsCancellationRequested);
+        while (refreshAgain && workspace.CanReadInstalled && !lifetime.IsCancellationRequested);
     }
 
     private bool loadingSaved;
@@ -376,6 +405,9 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         Complete(clean: false);
         fullReported = false;
         var mine = Interlocked.Increment(ref generation);
+        // What finished before this read began is in what it reads; what finishes while it runs is not, and keeps its say until the next read.
+        // Committed only once the read finishes, so rows do not flash back to stale state while it is still running or if it fails.
+        var finishedAtStart = queue.Snapshot.Entries.Where(x => x.State == QueueItemState.Finished).Select(x => x.Id).ToHashSet();
         // Nothing here is cleared before the first answer: the page shows what it already has (the last read, or the saved list from the last run) and
         // changes only what differs, instead of covering everything until every package manager has finished.
         Updating = true;
@@ -408,10 +440,11 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
                 Apply(inventory, partial: false);
             }
             loaded = true; NeedsRefresh = false;
+            readSince = finishedAtStart;
             // Whatever is still from the saved list belongs to a manager that was not read this time, so it is gone.
             if (all.Any(x => x.FromSnapshot)) { Drop(all.Where(x => x.FromSnapshot).ToList()); ApplyFilter(keepPosition: true); }
             // Another read is already due: what this one found is about to be replaced, so it is not announced as the answer.
-            Complete(clean: Errors.Length == 0 && !(refreshAgain && workspace.CanRefresh));
+            Complete(clean: Errors.Length == 0 && !(refreshAgain && workspace.CanReadInstalled));
             if (snapshot is not null && inventories.Values.All(x => x.Error is null))
             {
                 var packages = all.Select(x => x.Package).ToArray();

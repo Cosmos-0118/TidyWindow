@@ -147,12 +147,14 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         Changed(nameof(ResultsHeaderVisibility));
     }
     private bool detecting;
-    public bool Detecting { get => detecting; private set { Set(ref detecting, value); Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); SyncBucketLock(); } }
+    public bool Detecting { get => detecting; private set { Set(ref detecting, value); Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled)); Changed(nameof(CanQueue)); SyncBucketLock(); } }
     public bool CanRefresh => !Detecting && !inventoryChecking && !Busy && !refreshing;
+    /// <summary>The installed list can be read: unlike <see cref="CanRefresh"/> this does not wait for the queue, because reading WinGet's list takes the same lock a running operation's reads do and changes nothing.</summary>
+    public bool CanReadInstalled => !Detecting && !inventoryChecking && !Recovering && !bucketWorking && !refreshing;
     /// <summary>A refresh is still reading WinGet's own list, though everything quicker was read and shown already.</summary>
     private bool refreshing;
     private bool recovering;
-    public bool Recovering { get => recovering; private set { Set(ref recovering, value); Changed(nameof(Busy)); Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); Changed(nameof(RecoveryProgressVisibility)); SyncBucketLock(); } }
+    public bool Recovering { get => recovering; private set { Set(ref recovering, value); Changed(nameof(Busy)); Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled)); Changed(nameof(CanQueue)); Changed(nameof(RecoveryProgressVisibility)); SyncBucketLock(); } }
     public bool Busy => Recovering || bucketWorking || queue.HasWork;
     public bool CanQueue => !Detecting && !inventoryChecking && !Recovering && !bucketWorking;
     private bool bucketWorking;
@@ -249,7 +251,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             Detecting = false;
             // The first search should not be the one that pays for Chocolatey's connection and Scoop's index.
             _ = service.WarmUpAsync(statuses, lifetime.Token);
-            inventoryChecking = true; Changed(nameof(CanRefresh));
+            inventoryChecking = true; Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled));
             foreach (var package in Packages) UpdateInstalledState(package);
             try
             {
@@ -258,7 +260,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
                 {
                     if (lifetime.IsCancellationRequested || !inventoryChecking) return;
                     SetInventory(value);
-                    inventoryChecking = false; Changed(nameof(CanQueue)); SyncBucketLock();
+                    inventoryChecking = false; Changed(nameof(CanReadInstalled)); Changed(nameof(CanQueue)); SyncBucketLock();
                     foreach (var package in Packages) UpdateInstalledState(package);
                     UpdateErrors();
                 });
@@ -266,13 +268,13 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             }
             finally
             {
-                inventoryChecking = false; refreshing = false; Changed(nameof(CanRefresh)); Changed(nameof(CanQueue)); SyncBucketLock();
+                inventoryChecking = false; refreshing = false; Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled)); Changed(nameof(CanQueue)); SyncBucketLock();
                 foreach (var package in Packages) UpdateInstalledState(package);
                 UpdateErrors();
             }
         }
         catch (OperationCanceledException) { }
-        finally { Detecting = false; refreshing = false; Changed(nameof(CanRefresh)); foreach (var manager in Managers) manager.CanRecover = !Busy && !inventoryChecking; }
+        finally { Detecting = false; refreshing = false; Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled)); foreach (var manager in Managers) manager.CanRecover = !Busy && !inventoryChecking; }
         if (lifetime.IsCancellationRequested) return;
         // A bucket list that is open should reflect the Scoop that was just checked.
         foreach (var manager in Managers.Where(x => x.BucketsOpen)) await LoadBucketsAsync(manager);
@@ -323,7 +325,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     {
         if (row.Buckets is not { } buckets || row.Status is not { } status || !bucket.CanAdd || Busy || !CanQueue) return;
         bucketWorking = true; bucket.Adding = true; buckets.ClearMessage();
-        Changed(nameof(Busy)); Changed(nameof(CanQueue)); Changed(nameof(CanRefresh));
+        Changed(nameof(Busy)); Changed(nameof(CanQueue)); Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled));
         foreach (var manager in Managers) manager.CanRecover = false;
         SyncBucketLock();
         buckets.Show($"Adding {bucket.Name}. This downloads its app list and can take a minute…", InfoBarSeverity.Informational);
@@ -340,7 +342,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         finally
         {
             bucketWorking = false; bucket.Adding = false;
-            Changed(nameof(Busy)); Changed(nameof(CanQueue)); Changed(nameof(CanRefresh));
+            Changed(nameof(Busy)); Changed(nameof(CanQueue)); Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled));
             foreach (var manager in Managers) manager.CanRecover = !Busy && CanQueue;
             await LoadBucketsAsync(row);
             foreach (var package in Packages) UpdateInstalledState(package);

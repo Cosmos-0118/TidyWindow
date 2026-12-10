@@ -143,7 +143,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
         {
             var channel = chrome.Groups["channel"].Success ? chrome.Groups["channel"].Value.ToLowerInvariant() : "stable";
             // Chrome has its own updater (NativeUpdate), so a version newer than WinGet's MSI is a real, installable update.
-            return new($"https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/{channel}/versions?pageSize=1", ChromeVersion, null, Direct: true);
+            return new($"https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/{channel}/versions/all/releases?filter=endtime=none&order_by=version%20desc&pageSize=20", ChromeVersion, null, Direct: true);
         }
         if (FirefoxId().Match(id) is { Success: true } firefox)
         {
@@ -184,13 +184,23 @@ public sealed partial class VendorUpdateCheck : IDisposable
 
     private static string? Comparable(string? version) => PackageVersionComparer.IsComparable(version) ? version!.Trim() : null;
 
-    /// <summary>Chrome's version history: <c>{"versions":[{"version":"159.0.8154.59"}]}</c>, newest first.</summary>
+    /// <summary>
+    /// Chrome's live releases: <c>{"releases":[{"version":"159.0.8154.59","fraction":1}]}</c>. An Early Stable build is served to well under 1% of PCs while the updater answers "no update" to the rest,
+    /// so the newest build counts only once it is widely rolled out (half or more). Without one (a brief three-way split), the biggest cohort counts when it is at least a quarter.
+    /// </summary>
     internal static string? ChromeVersion(string json)
     {
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array || versions.GetArrayLength() == 0) return null;
-        var first = versions[0];
-        return first.ValueKind == JsonValueKind.Object && first.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String ? Comparable(version.GetString()) : null;
+        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("releases", out var releases) || releases.ValueKind != JsonValueKind.Array) return null;
+        string? wide = null, biggest = null; var biggestFraction = 0.0;
+        foreach (var release in releases.EnumerateArray())
+        {
+            if (release.ValueKind != JsonValueKind.Object || !release.TryGetProperty("version", out var text) || text.ValueKind != JsonValueKind.String || Comparable(text.GetString()) is not { } version) continue;
+            var fraction = release.TryGetProperty("fraction", out var share) && share.ValueKind == JsonValueKind.Number && share.TryGetDouble(out var number) ? number : 0;
+            if (fraction >= 0.5 && (wide is null || PackageVersionComparer.Compare(version, wide) > 0)) wide = version;
+            if (fraction > biggestFraction || fraction == biggestFraction && biggest is not null && PackageVersionComparer.Compare(version, biggest) > 0) { biggest = version; biggestFraction = fraction; }
+        }
+        return wide ?? (biggestFraction >= 0.25 ? biggest : null);
     }
 
     /// <summary>One entry of Mozilla's <c>firefox_versions.json</c> or <c>thunderbird_versions.json</c> (<c>LATEST_FIREFOX_VERSION</c>, <c>THUNDERBIRD_ESR</c>…), without the ESR tail. A channel that has no build right now has an empty value.</summary>

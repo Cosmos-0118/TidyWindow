@@ -82,6 +82,9 @@ public sealed class OmahaComUpdateTests(Xunit.Abstractions.ITestOutputHelper out
         Assert.Equal(0, result!.ExitCode);
         Assert.Equal(0, bundle.Installs);
         Assert.Contains("no update is available", result.Output);
+        // The caller is told it was the updater's own answer, not an installer that ran without changing anything.
+        Assert.True(result.NoUpdateOffered);
+        Assert.False((await Run(new FakeOmahaBundle(State(3, ""), State(4), State(14))))!.NoUpdateOffered);
     }
 
     [Fact]

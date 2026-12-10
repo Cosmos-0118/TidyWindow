@@ -44,6 +44,9 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     public bool CanUpdateFromStore => HasStoreUpdate && IsStoreProductId(StoreProductId);
     /// <summary>A Microsoft Store product id: twelve letters and digits for Store packages (9…), or fourteen for Store-listed desktop apps (XP…).</summary>
     public static bool IsStoreProductId(string? id) => id is { Length: 12 or 14 } && Regex.IsMatch(id, "^[A-Za-z0-9]{12,14}$");
+    /// <summary>A Store app's package family name: the one Windows' list gave, else the one its <c>MSIX\Name_Version_Arch_ResourceId_PublisherId</c> id carries (the name and the publisher id). It stays the same when the app is updated and its id changes.</summary>
+    public string? StoreFamily => PackageFamilyName is { Length: > 0 } family ? family
+        : Id.StartsWith(@"MSIX\", StringComparison.OrdinalIgnoreCase) && Id[5..].Split('_') is { Length: >= 5 } parts && parts[0].Length > 0 && parts[4].Length > 0 ? parts[0] + "_" + parts[4] : null;
     /// <summary>Something newer exists, whether TidyWindow can install it or only point to where it can be installed.</summary>
     public bool HasUpdateInfo => AvailableVersion is not null && !Held || HasStoreUpdate || HasExternalUpdate;
     /// <summary>A newer release the app's own vendor page announces (a GitHub release) that no package manager offers. It is shown with a link to the release; TidyWindow never runs a download it cannot verify.</summary>
@@ -70,7 +73,8 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
 public sealed record InstalledCopy(string Name, string Version);
 /// <param name="LocalOnly">Only what this PC itself reports, told before WinGet's own list has been read: a list that is still missing WinGet-only packages and whose update versions are not yet checked.</param>
 public sealed record ManagedInventory(ManagerKind Manager, IReadOnlyList<ManagedPackage> Packages, string? Error = null, string? UpdateError = null, bool LocalOnly = false);
-public sealed record PackageActionResult(ActionOutcome Outcome, string Message, string Detail);
+/// <param name="UpdatedPackage">After a verified update: the app as it is listed now, so a page can show the new version without waiting for a full refresh.</param>
+public sealed record PackageActionResult(ActionOutcome Outcome, string Message, string Detail, ManagedPackage? UpdatedPackage = null);
 
 /// <summary>Manages exact installed identities. Shares the install/setup operation gate.</summary>
 /// <param name="store">Asked about newer Microsoft Store versions after WinGet has answered. Without it only the package managers' own answers are shown.</param>
@@ -540,16 +544,23 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 }
                 return new(ActionOutcome.Failed, $"Couldn’t {(action == PackageAction.Update ? "update" : "uninstall")} {app.Name}", detail);
             }
+            // The app's own updater said nothing is offered to this PC (a staged rollout that has not reached it): no installer ran, so waiting for a version change would only delay an honest answer.
+            if (action == PackageAction.Update && result.NoUpdateOffered)
+                return app.AvailableVersion is { Length: > 0 }
+                    ? new(ActionOutcome.Unverified, $"{app.Name}: no update offered for this PC yet", detail + $"\n{plan?.Engine ?? "The app’s updater"} confirmed that no update is available for this PC yet, so {app.AvailableVersion} may still be rolling out to other PCs first. Check again later.")
+                    : new(ActionOutcome.Completed, $"{app.Name} is up to date", detail);
             packages.ClearSearchCache();
             // An app whose installed version cannot be read would be offered this same version again after every refresh; remember that it was applied.
             if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } appliedVersion && (current.VersionUnknown || ManagedPackage.UsableVersion(current.Version) is null)) applied.Record(current, appliedVersion);
             if (result.ExitCode is 1641 or 3010) return new(ActionOutcome.RestartRequired, $"{app.Name}: restart required", detail + "\nRestart Windows to finish applying the change.");
             // A program updated through its verified catalog package can come back under a new registry key (a new MSI product code), and a Store app's MSIX id embeds its version,
             // so when the exact key is gone we match by verified catalog id or Store package family name.
-            static string? StoreFamily(string id) => id.StartsWith(@"MSIX\", StringComparison.OrdinalIgnoreCase) && id[5..].Split('_') is { Length: >= 5 } parts ? parts[0] + "_" + parts[4] : null;
-            var currentFamily = action == PackageAction.Update && current.Origin == AppOrigin.StoreApp ? StoreFamily(current.Id) : null;
+            // Once the Store product has been installed through the msstore source, WinGet lists the app by that product id instead of its MSIX id: the family name (kept by the merge with Windows' own list) or the product id still tie the two.
+            var currentFamily = action == PackageAction.Update && current.Origin == AppOrigin.StoreApp ? current.StoreFamily : null;
+            var storeProductId = action == PackageAction.Update && ManagedPackage.IsStoreProductId(subject.StoreProductId) ? subject.StoreProductId : null;
             ManagedPackage? Find(ManagedInventory x) => x.Packages.FirstOrDefault(p => p.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase))
-                ?? (currentFamily is not null ? x.Packages.FirstOrDefault(p => StoreFamily(p.Id) is { } fam && fam.Equals(currentFamily, StringComparison.OrdinalIgnoreCase)) : null)
+                ?? (currentFamily is not null ? x.Packages.FirstOrDefault(p => p.StoreFamily is { } fam && fam.Equals(currentFamily, StringComparison.OrdinalIgnoreCase)) : null)
+                ?? (storeProductId is not null ? x.Packages.FirstOrDefault(p => p.Id.Equals(storeProductId, StringComparison.OrdinalIgnoreCase)) : null)
                 ?? (action == PackageAction.Update && current.IsCorrelated && current.Origin != AppOrigin.Package
                     ? x.Packages.FirstOrDefault(p => p.Id.Equals(current.CatalogId, StringComparison.OrdinalIgnoreCase) || p.CatalogId is not null && p.CatalogId.Equals(current.CatalogId, StringComparison.OrdinalIgnoreCase) && InstalledInventory.NameKey(p.Name) == InstalledInventory.NameKey(current.Name))
                     : null);
@@ -596,7 +607,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 try { progress?.Report(new(undelivered, CommandOutputKind.Notice)); } catch { /* A display failure must not stop the result. */ }
                 return new(ActionOutcome.Unverified, $"{app.Name}: no version change detected", detail + "\n" + undelivered);
             }
-            return verified ? new(ActionOutcome.Completed, $"{(onlyCopy?.Name ?? app.Name)} {(action == PackageAction.Update ? "updated" : "uninstalled")}", detail)
+            return verified ? new(ActionOutcome.Completed, $"{(onlyCopy?.Name ?? app.Name)} {(action == PackageAction.Update ? "updated" : "uninstalled")}", detail, action == PackageAction.Update ? remaining : null)
                 : new(ActionOutcome.Unverified, action == PackageAction.Update ? $"{app.Name}: no version change detected" : $"{app.Name} is still listed", detail + "\nFollow any installer window, then refresh. The manager’s exit code alone does not confirm the change.");
         }
         finally { packages.OperationGate.Release(); }
