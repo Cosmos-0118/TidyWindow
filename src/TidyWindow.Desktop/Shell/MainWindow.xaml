@@ -442,9 +442,10 @@
            <Button Content="Update" Visibility="{Binding UpdateVisibility}" IsEnabled="{Binding CanUpdate}" Click="UpdateInstalledClick" FontSize="12" Padding="10,6" MinWidth="72" HorizontalAlignment="Right" AutomationProperties.Name="{Binding UpdateName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
            <Button Grid.Column="1" Content="Uninstall" Visibility="{Binding UninstallVisibility}" IsEnabled="{Binding CanAct}" Click="UninstallInstalledClick" FontSize="12" Padding="10,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding UninstallName}" />
            <Button Grid.Column="1" Content="Open folder" Visibility="{Binding FolderVisibility}" Click="OpenFolderClick" FontSize="12" Padding="8,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding FolderName}" />
-           <Button Grid.Column="2" Visibility="{Binding MoreVisibility}" Click="InstalledMoreClick" Padding="0,6" MinWidth="0" Width="32" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding MoreName}" ToolTipService.ToolTip="More ways to update or find this app">
-            <FontIcon Glyph="&#xE712;" FontSize="12" />
+           <Button Grid.Column="2" Visibility="{Binding MoreVisibility}" Click="InstalledMoreClick" PointerEntered="InstalledMoreEntered" Padding="0,6" MinWidth="0" Width="32" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding MoreName}" ToolTipService.ToolTip="More ways to update or find this app">
+            <local:MoreDots />
            </Button>
+           <local:NoDots Grid.Column="2" Visibility="{Binding NoMoreVisibility}" />
           </Grid>
          </Grid>
         </Border>
