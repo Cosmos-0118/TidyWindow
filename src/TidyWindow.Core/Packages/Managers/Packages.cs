@@ -56,7 +56,11 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
     /// <summary>Close the program's standard input as soon as it starts, so one that tries to read an answer ends instead of waiting for it. Off by default.</summary>
     public bool CloseStandardInput { get; init; }
 }
-public sealed record CommandResult(int ExitCode, string Output, string Error);
+public sealed record CommandResult(int ExitCode, string Output, string Error)
+{
+    /// <summary>An app's own updater answered, by itself, that no update is offered to this PC (Omaha's NoUpdate): nothing ran, so there is nothing to verify.</summary>
+    public bool NoUpdateOffered { get; init; }
+}
 
 public interface ICommandRunner
 {

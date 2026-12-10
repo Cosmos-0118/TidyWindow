@@ -338,6 +338,9 @@
      <local:PageHeader Title="Installed apps" InfoSummary="Every app on this PC, from Windows and your package managers, and which have updates." InfoNote="Windows’ own list is read first, then WinGet, Chocolatey and Scoop. Scoop checks against your current local buckets.">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Click="QueueClick" Visibility="{Binding QueueVisibility}" Padding="12,7" ToolTipService.ToolTip="See what is queued and what finished" AutomationProperties.Name="Open the queue">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8FD;" FontSize="12" /><TextBlock Text="{Binding QueueLabel}" FontSize="12" /></StackPanel>
+        </Button>
         <Button Style="{StaticResource AccentButtonStyle}" Click="UpdateAllClick" Visibility="{Binding UpdateAllVisibility}" IsEnabled="{Binding CanUpdateAll}" Padding="12,7" ToolTipService.ToolTip="Queue every app that has an update" AutomationProperties.Name="Update all apps that have an update">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74A;" FontSize="12" /><TextBlock Text="{Binding UpdateAllLabel}" FontSize="12" /></StackPanel>
         </Button>
@@ -394,13 +397,39 @@
           <!-- A version to update to stands out in the accent colour; anything else (a dash, Pinned, a note) stays quiet. Two blocks, one shown, so each keeps a plain theme brush. -->
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableAccentVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableMutedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
+          <!-- A failure is a red pill with a glitching, smoking badge (a blown fuse); it opens the Logs. -->
           <Button Grid.Column="4" Visibility="{Binding FailedVisibility}" Click="FailedStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open the Logs to see why this failed" AutomationProperties.Name="Failed. Open the Logs">
            <Button.Template><ControlTemplate TargetType="Button">
-            <Border x:Name="Root" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" BorderBrush="{ThemeResource SystemFillColorCriticalBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3,10,3">
+            <Border x:Name="Root" Background="{ThemeResource ErrorSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
+             <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
+              <local:PixelSprite Art="Failed" Visibility="{Binding FailedVisibility}" />
+              <TextBlock Text="Failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
+             </StackPanel>
+             <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+            </Border>
+           </ControlTemplate></Button.Template>
+          </Button>
+          <!-- Running: an accent pill where bars drop and stack in a little pixel well; it opens the entry in the Queue. -->
+          <Button Grid.Column="4" Visibility="{Binding WorkingVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
+           <Button.Template><ControlTemplate TargetType="Button">
+            <Border x:Name="Root" Background="{ThemeResource AccentSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
+             <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
+              <local:PixelSprite Art="Working" Visibility="{Binding WorkingVisibility}" />
+              <TextBlock Text="Working" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+             </StackPanel>
+             <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+            </Border>
+           </ControlTemplate></Button.Template>
+          </Button>
+          <!-- Waiting, or needing a look: the status opens its entry in the Queue. -->
+          <Button Grid.Column="4" Visibility="{Binding QueueLinkVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
+           <Button.Template><ControlTemplate TargetType="Button">
+            <Border x:Name="Root" Background="Transparent" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3,10,3">
              <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.AccessibilityView="Raw">
-              <FontIcon Glyph="&#xEA39;" FontSize="13" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="Failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Available}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Border>
@@ -521,6 +550,9 @@
      <local:PageHeader Title="Queue" InfoSummary="Installs and updates you have added, with their output.">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Click="InstalledClick" Padding="10,7" ToolTipService.ToolTip="Back to the apps installed on this PC" AutomationProperties.Name="Open Installed apps">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74C;" FontSize="12" /><TextBlock Text="Installed apps" FontSize="12" /></StackPanel>
+        </Button>
         <Button Click="InstallerOptionsClick" FontSize="12" Padding="10,7" AutomationProperties.Name="{Binding InstallerOptionsName}" ToolTipService.ToolTip="Applies to new WinGet installs and updates. Opens installer options when the package supports them. Chocolatey and Scoop always install silently with the package's own settings.">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding InstallerOptionsGlyph}" FontSize="12" /><TextBlock Text="{Binding InstallerOptionsLabel}" FontSize="12" /></StackPanel>
         </Button>

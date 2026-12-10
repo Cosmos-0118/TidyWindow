@@ -1153,6 +1153,13 @@ public sealed partial class MainWindow : Window
         LogLevelFilter.SelectedIndex = 0; LogAreaFilter.SelectedIndex = 0; LogSearch.Text = row.Name;
         ShowPage(Page.Logs);
     }
+    // The queue entry behind a row's status is opened already expanded, so why the app is waiting, still running, or needs a look is on screen.
+    private void QueueStatusClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: InstalledRow row }) return;
+        ShowPage(Page.Queue);
+        if (row.QueueEntryId is { } id) operationQueue.Reveal(id);
+    }
     private void UpdateAllClick(object sender, RoutedEventArgs e) => installations.UpdateAll();
     // What a row offers when it has no update of its own is built when the menu opens, so rows that have nothing to offer carry nothing.
     private void InstalledMoreClick(object sender, RoutedEventArgs e)

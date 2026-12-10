@@ -30,6 +30,7 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Fixes/FixIconPaths.cs" Link="Desktop/FixIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Cleanup/CleanupDetails.cs" Link="Desktop/CleanupDetails.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/PixelScene.cs" Link="Desktop/PixelScene.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/PixelSpriteArt.cs" Link="Desktop/PixelSpriteArt.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Controls/Scenes/EmptyScene.cs" Link="Desktop/EmptyScene.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Installed/InstalledViews.cs" Link="Desktop/InstalledViews.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Install/InstallPageViews.cs" Link="Desktop/InstallPageViews.cs" />

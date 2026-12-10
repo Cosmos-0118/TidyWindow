@@ -63,7 +63,12 @@ public sealed class QueueRow(QueueEntry entry) : ObservableState
     public string CancelName => $"Remove {Name} from queue";
     public double OutputHeight { get; private set; } = 240;
     public void SetOutputHeight(double value) { if (OutputHeight == value) return; OutputHeight = value; Changed(nameof(OutputHeight)); }
-    public void Toggle() { expanded = !expanded; Changed(nameof(OutputVisibility)); Changed(nameof(Chevron)); Changed(nameof(ExpandName)); if (expanded) Changed(nameof(OutputDocument)); }
+    public void Toggle() => SetExpanded(!expanded);
+    public void SetExpanded(bool value)
+    {
+        if (expanded == value) return;
+        expanded = value; Changed(nameof(OutputVisibility)); Changed(nameof(Chevron)); Changed(nameof(ExpandName)); if (expanded) Changed(nameof(OutputDocument));
+    }
     public void Update(QueueEntry value)
     {
         var old = Entry; Entry = value;
@@ -138,6 +143,8 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
     public QueueEntry? Running => Snapshot.Entries.FirstOrDefault(x => x.State == QueueItemState.Running);
     public int Waiting => Snapshot.Entries.Count(x => x.State == QueueItemState.Waiting);
     public void ClearFinished() { queue.ClearFinished(); Apply(); }
+    /// <summary>Opens one entry's output, for a page that sends the person here from the app the entry is about. An entry that has been cleared since is simply not there.</summary>
+    public void Reveal(Guid id) { if (byId.TryGetValue(id, out var row)) row.SetExpanded(true); }
     public void SetOutputHeight(double value) { outputHeight = value; foreach (var row in Rows) row.SetOutputHeight(value); }
     private void QueueChanged()
     {

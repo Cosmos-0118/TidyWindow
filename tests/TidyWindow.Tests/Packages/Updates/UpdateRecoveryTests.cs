@@ -584,6 +584,40 @@ public sealed class UpdateRecoveryTests : IDisposable
         Assert.Contains("has no program to run", result.Detail);
     }
 
+    /// <summary>An updater of its own that answers, in process, that nothing is offered to this PC (a staged rollout that has not reached it).</summary>
+    private sealed class NothingOffered(ICommandRunner runner, IUninstallHost host) : VsCodeUpdater(runner, host)
+    {
+        public override (NativeUpdatePlan? Plan, string? Note) Plan(ManagedPackage app, bool interactive) =>
+            (new NativeUpdatePlan("Visual Studio Code’s official update service", "", [], false, Background: true)
+            {
+                InProcessMethod = "its official update service",
+                InProcess = (_, _) => Task.FromResult<CommandResult?>(new CommandResult(0, "The updater reports that no update is available for this PC and release channel yet.", "") { NoUpdateOffered = true })
+            }, null);
+    }
+
+    [Theory]
+    [InlineData("2.0.0", ActionOutcome.Unverified, "Visual Studio Code: no update offered for this PC yet")]
+    [InlineData(null, ActionOutcome.Completed, "Visual Studio Code is up to date")]
+    public async Task AnUpdaterThatSaysNothingIsOfferedHerePassesThatOnWithoutWaitingForAVersionChange(string? advertised, ActionOutcome outcome, string message)
+    {
+        var runner = new Winget((_, _) => new(1, "winget must not be used", "")) { Id = "Microsoft.VisualStudioCode", Name = "Visual Studio Code", Version = "1.0.0" };
+        var host = new Host();
+        var native = new NativeUpdate(runner, host) { VsCode = new NothingOffered(runner, host), FileExists = _ => true, FolderExists = _ => true, ProtectedProblem = _ => null };
+        var skippedPath = Path.Combine(folder, "nothing-offered.json");
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudioCode", "Visual Studio Code", "1.0.0", advertised, Source: "winget");
+        var service = Service(runner, Recovery(Pc(), host, runner, new Diag(), native), new SkippedUpdates(skippedPath));
+        var result = await service.RunAsync(Ready(), app, PackageAction.Update);
+
+        Assert.Equal((outcome, message), (result.Outcome, result.Message));
+        // The list is read once, before the update: nothing is read again to wait for a version that cannot change.
+        Assert.Single(runner.Commands, x => x.Arguments.Count > 0 && x.Arguments[0] == "list");
+        Assert.DoesNotContain("Follow any installer window", result.Detail);
+        Assert.Null(result.UpdatedPackage);
+        Assert.Empty(runner.Upgrades);
+        // Not an update that was refused: nothing is hidden from the list.
+        Assert.False(File.Exists(skippedPath));
+    }
+
     [Fact]
     public async Task AnAppWithANativeUpdaterIsNotHiddenBecauseWinGetOnceRejectedItsUpdate()
     {

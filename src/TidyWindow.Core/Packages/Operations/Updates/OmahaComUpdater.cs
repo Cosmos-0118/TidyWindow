@@ -102,7 +102,7 @@ public static class OmahaComUpdater
                         return new(0, Output(), "");
                     case NoUpdate:
                         Say("The updater reports that no update is available for this PC and release channel yet.");
-                        return new(0, Output(), "");
+                        return new CommandResult(0, Output(), "") { NoUpdateOffered = true };
                     case Error:
                         var code = state.ErrorCode != 0 ? state.ErrorCode : 1;
                         return new(code, Output(), $"{(state.Message.Length > 0 ? state.Message : "The updater reported an error.")} (0x{unchecked((uint)code):X8})");

@@ -14,6 +14,9 @@ public enum InstalledFilterMode
     Other
 }
 
+/// <summary>What a row says about the last queue entry of its app. The queue's own states and outcomes, reduced to what a person reading the list needs to know before clicking again.</summary>
+public enum QueueMark { None, Queued, Working, Updated, UpToDate, Uninstalled, RestartRequired, CheckResult, Failed }
+
 /// <summary>One thing the "more" menu of a row can do. <see cref="Id"/> is what the page acts on.</summary>
 public sealed record RowAction(string Id, string Label, string Glyph);
 
@@ -22,6 +25,55 @@ public static class InstalledViews
 {
     /// <summary>A row whose picture was already asked for and came back empty looks again when what is known about it changed (the saved list, then Windows, then WinGet each know more), because the new facts may point at the real icon.</summary>
     public static bool IconNeedsReload(bool requested, bool hasIcon, string keyBefore, string keyNow) => requested && !hasIcon && keyBefore != keyNow;
+
+    /// <summary>
+    /// What the queue's entry for an app means for its row. A failure and a restart stay until something newer happens to the app; the rest describe a change that a full read has since looked at for itself
+    /// (<paramref name="readSince"/>), so the row then shows what the read found.
+    /// </summary>
+    /// <param name="readSince">The entry finished before the latest full read of the installed apps began.</param>
+    public static QueueMark MarkOf(QueueEntry? entry, bool readSince) => entry switch
+    {
+        { State: QueueItemState.Waiting } => QueueMark.Queued,
+        { State: QueueItemState.Running } => QueueMark.Working,
+        { State: QueueItemState.Finished, Result: { } result } => result.Outcome switch
+        {
+            ActionOutcome.Failed => QueueMark.Failed,
+            ActionOutcome.RestartRequired => QueueMark.RestartRequired,
+            _ when readSince => QueueMark.None,
+            ActionOutcome.Unverified => QueueMark.CheckResult,
+            _ => entry.Operation.Kind switch
+            {
+                PackageOperationKind.Update => result.UpdatedPackage is null ? QueueMark.UpToDate : QueueMark.Updated,
+                PackageOperationKind.Uninstall => QueueMark.Uninstalled,
+                _ => QueueMark.None
+            }
+        },
+        _ => QueueMark.None
+    };
+
+    public static string StatusText(QueueMark mark) => mark switch
+    {
+        QueueMark.Queued => "Queued", QueueMark.Working => "Working…", QueueMark.Updated => "Updated", QueueMark.UpToDate => "Up to date", QueueMark.Uninstalled => "Uninstalled",
+        QueueMark.RestartRequired => "Restart required", QueueMark.CheckResult => "Check result", QueueMark.Failed => "Failed · see Logs", _ => ""
+    };
+
+    /// <summary>The status is a way to the queue entry behind it. A failure has its own way, to the Logs; a finished change needs none.</summary>
+    public static bool LinksToQueue(QueueMark mark) => mark is QueueMark.Queued or QueueMark.Working or QueueMark.RestartRequired or QueueMark.CheckResult;
+
+    /// <summary>The app was just updated, removed, or left in a state that updating again cannot improve, so Update stays off until a read says otherwise.</summary>
+    public static bool BlocksUpdate(QueueMark mark) => mark is QueueMark.Updated or QueueMark.UpToDate or QueueMark.Uninstalled or QueueMark.RestartRequired or QueueMark.CheckResult;
+
+    /// <summary>
+    /// The row's package once its update went through: the verified one from the manager's own list, with what only the first reads of this page knew (publisher, folder, icon, family name, update address)
+    /// kept, and no update left to offer. Without a verified package (the app was already current) the old one just stops offering its update.
+    /// </summary>
+    public static ManagedPackage AfterUpdate(ManagedPackage previous, ManagedPackage? updated) => updated is null
+        ? previous with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null }
+        : WithoutUpdates(updated) with
+        {
+            Publisher = updated.Publisher ?? previous.Publisher, InstallLocation = updated.InstallLocation ?? previous.InstallLocation, DisplayIcon = updated.DisplayIcon ?? previous.DisplayIcon,
+            PackageFamilyName = updated.PackageFamilyName ?? previous.PackageFamilyName, UpdateUrl = updated.UpdateUrl ?? previous.UpdateUrl
+        };
 
     /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
     public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
@@ -67,7 +119,7 @@ public static class InstalledViews
 
     /// <summary>
     /// Which of the rows already on the page each incoming package is, so it is updated where it stands instead of being replaced. Best evidence first: the same key; WinGet's id for a program the PC first named
-    /// by its registry id (and the other way round); then the same name, only when no other app on either side has it and <paramref name="nameMayMatch"/> allows it.
+    /// by its registry id (and the other way round); a Store app's MSIX id and its Store product id; then the same name, only when no other app on either side has it and <paramref name="nameMayMatch"/> allows it.
     /// </summary>
     /// <param name="nameMayMatch">Whether the previous package at that index may be matched by its name alone: only while the list is still settling, never between two settled reads.</param>
     /// <returns>For each incoming package, the index of the previous one it is (each at most once), or -1.</returns>
@@ -91,6 +143,10 @@ public static class InstalledViews
         // The first answer names a program by its registry id and WinGet's names it by its package id; the row carries the one it was matched to.
         Pass(x => x.Id, x => x.CatalogId, StringComparer.OrdinalIgnoreCase);
         Pass(x => x.CatalogId, x => x.Id, StringComparer.OrdinalIgnoreCase);
+        // A Store app updated through the msstore source is listed by its Store product id instead of its MSIX id (and the other way round): its package family name, or the product id the row knew, is the same.
+        Pass(x => x.StoreFamily, x => x.StoreFamily, StringComparer.OrdinalIgnoreCase);
+        Pass(x => x.Id, x => ManagedPackage.IsStoreProductId(x.StoreProductId) ? x.StoreProductId : null, StringComparer.OrdinalIgnoreCase);
+        Pass(x => ManagedPackage.IsStoreProductId(x.StoreProductId) ? x.StoreProductId : null, x => x.Id, StringComparer.OrdinalIgnoreCase);
         var before = previous.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
         var after = incoming.Select(x => InstalledInventory.NameKey(x.Name)).ToArray();
         var beforeCount = before.Where(x => x.Length > 0).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());

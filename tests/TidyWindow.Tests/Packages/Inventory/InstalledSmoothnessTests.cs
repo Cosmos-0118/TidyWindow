@@ -351,6 +351,101 @@ public sealed class InstalledSmoothnessTests : IDisposable
     }
 
     [Fact]
+    public void AStoreAppMovesBetweenItsMsixIdAndItsStoreProductIdWithoutLosingItsRow()
+    {
+        const string family = "RealtekSemiconductorCorp.RealtekAudioControl_dt26b99r8h8gj";
+        var msix = new ManagedPackage(ManagerKind.Winget, @"MSIX\RealtekSemiconductorCorp.RealtekAudioControl_1.54.398.0_x64__dt26b99r8h8gj", "Realtek Audio Control", "1.54.398.0", StoreProductId: "9P2B8MCSVPLN");
+        var listed = Winget("9P2B8MCSVPLN", "Realtek Audio Control", "1.54.399.0") with { Source = "msstore" };
+        var other = Winget("Git.Git", "Git", "2.0");
+
+        // WinGet lists the Store product with nothing from Windows: only the product id the row knew ties them.
+        Assert.Equal([0, -1], InstalledViews.MatchPrevious([msix], [listed, other], _ => false));
+        // The other way round: the first answer names the Store product, the next one the MSIX id with the same product id on it.
+        Assert.Equal([0], InstalledViews.MatchPrevious([listed], [msix], _ => false));
+        // With Windows' list merged in, the family name ties them whatever the product id says, and a different app's family does not.
+        Assert.Equal([0], InstalledViews.MatchPrevious([msix with { StoreProductId = null }], [listed with { PackageFamilyName = family }], _ => false));
+        Assert.Equal([-1], InstalledViews.MatchPrevious([msix with { StoreProductId = null }], [listed with { PackageFamilyName = "Other.App_abc" }], _ => false));
+        // The family name an MSIX id carries counts too: the product listed first, the MSIX id after.
+        Assert.Equal([0], InstalledViews.MatchPrevious([listed with { PackageFamilyName = family }], [msix with { StoreProductId = null }], _ => false));
+        // Each row is matched once.
+        Assert.Equal([0, -1], InstalledViews.MatchPrevious([msix], [listed, listed with { Id = "9P2B8MCSVPLN", Name = "Realtek Audio Control 2" }], _ => false));
+    }
+
+    private static QueueEntry Entry(QueueItemState state, ActionOutcome? outcome = null, PackageOperationKind kind = PackageOperationKind.Update, ManagedPackage? updated = null)
+    {
+        var app = Winget("A.App", "App", "1.0");
+        var result = outcome is { } o ? new PackageActionResult(o, "done", "detail", updated) : null;
+        return new(Guid.NewGuid(), PackageOperation.Manage(app, kind == PackageOperationKind.Update ? PackageAction.Update : PackageAction.Uninstall), state, result);
+    }
+
+    [Theory]
+    [InlineData(QueueItemState.Waiting, null, QueueMark.Queued, false)]
+    [InlineData(QueueItemState.Running, null, QueueMark.Working, false)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.Completed, QueueMark.Updated, false)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.Unverified, QueueMark.CheckResult, false)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.RestartRequired, QueueMark.RestartRequired, false)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.Failed, QueueMark.Failed, false)]
+    // A full read that began after the entry finished has seen its result: the row shows what the read found. A failure and a pending restart are still true afterwards.
+    [InlineData(QueueItemState.Finished, ActionOutcome.Completed, QueueMark.None, true)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.Unverified, QueueMark.None, true)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.RestartRequired, QueueMark.RestartRequired, true)]
+    [InlineData(QueueItemState.Finished, ActionOutcome.Failed, QueueMark.Failed, true)]
+    [InlineData(QueueItemState.Cancelled, null, QueueMark.None, false)]
+    public void WhatTheQueueDidToAnAppIsShownOnItsRowUntilAFullReadHasSeenIt(QueueItemState state, ActionOutcome? outcome, QueueMark expected, bool readSince)
+    {
+        var entry = Entry(state, outcome, updated: Winget("A.App", "App", "2.0"));
+        Assert.Equal(expected, InstalledViews.MarkOf(entry, readSince));
+    }
+
+    [Fact]
+    public void AnUpdateThatWentThroughOrWasNotNeededOrAnUninstallEachSayWhatHappened()
+    {
+        Assert.Equal(QueueMark.Updated, InstalledViews.MarkOf(Entry(QueueItemState.Finished, ActionOutcome.Completed, updated: Winget("A.App", "App", "2.0")), false));
+        // Completed with no verified package: the app was already current.
+        Assert.Equal(QueueMark.UpToDate, InstalledViews.MarkOf(Entry(QueueItemState.Finished, ActionOutcome.Completed), false));
+        Assert.Equal(QueueMark.Uninstalled, InstalledViews.MarkOf(Entry(QueueItemState.Finished, ActionOutcome.Completed, PackageOperationKind.Uninstall), false));
+        Assert.Equal(QueueMark.None, InstalledViews.MarkOf(null, false));
+    }
+
+    [Fact]
+    public void ARowThatWasJustUpdatedOrNeedsALookCannotBeUpdatedAgainByAccident()
+    {
+        var blocked = new[] { QueueMark.Updated, QueueMark.UpToDate, QueueMark.Uninstalled, QueueMark.RestartRequired, QueueMark.CheckResult };
+        Assert.All(Enum.GetValues<QueueMark>(), mark => Assert.Equal(blocked.Contains(mark), InstalledViews.BlocksUpdate(mark)));
+        // A failed try can be retried, and a waiting or running one is already in the queue's hands.
+        Assert.False(InstalledViews.BlocksUpdate(QueueMark.Failed));
+        // Only what is still going on, or needs a look at its result, opens the queue; a failure opens the Logs.
+        Assert.Equal([QueueMark.Queued, QueueMark.Working, QueueMark.RestartRequired, QueueMark.CheckResult], Enum.GetValues<QueueMark>().Where(InstalledViews.LinksToQueue));
+        Assert.Equal("", InstalledViews.StatusText(QueueMark.None));
+        Assert.All(Enum.GetValues<QueueMark>().Where(x => x != QueueMark.None), mark => Assert.NotEqual("", InstalledViews.StatusText(mark)));
+    }
+
+    [Fact]
+    public void AnUpdatedAppShowsTheVerifiedVersionKeepsWhatOnlyThisPageKnewAndOffersNoUpdate()
+    {
+        var before = new ManagedPackage(ManagerKind.Winget, @"MSIX\Realtek_1.0_x64__abc", "Realtek", "1.0", AvailableVersion: null, StoreVersion: "2.0", StoreProductId: "9P2B8MCSVPLN",
+            Publisher: "Realtek", InstallLocation: @"C:\Apps\Realtek", DisplayIcon: "icon.ico", PackageFamilyName: "Realtek_abc", UpdateUrl: "https://example.invalid/realtek", Note: "Check the Store");
+        var listed = Winget("9P2B8MCSVPLN", "Realtek", "2.0") with { Source = "msstore", ExternalVersion = "3.0", Note = "stale" };
+
+        var after = InstalledViews.AfterUpdate(before, listed);
+
+        Assert.Equal(("9P2B8MCSVPLN", "2.0", "msstore"), (after.Id, after.Version, after.Source));
+        Assert.Equal(("Realtek", @"C:\Apps\Realtek", "icon.ico", "Realtek_abc", "https://example.invalid/realtek"), (after.Publisher, after.InstallLocation, after.DisplayIcon, after.PackageFamilyName, after.UpdateUrl));
+        Assert.False(after.HasUpdateInfo);
+        Assert.Equal(("", PackageNoteKind.None), (after.Note, after.NoteKind));
+        Assert.Null(after.StoreProductId);
+        // What the verified list itself says wins over what the page knew.
+        Assert.Equal("New", InstalledViews.AfterUpdate(before, listed with { Publisher = "New" }).Publisher);
+        // Doing it again changes nothing.
+        Assert.Equal(after, InstalledViews.AfterUpdate(after, listed));
+
+        // No verified package (the app was already current): it only stops offering an update.
+        var current = InstalledViews.AfterUpdate(before with { AvailableVersion = "1.1", Note = "keep" }, null);
+        Assert.False(current.HasUpdateInfo);
+        Assert.Equal(("Realtek", "keep", "1.0"), (current.Publisher, current.Note, current.Version));
+    }
+
+    [Fact]
     public void ARowUpdatedInPlaceIsTheSameItemSoTheListHasNothingToRebuild()
     {
         var rows = new BulkObservableCollection<object>();

@@ -233,6 +233,85 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.Equal(["install", "--id", "9P2B8MCSVPLN", "--exact", "--source", "msstore", "--force", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], fallback);
     }
 
+    private const string RealtekFamily = "RealtekSemiconductorCorp.RealtekAudioControl_dt26b99r8h8gj";
+
+    /// <summary>
+    /// WinGet before the update lists the app by its MSIX id; once <c>winget install --source msstore</c> has put the Store's own copy on the PC it lists it by the Store product id.
+    /// </summary>
+    private static Scripted StoreAppMovesToItsProductId(Func<bool> delivered, string version = "1.54.399.0", Func<CommandSpec, CommandResult?>? first = null) => new(command =>
+    {
+        if (first?.Invoke(command) is { } answer) return answer;
+        if (command.Arguments.Contains("list"))
+        {
+            var head = $"{"Name",-24}{"Id",-84}{"Version",-12}Source\r\n";
+            return new(0, delivered()
+                ? head + new string('-', 120) + $"\r\n{"Realtek Audio Control",-24}{"9P2B8MCSVPLN",-84}{version,-12}msstore\r\n"
+                : head + new string('-', 120) + $"\r\n{"Realtek Audio Control",-24}{@"MSIX\RealtekSemiconductorCorp.RealtekAudioControl_1.54.398.0_x64__dt26b99r8h8gj",-84}{"1.54.398.0",-12}\r\n", "");
+        }
+        if (command.Arguments[0] == "upgrade") return new(unchecked((int)0x8A15002B), "No available upgrade found.\r\n", "");
+        return new(0, "Successfully installed\r\n", "");
+    });
+
+    private static ManagedPackage RealtekMsix() => new(ManagerKind.Winget, @"MSIX\RealtekSemiconductorCorp.RealtekAudioControl_1.54.398.0_x64__dt26b99r8h8gj",
+        "Realtek Audio Control", "1.54.398.0", StoreVersion: "1.54.399.0", StoreProductId: "9P2B8MCSVPLN");
+
+    [Fact]
+    public async Task AStoreAppNowListedByItsProductIdIsTheSameAppAndItsUpdateIsVerified()
+    {
+        var installed = false;
+        var runner = StoreAppMovesToItsProductId(() => installed, first: command => { installed |= command.Arguments[0] == "install"; return null; });
+        var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator()) { VerifyDelays = [] };
+
+        var result = await service.RunAsync(Ready(), RealtekMsix(), PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal("Realtek Audio Control updated", result.Message);
+        // The page gets the app as it is listed now, so its row can show the new version while the queue is still running.
+        var updated = Assert.IsType<ManagedPackage>(result.UpdatedPackage);
+        Assert.Equal(("9P2B8MCSVPLN", "1.54.399.0"), (updated.Id, updated.Version));
+    }
+
+    [Fact]
+    public async Task AStoreAppListedByItsProductIdWithWindowsOwnFamilyNameIsVerifiedToo()
+    {
+        var installed = false;
+        var runner = StoreAppMovesToItsProductId(() => installed, first: command => { installed |= command.Arguments[0] == "install"; return null; });
+        // Windows' own list knows the app by its package family name; the merge puts it on WinGet's msstore row.
+        var store = new AppxPackageInfo("RealtekSemiconductorCorp.RealtekAudioControl", "Realtek Audio Control", "Realtek", RealtekFamily, "RealtekSemiconductorCorp.RealtekAudioControl_1.54.399.0_x64__dt26b99r8h8gj", "1.54.399.0", true, false);
+        var local = new LocalInventory(new FakeAppx([store]), () => WingetCatalogIndex.Empty) { ScanPortable = false, ReadRegistry = () => ([], []) };
+        var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), local: local) { VerifyDelays = [] };
+
+        // The product id the Store catalog gave is not the one WinGet lists, so only the family name Windows' list put on the new row ties it to the old one.
+        var result = await service.RunAsync(Ready(), RealtekMsix() with { StoreProductId = "9NOTTHESAME1" }, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal(RealtekFamily, result.UpdatedPackage?.StoreFamily);
+    }
+
+    [Fact]
+    public async Task AStoreAppThatKeepsItsVersionAfterTheStoreInstallIsStillReportedAsUnverified()
+    {
+        var runner = StoreAppMovesToItsProductId(() => true, version: "1.54.398.0");
+        var path = Path.Combine(Path.GetTempPath(), "tidywindow-store-same-" + Guid.NewGuid().ToString("N"), "skipped.json");
+        try
+        {
+            var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), new SkippedUpdates(path)) { VerifyDelays = [] };
+            var result = await service.RunAsync(Ready(), RealtekMsix() with { Id = "9P2B8MCSVPLN" }, PackageAction.Update);
+
+            Assert.Equal(ActionOutcome.Unverified, result.Outcome);
+            Assert.Null(result.UpdatedPackage);
+        }
+        finally { if (Directory.Exists(Path.GetDirectoryName(path)!)) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
+    [Theory]
+    [InlineData(@"MSIX\RealtekSemiconductorCorp.RealtekAudioControl_1.54.398.0_x64__dt26b99r8h8gj", null, RealtekFamily)]
+    [InlineData("9P2B8MCSVPLN", RealtekFamily, RealtekFamily)]
+    [InlineData(@"MSIX\Short_1.0", null, null)]
+    [InlineData("Google.Chrome", null, null)]
+    public void AStoreAppsFamilyNameComesFromWindowsOrFromItsMsixId(string id, string? family, string? expected) =>
+        Assert.Equal(expected, new ManagedPackage(ManagerKind.Winget, id, "App", "1.0", PackageFamilyName: family).StoreFamily);
+
     [Fact]
     public async Task StoreUpdateThatDeliversNoNewerVersionSwitchesToOpenInStoreOnNextCheck()
     {
@@ -405,6 +484,7 @@ public sealed class StoreUpdateCheckTests(Xunit.Abstractions.ITestOutputHelper o
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     private static Scripted Powershell(string output) => new(_ => new(0, output, ""));
 
+    private sealed class FakeAppx(IReadOnlyList<AppxPackageInfo> packages) : IAppxInventory { public IReadOnlyList<AppxPackageInfo> Read() => packages; }
     private sealed class Network(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(answer(request));

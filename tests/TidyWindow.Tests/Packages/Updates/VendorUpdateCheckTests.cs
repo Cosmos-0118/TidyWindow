@@ -211,7 +211,8 @@ public sealed class VendorUpdateCheckTests : IDisposable
 
     // ---- Chrome, Firefox and VS Code: the vendors' public version feeds ----
 
-    private const string ChromeJson = """{"versions":[{"name":"chrome/platforms/win64/channels/stable/versions/159.0.8154.59","version":"159.0.8154.59"}],"nextPageToken":"2977418057"}""";
+    // Early Stable (160, 0.5% of PCs) is listed first; the build everyone else is on (159) is the one a PC is offered.
+    private const string ChromeJson = """{"releases":[{"name":"chrome/platforms/win64/channels/stable/versions/160.0.8195.19/releases/1","version":"160.0.8195.19","fraction":0.005},{"name":"chrome/platforms/win64/channels/stable/versions/159.0.8154.59/releases/2","version":"159.0.8154.59","fraction":1}]}""";
     private const string FirefoxJson = """{"FIREFOX_DEVEDITION":"163.0b1","FIREFOX_ESR":"153.9.0esr","LATEST_FIREFOX_RELEASED_DEVEL_VERSION":"163.0b1","LATEST_FIREFOX_VERSION":"162.0","FIREFOX_NIGHTLY":"164.0a1"}""";
     private const string StableCodeJson = """{"url":"https://example.invalid/VSCodeUserSetup-x64-1.150.0.exe","name":"1.150.0","version":"1c2d3e4f","productVersion":"1.150.0","sha256hash":"0000000000000000000000000000000000000000000000000000000000000000"}""";
     private const string ThunderbirdJson = """{"LATEST_THUNDERBIRD_DEVEL_VERSION":"164.0b3","LATEST_THUNDERBIRD_NIGHTLY_VERSION":"165.0a1","LATEST_THUNDERBIRD_VERSION":"163.0","THUNDERBIRD_ESR":"153.9.0esr","THUNDERBIRD_ESR_NEXT":""}""";
@@ -235,7 +236,27 @@ public sealed class VendorUpdateCheckTests : IDisposable
         var info = Assert.Single(await check.NewerAsync([Pkg(id, "158.0.8127.108")])).Value;
 
         Assert.Equal(("159.0.8154.59", null, true, false), (info.Version, info.ReleaseUrl, info.Direct, info.Authoritative));
-        Assert.Equal($"https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/{channel}/versions?pageSize=1", Assert.Single(handler.Requests).Url);
+        Assert.Equal($"https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/{channel}/versions/all/releases?filter=endtime=none&order_by=version desc&pageSize=20", Assert.Single(handler.Requests).Url); // the space is %20 on the wire
+    }
+
+    [Theory]
+    [InlineData("""{"releases":[{"version":"160.0.8195.19","fraction":0.005},{"version":"159.0.8154.59","fraction":1}]}""", "159.0.8154.59")]      // Early Stable is not offered
+    [InlineData("""{"releases":[{"version":"159.0.8154.59","fraction":0.5},{"version":"158.0.8127.108","fraction":0.5}]}""", "159.0.8154.59")]   // two wide releases: the newer
+    [InlineData("""{"releases":[{"version":"160.0.8195.19","fraction":0.099},{"version":"159.0.8154.59","fraction":0.495},{"version":"158.0.8127.108","fraction":0.2475},{"version":"157.0.8100.1","fraction":0.2475}]}""", "159.0.8154.59")] // a three-way split: the biggest cohort
+    [InlineData("""{"releases":[{"version":"160.0.8195.19","fraction":0.3333},{"version":"159.0.8154.59","fraction":0.3333},{"version":"158.0.8127.108","fraction":0.3333}]}""", "160.0.8195.19")] // equal cohorts: the newest
+    [InlineData("""{"releases":[{"version":"160.0.8195.19","fraction":0.01},{"version":"159.0.8154.59","fraction":0.2}]}""", null)]            // nothing is widely rolled out yet
+    [InlineData("""{"releases":[{"version":"160.0.8195.19"},{"version":"159.0.8154.59","fraction":1}]}""", "159.0.8154.59")]               // no fraction counts as none
+    [InlineData("""{"releases":[{"version":"Unknown","fraction":1},{"fraction":1},{"version":"159.0.8154.59","fraction":"all"}]}""", null)]  // unreadable entries are skipped
+    [InlineData("""{"releases":[]}""", null)]
+    [InlineData("""{"versions":[{"version":"159.0.8154.59"}]}""", null)]
+    [InlineData("[]", null)]
+    public void ChromesNewestReleaseIsTheOneThatHasReachedMostPCs(string json, string? expected) => Assert.Equal(expected, VendorUpdateCheck.ChromeVersion(json));
+
+    [Fact]
+    public async Task ChromeStillOnlyInEarlyStableIsNotOfferedAnUpdate()
+    {
+        using var check = new VendorUpdateCheck(new Fake(_ => Json("""{"releases":[{"version":"160.0.8195.19","fraction":0.005}]}""")));
+        Assert.Empty(await check.NewerAsync([Pkg("Google.Chrome", "158.0.8127.108")]));
     }
 
     [Fact]
