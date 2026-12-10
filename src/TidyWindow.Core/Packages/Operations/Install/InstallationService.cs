@@ -383,8 +383,20 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         };
         // WinGet only: Chocolatey's --not-silent wipes the package's own installer arguments (see PackageService.InstallCommand).
         if (interactive && !uninstall && app.Manager == ManagerKind.Winget) args = [.. args, "--interactive"];
+        // What an elevated run sends the administrator helper: these same choices as fields, which it turns into the command line itself. Null when the helper would not build exactly this.
+        var productCoded = app.Manager == ManagerKind.Winget && uninstall && productCode is not null && Regex.IsMatch(productCode, @"^[\w{}.() \-]{1,128}$");
+        var request = app.Manager switch
+        {
+            ManagerKind.Chocolatey => new PackageRequest(app.Manager, uninstall ? PackageHostAction.Uninstall : PackageHostAction.Upgrade, app.Id),
+            ManagerKind.Winget when productCoded => new(app.Manager, PackageHostAction.Uninstall, app.Id, ProductCode: productCode, Interactive: interactive),
+            ManagerKind.Winget when uninstall => new(app.Manager, PackageHostAction.Uninstall, app.Id, winget.Length > 0 ? winget[1] : null,
+                !allVersions ? ManagedPackage.UsableVersion(version) : null, allVersions, Interactive: interactive),
+            ManagerKind.Winget when install => new(app.Manager, PackageHostAction.Install, fromStore ? storeId ?? updateId : updateId, fromStore ? "msstore" : "winget", Force: fromStore, Interactive: interactive),
+            ManagerKind.Winget => new(app.Manager, PackageHostAction.Upgrade, storeId ?? updateId, fromStore ? "msstore" : "winget", IncludeUnknown: true, Interactive: interactive),
+            _ => null
+        };
         return packages.BuildCommand(app.Manager, manager.Executable, args, PackageService.OperationTimeout) with
-        { Elevate = app.Manager == ManagerKind.Chocolatey || app.Manager == ManagerKind.Scoop && app.Global, MayShowInstaller = true };
+        { Elevate = app.Manager == ManagerKind.Chocolatey || app.Manager == ManagerKind.Scoop && app.Global, MayShowInstaller = true, Package = request is null ? null : PackagePlanner.Matching(request, args) };
     }
 
     /// <summary>
@@ -465,6 +477,13 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                             nativeResult = await runner.RunAsync(spec, token).ConfigureAwait(false);
                             plan = found;
                             trailLines.Add($"Ran {found.Engine} ({found.FileName}); it returned {nativeResult.ExitCode}.");
+                        }
+                        // The browser's updater service is switched off in Windows. Its command line prints that and still exits 0, so without this the update would be reported as "still working" when nothing can run.
+                        // WinGet may still be able to install it, and if it cannot, the reason stays in what the person reads.
+                        if (nativeResult is not null && OmahaComUpdater.IsServiceDisabled(nativeResult))
+                        {
+                            trailLines.Add($"{found.Engine}’s Windows update service is disabled (0x80070422), so it cannot update {app.Name}. Turn the service back on in Windows Services, or update {app.Name} from inside the app. TidyWindow tried WinGet instead.");
+                            nativeResult = null; plan = null;
                         }
                         if (!notStarted && nativeResult is { ExitCode: not (0 or 1641 or 3010) } && !nativeResult.Error.Contains("declined", StringComparison.OrdinalIgnoreCase))
                             nativeResult = nativeResult with { Output = (nativeResult.Output + $"\nInstaller failed with exit code: {nativeResult.ExitCode}").Trim() };

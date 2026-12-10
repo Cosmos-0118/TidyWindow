@@ -284,12 +284,18 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         return rest.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Any(x => x.Trim('"').Equals("--uninstall", StringComparison.OrdinalIgnoreCase)) ? path : null;
     }
 
+    /// <summary>
+    /// Edge listed as a Microsoft Store package (<c>MSIX\Microsoft.MicrosoftEdge.Stable_…</c>, as Windows 11 shows it). It is still updated by its own Omaha updater, not by the Store, so it is the one
+    /// Store app this class plans for. <see cref="VendorUpdateCheck"/> uses the same rule, so it offers a vendor update only where this class will install it.
+    /// </summary>
+    public static bool IsStoreEdge(ManagedPackage app) => app.Manager == ManagerKind.Winget && app.Origin == AppOrigin.StoreApp && EdgeId().IsMatch(app.UpdateId);
+
     /// <summary>The updater to run for <paramref name="app"/> and, when the app has one that could not be used, the reason (so the trail can say why WinGet was used).</summary>
     public async Task<(NativeUpdatePlan? Plan, string? Note)> PlanAsync(ManagedPackage app, bool interactive, CancellationToken token)
     {
         // A registry program WinGet never tied to a package (ARP\Machine\X86\Google Chrome) has its package id in CatalogId once the catalog proved who it is; either way the same engine is meant.
         var id = app.UpdateId;
-        if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.Portable || !Handles(app)) return (null, null);
+        if (app.Manager != ManagerKind.Winget || app.Origin == AppOrigin.StoreApp && !IsStoreEdge(app) || app.Origin == AppOrigin.Portable || !Handles(app)) return (null, null);
         // Discord has an updater of its own kind, whatever the key it was found by.
         if (DiscordApp.Match(app) is { } discord) return Discord(app, discord);
         // Not an app TidyWindow knows by its id: a Squirrel app found by its uninstall entry.

@@ -23,14 +23,18 @@
     # binaries in place when there is, leaving lib/, config/ and installed applications intact. It comes from Chocolatey's own address for the latest release, so
     # a new Chocolatey needs no new TidyWindow; nothing from it runs until every file in it that can run has been checked for Chocolatey's signature.
     $archive = Join-Path $work 'chocolatey.nupkg'
+    Write-Output 'Downloading the latest Chocolatey package...'
     Download-Official 'https://community.chocolatey.org/api/v2/package/chocolatey' $archive
     $unpacked = Join-Path $work 'chocolatey-package'
+    Write-Output 'Extracting Chocolatey package...'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
     $installer = Join-Path $unpacked 'tools\chocolateyInstall.ps1'
     foreach ($file in $installer, (Join-Path $unpacked 'tools\chocolateysetup.psm1'), (Join-Path $unpacked 'tools\chocolateyInstall\choco.exe')) {
         if (!(Test-Path -LiteralPath $file)) { throw 'The Chocolatey package did not contain its installation files.' }
     }
+    Write-Output 'Verifying Chocolatey package signatures...'
     Assert-ChocolateyPackageSigned $unpacked
+    Write-Output 'Running Chocolatey setup...'
     & $installer
     $choco = Join-Path $root 'bin\choco.exe'
     if (!(Test-Path -LiteralPath $choco)) { throw 'The Chocolatey setup finished, but choco.exe was not created.' }

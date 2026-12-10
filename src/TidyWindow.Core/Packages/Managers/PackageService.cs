@@ -317,7 +317,9 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         // Only WinGet can show its installer without losing the package's own switches. Chocolatey's --not-silent replaces every silent argument the package
         // sets (InstallAllUsers=1, TargetDir=... for Python) with an empty string, and the installer window it opens is easily lost behind other windows.
         if (interactive && package.Manager == ManagerKind.Winget) args = [.. args, "--interactive"];
-        return BuildCommand(package.Manager, manager.Executable, args, OperationTimeout) with { Elevate = package.Manager == ManagerKind.Chocolatey, MayShowInstaller = true };
+        var request = package.Manager == ManagerKind.Scoop ? null : PackagePlanner.Matching(new(package.Manager, PackageHostAction.Install, package.Id,
+            Source: package.Manager == ManagerKind.Winget ? FromStore(package) ? "msstore" : "winget" : null, Interactive: interactive && package.Manager == ManagerKind.Winget), args);
+        return BuildCommand(package.Manager, manager.Executable, args, OperationTimeout) with { Elevate = package.Manager == ManagerKind.Chocolatey, MayShowInstaller = true, Package = request };
     }
 
     /// <summary>

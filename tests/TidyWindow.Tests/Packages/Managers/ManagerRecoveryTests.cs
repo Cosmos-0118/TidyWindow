@@ -685,6 +685,226 @@ public sealed class ManagerRecoveryTests(ITestOutputHelper output)
         }
     }
 
+    // ---- an update that fails without a word, and what Scoop does when git will not open its folders ----
+
+    [Theory]
+    [InlineData(-1073741510, "The administrator window was closed before the operation finished.")]
+    [InlineData(5, "The command exited with code 5 without reporting an error.")]
+    public async Task AnUpdateThatFailsWithoutAnythingToSayNeverBlamesTheHealthyManagersOwnDescription(int exit, string expected)
+    {
+        using var fixture = new Fixture();
+        fixture.Runner.OnRepair = _ => new(exit, "", "");
+        var result = await fixture.Recovery.UpdateAsync(ManagerKind.Chocolatey);
+        Assert.False(result.Success);
+        // A manager that still works afterwards is still working; what it must not do is give "…verified." as the reason.
+        Assert.Equal(ManagerHealth.Ready, result.Status.Health);
+        Assert.Contains(expected, result.Status.Detail);
+        Assert.DoesNotContain("verified", result.Status.Detail);
+    }
+
+    [Fact]
+    public async Task ARepairThatFailsWithoutAnythingToSayStillReportsWhatIsWrongWithTheManager()
+    {
+        using var fixture = new Fixture(); fixture.Runner.Broken = true; fixture.Runner.RepairWorks = false;
+        fixture.Runner.OnRepair = _ => new(1, "", "");
+        var result = await fixture.Recovery.RecoverAsync(ManagerKind.Chocolatey);
+        Assert.False(result.Success);
+        Assert.Equal(ManagerHealth.Unavailable, result.Status.Health);
+        Assert.False(string.IsNullOrWhiteSpace(result.Status.Detail));
+    }
+
+    private sealed class Immediate<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
+    [Fact]
+    public async Task TheScriptsOwnMilestonesAndTheRunnersNoticesReachTheProgressButErrorsDoNot()
+    {
+        using var fixture = new Fixture();
+        fixture.Runner.Spy = command =>
+        {
+            command.Progress!.Report(new("Approve the Windows administrator prompt. Output will appear here.", CommandOutputKind.Notice));
+            command.Progress.Report(new("Downloading the latest Chocolatey package...\r\n", CommandOutputKind.Output));
+            command.Progress.Report(new("   \n", CommandOutputKind.Output));
+            command.Progress.Report(new("a stderr line", CommandOutputKind.Error));
+        };
+        var lines = new List<string>();
+        await fixture.Recovery.UpdateAsync(ManagerKind.Chocolatey, new Immediate<string>(lines.Add));
+        Assert.Contains("Approve the Windows administrator prompt. Output will appear here.", lines);
+        Assert.Contains("Downloading the latest Chocolatey package...", lines);
+        Assert.DoesNotContain("a stderr line", lines);
+        Assert.DoesNotContain(lines, x => x.Trim().Length == 0);
+    }
+
+    [Fact]
+    public void AnElevatedRecoveryAlsoSaysWhatItIsAsFieldsForTheAdministratorHelper()
+    {
+        using var fixture = new Fixture();
+        var job = Path.Combine(fixture.DirectoryPath, "jobs", "20261210-101500-" + new string('a', 32));
+        ManagerStatus Status(ManagerKind kind, ManagerProblem problem) => new(ManagerDefinition.All.Single(x => x.Kind == kind), ManagerHealth.Unavailable, "", "manager.exe", "broken", problem);
+
+        var choco = fixture.Recovery.CreateCommand(Status(ManagerKind.Chocolatey, ManagerProblem.Executable), new(fixture.Root, ""), job);
+        Assert.True(choco.Elevate);
+        Assert.Equal(new RecoveryRequest(ManagerKind.Chocolatey, false, ManagerProblem.Executable, job), choco.Recovery);
+        var update = fixture.Recovery.CreateCommand(Status(ManagerKind.Chocolatey, ManagerProblem.None), new(fixture.Root, ""), job, update: true);
+        Assert.Equal(new RecoveryRequest(ManagerKind.Chocolatey, true, ManagerProblem.None, job), update.Recovery);
+        Assert.Equal(new RecoveryRequest(ManagerKind.Winget, false, ManagerProblem.Source, job), fixture.Recovery.CreateCommand(Status(ManagerKind.Winget, ManagerProblem.Source), new(fixture.Root, ""), job).Recovery);
+        // Nothing that is not elevated, and nothing the helper would refuse, is described as a request.
+        Assert.Null(fixture.Recovery.CreateCommand(Status(ManagerKind.Winget, ManagerProblem.Executable), new(fixture.Root, ""), job).Recovery);
+        Assert.Null(fixture.Recovery.CreateCommand(Status(ManagerKind.Scoop, ManagerProblem.Executable), new(fixture.Root, ""), job).Recovery);
+    }
+
+    private static string FakeGit(string folder, bool remembers)
+    {
+        Directory.CreateDirectory(folder);
+        // Refuses a repository with git's own words (and exit code 128) until it has been told, with `config --global --add safe.directory`, that the folder is safe.
+        var script = """
+            @echo off
+            setlocal enabledelayedexpansion
+            set "store=%~dp0safe.txt"
+            if /i "%~1"=="-C" (
+              set "repo=%~2"
+              set "repo=!repo:\=/!"
+              if exist "%store%" (findstr /x /i /c:"!repo!" "%store%" >nul && exit /b 0)
+              echo fatal: detected dubious ownership in repository at '!repo!' 1>&2
+              exit /b 128
+            )
+            if /i "%~1"=="config" (
+              if /i "%~3"=="--get-all" (
+                if exist "%store%" (type "%store%" & exit /b 0)
+                exit /b 1
+              )
+              if /i "%~3"=="--add" (
+                REMEMBER
+                exit /b 0
+              )
+            )
+            exit /b 0
+            """.Replace("REMEMBER", remembers ? "(echo %~5)>>\"%store%\"" : "rem not remembered");
+        File.WriteAllText(Path.Combine(folder, "git.cmd"), script.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+        return folder;
+    }
+
+    // A Scoop core whose entry point, like the real bin\scoop.ps1, runs git and ends without exit $LASTEXITCODE.
+    private static void FakeScoop(string root, params string[] buckets)
+    {
+        var core = Path.Combine(root, "apps", "scoop", "current");
+        Directory.CreateDirectory(Path.Combine(core, "bin")); Directory.CreateDirectory(Path.Combine(core, ".git"));
+        File.WriteAllText(Path.Combine(core, "bin", "scoop.ps1"),
+            "$core = Split-Path -Parent $PSScriptRoot\n$out = & git -C $core rev-parse --git-dir 2>&1\nif ($LASTEXITCODE -ne 0) { Write-Output \"$out\"; return }\nWrite-Output 'Current Scoop version:'; Write-Output 'v0.5.0'");
+        foreach (var bucket in buckets) Directory.CreateDirectory(Path.Combine(root, "buckets", bucket));
+    }
+
+    private const string NoDownloads = "function Get-Redirect { throw 'REDIRECT-REACHED' }\nfunction Download-Official { throw 'DOWNLOAD-REACHED' }";
+
+    [Fact]
+    public async Task ScoopFoldersGitRefusesAsDubiousAreAllowedOneByOneAndTheCoreIsThenFoundWorking()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var host = new ExecutableLocator().PowerShell;
+        var root = Path.Combine(fixture.DirectoryPath, "scoop");
+        FakeScoop(root, "main", "extras", "notarepo");
+        Directory.CreateDirectory(Path.Combine(root, "buckets", "main", ".git")); Directory.CreateDirectory(Path.Combine(root, "buckets", "extras", ".git"));
+        var bin = FakeGit(Path.Combine(fixture.DirectoryPath, "bin"), remembers: true);
+        var job = Path.Combine(fixture.DirectoryPath, "job"); Directory.CreateDirectory(job);
+
+        var result = await RunScriptAsync(host, Variables(root, job, "Executable", host), "Scoop", $"$env:PATH = {Literal(bin)} + ';' + $env:PATH\n{NoDownloads}");
+
+        Assert.True(result.ExitCode == 0, result.Output + result.Error + ResultError(job));
+        var safe = File.ReadAllLines(Path.Combine(bin, "safe.txt")).Select(x => x.Trim()).ToArray();
+        string Forward(string path) => path.Replace('\\', '/');
+        Assert.Equal(3, safe.Length);
+        Assert.Contains(Forward(Path.Combine(root, "apps", "scoop", "current")), safe, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(Forward(Path.Combine(root, "buckets", "main")), safe, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(Forward(Path.Combine(root, "buckets", "extras")), safe, StringComparer.OrdinalIgnoreCase);
+        // Only Scoop's own folders: never everything, and never a folder that is not a repository.
+        Assert.DoesNotContain("*", safe);
+        Assert.DoesNotContain(safe, x => x.Contains("notarepo"));
+        // The core was found working, so nothing was downloaded to replace it.
+        Assert.Contains("Current Scoop version", File.ReadAllText(Path.Combine(root, "apps", "scoop", "current", "bin", "scoop.ps1")));
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(root, "apps", "scoop"), "current.tidywindow-backup-*"));
+        Assert.Contains("Allowed Git to use", result.Output);
+    }
+
+    [Fact]
+    public async Task AFolderAlreadyAllowedIsNotAddedAgain()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var host = new ExecutableLocator().PowerShell;
+        var root = Path.Combine(fixture.DirectoryPath, "scoop");
+        FakeScoop(root);
+        var bin = FakeGit(Path.Combine(fixture.DirectoryPath, "bin"), remembers: true);
+        var core = Path.Combine(root, "apps", "scoop", "current").Replace('\\', '/');
+        File.WriteAllText(Path.Combine(bin, "safe.txt"), core + "\r\n");
+        var job = Path.Combine(fixture.DirectoryPath, "job"); Directory.CreateDirectory(job);
+
+        var result = await RunScriptAsync(host, Variables(root, job, "Executable", host), "Scoop", $"$env:PATH = {Literal(bin)} + ';' + $env:PATH\n{NoDownloads}");
+
+        Assert.True(result.ExitCode == 0, result.Output + result.Error + ResultError(job));
+        Assert.Equal([core], File.ReadAllLines(Path.Combine(bin, "safe.txt")).Select(x => x.Trim()).Where(x => x.Length > 0));
+        Assert.DoesNotContain("Allowed Git to use", result.Output);
+    }
+
+    [Fact]
+    public async Task AScoopEntryPointWhoseGitFailedIsNotTakenForWorkingJustBecauseItsHostExitedWithZero()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var host = new ExecutableLocator().PowerShell;
+        var root = Path.Combine(fixture.DirectoryPath, "scoop");
+        FakeScoop(root);
+        // Git that never accepts the folder: the entry point prints git's refusal and, like the real one, simply ends. Run with -File that is exit code 0.
+        var bin = FakeGit(Path.Combine(fixture.DirectoryPath, "bin"), remembers: false);
+        var job = Path.Combine(fixture.DirectoryPath, "job"); Directory.CreateDirectory(job);
+
+        var result = await RunScriptAsync(host, Variables(root, job, "Executable", host), "Scoop", $"$env:PATH = {Literal(bin)} + ';' + $env:PATH\n{NoDownloads}");
+
+        // The core was judged broken, so the script went to replace it (the stand-in for the release lookup is what stopped it).
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("REDIRECT-REACHED", ResultError(job));
+        Assert.Contains("dubious ownership", result.Output);
+    }
+
+    [Fact]
+    public async Task AnEntryPointThatPrintsGitsRefusalButEndsNormallyIsStillABrokenCore()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var host = new ExecutableLocator().PowerShell;
+        var root = Path.Combine(fixture.DirectoryPath, "scoop");
+        var core = Path.Combine(root, "apps", "scoop", "current");
+        Directory.CreateDirectory(Path.Combine(core, "bin"));
+        File.WriteAllText(Path.Combine(core, "bin", "scoop.ps1"), "Write-Output 'fatal: detected dubious ownership in repository at ''C:/x'''");
+        var job = Path.Combine(fixture.DirectoryPath, "job"); Directory.CreateDirectory(job);
+
+        var result = await RunScriptAsync(host, Variables(root, job, "Executable", host), "Scoop", NoDownloads);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("REDIRECT-REACHED", ResultError(job));
+    }
+
+    [Fact]
+    public async Task AWorkingScoopStillReportsItsVersionAndIsLeftAlone()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var host = new ExecutableLocator().PowerShell;
+        var root = Path.Combine(fixture.DirectoryPath, "scoop");
+        var core = Path.Combine(root, "apps", "scoop", "current");
+        Directory.CreateDirectory(Path.Combine(core, "bin"));
+        File.WriteAllText(Path.Combine(core, "bin", "scoop.ps1"), "Write-Output 'Current Scoop version:'; Write-Output 'v0.5.0'");
+        var job = Path.Combine(fixture.DirectoryPath, "job"); Directory.CreateDirectory(job);
+
+        var result = await RunScriptAsync(host, Variables(root, job, "Executable", host), "Scoop", NoDownloads);
+
+        Assert.True(result.ExitCode == 0, result.Output + result.Error + ResultError(job));
+        Assert.Contains("v0.5.0", result.Output);
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(root, "apps", "scoop"), "current.tidywindow-backup-*"));
+    }
+
     private sealed class Fixture : IDisposable
     {
         public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "TidyWindow-Recovery-Tests", Guid.NewGuid().ToString("N"));
@@ -723,11 +943,14 @@ public sealed class ManagerRecoveryTests(ITestOutputHelper output)
         public int Repairs { get; private set; }
         /// <summary>Stands in for the script: receives the job folder (read from the encoded command) and answers for it.</summary>
         public Func<string, CommandResult>? OnRepair { get; set; }
+        /// <summary>Sees the recovery command before it is answered: what a runner would be given, including where its output goes.</summary>
+        public Action<CommandSpec>? Spy { get; set; }
         public Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
         {
             if (command.Arguments.Contains("-EncodedCommand"))
             {
                 Repairs++;
+                Spy?.Invoke(command);
                 if (OnRepair is not null)
                 {
                     var script = Encoding.Unicode.GetString(Convert.FromBase64String(command.Arguments[^1]));

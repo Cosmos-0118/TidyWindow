@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
     private readonly DebloatSession debloatSession;
     private readonly FixesViewModel fixes;
     private readonly FixSession fixSession;
+    private readonly PackageSession packageSession;
     private readonly UnstickViewModel unstick;
     private readonly LabViewModel lab;
     private readonly CrashesViewModel crashes;
@@ -72,7 +73,10 @@ public sealed partial class MainWindow : Window
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         WindowSurface.SetCloaked(hwnd, true);
         toasts = new(Post, log);
-        var runner = new ProcessRunner(); var locator = new ExecutableLocator();
+        // Chocolatey and elevated WinGet operations, and the repair of those managers, run in the administrator helper: hidden, with their output shown here, able to be stopped, and asking
+        // for permission once for a whole queue. The helper is started on first use, not now.
+        packageSession = PackageSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        var runner = new ElevatedPackageRunner(new ProcessRunner(), packageSession); var locator = new ExecutableLocator();
         // Store apps are read in process (no PowerShell), once for the Store update check and once for the Installed page's own first layer, which also checks each program against WinGet's catalog on disk.
         var appx = new WindowsAppxInventory();
         var scoopHome = Environment.GetEnvironmentVariable("SCOOP") is { Length: > 0 } scoopRoot ? scoopRoot : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop");
@@ -110,7 +114,7 @@ public sealed partial class MainWindow : Window
         packageQueue.Finished += entry => { if ((!finishingForClose && !closeConfirmed) || entry.Result is { Outcome: not ActionOutcome.Failed }) interrupted.End(); };
         operationQueue = new(packageQueue, log, Post);
         fixes = new(fixCatalog, operationQueue, fixStore, toasts, () => ShowPage(Page.Queue));
-        model = new(packages, log, operationQueue);
+        model = new(packages, log, operationQueue, runner);
         // The terminal look is optional and only touches files in the person's own profile; installing its apps goes through the same queue as everything else.
         terminal = new(new TerminalSetup(TerminalPaths.ForCurrentUser()), runner, operationQueue, log, toasts,
             () => model.Managers.Any(x => x.Definition.Kind == ManagerKind.Winget && x.Status?.Health == ManagerHealth.Ready), ConfirmAsync,
@@ -1315,6 +1319,8 @@ public sealed partial class MainWindow : Window
             await paths.PackagesChangedAsync(page == Page.Paths);
         }
         catch (OperationCanceledException) { }
+        // The window started closing while this was waiting, and what it was reading (the Scout worker's gate, a view model's tokens) was disposed under it.
+        catch (ObjectDisposedException) when (ShuttingDown) { }
         catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.Install, "Package status could not refresh after the queue finished", ex.Message); }
     }
     private void UninstallInstalledClick(object sender, RoutedEventArgs e) => Run(async () =>
@@ -1690,7 +1696,7 @@ public sealed partial class MainWindow : Window
     {
         if (released) return;
         released = true;
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

@@ -72,9 +72,9 @@ public sealed class ManagerRecoveryService
             progress?.Report("Saving package records and configuration…");
             await Task.Run(() => BackupRecords(manager, location, job), token).ConfigureAwait(false);
             progress?.Report(update ? $"Updating {before.Definition.Name} from its official source…" : before.Health == ManagerHealth.Missing ? "Installing from the official source…" : "Repairing the package manager…");
-            // The runner's notices (the Windows permission prompt, the separate administrator window) are what a person needs to see while this runs.
+            // The runner's notices (the Windows permission prompt) and the script's own milestones are what a person needs to see while this runs.
             command = CreateCommand(before, location, job, update) with
-            { Progress = progress is null ? null : new Progress<CommandOutput>(output => { if (output.Kind == CommandOutputKind.Notice) progress.Report(output.Text); }) };
+            { Progress = progress is null ? null : new Progress<CommandOutput>(output => { if (output.Kind is CommandOutputKind.Notice or CommandOutputKind.Output or CommandOutputKind.Information && output.Text.Trim() is { Length: > 0 } line) progress.Report(line); }) };
             var result = await runner.RunAsync(command, token).ConfigureAwait(false);
             progress?.Report("Verifying the installation and source…");
             var after = await health.CheckAsync(manager, true, token).ConfigureAwait(false);
@@ -95,14 +95,18 @@ public sealed class ManagerRecoveryService
             {
                 var detail = result.ExitCode == 0 ? after.Detail : result.Error + "\n" + result.Output;
                 if (await ReadFailureAsync(job, token).ConfigureAwait(false) is { } reported) detail = reported;
-                detail = detail.Trim().Length > 0 ? detail : after.Detail;
+                // Nothing was reported. A healthy manager's own description ("…verified.") is not a reason for a failure, so then the exit code is all there is to say.
+                if (detail.Trim().Length == 0)
+                    detail = result.ExitCode == 0 ? after.Detail
+                        : unchecked((uint)result.ExitCode) == 0xC000013A ? "The administrator window was closed before the operation finished."
+                        : after.Health == ManagerHealth.Ready ? $"The command exited with code {result.ExitCode} without reporting an error." : after.Detail;
                 // A failed update says what went wrong, but a manager that still works afterwards is still a working manager: it is not marked as needing repair.
                 after = update && after.Health == ManagerHealth.Ready ? after with { Detail = ManagerHealthService.Redact(detail) } : ManagerHealthService.Classify(after, detail, after.Problem);
             }
             return new(success, after, message, job, true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (InvalidOperationException ex) when (command is { Elevate: true } && job is not null)
+        catch (InvalidOperationException ex) when (command is { Elevate: true } && job is not null && ex is not PackageHostException)
         {
             // The administrator window takes no orders from this process, so it could not be stopped when its time ran out and is still at work. The gate
             // stays taken until its result file appears (or a long wait runs out): releasing it now would let a second repair or an install run beside it.
@@ -159,16 +163,26 @@ public sealed class ManagerRecoveryService
     /// <param name="update">The script's job is to bring a working manager to the newest release (<c>$problem</c> is "Update"), not to fix what <paramref name="status"/> says is wrong.</param>
     public CommandSpec CreateCommand(ManagerStatus status, ManagerLocation location, string job, bool update = false)
     {
-        static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
         var elevate = status.Definition.Kind == ManagerKind.Chocolatey || status.Definition.Kind == ManagerKind.Winget && !update && status.Problem == ManagerProblem.Source;
         // Windows PowerShell for WinGet and Chocolatey: it has the Appx cmdlets and the folder-permission calls, and only administrators can change it.
         // Scoop runs in the locator's host, which is one of the protected hosts too.
         var shell = status.Definition.Kind == ManagerKind.Scoop ? locator.PowerShell : ElevatedProgram.WindowsPowerShell;
-        var variables = $"$root={Literal(location.Root)}; $configuration={Literal(location.Configuration)}; $job={Literal(job)}; $problem={Literal(update ? "Update" : status.Problem.ToString())}; $executable={Literal(status.Executable ?? "")}; $powershell={Literal(shell)};\n";
-        // The hardening for administrator rights goes first, before any cmdlet runs; a run without them has no use for it and little room on the command line.
-        var script = variables + (elevate ? Resource("Elevated") + "\n" : "") + Resource("Common") + "\n" + Resource(ScriptName(status.Definition.Kind, update)) + "\n" + Resource("Complete");
-        return new(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], TimeSpan.FromMinutes(10), elevate);
+        var script = RecoveryScript(status.Definition.Kind, update, update ? "Update" : status.Problem.ToString(), location.Root, location.Configuration, job, status.Executable ?? "", shell, elevate);
+        // An elevated recovery also says what it is as fields, so it can run in the administrator helper, which loads these same scripts itself instead of being sent one.
+        return new(shell, PowerShellArguments(script), TimeSpan.FromMinutes(10), elevate) { Recovery = elevate ? new(status.Definition.Kind, update, status.Problem, job) : null };
     }
+
+    /// <summary>The recovery script for a manager: the variables it expects, then (for a run with administrator rights) the hardening, the shared functions, the manager's script and the closing steps.</summary>
+    internal static string RecoveryScript(ManagerKind kind, bool update, string problem, string root, string configuration, string job, string executable, string shell, bool elevate)
+    {
+        static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+        var variables = $"$root={Literal(root)}; $configuration={Literal(configuration)}; $job={Literal(job)}; $problem={Literal(problem)}; $executable={Literal(executable)}; $powershell={Literal(shell)};\n";
+        // The hardening for administrator rights goes first, before any cmdlet runs; a run without them has no use for it and little room on the command line.
+        return variables + (elevate ? Resource("Elevated") + "\n" : "") + Resource("Common") + "\n" + Resource(ScriptName(kind, update)) + "\n" + Resource("Complete");
+    }
+
+    internal static IReadOnlyList<string> PowerShellArguments(string script) =>
+        ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))];
 
     /// <summary>A recovery script, without its comments and indentation: the script travels on the command line, which has a fixed length.</summary>
     internal static string Resource(string name)

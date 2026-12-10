@@ -119,6 +119,60 @@ public sealed class OmahaComUpdateTests(Xunit.Abstractions.ITestOutputHelper out
         public void Dispose() => Disposals++;
     }
 
+    private static readonly int ServiceDisabled = unchecked((int)0x80070422);
+
+    private sealed class DisabledCheck : IOmahaBundle
+    {
+        public int Disposals;
+        public void CheckForUpdate() => throw new System.Runtime.InteropServices.COMException("The service cannot be started, either because it is disabled.", unchecked((int)0x80070422));
+        public void Install() { }
+        public OmahaState State() => throw new InvalidOperationException();
+        public void Dispose() => Disposals++;
+    }
+
+    [Fact]
+    public async Task ADisabledUpdaterServiceIsAnAnswerFromTheInterfaceNotAReasonToTryTheCommandLine()
+    {
+        // The interface could not even start the service: the command line goes through the same service, so the result is returned instead of null.
+        var comFailure = await OmahaComUpdater.RunAsync(() => throw new System.Runtime.InteropServices.COMException("disabled", ServiceDisabled), TimeSpan.FromSeconds(1), Fast, null, default);
+        Assert.Equal(ServiceDisabled, comFailure!.ExitCode);
+        Assert.True(OmahaComUpdater.IsServiceDisabled(comFailure));
+        Assert.Contains("0x80070422", comFailure.Error);
+
+        // Activator.CreateInstance wraps what the class factory throws.
+        var wrapped = await OmahaComUpdater.RunAsync(() => throw new System.Reflection.TargetInvocationException(new System.Runtime.InteropServices.COMException("disabled", ServiceDisabled)), TimeSpan.FromSeconds(1), Fast, null, default);
+        Assert.Equal(ServiceDisabled, wrapped!.ExitCode);
+
+        var check = new DisabledCheck();
+        var atCheck = await OmahaComUpdater.RunAsync(() => check, TimeSpan.FromSeconds(1), Fast, null, default);
+        Assert.Equal(ServiceDisabled, atCheck!.ExitCode);
+        Assert.Equal(1, check.Disposals);
+
+        // Any other failure still leaves the way open for the command line.
+        Assert.Null(await OmahaComUpdater.RunAsync(() => throw new System.Runtime.InteropServices.COMException("other", unchecked((int)0x80004005)), TimeSpan.FromSeconds(1), Fast, null, default));
+    }
+
+    [Theory]
+    [InlineData(0, "::CoCreateInstance failed: {3B8F6E2D-0A5C-4F0B-9F37-2D2F0A6D8A11}: 80070422", true)]
+    [InlineData(0, "Failed to start the service: 0x80070422", true)]
+    [InlineData(0, "hr = 0X80070422.", true)]
+    [InlineData(unchecked((int)0x80070422), "", true)]
+    [InlineData(0, "Access is denied (0x5) writing updater_history.jsonl", false)]
+    [InlineData(0, "An update to 159.0.1 was installed.", false)]
+    [InlineData(0, "error 0x800704220 is something else", false)]
+    [InlineData(1, "", false)]
+    public void TheCommandLinesOwnDisabledServiceMessageIsRecognisedEvenWhenItExitsWithZero(int exit, string output, bool disabled) =>
+        Assert.Equal(disabled, OmahaComUpdater.IsServiceDisabled(new CommandResult(exit, output, "")));
+
+    [Fact]
+    public async Task APlannedBrowserUpdateThroughADisabledServiceReturnsTheDisabledResultFromItsInProcessWay()
+    {
+        var native = Native([Machine], open: (_, _) => throw new System.Runtime.InteropServices.COMException("disabled", ServiceDisabled));
+        var (plan, _) = await native.PlanAsync(Chrome(), false, default);
+        var result = await plan!.InProcess!(null, default);
+        Assert.True(OmahaComUpdater.IsServiceDisabled(result!));
+    }
+
     [Fact]
     public async Task AnUpdaterThatNeverFinishesEndsWithAFailureAndCancellationStillCancels()
     {

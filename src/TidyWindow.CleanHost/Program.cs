@@ -7,6 +7,8 @@ return args.Length > 0 && args[0] == TidyWindow.Next.Core.RepairHost.Command
     ? await TidyWindow.Next.Core.BackgroundHost.RunAsync(args)
     : args.Length > 0 && args[0] == TidyWindow.Next.Core.FixHost.Command
     ? await TidyWindow.Next.Core.FixHost.RunAsync(args)
+    : args.Length > 0 && args[0] == TidyWindow.Next.Core.PackageHost.Command
+    ? await TidyWindow.Next.Core.PackageHost.RunAsync(args)
     : args.Length > 0 && args[0] == TidyWindow.Next.Core.TuneHost.Command
     ? await TidyWindow.Next.Core.TuneHost.RunAsync(args)
     : args.Length > 0 && args[0] == TidyWindow.Next.Core.DebloatHost.Command

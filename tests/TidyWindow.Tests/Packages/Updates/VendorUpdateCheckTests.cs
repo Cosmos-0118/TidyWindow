@@ -878,6 +878,33 @@ public sealed class VendorUpdateCheckTests : IDisposable
         Assert.Empty(await check.NewerAsync([Pkg("Microsoft.Edge", "158.0.4370.61"), Pkg("Microsoft.Edge.Beta", "160.0.1.1")]));
     }
 
+    private const string StoreEdge = @"MSIX\Microsoft.MicrosoftEdge.Stable_153.0.4234.48_neutral__8wekyb3d8bbwe";
+
+    [Fact]
+    public async Task EdgeListedAsAStorePackageIsOfferedTheVendorVersionBecauseItsOwnUpdaterInstallsIt()
+    {
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(EdgeJson)));
+        var edge = Pkg(StoreEdge, "157.0.1.1") with { CatalogId = "Microsoft.Edge" };
+        Assert.Equal(AppOrigin.StoreApp, edge.Origin);
+        Assert.True(NativeUpdate.IsStoreEdge(edge));
+        var info = Assert.Single(await check.NewerAsync([edge])).Value;
+        Assert.Equal("158.0.4370.61", info.Version);
+        Assert.True(info.Direct);
+    }
+
+    [Fact]
+    public async Task AStoreAppThatNativeUpdateWillNotUpdateIsNeverOfferedAVendorUpdateNothingCouldInstall()
+    {
+        using var check = new VendorUpdateCheck(new Fake(_ => Json(EdgeJson)));
+        // Chrome's Store-style entry carries the same kind of id; NativeUpdate refuses every Store app but Edge, so an offer from Chrome's feed would be unfulfillable.
+        var chrome = Pkg(@"MSIX\Google.Chrome_158.0.1.1_neutral__abc", "157.0.1.1") with { CatalogId = "Google.Chrome" };
+        Assert.False(NativeUpdate.IsStoreEdge(chrome));
+        Assert.Empty(await check.NewerAsync([chrome]));
+        var plainEdge = Pkg("Microsoft.Edge", "157.0.1.1");
+        Assert.False(NativeUpdate.IsStoreEdge(plainEdge));
+        Assert.Single(await check.NewerAsync([plainEdge]));
+    }
+
     [Fact]
     public async Task OneThunderbirdFeedRequestCoversEveryChannelAndEachGetsItsOwnVersion()
     {
