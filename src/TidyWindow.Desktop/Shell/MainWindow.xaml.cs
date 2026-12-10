@@ -1161,6 +1161,8 @@ public sealed partial class MainWindow : Window
         if (row.QueueEntryId is { } id) operationQueue.Reveal(id);
     }
     private void UpdateAllClick(object sender, RoutedEventArgs e) => installations.UpdateAll();
+    private void InstalledMoreEntered(object sender, PointerRoutedEventArgs e)
+    { if (sender is Button { Content: MoreDots dots }) dots.Wave(); }
     // What a row offers when it has no update of its own is built when the menu opens, so rows that have nothing to offer carry nothing.
     private void InstalledMoreClick(object sender, RoutedEventArgs e)
     {

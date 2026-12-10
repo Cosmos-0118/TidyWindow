@@ -59,6 +59,8 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     /// <summary>What the "more" menu offers when the app has no package-manager update of its own: its updater, its store page, website, folder.</summary>
     public IReadOnlyList<RowAction> Actions => InstalledViews.Fallbacks(Package);
     public Visibility MoreVisibility => Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The empty slot a row without a "more" button keeps, so the buttons line up.</summary>
+    public Visibility NoMoreVisibility => Actions.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     public string MoreName => $"More actions for {Name}";
     /// <summary>A portable app has no uninstaller to run, so it gets its folder instead of an Uninstall button.</summary>
     public Visibility UninstallVisibility => Package.Origin == AppOrigin.Portable ? Visibility.Collapsed : Visibility.Visible;
@@ -115,7 +117,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private static readonly (string Name, Func<InstalledRow, object?> Read)[] Derived =
     [
         (nameof(Name), x => x.Name), (nameof(Detail), x => x.Detail), (nameof(Id), x => x.Id), (nameof(Glyph), x => x.Glyph), (nameof(Subtitle), x => x.Subtitle), (nameof(Source), x => x.Source),
-        (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(MoreName), x => x.MoreName),
+        (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(NoMoreVisibility), x => x.NoMoreVisibility), (nameof(MoreName), x => x.MoreName),
         (nameof(UninstallVisibility), x => x.UninstallVisibility), (nameof(FolderVisibility), x => x.FolderVisibility), (nameof(FolderName), x => x.FolderName),
         (nameof(Available), x => x.Available), (nameof(AvailableTip), x => x.AvailableTip), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
         (nameof(AvailableAccentVisibility), x => x.AvailableAccentVisibility), (nameof(AvailableMutedVisibility), x => x.AvailableMutedVisibility),
