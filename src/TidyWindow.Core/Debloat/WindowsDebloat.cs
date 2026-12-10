@@ -59,20 +59,48 @@ internal static class DebloatProcess
         return info;
     }
 
-    public static Result Run(string file, IEnumerable<string> arguments, TimeSpan timeout, TimeSpan? grace = null)
+    private static readonly AsyncLocal<CancellationToken> Stop = new();
+
+    /// <summary>
+    /// Until the result is disposed, every program run on this thread that is not given a token of its own ends when <paramref name="token"/> is cancelled. The helper uses
+    /// this so a removal does not carry on after the app that asked for it has gone, without every step of every removal having to pass a token down.
+    /// </summary>
+    public static IDisposable StopWith(CancellationToken token)
     {
+        var previous = Stop.Value;
+        Stop.Value = token;
+        return new Restore(() => Stop.Value = previous);
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
+    /// <exception cref="OperationCanceledException">A stop was asked for; the program and everything it started has been ended.</exception>
+    public static Result Run(string file, IEnumerable<string> arguments, TimeSpan timeout, TimeSpan? grace = null, CancellationToken cancellationToken = default)
+    {
+        if (!cancellationToken.CanBeCanceled) cancellationToken = Stop.Value;
+        cancellationToken.ThrowIfCancellationRequested();
         using var lease = ChildProcesses.Begin();
         using var process = Process.Start(StartInfo(file, arguments)) ?? throw new InvalidOperationException($"{Path.GetFileName(file)} could not be started.");
+        // DISM and Windows Installer change things in place and are let finish if the app goes; everything else ends with this process.
+        if (!ProcessJob.MustFinish(file)) ProcessJob.TryAttach(process);
         var output = new StringBuilder();
         var errors = new StringBuilder();
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (output) output.AppendLine(e.Data); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (errors) errors.AppendLine(e.Data); };
         process.BeginOutputReadLine(); process.BeginErrorReadLine();
+        // Declared after the process, so it is let go first: a stop that arrives while the process is being disposed finds nothing to end.
+        using var stopping = cancellationToken.Register(() => Kill(process));
         if (!process.WaitForExit(timeout))
         {
-            try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+            Kill(process);
+            // The lease is held until the program is really gone, so closing the app waits for it.
+            try { process.WaitForExit(2000); } catch (InvalidOperationException) { }
             return new(-1, "", true);
         }
+        if (cancellationToken.IsCancellationRequested) throw new OperationCanceledException(cancellationToken);
         // The program has ended, but something it started (OneDrive starting itself again, an installer's helper) may still hold its output pipes.
         // Waiting for them to close would wait for that program instead, so the output gets a moment to finish and the rest is let go.
         var wait = grace ?? PipeGrace;
@@ -87,6 +115,13 @@ internal static class DebloatProcess
         return new(process.ExitCode, text, false, Decode(error));
     }
 
+    /// <summary>Ends the program and everything it started. A program that has already ended, or was disposed, is what was wanted.</summary>
+    private static void Kill(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException or AggregateException) { }
+    }
+
     /// <summary>PowerShell writes its error records to the error output as CLIXML when that output is a pipe; this turns them back into plain messages.</summary>
     private static string Decode(string error)
     {
@@ -97,10 +132,10 @@ internal static class DebloatProcess
     }
 
     /// <summary>Runs a script in Windows PowerShell. Its text is passed encoded, so nothing in it is ever read as a command line.</summary>
-    public static Result Script(string script, TimeSpan timeout)
+    public static Result Script(string script, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Prelude + script));
-        return Run(PowerShell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], timeout);
+        return Run(PowerShell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], timeout, cancellationToken: cancellationToken);
     }
 }
 

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace TidyWindow.Next.Core;
@@ -64,6 +65,8 @@ public sealed class WindowsSystemTools(string? volumeCacheWorker = null) : ISyst
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var lease = ChildProcesses.Begin();
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{fileName} could not be started.");
+        // The component store cleanup runs through here and must be allowed to finish even if the app goes; everything else ends with this process.
+        if (!ProcessJob.MustFinish(fileName)) ProcessJob.TryAttach(process);
         // Output is always drained so a chatty tool never blocks on a full pipe; the exit code is what decides success.
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errors = process.StandardError.ReadToEndAsync(cancellationToken);
@@ -72,7 +75,13 @@ public sealed class WindowsSystemTools(string? volumeCacheWorker = null) : ISyst
         try { await process.WaitForExitAsync(limit.Token).ConfigureAwait(false); await Task.WhenAll(output, errors).ConfigureAwait(false); }
         catch (OperationCanceledException)
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                // The lease below is held until the program is really gone, so closing the app waits for it.
+                process.WaitForExit(2000);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
             if (cancellationToken.IsCancellationRequested) throw;
             throw new TimeoutException($"{Path.GetFileName(fileName)} did not finish in time.");
         }

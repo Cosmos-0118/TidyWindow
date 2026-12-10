@@ -439,6 +439,7 @@ public static class StartupHost
         if (pipe is null) return 65;
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
 
         async Task Reply(StartupOutcome reply)
         {
@@ -450,8 +451,10 @@ public static class StartupHost
         while (true)
         {
             string? line;
-            using (var timeout = new CancellationTokenSource(idle ?? TimeSpan.FromMinutes(5)))
+            // Ends the wait at once when the app is gone or Windows is closing this program, not only when the pipe closes.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
+                timeout.CancelAfter(idle ?? TimeSpan.FromMinutes(5));
                 try { line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException) { return 0; }
             }
@@ -486,83 +489,40 @@ public static class StartupHost
 }
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each change over a private pipe.</summary>
-public sealed class StartupSession(Func<string, Task> launch) : IStartupChanger, IStartupLockChanger, IDisposable
+/// <param name="replyTimeout">How long one change may take in the helper. Changing a startup item is a few registry or file writes, so a helper that is quiet for the default two minutes is stuck and is let go.</param>
+/// <param name="helloTimeout">How long a helper that has connected may take to answer the greeting.</param>
+public sealed class StartupSession(Func<string, Task> launch, TimeSpan? replyTimeout = null, TimeSpan? helloTimeout = null) : IStartupChanger, IStartupLockChanger, IDisposable
 {
+    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromMinutes(2);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-    private readonly object gate = new();
-    private NamedPipeServerStream? pipe;
-    private PipeLineReader? reader;
-    private StreamWriter? writer;
+    private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
+    // The pipe, and the rule that closing never waits behind a change that is still in flight, live in the channel.
+    private readonly HelperChannel channel = new(JsonSerializer.Serialize(new StartupMessage("bye"), Json), helloTimeout);
 
-    public bool IsOpen => pipe is { IsConnected: true };
+    public bool IsOpen => channel.IsOpen;
 
     public static StartupSession Elevated(string helperPath) => new(name => HelperPipe.LaunchElevated(helperPath, StartupHost.Command, name));
 
     /// <summary>Asks for permission and connects. Throws <see cref="OperationCanceledException"/> if the person says no.</summary>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsOpen) return;
-        Close();
-        var name = HelperPipe.NewName("startup");
-        var server = HelperPipe.CreateServer(name);
-        try
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        channel.OpenAsync("startup", launch, JsonSerializer.Serialize(new StartupMessage("hello"), Json), line =>
         {
-            var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
-            {
-                await launched.ConfigureAwait(false);
-                throw new IOException("The administrator helper stopped before it could connect.");
-            }
-            await connecting.ConfigureAwait(false);
-            var input = new PipeLineReader(server);
-            var output = new StreamWriter(server) { AutoFlush = true };
-            await output.WriteLineAsync(JsonSerializer.Serialize(new StartupMessage("hello"), Json)).ConfigureAwait(false);
-            var reply = JsonSerializer.Deserialize<StartupOutcome>(await input.ReadLineAsync().ConfigureAwait(false) ?? "", Json);
-            if (reply is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
-            lock (gate) { pipe = server; reader = input; writer = output; }
-        }
-        catch
-        {
-            server.Dispose();
-            throw;
-        }
-    }
+            if (JsonSerializer.Deserialize<StartupOutcome>(line, Json) is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
+        }, cancellationToken);
 
     public StartupOutcome Change(StartupRequest request) => Send(new StartupMessage("set", request));
 
     StartupOutcome IStartupLockChanger.Change(StartupLockRequest request) =>
         Send(new StartupMessage(request.Action switch { StartupLockAction.Set => "lock-set", StartupLockAction.Remove => "lock-remove", _ => "lock-resume" }, Lock: request));
 
-    private StartupOutcome Send(StartupMessage message)
-    {
-        lock (gate)
-        {
-            if (!IsOpen || reader is null || writer is null) throw new InvalidOperationException("The administrator helper is not running.");
-            StartupOutcome? reply;
-            try
-            {
-                writer.WriteLine(JsonSerializer.Serialize(message, Json));
-                reply = JsonSerializer.Deserialize<StartupOutcome>(reader.ReadLine() ?? "", Json);
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
-            {
-                CloseCore();
-                throw new IOException("The administrator helper stopped. Try again.");
-            }
-            if (reply is null) { CloseCore(); throw new IOException("The administrator helper stopped. Try again."); }
-            return reply;
-        }
-    }
+    private StartupOutcome Send(StartupMessage message) =>
+        channel.Exchange(JsonSerializer.Serialize(message, Json), line => JsonSerializer.Deserialize<StartupOutcome>(line, Json), timeout, new());
 
-    public void Close() { lock (gate) CloseCore(); }
+    /// <summary>Ends the session without waiting for the helper. A change still in flight fails with "the helper stopped".</summary>
+    public void Close() => channel.Close();
 
-    private void CloseCore()
-    {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new StartupMessage("bye"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-        try { pipe?.Dispose(); } catch (IOException) { }
-        pipe = null; reader = null; writer = null;
-    }
+    /// <summary>Closes the session unless a change is in flight, which is left alone. True when it was closed. For letting go of a helper that is merely being kept open.</summary>
+    public bool CloseIfIdle() => channel.CloseIfIdle();
 
     public void Dispose() => Close();
 }

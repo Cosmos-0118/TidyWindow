@@ -48,6 +48,34 @@ public static class Program
         });
     }
 
+    // Whether this process holds the single-instance key, and whether it has given it up. A copy that is closing gives the key up first thing, so a launch that comes
+    // in while it finishes (which can take seconds) finds no owner and becomes one, instead of being handed to a window that is on its way out and silently dropped.
+    private static volatile bool ownsInstanceKey;
+    private static int instanceKeyReleased;
+
+    /// <summary>How long a launch waits before it tries to take the key again, after the copy it was handed to turned out to be gone.</summary>
+    private static readonly TimeSpan TakeOverRetry = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// Lets go of this process's single-instance key, so a launch that arrives from now on starts a window of its own instead of being redirected to this one while it closes.
+    /// Safe to call more than once, from any thread, and when this process never owned the key.
+    /// </summary>
+    internal static void UnregisterInstanceKey()
+    {
+        if (!ownsInstanceKey || Interlocked.Exchange(ref instanceKeyReleased, 1) == 1) return;
+        try { AppInstance.GetCurrent().UnregisterKey(); }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+    }
+
+    private static void Own(AppInstance owner)
+    {
+        ownsInstanceKey = true;
+        // Raised on a background thread whenever a later launch is handed to this one.
+        owner.Activated += (_, _) => App.ShowRunningWindow();
+    }
+
+    private enum HandOver { Done, Failed, GaveUp }
+
     /// <summary>True when another TidyWindow already owns this user's key and has taken over this launch. Otherwise this process becomes the owner.</summary>
     private static bool HandedOverToRunningInstance()
     {
@@ -57,8 +85,7 @@ public static class Program
 
         if (owner.IsCurrent)
         {
-            // Raised on a background thread whenever a later launch is handed to this one.
-            owner.Activated += (_, _) => App.ShowRunningWindow();
+            Own(owner);
             return false;
         }
 
@@ -67,26 +94,38 @@ public static class Program
             // The new process was just started by the person, so it may give the open window the right to come to the front.
             AllowSetForegroundWindow((uint)owner.ProcessId);
             var args = AppInstance.GetCurrent().GetActivatedEventArgs();
-            var done = new ManualResetEventSlim();
-            var handedOver = false; var gaveUp = 0;
-            // The call must not run on this thread: waiting on it here would block the message loop the hand-over needs.
-            Task.Run(async () =>
-            {
-                try { await owner.RedirectActivationToAsync(args); handedOver = true; }
-                catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException) { }
-                finally { done.Set(); }
-                // Answered only after this launch stopped waiting: the open window has come forward, so this copy must not also open one.
-                if (handedOver && Interlocked.CompareExchange(ref gaveUp, 0, 0) == 1) App.HandedOverLate();
-            });
-            if (done.Wait(HandOverWait)) return handedOver;
-            Interlocked.Exchange(ref gaveUp, 1);
-            // Settled in the moment between the wait running out and this line: that still counts as handed over.
-            return done.IsSet && handedOver;
+            var result = Redirect(owner, args);
+            if (result != HandOver.Failed) return result == HandOver.Done;
+            // The open copy could not take the launch at once. If it was closing, it has let go of the key by now: take it, so this process is the one that stays,
+            // instead of running without the key and leaving the next launch to find nobody.
+            Thread.Sleep(TakeOverRetry);
+            var next = AppInstance.FindOrRegisterForKey(InstanceKey);
+            if (next.IsCurrent) { Own(next); return false; }
+            // Another copy took the key in the meantime; it is the one to hand over to.
+            return Redirect(next, args) == HandOver.Done;
         }
         // The open copy could not be reached (for example it runs with different rights), so this launch carries on rather than silently doing nothing.
         catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException) { return false; }
     }
 
+    private static HandOver Redirect(AppInstance owner, AppActivationArguments args)
+    {
+        var done = new ManualResetEventSlim();
+        var handedOver = false; var failed = false; var gaveUp = 0;
+        // The call must not run on this thread: waiting on it here would block the message loop the hand-over needs.
+        Task.Run(async () =>
+        {
+            try { await owner.RedirectActivationToAsync(args); handedOver = true; }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException) { failed = true; }
+            finally { done.Set(); }
+            // Answered only after this launch stopped waiting: the open window has come forward, so this copy must not also open one.
+            if (handedOver && Interlocked.CompareExchange(ref gaveUp, 0, 0) == 1) App.HandedOverLate();
+        });
+        if (done.Wait(HandOverWait)) return handedOver ? HandOver.Done : failed ? HandOver.Failed : HandOver.GaveUp;
+        Interlocked.Exchange(ref gaveUp, 1);
+        // Settled in the moment between the wait running out and this line: that still counts as handed over.
+        return done.IsSet && handedOver ? HandOver.Done : HandOver.GaveUp;
+    }
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AllowSetForegroundWindow(uint processId);

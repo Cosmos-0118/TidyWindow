@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace TidyWindow.Next.Core;
 
@@ -101,17 +103,181 @@ public static class HelperPipe
         };
         info.ArgumentList.Add(command);
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        // Counted until the helper has really ended, so closing the app waits for it to let go of its files instead of leaving it behind. It is not tied to this
+        // process's job: a helper started through the permission prompt runs with more rights than this process has, so only the helper itself can end it.
+        var lease = ChildProcesses.Begin();
         Process? process;
         try { process = Process.Start(info); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new OperationCanceledException("Administrator permission was declined."); }
-        catch (Win32Exception ex) { throw new IOException("The administrator helper could not be started: " + ex.Message, ex); }
-        if (process is null) throw new IOException("The administrator helper could not be started.");
-        return process.WaitForExitAsync().ContinueWith(_ => process.Dispose(), TaskScheduler.Default);
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { lease.Dispose(); throw new OperationCanceledException("Administrator permission was declined."); }
+        catch (Win32Exception ex) { lease.Dispose(); throw new IOException("The administrator helper could not be started: " + ex.Message, ex); }
+        catch { lease.Dispose(); throw; }
+        if (process is null) { lease.Dispose(); throw new IOException("The administrator helper could not be started."); }
+        return WaitForExitAsync(process, lease);
+    }
+
+    /// <summary>Completes when the helper has ended, then lets go of it and of its lease. The lease goes in every case, so the count can never stay up for a helper that is gone.</summary>
+    private static async Task WaitForExitAsync(Process process, IDisposable lease)
+    {
+        try { await process.WaitForExitAsync().ConfigureAwait(false); }
+        // A helper that cannot be waited on any more is gone as far as anyone can tell; the launch task still ends, as it always did.
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        finally
+        {
+            try { process.Dispose(); } finally { lease.Dispose(); }
+        }
     }
 
     /// <summary>True when a launch task ended because the person declined the permission prompt, however the launcher reported it.</summary>
     public static bool WasDeclined(Task launched) =>
         launched.IsCanceled || (launched.IsFaulted && launched.Exception?.GetBaseException() is OperationCanceledException);
+
+    private const uint Synchronize = 0x00100000;
+    private const uint CtrlCloseEvent = 2, CtrlLogoffEvent = 5, CtrlShutdownEvent = 6;
+    private const int InvalidParameter = 87;
+    private static readonly object ConsoleGate = new();
+    private static readonly CancellationTokenSource ConsoleExitSource = new();
+    // Kept in a static so the garbage collector can never free the callback while Windows still holds it.
+    private static ConsoleHandler? consoleHandler;
+
+    private delegate bool ConsoleHandler(uint kind);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetConsoleCtrlHandler(ConsoleHandler handler, [MarshalAs(UnmanagedType.Bool)] bool add);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint serverProcessId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
+    /// <summary>Completes (is cancelled) when Windows is closing this program's console, signing the person out or shutting down; see <see cref="InstallConsoleExitHandler"/>.</summary>
+    public static CancellationToken ConsoleExit => ConsoleExitSource.Token;
+
+    /// <summary>
+    /// Has <paramref name="onExit"/> run when Windows is about to end this program because its console is closing, the person is signing out, or the PC is shutting down
+    /// (which is also what Restart Manager does to a program an installer needs to replace). <see cref="ConsoleExit"/> is cancelled first, so work that watches it stops.
+    /// Windows ends the program the moment the handler returns, so the handler stays a few seconds, which lets the program finish and exit by itself.
+    /// </summary>
+    public static void InstallConsoleExitHandler(Action onExit)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        lock (ConsoleGate)
+        {
+            if (consoleHandler is not null) return;
+            consoleHandler = kind =>
+            {
+                if (kind is not (CtrlCloseEvent or CtrlLogoffEvent or CtrlShutdownEvent)) return false;
+                try { ConsoleExitSource.Cancel(); onExit(); } catch (Exception ex) when (ex is not OutOfMemoryException) { /* Nothing may stop the exit. */ }
+                // Windows allows about five seconds before it ends the program anyway; the program usually has exited by itself well before this ends.
+                Thread.Sleep(4000);
+                return true;
+            };
+            if (!SetConsoleCtrlHandler(consoleHandler, true)) consoleHandler = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="onParentExited"/> when the process that made this pipe (TidyWindow) ends, however it ends. The helper is told by Windows itself, not by the
+    /// pipe: a program the app started beside it can inherit the pipe's handle and keep it open, so the pipe alone may never report that the app is gone. Which process
+    /// made the pipe is read from the pipe handle, so nothing in the conversation has to say. A helper running with administrator rights is allowed to watch
+    /// an ordinary program. Dispose the result to stop watching; it does nothing off Windows.
+    /// </summary>
+    public static IDisposable WatchParentExit(NamedPipeClientStream pipe, Action onParentExited)
+    {
+        if (!OperatingSystem.IsWindows()) return NoWatch.Instance;
+        try { if (GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server)) return WatchProcessExit((int)server, onParentExited); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or ObjectDisposedException) { }
+        return NoWatch.Instance;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="onExited"/> once the process with this id has ended, on a thread-pool thread; at once when it is already gone. A process that cannot be
+    /// watched (Windows refuses) is not reported as ended. Dispose the result to stop watching.
+    /// </summary>
+    public static IDisposable WatchProcessExit(int processId, Action onExited)
+    {
+        if (!OperatingSystem.IsWindows() || processId <= 0) return NoWatch.Instance;
+        var handle = OpenProcess(Synchronize, false, (uint)processId);
+        if (handle == IntPtr.Zero)
+        {
+            if (Marshal.GetLastWin32Error() == InvalidParameter) ThreadPool.QueueUserWorkItem(_ => Notify(onExited));
+            return NoWatch.Instance;
+        }
+        return new ProcessWatch(handle, onExited);
+    }
+
+    private static void Notify(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* A watcher must never take the helper down by itself. */ }
+    }
+
+    private sealed class NoWatch : IDisposable
+    {
+        public static readonly NoWatch Instance = new();
+        public void Dispose() { }
+    }
+
+    /// <summary>A process handle the thread pool can wait on.</summary>
+    private sealed class ProcessWait : WaitHandle
+    {
+        public ProcessWait(IntPtr handle) => SafeWaitHandle = new SafeWaitHandle(handle, ownsHandle: true);
+    }
+
+    private sealed class ProcessWatch : IDisposable
+    {
+        private readonly ProcessWait wait;
+        private readonly RegisteredWaitHandle registration;
+        private int disposed;
+
+        public ProcessWatch(IntPtr handle, Action onExited)
+        {
+            wait = new ProcessWait(handle);
+            registration = ThreadPool.RegisterWaitForSingleObject(wait, (_, _) => Notify(onExited), null, Timeout.Infinite, executeOnlyOnce: true);
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+            // The handle is closed only once the pool has stopped waiting on it. The wait is bounded because this may be called from the very callback being unregistered.
+            using var done = new ManualResetEvent(false);
+            if (registration.Unregister(done)) done.WaitOne(1000);
+            wait.Dispose();
+        }
+    }
+}
+
+/// <summary>
+/// Everything that tells a helper to stop, in one token: the app that started it ending (however it ends) and Windows closing the helper's console or shutting down.
+/// A helper makes one when it connects and passes <see cref="Token"/> to whatever it is waiting on or running.
+/// </summary>
+public sealed class HelperLifetime : IDisposable
+{
+    private readonly CancellationTokenSource source = new();
+    private readonly CancellationTokenRegistration console;
+    private readonly IDisposable watch;
+
+    public HelperLifetime(NamedPipeClientStream pipe)
+    {
+        console = HelperPipe.ConsoleExit.Register(Stop);
+        watch = HelperPipe.WatchParentExit(pipe, Stop);
+    }
+
+    /// <summary>Cancelled when the helper should stop what it is doing and leave.</summary>
+    public CancellationToken Token => source.Token;
+
+    private void Stop()
+    {
+        try { source.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose()
+    {
+        watch.Dispose();
+        console.Dispose();
+        source.Dispose();
+    }
 }
 
 /// <summary>

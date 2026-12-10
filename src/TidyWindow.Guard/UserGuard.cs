@@ -13,7 +13,7 @@ namespace TidyWindow.Next.Guard;
 [SupportedOSPlatform("windows")]
 internal sealed class UserGuard
 {
-    private const uint WmClose = 0x0010, WmDestroy = 0x0002, WmQueryEndSession = 0x0011, WmEndSession = 0x0016, WmQuit = 0x0012, WmSessionChange = 0x02B1;
+    private const uint WmClose = 0x0010, WmDestroy = 0x0002, WmQuit = 0x0012, WmSessionChange = 0x02B1;
     private const int WtsSessionUnlock = 8;
     private const uint QsAllInput = 0x04FF, InputAvailable = 0x0004, WaitTimeout = 0x102, WaitFailed = 0xFFFFFFFF, Infinite = 0xFFFFFFFF, Remove = 1;
     private const int MaxWatches = 50;
@@ -24,6 +24,8 @@ internal sealed class UserGuard
     private static UserGuard? current;
 
     private readonly string sid;
+    // What to do when Windows says the session is ending. Its rules are in Core, where they are tested.
+    private readonly GuardEndSession endSession;
     private readonly IStartupLockStore userStore = new FileStartupLockStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup"));
     private readonly IStartupLockStore machineStore = ProtectedStartupLockStore.ForThisPc();
     private readonly WindowsStartupTaskScheduler scheduler = new();
@@ -40,6 +42,7 @@ internal sealed class UserGuard
     private UserGuard(string sid, EventWaitHandle reload, EventWaitHandle stop)
     {
         this.sid = sid; this.reload = reload; this.stop = stop;
+        endSession = new GuardEndSession(FinalSweep, () => { if (window != IntPtr.Zero) DestroyWindow(window); });
     }
 
     public static int Run()
@@ -219,14 +222,10 @@ internal sealed class UserGuard
 
     private static IntPtr WindowProcedure(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam)
     {
+        // Sign-out and upgrade notices: see GuardEndSession for what each one does (and, for an upgrade, deliberately does not).
+        if (current is { } guard && guard.endSession.Handle(message, wParam, lParam, out var answer)) return answer;
         switch (message)
         {
-            case WmQueryEndSession:
-                current?.FinalSweep();
-                return 1;
-            case WmEndSession:
-                if (wParam != IntPtr.Zero) current?.FinalSweep();
-                return IntPtr.Zero;
             case WmSessionChange:
                 // Back at the PC after a lock: look again, since a Windows-wide task may have run meanwhile.
                 if (wParam.ToInt32() == WtsSessionUnlock) current?.debounce.Signal(DateTimeOffset.UtcNow);
@@ -236,6 +235,9 @@ internal sealed class UserGuard
                 DestroyWindow(handle);
                 return IntPtr.Zero;
             case WmDestroy:
+                // The window is going; Dispose must not destroy it a second time, and Windows stops sending session notices to it.
+                WTSUnRegisterSessionNotification(handle);
+                if (current is not null) current.window = IntPtr.Zero;
                 PostQuitMessage(0);
                 return IntPtr.Zero;
         }

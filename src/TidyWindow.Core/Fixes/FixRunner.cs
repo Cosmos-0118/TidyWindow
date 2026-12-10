@@ -650,7 +650,12 @@ public sealed class FixStepExecutor(TimeSpan? pipeGrace = null) : IFixStepExecut
         start.Environment["NO_COLOR"] = "1";
         using var lease = ChildProcesses.Begin();
         using var process = new Process { StartInfo = start };
-        await Task.Run(process.Start, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
+            process.Start();
+            // DISM and SFC change Windows in place and must finish even if the app goes; everything else ends with this process.
+            if (!step.Uninterruptible) ProcessJob.TryAttach(process);
+        }, cancellationToken).ConfigureAwait(false);
         using var drain = new CancellationTokenSource();
         var pumps = new Pumps(progress);
         var output = pumps.RunAsync(process.StandardOutput, CommandOutputKind.Output, powershell, drain.Token);
@@ -808,6 +813,8 @@ public static class FixHost
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
         var gate = new object();
+        // The app ending (even by a crash, which leaves the pipe open if something else holds it) and Windows closing this program stop whatever is running.
+        using var lifetime = new HelperLifetime(pipe);
 
         void Send(FixEvent value)
         {
@@ -819,13 +826,13 @@ public static class FixHost
         Task<string?>? pending = null;
         while (true)
         {
-            var read = pending ?? reader.ReadLineAsync();
+            var read = pending ?? reader.ReadLineAsync(lifetime.Token);
             pending = null;
             var first = await Task.WhenAny(read, Task.Delay(idle ?? TimeSpan.FromMinutes(5))).ConfigureAwait(false);
             if (first != read) return 0;
             string? line;
             try { line = await read.ConfigureAwait(false); }
-            catch (IOException) { return 0; }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException) { return 0; }
             if (line is null) return 0;
             FixMessage? message;
             try { message = JsonSerializer.Deserialize<FixMessage>(line, Json); }
@@ -847,7 +854,7 @@ public static class FixHost
                     // takes that as a notice and finishes first; the helper stays until it has.
                     using (var cancel = new CancellationTokenSource())
                     {
-                        pending = reader.ReadLineAsync();
+                        pending = reader.ReadLineAsync(lifetime.Token);
                         _ = pending.ContinueWith(_ => { try { cancel.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
                         try
                         {
@@ -878,6 +885,8 @@ public sealed class FixSession(Func<string, Task> launch, TimeSpan? replyTimeout
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private readonly TimeSpan replyTimeout = replyTimeout ?? TimeSpan.FromSeconds(15);
+    /// <summary>The longest a helper that has connected may take to read one line, which it does at once; a helper that does not has stopped reading.</summary>
+    private static readonly TimeSpan WriteLimit = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim one = new(1, 1);
     private readonly object gate = new();
     private NamedPipeServerStream? pipe;
@@ -957,8 +966,8 @@ public sealed class FixSession(Func<string, Task> launch, TimeSpan? replyTimeout
             }
             try
             {
-                lock (gate) output.WriteLine(JsonSerializer.Serialize(new FixMessage("step", context.Item.Id, context.Options.ToArray(), context.Index), Json));
-                using var register = cancellationToken.Register(() => { try { lock (gate) output.WriteLine(JsonSerializer.Serialize(new FixMessage("cancel"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } });
+                lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new FixMessage("step", context.Item.Id, context.Options.ToArray(), context.Index), Json), WriteLimit);
+                using var register = cancellationToken.Register(() => { try { lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new FixMessage("cancel"), Json), WriteLimit); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } });
                 while (true)
                 {
                     var line = await input.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) ?? throw new IOException("The administrator helper stopped. Try again.");
@@ -984,12 +993,25 @@ public sealed class FixSession(Func<string, Task> launch, TimeSpan? replyTimeout
 
     public void Close() { lock (gate) CloseCore(); }
 
+    /// <summary>Says goodbye, but never waits long for it: a helper that has stopped reading must not hold up whoever is closing (often the interface thread).</summary>
     private void CloseCore()
     {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new FixMessage("bye"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        HelperChannel.SayBye(writer, JsonSerializer.Serialize(new FixMessage("bye"), Json));
         try { pipe?.Dispose(); } catch (IOException) { }
         pipe = null; reader = null; writer = null;
     }
 
-    public void Dispose() { Close(); one.Dispose(); }
+    /// <summary>
+    /// Closes the helper when no step is using it, so it is not left open needlessly (before an update starts, say). False when a step is running, which is left alone.
+    /// </summary>
+    public bool CloseIfIdle()
+    {
+        if (!one.Wait(0)) return false;
+        try { Close(); return true; }
+        finally { one.Release(); }
+    }
+
+    // "one" is deliberately never disposed: a step that is still finishing when the window closes must be able to release it, and it holds no handle of its own
+    // (nothing asks for its wait handle), so there is nothing to give back.
+    public void Dispose() => Close();
 }

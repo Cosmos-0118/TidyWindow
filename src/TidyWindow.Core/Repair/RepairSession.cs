@@ -47,6 +47,7 @@ public static class RepairHost
         if (pipe is null) return 65;
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
 
         async Task Reply(RepairReply reply)
         {
@@ -59,8 +60,10 @@ public static class RepairHost
         while (true)
         {
             string? line;
-            using (var timeout = new CancellationTokenSource(idle ?? TimeSpan.FromMinutes(5)))
+            // Ends the wait at once when the app is gone or Windows is closing this program, not only when the pipe closes.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
+                timeout.CancelAfter(idle ?? TimeSpan.FromMinutes(5));
                 try { line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException) { return 0; }
             }
@@ -223,49 +226,27 @@ public static class RepairHost
 }
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each change over a private pipe.</summary>
-public sealed class RepairSession(Func<string, Task> launch) : IKeyEditor, IElevatedOps, IShortcutEditor, IFolderEditor, IDisposable
+/// <param name="replyTimeout">How long one request may take in the helper. A repair runs Windows Installer, which the app itself allows twenty minutes, so a helper that is quiet for the default half hour is stuck and is let go.</param>
+/// <param name="helloTimeout">How long a helper that has connected may take to answer the greeting.</param>
+public sealed class RepairSession(Func<string, Task> launch, TimeSpan? replyTimeout = null, TimeSpan? helloTimeout = null) : IKeyEditor, IElevatedOps, IShortcutEditor, IFolderEditor, IDisposable
 {
+    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromMinutes(30);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-    private readonly object gate = new();
-    private NamedPipeServerStream? pipe;
-    private PipeLineReader? reader;
-    private StreamWriter? writer;
+    private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
+    // The pipe, and the rule that closing never waits behind a request that is still in flight, live in the channel.
+    private readonly HelperChannel channel = new(JsonSerializer.Serialize(new RepairRequest("bye"), Json), helloTimeout);
 
-    public bool IsOpen => pipe is { IsConnected: true };
+    public bool IsOpen => channel.IsOpen;
 
     public static RepairSession Elevated(string helperPath) => new(name => HelperPipe.LaunchElevated(helperPath, RepairHost.Command, name));
 
     /// <summary>Asks for permission and connects. Throws <see cref="OperationCanceledException"/> if the person says no, <see cref="IOException"/> if the helper could not be started.</summary>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsOpen) return;
-        Close();
-        var name = HelperPipe.NewName("repair");
-        var server = HelperPipe.CreateServer(name);
-        try
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        channel.OpenAsync("repair", launch, JsonSerializer.Serialize(new RepairRequest("hello", Sid: OperatingSystem.IsWindows() ? RegistryRepair.CurrentSid() : null), Json), line =>
         {
-            var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
-            {
-                await launched.ConfigureAwait(false);
-                throw new IOException("The administrator helper stopped before it could connect.");
-            }
-            await connecting.ConfigureAwait(false);
-            var input = new PipeLineReader(server);
-            var output = new StreamWriter(server) { AutoFlush = true };
-            await output.WriteLineAsync(JsonSerializer.Serialize(new RepairRequest("hello", Sid: OperatingSystem.IsWindows() ? RegistryRepair.CurrentSid() : null), Json)).ConfigureAwait(false);
-            var reply = JsonSerializer.Deserialize<RepairReply>(await input.ReadLineAsync().ConfigureAwait(false) ?? "", Json);
+            var reply = JsonSerializer.Deserialize<RepairReply>(line, Json);
             if (reply is not { Ok: true }) throw new UnauthorizedAccessException(reply?.Error ?? "The helper did not get administrator permission.");
-            lock (gate) { pipe = server; reader = input; writer = output; }
-        }
-        catch
-        {
-            server.Dispose();
-            throw;
-        }
-    }
-
+        }, cancellationToken);
     /// <summary>Removes a key and returns a copy of it, or null if it was already gone. The copy carries the token of the helper's own protected copy.</summary>
     public KeyBackup? Delete(string path) => Send(new("delete", path)).Backup;
 
@@ -308,34 +289,16 @@ public sealed class RepairSession(Func<string, Task> launch) : IKeyEditor, IElev
 
     private RepairReply Send(RepairRequest request)
     {
-        lock (gate)
-        {
-            if (!IsOpen || reader is null || writer is null) throw new InvalidOperationException("The administrator helper is not running.");
-            RepairReply? reply;
-            try
-            {
-                writer.WriteLine(JsonSerializer.Serialize(request, Json));
-                reply = JsonSerializer.Deserialize<RepairReply>(reader.ReadLine() ?? "", Json);
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
-            {
-                CloseCore();
-                throw new IOException("The administrator helper stopped. Try again.");
-            }
-            if (reply is null) { CloseCore(); throw new IOException("The administrator helper stopped. Try again."); }
-            if (!reply.Ok) throw reply.Denied ? new UnauthorizedAccessException(reply.Error) : new IOException(reply.Error ?? "The change could not be made.");
-            return reply;
-        }
+        var reply = channel.Exchange(JsonSerializer.Serialize(request, Json), line => JsonSerializer.Deserialize<RepairReply>(line, Json), timeout, new());
+        if (!reply.Ok) throw reply.Denied ? new UnauthorizedAccessException(reply.Error) : new IOException(reply.Error ?? "The change could not be made.");
+        return reply;
     }
 
-    public void Close() { lock (gate) CloseCore(); }
+    /// <summary>Ends the session without waiting for the helper. A request still in flight fails with "the helper stopped".</summary>
+    public void Close() => channel.Close();
 
-    private void CloseCore()
-    {
-        try { writer?.WriteLine(JsonSerializer.Serialize(new RepairRequest("bye"), Json)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-        try { pipe?.Dispose(); } catch (IOException) { }
-        pipe = null; reader = null; writer = null;
-    }
+    /// <summary>Closes the session unless a request is in flight, which is left alone. True when it was closed. For letting go of a helper that is merely being kept open.</summary>
+    public bool CloseIfIdle() => channel.CloseIfIdle();
 
     public void Dispose() => Close();
 }

@@ -299,7 +299,7 @@ Use **`dotnet build`** for this app. `dotnet publish` leaves out the compiled pa
 
 If a search for "TidyWindow" in Start lists dozens of `TidyWindow.*.exe` entries after a few builds, those are the copies under `bin/`, `obj/` and `artifacts/`: the repo usually sits inside your profile, which Windows Search indexes. Run `pwsh scripts/exclude-build-output-from-search.ps1` once to exclude those folders from the index (`-Check` shows the current state, `-Remove` undoes it). It changes a per-user Windows Search setting, so nothing in the build runs it. People who use the installer are not affected, because the default install folder, `C:\Program Files\TidyWindow`, is not indexed.
 
-To build an installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (CI uses 6.7.1), build the self-contained folder above, then run:
+To build an installer, install [Inno Setup 7](https://jrsoftware.org/isinfo.php) (CI uses 7.1.1), build the self-contained folder above, then run:
 
 ```powershell
 pwsh installer/build.ps1 -Version 5.0.0 -PublishDir artifacts/publish

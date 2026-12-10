@@ -78,7 +78,7 @@ public sealed partial class SettingsView : UserControl
                 Title = "Work is still running",
                 Content = new TextBlock
                 {
-                    Text = "An install, update, or uninstall is still in the queue. The installer closes TidyWindow, which stops that work and can leave an app incomplete.\n\nFinish the queue first unless you mean to stop it.",
+                    Text = "TidyWindow is still working: an install, update or uninstall in the queue, or a cleanup, repair, startup, tune or other change to this PC. The installer closes TidyWindow, which stops that work and can leave an app or a setting incomplete.\n\nLet it finish first unless you mean to stop it.",
                     TextWrapping = TextWrapping.Wrap,
                     MaxWidth = 440
                 },

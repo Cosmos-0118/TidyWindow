@@ -57,6 +57,8 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private readonly Func<bool> queueHasWork;
     private readonly Action<Action> post;
     private readonly AppUpdateService updates;
+    private readonly Action? beforeInstallLaunch;
+    private readonly Action<string> launchInstaller;
     private readonly bool installed;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? download;
@@ -72,8 +74,13 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private int tickPending;
     private bool releasesOpen;
 
-    public SettingsViewModel(ActivityLog log, ToastCenter toasts, Func<bool> queueHasWork, Action<Action> post, AppUpdateService? updates = null)
+    /// <param name="queueHasWork">Whether anything that changes the PC is running, which the installer closing the app would cut short.</param>
+    /// <param name="beforeInstallLaunch">Runs on a background thread just before Setup is started, so the app can let go of what Setup is going to replace (idle administrator helpers).</param>
+    /// <param name="launchInstaller">Starts Setup. <see cref="AppUpdateService.LaunchInstaller"/> unless a test supplies its own.</param>
+    public SettingsViewModel(ActivityLog log, ToastCenter toasts, Func<bool> queueHasWork, Action<Action> post, AppUpdateService? updates = null, Action? beforeInstallLaunch = null, Action<string>? launchInstaller = null)
     {
+        this.beforeInstallLaunch = beforeInstallLaunch;
+        this.launchInstaller = launchInstaller ?? AppUpdateService.LaunchInstaller;
         this.log = log;
         this.toasts = toasts;
         this.queueHasWork = queueHasWork;
@@ -224,7 +231,10 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
                 : await updates.DownloadInstallerAsync(asset, progress, token).ConfigureAwait(false);
             if (launch)
             {
-                try { AppUpdateService.LaunchInstaller(path); }
+                // Whatever Setup is about to replace is let go of first; a failure here must never stop the update.
+                try { beforeInstallLaunch?.Invoke(); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Preparing for the update failed", ex.Message); }
+                try { launchInstaller(path); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
                 {
                     post(() => FailDownload(ex, "The installer downloaded, but it could not start."));

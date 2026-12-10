@@ -9,6 +9,8 @@ namespace TidyWindow.Next.Desktop;
 public partial class App : Application
 {
     private Window? window;
+    // Kept so a Windows shutdown or an installer closing the app can remove its marker: the process is ended right after, and the marker would then be reported as a crash.
+    private SessionGuard? sessionGuard;
     private static readonly string LogFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Logs");
     private readonly ActivityLog log = new(LogFolder);
     public App()
@@ -17,7 +19,8 @@ public partial class App : Application
         NativeCrashRecorder.MarkUiThread();
         InitializeComponent();
         // A crash in Windows or the runtime ends the process before any handler below can write, so a copy that vanished is noticed on the next start.
-        new SessionGuard(Path.Combine(LogFolder, "sessions"), log).Begin();
+        sessionGuard = new SessionGuard(Path.Combine(LogFolder, "sessions"), log);
+        sessionGuard.Begin();
         // with it, because a report rarely says which they were.
         // Crash file: once ActivityLog can write one, hand it the full text here and keep this entry as the pointer to it.
         UnhandledException += (_, e) => log.WriteCrash("TidyWindow hit an unexpected error", Describe(e.Exception?.ToString() ?? e.Message));
@@ -42,8 +45,11 @@ public partial class App : Application
             ThemeEngine.Apply(AppearanceSettings.Resolve(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), SystemUi.Settings), null);
             var main = new MainWindow(log);
             window = main;
-            interfaceQueue = main.DispatcherQueue;
+            bool showNow;
+            lock (ShowGate) { interfaceQueue = main.DispatcherQueue; showNow = pendingShow; pendingShow = false; }
             main.Activate();
+            // A second launch was handed to this copy while its window was still being made: bring it forward now that it exists.
+            if (showNow) ShowRunningWindow();
             // Its visible edges (not its invisible resize borders) are made to cover exactly what the splash covers.
             main.AlignVisibleFrameTo(StartupFrame.Rect);
             Program.Splash?.KeepAbove(main.Handle);
@@ -70,16 +76,36 @@ public partial class App : Application
     }
 
     private static DispatcherQueue? interfaceQueue;
+    private static readonly object ShowGate = new();
+    private static bool pendingShow;
 
-    /// <summary>Brings the open window forward, restoring it first if it was minimized. Safe to call from any thread, and does nothing before the window exists.</summary>
-    internal static void ShowRunningWindow() => interfaceQueue?.TryEnqueue(() =>
+    /// <summary>
+    /// Brings the open window forward, restoring it first if it was minimized. Safe to call from any thread. A launch handed over before the window exists is not lost:
+    /// it is remembered, and the window is brought forward the moment it has been made.
+    /// </summary>
+    internal static void ShowRunningWindow()
     {
-        if (Current is not App { window: { } open } || open is MainWindow { IsClosing: true }) return;
-        if (open.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
-        open.AppWindow.Show();
-        open.Activate();
-        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(open));
-    });
+        DispatcherQueue? queue;
+        lock (ShowGate)
+        {
+            queue = interfaceQueue;
+            if (queue is null) { pendingShow = true; return; }
+        }
+        queue.TryEnqueue(() =>
+        {
+            if (Current is not App { window: { } open } || open is MainWindow { IsClosing: true }) return;
+            if (open.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+            open.AppWindow.Show();
+            open.Activate();
+            SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(open));
+        });
+    }
+
+    /// <summary>
+    /// Marks this run as closed properly before the process is ended by Windows (a shutdown, or an installer replacing the app). Without it the marker is left behind and the next
+    /// start reports "TidyWindow closed unexpectedly last time" for what was an ordinary update or restart.
+    /// </summary>
+    internal static void EndSessionCleanly() => (Current as App)?.sessionGuard?.End();
 
     /// <summary>
     /// Called when the copy already open took this launch over only after this process had given up waiting on it and started a window of

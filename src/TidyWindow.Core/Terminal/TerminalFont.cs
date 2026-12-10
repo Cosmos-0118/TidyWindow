@@ -201,7 +201,9 @@ public static class FontHost
         }
 
         Send(new("ready"));
-        using var cancel = new CancellationTokenSource();
+        // The app ending (even by a crash) and Windows closing this program count as a stop too.
+        using var lifetime = new HelperLifetime(pipe);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         // A line from the app, or a pipe that closes, means stop: nothing keeps installing with administrator rights once nobody is watching.
         _ = Task.Run(async () =>
         {

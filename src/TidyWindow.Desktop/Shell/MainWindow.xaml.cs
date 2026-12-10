@@ -29,6 +29,9 @@ public sealed partial class MainWindow : Window
     private readonly RepairSession repairSession;
     private readonly StartupViewModel startup;
     private readonly StartupSession startupSession;
+    private readonly StartupLockService startupLocks;
+    private readonly MachinePathSession machinePathSession;
+    private readonly EndSessionHook endSession;
     private readonly BackgroundViewModel quiet;
     private readonly BackgroundSession quietSession;
     private readonly TuneViewModel tune;
@@ -131,10 +134,10 @@ public sealed partial class MainWindow : Window
         var registry = new RegistryPathStore();
         var pathDoctor = new PathDoctor(registry, new PathBackup(pathBackups), pathAnalyzer, EnvironmentBroadcast.Notify);
         // Windows-wide edits go through a helper that only runs after the person approves the Windows permission prompt.
-        var machineSession = MachinePathSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
-        var machineDoctor = new PathDoctor(new ElevatedPathStore(registry, machineSession), new PathBackup(Path.Combine(pathBackups, "machine")), pathAnalyzer, EnvironmentBroadcast.Notify, PathScope.Machine);
+        machinePathSession = MachinePathSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        var machineDoctor = new PathDoctor(new ElevatedPathStore(registry, machinePathSession), new PathBackup(Path.Combine(pathBackups, "machine")), pathAnalyzer, EnvironmentBroadcast.Notify, PathScope.Machine);
         pathFinder = new PathFinder(Environment.ExpandEnvironmentVariables, SafeFolders, SafeFiles);
-        paths = new(pathDoctor, machineDoctor, machineSession, new CommandResolver(File.Exists, IsStoreAlias, CommandResolver.DefaultExtensions()), new PathSetup(Environment.ExpandEnvironmentVariables, Directory.Exists, File.Exists, SafeSubdirectories), log, Post, toasts, ChooseFolderAsync, OpenAliasSettings);
+        paths = new(pathDoctor, machineDoctor, machinePathSession, new CommandResolver(File.Exists, IsStoreAlias, CommandResolver.DefaultExtensions()), new PathSetup(Environment.ExpandEnvironmentVariables, Directory.Exists, File.Exists, SafeSubdirectories), log, Post, toasts, ChooseFolderAsync, OpenAliasSettings);
         InitializeComponent();
         ShowOverviewInfo("Managers");
         ToastStack.ShadowReceiver = ToastShadowPlane;
@@ -152,7 +155,7 @@ public sealed partial class MainWindow : Window
         static bool IsAdministrator() { using var identity = System.Security.Principal.WindowsIdentity.GetCurrent(); return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
         var startupWriter = new WindowsStartupWriter();
         // "Keep off": a person's own rules live in their profile and are watched by a hidden guard that exists only while there is a rule; Windows-wide ones go through the same helper, after the same prompt.
-        var startupLocks = new StartupLockService(startupSystem, startupWriter, new FileStartupLockStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup")),
+        startupLocks = new StartupLockService(startupSystem, startupWriter, new FileStartupLockStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup")),
             ProtectedStartupLockStore.ForThisPc(), startupSession, () => startupSession.OpenAsync(), new WindowsStartupTaskScheduler(), new WindowsGuardSignal(startupSystem.CurrentUserId),
             Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.Guard.exe"));
         startup = new(startupSystem, new StartupService(new LocalStartupChanger(startupSystem, startupWriter, isAdministrator: IsAdministrator), startupSession, () => startupSession.OpenAsync(), startupHistory, locks: startupLocks), log, toasts,
@@ -189,7 +192,8 @@ public sealed partial class MainWindow : Window
         debloat.AppsChanged += () => installations.NeedsRefresh = true;
         CrashesNav.DataContext = crashes;
         logs = new(log, Post);
-        settings = new(log, toasts, () => operationQueue.HasWork, Post);
+        // The update asks before closing the app for anything that changes the PC, not only for the queue, and lets go of idle administrator helpers just before Setup starts.
+        settings = new(log, toasts, HasActiveWorkForUpdate, Post, beforeInstallLaunch: CloseIdleHelpers);
         // Problems a page cannot show in its own empty space arrive as a toast, with the full text kept in Logs.
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Errors) && model.Errors.Length > 0) ReportProblem("search-errors", "Search needs attention", model.Errors); };
         installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", "Some apps or updates could not be checked", installations.Errors); };
@@ -241,6 +245,7 @@ public sealed partial class MainWindow : Window
         Root.Loaded += (_, _) => Run(async () =>
         {
             WatchFirstFrames();
+            KeepGuardCurrent();
             ReportInterruptedRun();
             ApplyResponsiveLayout();
             _ = CheckCrashesLaterAsync();
@@ -250,6 +255,8 @@ public sealed partial class MainWindow : Window
             await RefreshTerminalAndInstalledAsync();
         }, "starting up");
         AppWindow.Closing += OnClosing;
+        // Windows ending the session, and an installer's Restart Manager asking the app to close, are answered here without a dialog: see EndSession.
+        endSession = new EndSessionHook(hwnd, RefuseEndSession, EndSession);
         AppWindow.Changed += OnAppWindowChanged;
         VisibilityChanged += (_, _) => RefreshWindowState();
         // A toast waits while the window is not in use, so it cannot come and go unseen; and the stack never grows taller than the window.
@@ -262,7 +269,7 @@ public sealed partial class MainWindow : Window
         starPrompt = new GitHubStarPromptCoordinator(log, new GitHubStarClient(), new GitHubStarPromptStore(), StarToast, Root, DispatcherQueue,
             () => toasts.Attentive && !windowMinimized, () => operationQueue.HasWork, () => openDialog is not null);
         Root.SizeChanged += (_, e) => ToastScroll.MaxHeight = Math.Max(120, e.NewSize.Height - 32);
-        Closed += (_, _) => Release();
+        Closed += (_, _) => { endSession.Dispose(); Release(); };
     }
 
     /// <summary>The window that is open, for a page that needs <see cref="ShowDialogAsync"/>, <see cref="Post"/> or <see cref="Run"/>; null once it has closed.</summary>
@@ -1613,7 +1620,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>What closing now would cut short, one line each. Empty when nothing is running.</summary>
-    private List<string> RunningWork()
+    private List<string> RunningWork(bool includeUpdateDownload = true)
     {
         var what = new List<string>();
         var running = operationQueue.Running; var waiting = operationQueue.Waiting;
@@ -1631,7 +1638,7 @@ public sealed partial class MainWindow : Window
         if (paths.Busy && !paths.ScanOverlay) what.Add("Path Doctor is still working on your PATH.");
         if (unstick.Sections.Any(section => section.Rows.Any(row => row.Busy))) what.Add("An Unstick action is still running.");
         if (lab.Running) what.Add("Lab is still running its check.");
-        if (settings.ProgressVisibility == Visibility.Visible) what.Add("The update is still downloading.");
+        if (includeUpdateDownload && settings.ProgressVisibility == Visibility.Visible) what.Add("The update is still downloading.");
         return what;
     }
 
@@ -1743,6 +1750,9 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task ReleaseAndDrainAsync()
     {
+        // First of all, before anything is hidden or waited for: a launch that comes in while this window finishes closing (which can take seconds) must start a window of its own,
+        // not be handed to this one and dropped.
+        Program.UnregisterInstanceKey();
         try { AppWindow.Hide(); } catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
         Release();
         try
@@ -1755,11 +1765,75 @@ public sealed partial class MainWindow : Window
 
     private bool released;
 
+    /// <summary>
+    /// True when something that changes the PC is running, which the installer closing this app would cut short. The same list closing the window warns about, except the update's own
+    /// download: that is what is being started, and Setup only closes the app after it has finished.
+    /// </summary>
+    private bool HasActiveWorkForUpdate() => !released && (operationQueue.HasWork || RunningWork(includeUpdateDownload: false).Count > 0);
+
+    /// <summary>
+    /// Let go of the administrator helpers that are not in the middle of something, just before Setup starts. Setup replaces the helper's program file, and a helper left open would only be
+    /// ended by it. One that is busy is left alone: the person was told, and it is theirs to stop. Runs on a background thread; every session is safe to close from any thread.
+    /// </summary>
+    private void CloseIdleHelpers()
+    {
+        if (released) return;
+        foreach (var close in new Func<bool>[] { startupSession.CloseIfIdle, repairSession.CloseIfIdle, quietSession.CloseIfIdle, tuneSession.CloseIfIdle, debloatSession.CloseIfIdle, machinePathSession.CloseIfIdle, fixSession.CloseIfIdle, packageSession.CloseIfIdle })
+        {
+            try { close(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "An administrator helper could not be closed before the update", ex.Message); }
+        }
+    }
+
+    /// <summary>
+    /// After an update (or a move of the install folder) the person's "Keep off" watcher may still point at the old program, or be gone. Done once the window is up and off the interface
+    /// thread, and only when there are rules at all, so a person who never used Keep off gets nothing registered. Best effort: the next change to a rule does the same.
+    /// </summary>
+    private void KeepGuardCurrent()
+    {
+#if DEBUG
+        // A development build runs from its own output folder; it must not point the installed copy's scheduled task at itself.
+        return;
+#else
+        _ = Task.Run(() =>
+        {
+            try { if (!released && startupLocks.Rules().Count > 0) startupLocks.EnsureGuard(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "The Keep off watcher could not be checked", ex.Message); }
+        });
+#endif
+    }
+
+    /// <summary>Windows (or Restart Manager) asks whether the session may end. Restart Manager is told the app is busy when work that changes the PC is running; nobody else is made to wait.</summary>
+    private string? RefuseEndSession(bool closeApp) =>
+        closeApp && !released && RunningWork().Count > 0 ? "TidyWindow is still finishing an active operation." : null;
+
+    /// <summary>
+    /// The session is ending for real (a sign-out, a restart, or Setup replacing the app). Windows allows about five seconds, so everything that can be stopped is stopped now: the
+    /// administrator helpers and search workers are closed and given a moment to exit, so none is left holding a file the installer needs.
+    /// </summary>
+    private void EndSession(bool closeApp)
+    {
+        finishingForClose = true; closeConfirmed = true;
+        Program.UnregisterInstanceKey();
+        Release();
+        // Kept under the five seconds Windows allows. Programs that are still ending are left to the job object, which ends them with this process.
+        try { ChildProcesses.WaitIdleAsync(TimeSpan.FromSeconds(3.5)).GetAwaiter().GetResult(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        App.EndSessionCleanly();
+        if (!closeApp) return;
+        try { Close(); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
+        try { Application.Current.Exit(); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
+    }
+
     /// <summary>Stops and disposes everything the window owns. Safe to call twice: the shutdown calls it first, and the window's Closed event calls it again.</summary>
     private void Release()
     {
         if (released) return;
         released = true;
+        // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
+        Program.UnregisterInstanceKey();
         initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }

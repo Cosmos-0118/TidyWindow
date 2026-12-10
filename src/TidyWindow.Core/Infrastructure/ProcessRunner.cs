@@ -44,7 +44,8 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
         if (command.Elevate) Report(command, new("Approve the Windows administrator prompt. Output will appear in the separate administrator window; it cannot be captured by this launch method.", CommandOutputKind.Notice));
         else if (command.MayShowInstaller) Report(command, new("Follow any installer or Windows permission window that opens. The queue waits for this command to finish.", CommandOutputKind.Notice));
         // Starting a process can take tens of milliseconds (antivirus scans the executable), so never do it on the caller's thread: callers are often the UI thread.
-        try { await Task.Run(() => { process.Start(); if (start.RedirectStandardInput) process.StandardInput.Close(); }, cancellationToken).ConfigureAwait(false); }
+        // A program the shell starts (an installer, an administrator prompt) is not ours to tie to this process; one started here ends with it.
+        try { await Task.Run(() => { process.Start(); if (!shell) ProcessJob.TryAttach(process); if (start.RedirectStandardInput) process.StandardInput.Close(); }, cancellationToken).ConfigureAwait(false); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             Report(command, new("Administrator permission was declined. Nothing was started.", CommandOutputKind.Notice));

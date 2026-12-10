@@ -327,6 +327,7 @@ public static class BackgroundHost
         if (pipe is null) return 65;
         var reader = new PipeLineReader(pipe);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
 
         async Task Reply(BackgroundOutcome reply)
         {
@@ -338,8 +339,10 @@ public static class BackgroundHost
         while (true)
         {
             string? line;
-            using (var timeout = new CancellationTokenSource(idle ?? TimeSpan.FromMinutes(5)))
+            // Ends the wait at once when the app is gone or Windows is closing this program, not only when the pipe closes.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
+                timeout.CancelAfter(idle ?? TimeSpan.FromMinutes(5));
                 try { line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException) { return 0; }
             }
@@ -367,124 +370,36 @@ public static class BackgroundHost
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each change over a private pipe.</summary>
 /// <param name="replyTimeout">How long one change may take in the helper. Stopping a service waits ten seconds at most and an item has a handful of targets, so a helper that is quiet for the default two minutes is stuck and is let go.</param>
-public sealed class BackgroundSession(Func<string, Task> launch, TimeSpan? replyTimeout = null) : IBackgroundChanger, IDisposable
+/// <param name="helloTimeout">How long a helper that has connected may take to answer the greeting.</param>
+public sealed class BackgroundSession(Func<string, Task> launch, TimeSpan? replyTimeout = null, TimeSpan? helloTimeout = null) : IBackgroundChanger, IDisposable
 {
     public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan ByeTimeout = TimeSpan.FromMilliseconds(500);
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
-    // One change at a time goes through the gate. The pipe itself sits behind "state", which is never held while waiting on the pipe, so
-    // closing the session never waits behind a change that is still in flight: it ends that change instead.
-    private readonly object gate = new(), state = new();
-    private NamedPipeServerStream? pipe;
-    private PipeLineReader? reader;
-    private StreamWriter? writer;
-    private CancellationTokenSource? waiting;
-    private bool interrupted;
+    // The pipe, and the rule that closing never waits behind a change that is still in flight, live in the channel.
+    private readonly HelperChannel channel = new(JsonSerializer.Serialize(new BackgroundMessage("bye"), Json), helloTimeout);
 
-    public bool IsOpen { get { lock (state) return pipe is { IsConnected: true }; } }
+    public bool IsOpen => channel.IsOpen;
 
     public static BackgroundSession Elevated(string helperPath) => new(name => HelperPipe.LaunchElevated(helperPath, BackgroundHost.Command, name));
 
     /// <summary>Asks for permission and connects. Throws <see cref="OperationCanceledException"/> if the person says no.</summary>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsOpen) return;
-        Close();
-        var name = HelperPipe.NewName("background");
-        var server = HelperPipe.CreateServer(name);
-        try
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        channel.OpenAsync("background", launch, JsonSerializer.Serialize(new BackgroundMessage("hello"), Json), line =>
         {
-            var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
-            {
-                await launched.ConfigureAwait(false);
-                throw new IOException("The administrator helper stopped before it could connect.");
-            }
-            await connecting.ConfigureAwait(false);
-            var input = new PipeLineReader(server);
-            var output = new StreamWriter(server) { AutoFlush = true };
-            await output.WriteLineAsync(JsonSerializer.Serialize(new BackgroundMessage("hello"), Json)).ConfigureAwait(false);
-            var reply = JsonSerializer.Deserialize<BackgroundOutcome>(await input.ReadLineAsync().ConfigureAwait(false) ?? "", Json);
-            if (reply is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
-            lock (state) { pipe = server; reader = input; writer = output; interrupted = false; }
-        }
-        catch
-        {
-            server.Dispose();
-            throw;
-        }
-    }
+            if (JsonSerializer.Deserialize<BackgroundOutcome>(line, Json) is not { Ok: true }) throw new UnauthorizedAccessException("The helper did not get administrator permission.");
+        }, cancellationToken);
 
     /// <exception cref="InvalidOperationException">The helper is not running.</exception>
     /// <exception cref="IOException">The helper stopped, or did not answer in time and was let go.</exception>
-    public BackgroundOutcome Change(BackgroundRequest request)
-    {
-        lock (gate)
-        {
-            NamedPipeServerStream current; PipeLineReader input; StreamWriter output;
-            using var limit = new CancellationTokenSource(timeout);
-            lock (state)
-            {
-                if (pipe is not { IsConnected: true } || reader is null || writer is null) throw new InvalidOperationException("The administrator helper is not running.");
-                (current, input, output) = (pipe, reader, writer);
-                waiting = limit; interrupted = false;
-            }
-            BackgroundOutcome? reply;
-            try
-            {
-                // The pipe only takes a line once the helper reads it, so the write is bounded by the same clock as the reply.
-                output.WriteLineAsync(JsonSerializer.Serialize(new BackgroundMessage("set", request), Json)).WaitAsync(limit.Token).GetAwaiter().GetResult();
-                reply = JsonSerializer.Deserialize<BackgroundOutcome>(input.ReadLineAsync(limit.Token).GetAwaiter().GetResult() ?? "", Json);
-            }
-            catch (Exception ex) when (ex is OperationCanceledException or IOException or JsonException or ObjectDisposedException)
-            {
-                bool timedOut;
-                lock (state) timedOut = limit.IsCancellationRequested && !interrupted;
-                Drop(current);
-                throw new IOException(timedOut ? "The administrator helper did not answer in time, so it was closed. Try again." : "The administrator helper stopped. Try again.");
-            }
-            finally { lock (state) if (waiting == limit) waiting = null; }
-            if (reply is null) { Drop(current); throw new IOException("The administrator helper stopped. Try again."); }
-            return reply;
-        }
-    }
-
-    /// <summary>Lets go of a pipe whose helper stopped, or stopped answering. Closing the pipe is what ends the helper: its next read finds the pipe gone.</summary>
-    private void Drop(NamedPipeServerStream current)
-    {
-        lock (state) if (ReferenceEquals(pipe, current)) { pipe = null; reader = null; writer = null; }
-        try { current.Dispose(); } catch (IOException) { }
-    }
+    public BackgroundOutcome Change(BackgroundRequest request) =>
+        channel.Exchange(JsonSerializer.Serialize(new BackgroundMessage("set", request), Json), line => JsonSerializer.Deserialize<BackgroundOutcome>(line, Json), timeout, new());
 
     /// <summary>Ends the session without waiting for the helper. A change still in flight fails with "the helper stopped".</summary>
-    public void Close()
-    {
-        NamedPipeServerStream? current; StreamWriter? output; bool busy;
-        lock (state)
-        {
-            current = pipe; output = writer;
-            pipe = null; reader = null; writer = null;
-            busy = waiting is not null;
-            if (waiting is { } pending) { interrupted = true; pending.Cancel(); }
-        }
-        if (current is null) return;
-        // A helper that is between changes is told to leave. One busy with a change is not reading, so it is simply cut off.
-        if (!busy && output is not null) SayBye(output);
-        try { current.Dispose(); } catch (IOException) { }
-    }
+    public void Close() => channel.Close();
 
-    private static void SayBye(StreamWriter output)
-    {
-        try
-        {
-            var bye = output.WriteLineAsync(JsonSerializer.Serialize(new BackgroundMessage("bye"), Json));
-            // Bounded: a helper that has stopped reading is let go either way, and closing the pipe ends the write.
-            if (!bye.Wait(ByeTimeout)) bye.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-        }
-        catch (Exception ex) when (ex is AggregateException or IOException or ObjectDisposedException or InvalidOperationException) { }
-    }
+    /// <summary>Closes the session unless a change is in flight, which is left alone. True when it was closed. For letting go of a helper that is merely being kept open.</summary>
+    public bool CloseIfIdle() => channel.CloseIfIdle();
 
     public void Dispose() => Close();
 }

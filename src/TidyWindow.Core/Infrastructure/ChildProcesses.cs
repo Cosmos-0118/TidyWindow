@@ -1,13 +1,14 @@
 namespace TidyWindow.Next.Core;
 
 /// <summary>
-/// Knows how many programs this process has started and is still supervising (PowerShell, package managers, DISM). Cancelling the work that owns
+/// Knows how many programs this process has started and is still supervising (PowerShell, package managers, DISM, the search worker, the administrator helpers).
+/// Programs that may be ended with this process also join <see cref="ProcessJob"/>, which ends them if this process dies without getting to wait. Cancelling the work that owns
 /// one ends its process tree, but that happens a moment later on another thread. If the app exits in that moment the program is left running with
 /// nobody reading its output, and it reports a broken pipe. Closing therefore waits here, briefly, for the supervisors to finish ending theirs.
 /// </summary>
 public static class ChildProcesses
 {
-    private static readonly ChildProcessTracker Shared = new();
+    internal static readonly ChildProcessTracker Shared = new();
 
     /// <summary>How many supervised programs are running right now.</summary>
     public static int Active => Shared.Active;
