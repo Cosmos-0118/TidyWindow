@@ -47,6 +47,24 @@ public static class OmahaComUpdater
         return source.Task;
     }
 
+    /// <summary>ERROR_SERVICE_DISABLED: the updater's Windows service (Google Update, GoogleUpdater, Edge Update, Brave Update) is set to Disabled, so nothing can start it, not even through COM.</summary>
+    public const int ServiceDisabled = unchecked((int)0x80070422);
+
+    private static readonly System.Text.RegularExpressions.Regex DisabledText = new(@"(?<![0-9A-Fa-f])(?:0x)?80070422(?![0-9A-Fa-f])", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>True when an exception, or one inside it, carries ERROR_SERVICE_DISABLED.</summary>
+    public static bool IsServiceDisabled(Exception? exception)
+    {
+        for (var inner = exception; inner is not null; inner = inner.InnerException) if (inner.HResult == ServiceDisabled) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// True when the updater said its service is disabled: through COM, as the error code, or on its command line, which prints it (<c>CoCreateInstance failed: {…}: 80070422</c>) and still exits 0.
+    /// Nothing was installed, so what the updater returns is not the answer to "is it still working".
+    /// </summary>
+    public static bool IsServiceDisabled(CommandResult result) => result.ExitCode == ServiceDisabled || DisabledText.IsMatch(result.Output + "\n" + result.Error);
+
     private static string Line(string verb, string version, int? percent) => $"{verb}{(version.Length > 0 ? " " + version : "")}{(percent is { } p ? $" ({p}%)" : "")}…";
 
     private static CommandResult? Run(Func<IOmahaBundle> open, TimeSpan timeout, TimeSpan poll, IProgress<CommandOutput>? progress, CancellationToken token)
@@ -63,12 +81,14 @@ public static class OmahaComUpdater
         string Output(string? last = null) => string.Join("\n", last is null ? lines : [.. lines, last]);
 
         IOmahaBundle bundle;
+        // A disabled service is an answer, not a missing interface: the command line goes through the same service and would fail the same way, so it is reported instead of falling back to it.
+        CommandResult Disabled() => new(ServiceDisabled, Output(), "The updater's Windows service is disabled (0x80070422).");
         try { bundle = open(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return IsServiceDisabled(ex) ? Disabled() : null; }
         using (bundle)
         {
             try { Say("Checking for updates…"); bundle.CheckForUpdate(); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return IsServiceDisabled(ex) ? Disabled() : null; }
             var installing = false;
             while (true)
             {

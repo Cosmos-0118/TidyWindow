@@ -114,8 +114,9 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     {
         if (lifetime.IsCancellationRequested) return;
         var current = ++generation;
-        searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var token = searchCancellation.Token;
+        searchCancellation?.Cancel(); searchCancellation?.Dispose();
+        var search = searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var token = search.Token;
         query = string.Join(' ', text.Trim(), tokens.Trim()).Trim(); root = folder; kind = type;
         Chips.Reset(ScoutFilter.Parse(text).Chips.ToList()); filtering = text.Trim().Length > 0 || tokens.Trim().Length > 0;
         Changed(nameof(ChipsVisibility)); Changed(nameof(ClearVisibility));
@@ -160,6 +161,13 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public void RefreshFolder() => service.RefreshFolder();
     public void ReportError(string message) { Cancel(); Error = message; Status = "Search needs attention"; }
     public void Cancel() { ++generation; searchCancellation?.Cancel(); Searching = false; Status = "Search stopped"; }
-    public void Dispose() { lifetime.Cancel(); searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = null; service.Dispose(); }
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        // Taken out of the field first, so a stop that arrives while this runs never reaches a source that is being disposed.
+        var search = Interlocked.Exchange(ref searchCancellation, null);
+        try { search?.Cancel(); } catch (ObjectDisposedException) { }
+        search?.Dispose(); service.Dispose();
+    }
     private sealed class SearchProgress(Action<ScoutResult> action) : IProgress<ScoutResult> { public void Report(ScoutResult value) => action(value); }
 }

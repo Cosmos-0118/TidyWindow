@@ -100,6 +100,27 @@ public sealed class LocalInventoryTests : IDisposable
         Assert.Equal(["vscode", "python.portable", "git"], both.Select(x => x.Id).ToArray());
     }
 
+    [Fact]
+    public void AChocolateyParentRemembersTheCompanionsItHidesInChocolateysOwnOrder()
+    {
+        ManagedPackage Choco(string id) => new(ManagerKind.Chocolatey, id, id, "1.0");
+        var shown = InstallationOutput.WithoutPlatformComponents([Choco("7zip.commandline"), Choco("7ZIP.Portable"), Choco("7zip"), Choco("7zip.install"), Choco("python.portable"), Choco("tool.install"), Choco("tool"), Choco("solo")]);
+        Assert.Equal(["7zip", "python.portable", "tool", "solo"], shown.Select(x => x.Id).ToArray());
+        Assert.Equal(["7zip.install", "7ZIP.Portable", "7zip.commandline"], shown[0].Companions);
+        Assert.Equal(["tool.install"], shown[2].Companions);
+        // Standalone companions and packages without companions have none to uninstall along.
+        Assert.Null(shown[1].Companions);
+        Assert.Null(shown[3].Companions);
+    }
+
+    [Fact]
+    public void AChocolateyCompanionOfAnotherManagersPackageIsNotHiddenAndNothingIsAttachedAcrossManagers()
+    {
+        var shown = InstallationOutput.WithoutPlatformComponents([new(ManagerKind.Winget, "7zip", "7zip", "1.0"), new(ManagerKind.Chocolatey, "7zip.install", "7zip.install", "1.0")]);
+        Assert.Equal(["7zip", "7zip.install"], shown.Select(x => x.Id).ToArray());
+        Assert.All(shown, x => Assert.Null(x.Companions));
+    }
+
     // ---- Windows' own list ----
 
     [Fact]

@@ -116,7 +116,8 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             }
             return new(false, [], Error: failure);
         }
-        finally { gate.Release(); }
+        // The window can close while a search is waiting its turn or finishing; Dispose has then already disposed the gate under it.
+        finally { try { gate.Release(); } catch (ObjectDisposedException) { } }
     }
 
     private void Drop(Session dead) { dead.Kill(); if (ReferenceEquals(session, dead)) session = null; }

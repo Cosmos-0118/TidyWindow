@@ -930,4 +930,74 @@ public sealed class UpdateRecoveryTests : IDisposable
         var (state, _) = await UpdateAsync(new() { Type = "msi", Url = "https://download.aida64.com/aida64extreme850.msi", Admin = true });
         Assert.False(Assert.Single(state.Installs).Elevate);
     }
+
+    // ---- the audit of real logs: a declined permission prompt, a disabled updater service, Edge as a Store package ----
+
+    [Fact]
+    public void ADeclinedPermissionPromptAndAnUpdateWinGetDoesNotHaveAreExplained()
+    {
+        Assert.Contains("declined", InstallFailure.Explain(new(unchecked((int)0x800704C7), "", ""))!);
+        Assert.Contains("No applicable update is available from WinGet right now. The app may already be up to date, or the newer version is not in WinGet yet.", InstallFailure.Explain(new(unchecked((int)0x8A15002B), "", ""))!);
+        // The code can also arrive from the installer WinGet ran.
+        Assert.Contains("the administrator prompt was declined or the operation was cancelled", InstallFailure.Explain(Fail("Starting package install...\nInstaller failed with exit code: 0x800704c7"))!);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x800704C7), "")]
+    [InlineData(unchecked((int)0x8A150006), "Starting package install...\nInstaller failed with exit code: 0x800704c7")]
+    public async Task AUpdateTheNewPermissionPromptWasCancelledForIsNeverRetriedAndNeverAsksAgain(int exit, string output)
+    {
+        var runner = new Winget((_, _) => new(exit, output, ""));
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag())).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        // One run: no administrator variant, no interactive one, nothing else.
+        Assert.Single(runner.Upgrades);
+        Assert.DoesNotContain(runner.Upgrades, x => x.Elevate);
+    }
+
+    private static ManagedPackage StoreEdgePackage() =>
+        new ManagedPackage(ManagerKind.Winget, @"MSIX\Microsoft.MicrosoftEdge.Stable_153.0.4234.48_neutral__8wekyb3d8bbwe", "Microsoft Edge", "153.0.4234.48", "154.0.1.1", Source: "winget") with { CatalogId = "Microsoft.Edge" };
+
+    [Fact]
+    public async Task EdgeListedAsAStorePackageIsPlannedForItsOwnUpdaterLikeEveryOtherEdgeButNoOtherStoreApp()
+    {
+        var native = Native(new Winget((_, _) => new(0, "", "")));
+        var edge = StoreEdgePackage();
+        Assert.Equal(AppOrigin.StoreApp, edge.Origin);
+        var (plan, note) = await native.PlanAsync(edge, false, default);
+        Assert.Null(note);
+        Assert.Equal(X86 + @"\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe", plan!.FileName);
+        Assert.True(plan.Background);
+        // Any other Store app is the Store's to update.
+        var chrome = new ManagedPackage(ManagerKind.Winget, @"MSIX\Google.Chrome_158.0.1.1_neutral__abc", "Google Chrome", "158.0.1.1") with { CatalogId = "Google.Chrome" };
+        Assert.Null((await native.PlanAsync(chrome, false, default)).Plan);
+    }
+
+    [Fact]
+    public async Task ABrowserWhoseUpdaterServiceIsDisabledIsNotReportedAsStillWorkingAndTheReasonStaysWhenWinGetHasNothing()
+    {
+        var runner = new Winget((_, _) => new(unchecked((int)0x8A15002B), "No available upgrade found.", "")) { Id = "Google.Chrome", Name = "Google Chrome", Version = "158.0.1.1" };
+        // What GoogleUpdater's --wake printed in the real log: the service cannot be started, yet the program ends with 0.
+        runner.Other = c => c.FileName.EndsWith("GoogleUpdate.exe") ? new(0, "::CoCreateInstance failed: {C9C1DF28-5E4D-4A6E-9B9D-6C0A7E0A5A11}: 80070422\nAccess is denied (0x5) updater_history.jsonl", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, "Google.Chrome", "Google Chrome", "158.0.1.1", "159.0.1.1", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.DoesNotContain("still working", result.Message);
+        Assert.NotEmpty(runner.Upgrades);
+        Assert.Contains("update service is disabled (0x80070422)", result.Detail);
+        Assert.Contains("Windows Services", result.Detail);
+        Assert.Contains("No applicable update is available from WinGet right now", result.Detail);
+    }
+
+    [Fact]
+    public async Task AnUpdaterThatRanButPrintedNothingAboutAServiceStillCountsAsWorkingInTheBackground()
+    {
+        var runner = new Winget((_, _) => new(1, "winget must not be used", "")) { Id = "Google.Chrome", Name = "Google Chrome", Version = "158.0.1.1" };
+        runner.Other = c => c.FileName.EndsWith("GoogleUpdate.exe") ? new(0, "", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, "Google.Chrome", "Google Chrome", "158.0.1.1", "159.0.1.1", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Unverified, result.Outcome);
+        Assert.Contains("still working", result.Message);
+        Assert.Empty(runner.Upgrades);
+    }
 }

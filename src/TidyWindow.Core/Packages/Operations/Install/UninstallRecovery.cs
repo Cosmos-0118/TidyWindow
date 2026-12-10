@@ -257,7 +257,9 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
             token.ThrowIfCancellationRequested();
             var inner = InstallFailure.InnerExitCode(result) ?? InstallFailure.ManagerExitCode(result);
             var code = winget ? unchecked((uint)result.ExitCode) : 0u;
-            if (inner is 1602 or 1223 || code == 0x8A15010C || result.Error.Contains("declined", StringComparison.OrdinalIgnoreCase)) break;
+            // 0x800704C7 is ERROR_CANCELLED: the person said no to the Windows permission prompt, so it is not asked a second time.
+            var cancelled = inner == unchecked((int)0x800704C7) || unchecked((uint)result.ExitCode) == 0x800704C7;
+            if (inner is 1602 or 1223 || code == 0x8A15010C || cancelled || result.Error.Contains("declined", StringComparison.OrdinalIgnoreCase)) break;
 
             // 0. WinGet refused before any uninstaller ran because several installed copies match. Nothing below fits that, and which copy goes is the person's choice (the Installed page asks).
             if (winget && InstallFailure.MultipleVersions(result))

@@ -202,10 +202,11 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private string errors = "";
     public string Errors { get => errors; private set { Set(ref errors, value); Changed(nameof(ErrorVisibility)); } }
     public Visibility ErrorVisibility => Errors.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    public WorkspaceViewModel(PackageService service, ActivityLog log, OperationQueueViewModel queue)
+    /// <param name="runner">The runner the rest of the app uses, so that repairing and updating Chocolatey go through the same administrator helper as its installs. Plain process runs when not given.</param>
+    public WorkspaceViewModel(PackageService service, ActivityLog log, OperationQueueViewModel queue, ICommandRunner? runner = null)
     {
         this.service = service; this.log = log; this.queue = queue; queue.StateChanged += QueueChanged;
-        var runner = new ProcessRunner(); var locator = new ExecutableLocator();
+        runner ??= new ProcessRunner(); var locator = new ExecutableLocator();
         health = new(service, runner, locator);
         recovery = new(service, runner, locator);
         scoopBuckets = new(service, runner);
@@ -398,8 +399,8 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         var generation = ++searchGeneration;
         searchCancellation?.Cancel();
         searchCancellation?.Dispose();
-        searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var token = searchCancellation.Token;
+        var search = searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var token = search.Token;
         query = query.Trim();
         // With nothing typed the page shows its curated list instead of an empty screen; it goes away the moment a search starts.
         if (query.Length == 0) { sourceErrors = ""; UpdateErrors(); SourceStatus = ""; SourceBusy = false; Searching = false; ShowStarter(); return; }
@@ -612,5 +613,12 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private void UpdateErrors() => Errors = string.Join("\n", new[] { sourceErrors, inventoryErrors }.Where(x => x.Length > 0));
 
 
-    public void Dispose() { queue.StateChanged -= QueueChanged; lifetime.Cancel(); searchCancellation?.Cancel(); searchCancellation?.Dispose(); searchCancellation = null; updateCheck.Dispose(); }
+    public void Dispose()
+    {
+        queue.StateChanged -= QueueChanged; lifetime.Cancel();
+        // Taken out of the field first, so a search or a stop that arrives while this runs never reaches a source that is being disposed.
+        var search = Interlocked.Exchange(ref searchCancellation, null);
+        try { search?.Cancel(); } catch (ObjectDisposedException) { }
+        search?.Dispose(); updateCheck.Dispose();
+    }
 }

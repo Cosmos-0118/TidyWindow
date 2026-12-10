@@ -24,7 +24,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
             RedirectStandardError = !shell,
             RedirectStandardInput = !shell && command.CloseStandardInput,
             // A program's starting folder is on its DLL search path, so a program that runs as administrator (or that may ask Windows for it) must not start in a folder this account can write to.
-            WorkingDirectory = shell ? Environment.SystemDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            WorkingDirectory = shell ? Environment.SystemDirectory : command.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
         foreach (var argument in command.Arguments) start.ArgumentList.Add(argument);
         if (command.Elevate) start.Verb = "runas";

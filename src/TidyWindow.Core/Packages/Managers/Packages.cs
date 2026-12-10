@@ -55,6 +55,15 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
     /// <summary>Close the program's standard input as soon as it starts, so one that tries to read an answer ends instead of waiting for it. Off by default.</summary>
     public bool CloseStandardInput { get; init; }
+    /// <summary>The program's starting folder, for a captured run. Null: the person's profile folder. The administrator helper sets the system folder, which no ordinary account can change.</summary>
+    public string? WorkingDirectory { get; init; }
+    /// <summary>
+    /// What an elevated package operation is, as fields rather than a command line. When <see cref="Elevate"/> is set and the run goes through the administrator helper (<see cref="PackageSession"/>),
+    /// only these fields are sent and the helper builds the command line itself; a command without them keeps using the separate administrator window.
+    /// </summary>
+    public PackageRequest? Package { get; init; }
+    /// <summary>What an elevated manager recovery is, as fields. See <see cref="Package"/>.</summary>
+    public RecoveryRequest? Recovery { get; init; }
 }
 public sealed record CommandResult(int ExitCode, string Output, string Error)
 {

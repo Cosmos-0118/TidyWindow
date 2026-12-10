@@ -134,6 +134,18 @@ public sealed class UninstallLadderTests : IDisposable
         Assert.Empty(host.ClosedIn);
     }
 
+    [Theory]
+    [InlineData(unchecked((int)0x800704C7), "")]
+    [InlineData(unchecked((int)0x8A150006), "Starting package uninstall...\nUninstall failed with exit code: 0x800704c7")]
+    public async Task APermissionPromptThatWasCancelledEndsTheUninstallWithoutAnotherPrompt(int exit, string output)
+    {
+        var runner = new Winget((_, _) => new(exit, output, ""));
+        var result = await Service(runner, Pc(Entry(MachineArp, uninstall: "msiexec /x " + Code)), new Host()).RunAsync(Ready(), Putty, PackageAction.Uninstall);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Single(runner.Uninstalls);
+        Assert.DoesNotContain(runner.Commands, x => x.Elevate);
+    }
+
     [Fact]
     public async Task AnInstallerThatIsBusyIsWaitedForAndThenTheUninstallRunsAgain()
     {

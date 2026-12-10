@@ -83,7 +83,8 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
             token.ThrowIfCancellationRequested();
             var inner = InstallFailure.InnerExitCode(result);
             var code = unchecked((uint)result.ExitCode);
-            if (inner is 1602 or 1223 || code == 0x8A15010C || Declined(result)) break;
+            // 0x800704C7 is ERROR_CANCELLED: the person said no to the Windows permission prompt, so it is not asked a second time.
+            if (inner is 1602 or 1223 || inner == unchecked((int)0x800704C7) || code is 0x8A15010C or 0x800704C7 || Declined(result)) break;
 
             // 1. Windows Installer is busy with something else: wait for it instead of failing the same way again.
             if ((inner == 1618 || code == 0x8A150102) && tried.Add("wait"))

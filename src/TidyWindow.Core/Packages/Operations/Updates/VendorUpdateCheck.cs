@@ -331,7 +331,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
             var found = new List<(ManagedPackage App, VendorUpdateInfo Info)>();
             var fed = new HashSet<string>();
 
-            foreach (var app in installed.Where(x => x.Manager == ManagerKind.Winget && !x.Held && ManagedPackage.UsableVersion(x.Version) is not null))
+            // A Store app is updated by the Store unless it is one NativeUpdate updates itself (Edge): a vendor-feed offer for any other would be marked as installable directly, and nothing would install it.
+            foreach (var app in installed.Where(x => x.Manager == ManagerKind.Winget && !x.Held && ManagedPackage.UsableVersion(x.Version) is not null && (x.Origin != AppOrigin.StoreApp || NativeUpdate.IsStoreEdge(x))))
             {
                 if (RobloxFeedFor(app) is { } feed)
                 {

@@ -21,6 +21,34 @@
         [IO.File]::WriteAllText("$shim.cmd", (@("@rem $absolute", '@echo off', 'setlocal enabledelayedexpansion', 'set args=%*', ':: replace problem characters in arguments', 'set args=%args:"=''%', 'set args=%args:(=`(%', 'set args=%args:)=`)%', 'set invalid="=''', 'if !args! == !invalid! ( set args= )', 'where /q pwsh.exe', 'if %errorlevel% equ 0 (', "    pwsh -noprofile -ex unrestricted -file `"$absolute`" %args%", ') else (', "    powershell -noprofile -ex unrestricted -file `"$absolute`" %args%", ')') -join "`r`n"), $utf8)
         [IO.File]::WriteAllText($shim, (@('#!/bin/sh', "# $absolute", 'if command -v pwsh.exe > /dev/null 2>&1; then', "    pwsh.exe -noprofile -ex unrestricted -file `"$absolute`" `"`$@`"", 'else', "    powershell.exe -noprofile -ex unrestricted -file `"$absolute`" `"`$@`"", 'fi') -join "`n"), $utf8)
     }
+    function Invoke-ScoopEntry([string]$a) {
+        # bin\scoop.ps1 has no exit $LASTEXITCODE (shims\scoop.ps1 has), so -File reports 0 even when its git failed with 128; -Command passes the last native code on.
+        # Native stderr is read as text here, because with Stop a line on it would end the script.
+        $ErrorActionPreference = 'Continue'
+        $l = @(& $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command "& '$($entryPoint.Replace("'", "''"))' $a; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+        $script:so = $l -join "`n"
+        $script:sx = $LASTEXITCODE
+        if (!$sx -and $so -match 'dubious ownership') { $script:sx = 128 }
+        $l
+        $global:LASTEXITCODE = $sx
+    }
+    function Repair-ScoopGitOwnership() {
+        # Scoop run once as administrator leaves its repositories owned by another account, and git then refuses them ("dubious ownership", exit 128). This script cannot take
+        # ownership, so it lets git use exactly Scoop's own folders, never a wildcard.
+        $ErrorActionPreference = 'Continue'
+        $git = Get-Command git -ErrorAction SilentlyContinue
+        if (!$git -and (Test-Path -LiteralPath "$root\shims\git.exe")) { $env:PATH = "$root\shims;$env:PATH"; $git = Get-Command git -ErrorAction SilentlyContinue }
+        if (!$git) { return }
+        foreach ($r in @($core) + @(Get-ChildItem -LiteralPath "$root\buckets" -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })) {
+            if (!(Test-Path -LiteralPath "$r\.git")) { continue }
+            $t = "$(& git -C $r rev-parse --git-dir 2>&1)"
+            if ($LASTEXITCODE -ne 128 -and $t -notmatch 'dubious ownership') { continue }
+            $s = [IO.Path]::GetFullPath($r).TrimEnd('\', '/').Replace('\', '/')
+            if (@(& git config --global --get-all safe.directory 2>&1) -contains $s) { continue }
+            & git config --global --add safe.directory $s 2>&1 | Out-Null
+            "Allowed Git to use $s."
+        }
+    }
     if ($problem -eq 'NotInstalled' -and !(Test-Path -LiteralPath $core)) {
         $installer = Join-Path $work 'install-scoop.ps1'
         # Scoop's own documented installer, from its official repository. Scoop belongs to the account and never runs with administrator rights, so this is the same
@@ -32,10 +60,12 @@
         if (!(Test-Path -LiteralPath $entryPoint)) { throw 'The Scoop installer finished, but Scoop was not created.' }
     } else {
         $coreWorks = $false
+        # Before anything runs git: Scoop's own folders may be ones git will not open until it is told they are safe.
+        Repair-ScoopGitOwnership
         if (Test-Path -LiteralPath $entryPoint) {
-            # A separate host keeps a damaged entry point's exit statement from ending recovery.
-            & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $entryPoint --version
-            $coreWorks = $LASTEXITCODE -eq 0
+            # A separate host keeps a damaged entry point's exit statement from ending recovery. Working means the version was printed, not only that the host ended without an error.
+            Invoke-ScoopEntry '--version'
+            $coreWorks = $sx -eq 0 -and $so -match 'Current Scoop version|\bv?\d+\.\d+'
         }
         # An update goes through Scoop's own updater when Git is there to run it: that brings Scoop's core and every bucket's app list up to date, which the Installed
         # page's update check relies on. Scoop's updater stops at once without Git, so then only the core is replaced, from the same official release a repair uses.
@@ -71,14 +101,14 @@
         }
         Write-ScoopShim
         if ($updating -and $gitReady -and $coreWorks) {
-            & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $entryPoint update
+            Invoke-ScoopEntry update
             Assert-Native 'Updating Scoop and its buckets'
         }
         if ($problem -eq 'Source') {
             # The main bucket is additive; existing custom buckets stay intact.
-            & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $entryPoint bucket add main
+            Invoke-ScoopEntry 'bucket add main'
             if ($LASTEXITCODE -ne 0) {
-                & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $entryPoint update
+                Invoke-ScoopEntry update
                 Assert-Native 'Updating Scoop and its buckets'
             }
         }
