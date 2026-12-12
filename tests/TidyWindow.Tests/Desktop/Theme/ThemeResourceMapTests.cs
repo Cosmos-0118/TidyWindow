@@ -58,6 +58,30 @@ public sealed class ThemeResourceMapTests
         Assert.All(expected, pair => Assert.Equal(pair.Value, declared[pair.Key]));
     }
 
+    [Theory]
+    [InlineData("Default", false)]
+    [InlineData("Light", true)]
+    public void AppXamlHoldsTheOpenedRowColoursOfTheDefaultThemes(string name, bool light)
+    {
+        var app = XDocument.Load(Path.Combine(Repository(), "src", "TidyWindow.Desktop", "App.xaml"));
+        var declared = Dictionary(app, name).Elements().ToDictionary(e => (string)e.Attribute(X + "Key")!, e => (string?)e.Attribute("Color"));
+        foreach (var resource in ThemeResourceMap.For(light ? ThemeCatalog.DefaultLight : ThemeCatalog.DefaultDark).Where(r => r.Key is "TrayBrush" or "RowExpandedBrush" or "LineSubtleBrush" or "CodeWellBrush"))
+            Assert.Equal(resource.Color.Hex, declared[resource.Key]);
+    }
+
+    [Fact]
+    public void OpenedRowColoursAreSolidAndStepOffTheCard()
+    {
+        foreach (var theme in ThemeCatalog.All)
+        {
+            Assert.Equal(255, theme.Tray.A);
+            Assert.Equal(255, theme.CodeWell.A);
+            Assert.NotEqual(theme.Panel, theme.Tray);
+            Assert.NotEqual(theme.Tray, theme.CodeWell);
+            Assert.NotEqual(theme.Panel, theme.RowExpanded);
+        }
+    }
+
     [Fact]
     public void HighContrastKeepsEveryOwnKeyAndNoStockOnes()
     {
@@ -69,7 +93,7 @@ public sealed class ThemeResourceMapTests
             "InkBrush", "MutedBrush", "DimBrush", "AccentBrush", "AccentHoverBrush", "AccentForegroundBrush", "AccentTextBrush", "AccentSoftBrush", "PrimaryFillBrush", "PrimaryFillHoverBrush",
             "PrimaryTextBrush", "GoodBrush", "GoodSoftBrush", "WarnBrush", "WarnSoftBrush", "ErrorBrush", "ErrorSoftBrush", "InfoBrush", "InfoSoftBrush", "VioletBrush", "VioletSoftBrush",
             "NavHoverBrush", "NavHoverForeground", "ScrollThumbBrush", "ScrollThumbHoverBrush", "LoadingTintColor", "LoadingFallbackColor", "LoadingAccentStart", "LoadingAccentEnd",
-            "LoadingGoldBrush", "LoadingQuietBrush", "ToggleSwitchFillOn", "ToggleSwitchKnobFillOn"
+            "LoadingGoldBrush", "LoadingQuietBrush", "ToggleSwitchFillOn", "ToggleSwitchKnobFillOn", "TrayBrush", "RowExpandedBrush", "LineSubtleBrush", "CodeWellBrush"
         ];
         Assert.All(own, k => Assert.Contains(k, contrast));
         // Windows draws stock controls in high contrast itself.

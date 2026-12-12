@@ -178,7 +178,7 @@
          </StackPanel>
         </Button>
        </Grid>
-       <Border Style="{StaticResource SettingsCard}">
+       <Border Style="{StaticResource SettingsCard}" local:CardClip.Enabled="True">
         <StackPanel>
          <Button Style="{StaticResource SettingsRowButton}" Padding="18,15" Click="ReleasesToggleClick" AutomationProperties.Name="Release notes">
           <Grid ColumnSpacing="14">
@@ -198,7 +198,8 @@
           </Grid>
          </Button>
 
-         <StackPanel Visibility="{Binding ReleasesBodyVisibility}">
+         <local:CollapsiblePanel IsExpanded="{Binding ReleasesOpen}">
+         <StackPanel>
           <Border Visibility="{Binding ReleasesLoadingVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,16">
            <StackPanel Orientation="Horizontal" Spacing="10">
             <ProgressRing IsActive="{Binding IsChecking}" Width="14" Height="14" />
@@ -219,16 +220,17 @@
           <ItemsControl ItemsSource="{Binding Releases}" Visibility="{Binding ReleasesListVisibility}" IsTabStop="False" AutomationProperties.Name="Release notes">
            <ItemsControl.ItemTemplate>
            <DataTemplate>
-            <StackPanel BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
-             <Grid>
-              <local:LatestRowGlow Visibility="{Binding LatestVisibility}" IsHitTestVisible="False" />
-              <Button Style="{StaticResource SettingsRowButton}" Padding="18,12" Click="ReleaseToggleClick" AutomationProperties.Name="{Binding Tag}">
-               <Grid ColumnSpacing="12">
+            <!-- The glow fills the header edge to edge, so the header keeps no left padding of its own and the arrow gets the right-hand room. -->
+            <local:ExpandableRow IsExpanded="{Binding IsExpanded}" Toggled="ReleaseToggled" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding Tag}" ChevronToolTip="Release notes" HeaderPadding="0,0,12,0" HeaderMinHeight="54">
+             <local:ExpandableRow.Header>
+              <Grid>
+               <local:LatestRowGlow Visibility="{Binding LatestVisibility}" IsHitTestVisible="False" />
+               <Grid Padding="18,12" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                  <ColumnDefinition Width="*" />
                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Spacing="2">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
                  <StackPanel Orientation="Horizontal" Spacing="10">
                   <TextBlock Text="{Binding Tag}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
                   <StackPanel Visibility="{Binding CurrentVisibility}" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -238,31 +240,29 @@
                  </StackPanel>
                  <TextBlock Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                 <TextBlock Text="{Binding When}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{ThemeResource DimBrush}" VerticalAlignment="Center" />
-                 <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="{Binding ChevronIcon}" /></Viewbox>
-                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding When}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{ThemeResource DimBrush}" VerticalAlignment="Center" />
                </Grid>
-              </Button>
-             </Grid>
-              <Border Visibility="{Binding NotesVisibility}" Background="{ThemeResource CanvasBrush}" Margin="18,2,18,16" Padding="16,14" CornerRadius="8" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1">
-               <StackPanel Spacing="12">
-                <local:MarkdownView Markdown="{Binding Markdown}" />
-                <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                 <Button Style="{StaticResource GhostLinkButton}" HorizontalAlignment="Left" Margin="-7,0,0,0" Click="OpenReleaseClick" AutomationProperties.Name="Open release on GitHub">
-                  <StackPanel Orientation="Horizontal" Spacing="5">
-                   <TextBlock Text="Open release on GitHub" FontSize="12" VerticalAlignment="Center" />
-                   <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
-                  </StackPanel>
-                 </Button>
-                </Border>
-               </StackPanel>
-              </Border>
-             </StackPanel>
+              </Grid>
+             </local:ExpandableRow.Header>
+             <local:ExpandableRow.Details>
+              <StackPanel Spacing="12">
+               <local:MarkdownView Markdown="{Binding Markdown}" />
+               <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                <Button Style="{StaticResource GhostLinkButton}" HorizontalAlignment="Left" Margin="-7,0,0,0" Click="OpenReleaseClick" AutomationProperties.Name="Open release on GitHub">
+                 <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="Open release on GitHub" FontSize="12" VerticalAlignment="Center" />
+                  <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+                 </StackPanel>
+                </Button>
+               </Border>
+              </StackPanel>
+             </local:ExpandableRow.Details>
+            </local:ExpandableRow>
             </DataTemplate>
            </ItemsControl.ItemTemplate>
           </ItemsControl>
          </StackPanel>
+         </local:CollapsiblePanel>
         </StackPanel>
        </Border>
       </StackPanel>

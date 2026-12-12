@@ -42,14 +42,5 @@ public sealed partial class UnstickView : UserControl
         }
     }
 
-    private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is UnstickRow row) row.ToggleDetails(); }
-
-    // Clicking anywhere on a row opens it, except on the controls that do their own thing.
-    private void RowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: UnstickRow row } line) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, line); node = VisualTreeHelper.GetParent(node))
-            if (node is ButtonBase) return;
-        row.ToggleDetails();
-    }
+    private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is UnstickRow row) row.ToggleDetails(); }
 }

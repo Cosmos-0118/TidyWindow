@@ -544,7 +544,7 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task TheChevronsPointDownWhenClosedAndUpWhenOpen()
+    public async Task TheListChevronPointsDownWhenClosedAndUpWhenOpenAndEachRowReportsItsOwnState()
     {
         var model = Model();
         await model.CheckAsync();
@@ -554,15 +554,18 @@ public sealed class SettingsViewModelTests : IDisposable
         ((INotifyPropertyChanged)row).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         Assert.Equal("ChevronDown", model.ReleasesChevronIcon);
-        Assert.Equal("ChevronDown", row.ChevronIcon);
+        Assert.False(row.IsExpanded);
+        Assert.False(model.ReleasesOpen);
 
         model.ToggleReleases();
         row.Toggle();
 
         Assert.Equal("ChevronUp", model.ReleasesChevronIcon);
-        Assert.Equal("ChevronUp", row.ChevronIcon);
+        Assert.True(row.IsExpanded);
+        Assert.True(model.ReleasesOpen);
         Assert.Contains(nameof(SettingsViewModel.ReleasesChevronIcon), changed);
-        Assert.Contains(nameof(ReleaseNoteRow.ChevronIcon), changed);
+        Assert.Contains(nameof(ReleaseNoteRow.IsExpanded), changed);
+        Assert.Contains(nameof(SettingsViewModel.ReleasesOpen), changed);
 
         model.ToggleReleases();
         Assert.Equal("ChevronDown", model.ReleasesChevronIcon);

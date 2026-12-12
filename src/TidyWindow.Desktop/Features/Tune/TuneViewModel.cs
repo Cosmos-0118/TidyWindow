@@ -70,9 +70,7 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     public bool Reverted { get => reverted; set { if (Set(ref reverted, value)) Changed(nameof(RevertedVisibility)); } }
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
     /// <summary>The small print, kept out of sight until the row is opened.</summary>
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
@@ -93,16 +91,20 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
             _ => "Straight away."
         });
         Add("Changes", item.Scope == TuneScope.Machine ? "Settings for every user. Needs administrator permission." : "Settings for your account only.");
-        Add("Includes", string.Join("\n", current.Targets.Select(Describe)), true);
+        var width = current.Targets.Select(x => NameOf(x.Target).Length).DefaultIfEmpty(0).Max();
+        Add("Includes", string.Join("\n", current.Targets.Select(x => Describe(x, width))), true);
         Add("Source", string.Join(", ", item.Sources));
         if (current.Lock is { } rule) Add("Why it is locked", rule);
         return list;
     }
 
-    private static string Describe(TuneTargetState state)
+    private static string NameOf(TuneTarget target) => target.Name.Length > 0 ? target.Name : "(Default)";
+
+    /// <summary>One line per setting; names are padded to a shared width so the values line up in the monospace well.</summary>
+    private static string Describe(TuneTargetState state, int width)
     {
         var target = state.Target;
-        var name = target.Name.Length > 0 ? target.Name : "(Default)";
+        var name = NameOf(target).PadRight(width);
         var now = state.Current is { Kind: not TuneKind.Other } value ? (value.Text.Length > 0 ? value.Text : "empty") : state.Current is null ? "not set" : "other";
         return state.Applied ? $"{name}  {now}  (set)" : $"{name}  {now} → {(TuneRules.Wanted(target, state.Current) is { Length: > 0 } wanted ? wanted : "empty")}";
     }

@@ -52,6 +52,10 @@
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#7057606A" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B857606A" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="#14000000" />
+     <SolidColorBrush x:Key="TrayBrush" Color="#F3F6F8" />
+     <SolidColorBrush x:Key="RowExpandedBrush" Color="#F2F4F7" />
+     <SolidColorBrush x:Key="LineSubtleBrush" Color="#E1E6EB" />
+     <SolidColorBrush x:Key="CodeWellBrush" Color="#FFFFFF" />
      <Color x:Key="LoadingTintColor">#FFFFFF</Color>
      <Color x:Key="LoadingFallbackColor">#E6FFFFFF</Color>
      <Color x:Key="LoadingAccentStart">#0969DA</Color>
@@ -295,6 +299,10 @@
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#709AA5CE" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B89AA5CE" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="#1FFFFFFF" />
+     <SolidColorBrush x:Key="TrayBrush" Color="#1C1E2B" />
+     <SolidColorBrush x:Key="RowExpandedBrush" Color="#212436" />
+     <SolidColorBrush x:Key="LineSubtleBrush" Color="#262A3E" />
+     <SolidColorBrush x:Key="CodeWellBrush" Color="#151620" />
      <Color x:Key="LoadingTintColor">#1A1B26</Color>
      <Color x:Key="LoadingFallbackColor">#E61A1B26</Color>
      <Color x:Key="LoadingAccentStart">#7AA2F7</Color>
@@ -522,6 +530,8 @@
      <SolidColorBrush x:Key="NavHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" /><SolidColorBrush x:Key="NavHoverForeground" Color="{ThemeResource SystemColorButtonTextColor}" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+     <SolidColorBrush x:Key="TrayBrush" Color="{ThemeResource SystemColorWindowColor}" /><SolidColorBrush x:Key="RowExpandedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+     <SolidColorBrush x:Key="LineSubtleBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="CodeWellBrush" Color="{ThemeResource SystemColorWindowColor}" />
      <!-- Switches use the system highlight colours. -->
      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
      <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />

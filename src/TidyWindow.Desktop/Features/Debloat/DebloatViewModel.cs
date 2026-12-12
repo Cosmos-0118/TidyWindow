@@ -68,9 +68,7 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
     public string DetailsName => $"Details for {Name}";
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "\uE70E" : "\uE70D";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
     /// <summary>The small print, kept out of sight until the row is opened.</summary>
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();

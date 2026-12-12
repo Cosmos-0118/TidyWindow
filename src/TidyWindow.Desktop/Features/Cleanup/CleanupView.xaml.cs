@@ -24,7 +24,7 @@ public sealed partial class CleanupView : UserControl
     private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private async void UndoClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.UndoAsync(); }
 
-    private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is CleanupRow row) row.ToggleDetails(); }
+    private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is CleanupRow row) row.ToggleDetails(); }
 
     // The eye opens the whole description in a popup; rows only show its opening sentence.
     private async void AboutClick(object sender, RoutedEventArgs e)
@@ -35,18 +35,6 @@ public sealed partial class CleanupView : UserControl
         await dialog.ShowGatedAsync();
         if (dialog.ShowFoldersRequested) row.ShowDetails();
     }
-
-    // Clicking anywhere on a row opens its folders, except on the controls that do their own thing.
-    private void RowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: CleanupRow row } line || OnButton(e, line)) return;
-        row.ToggleDetails();
-    }
-
-    // Hover feedback: the row's first child is a backdrop painted with RowHoverBrush, so every theme (including high contrast) follows for free.
-    private static void SetHover(object sender, double opacity) { if (sender is Grid { Children.Count: > 0 } row && row.Children[0] is Border backdrop) backdrop.Opacity = opacity; }
-    private void RowPointerEntered(object sender, PointerRoutedEventArgs e) => SetHover(sender, 1);
-    private void RowPointerExited(object sender, PointerRoutedEventArgs e) => SetHover(sender, 0);
 
     // Interactive folder-tree lines highlight softly and nudge the open-in-Explorer glyph so it is clear what clicking does.
     private static void SetTreeHover(object sender, bool hovered)

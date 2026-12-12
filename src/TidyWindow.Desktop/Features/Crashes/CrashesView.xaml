@@ -12,23 +12,13 @@
     <Setter Property="FontSize" Value="12" />
    </Style>
 
-   <!-- One label and value in an opened event -->
-   <DataTemplate x:Key="FactTemplate">
-    <Grid ColumnSpacing="14" Margin="0,0,0,6">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="92" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-     <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-     <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding MonoVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-    </Grid>
-   </DataTemplate>
-
    <!-- One crash, freeze or Windows problem. The line says what happened and when; the details open underneath. -->
    <DataTemplate x:Key="EventRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,10" MinHeight="52" ColumnSpacing="12" Background="Transparent" Tapped="EventTapped">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="EventToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="52" HeaderPadding="18,10">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="12">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
        <Ellipse Width="8" Height="8" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -36,43 +26,45 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
        <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Happened this many times within a few minutes of each other"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-       <Button Grid.Column="3" Click="EventDetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
-      <StackPanel Visibility="{Binding DetailsVisibility}" Margin="36,0,16,14" Spacing="10">
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <StackPanel Spacing="10">
        <TextBlock Text="{Binding Explanation}" Visibility="{Binding ExplanationVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
-       <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource FactTemplate}" IsTabStop="False" />
-       <ItemsControl ItemsSource="{Binding TechnicalFacts}" ItemTemplate="{StaticResource FactTemplate}" Visibility="{Binding TechnicalVisibility}" IsTabStop="False" />
-       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="CopyEventClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy details" ToolTipService.ToolTip="Copy these details, with your Windows account name hidden, to paste into a support request">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy details" /></StackPanel>
-        </Button>
-        <Button Click="SearchWebClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Search the web for this problem" ToolTipService.ToolTip="Opens a web search for this error in your browser">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE774;" FontSize="12" /><TextBlock Text="Search the web" /></StackPanel>
-        </Button>
-        <Button Click="OpenReportClick" Visibility="{Binding ReportVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Open Windows report folder" ToolTipService.ToolTip="The report Windows saved for this problem, if it still keeps it">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9F9;" FontSize="12" /><TextBlock Text="Windows report" /></StackPanel>
-        </Button>
-        <Button Click="ShowProgramClick" Visibility="{Binding ProgramVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show program" /></StackPanel>
-        </Button>
-        <Button Click="TechnicalClick" Style="{StaticResource RowAction}" AutomationProperties.Name="{Binding TechnicalLabel}">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE946;" FontSize="12" /><TextBlock Text="{Binding TechnicalLabel}" /></StackPanel>
-        </Button>
-       </StackPanel>
+       <local:FactList ItemsSource="{Binding Facts}" LabelWidth="112" />
+       <local:FactList ItemsSource="{Binding TechnicalFacts}" LabelWidth="112" Visibility="{Binding TechnicalVisibility}" />
+       <!-- The actions sit under the facts, set apart by a hairline. -->
+       <Border Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+         <Button Click="CopyEventClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy details" ToolTipService.ToolTip="Copy these details, with your Windows account name hidden, to paste into a support request">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy details" /></StackPanel>
+         </Button>
+         <Button Click="SearchWebClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Search the web for this problem" ToolTipService.ToolTip="Opens a web search for this error in your browser">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE774;" FontSize="12" /><TextBlock Text="Search the web" /></StackPanel>
+         </Button>
+         <Button Click="OpenReportClick" Visibility="{Binding ReportVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Open Windows report folder" ToolTipService.ToolTip="The report Windows saved for this problem, if it still keeps it">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9F9;" FontSize="12" /><TextBlock Text="Windows report" /></StackPanel>
+         </Button>
+         <Button Click="ShowProgramClick" Visibility="{Binding ProgramVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show program" /></StackPanel>
+         </Button>
+         <Button Click="TechnicalClick" Style="{StaticResource RowAction}" AutomationProperties.Name="{Binding TechnicalLabel}">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE946;" FontSize="12" /><TextBlock Text="{Binding TechnicalLabel}" /></StackPanel>
+         </Button>
+        </StackPanel>
+       </Border>
       </StackPanel>
-     </StackPanel>
-    </Border>
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
    </DataTemplate>
 
    <!-- One program, with how much trouble it has caused and when. Opening it lists what failed and the events behind the count. -->
    <DataTemplate x:Key="AppRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,12" MinHeight="68" ColumnSpacing="14" Background="Transparent" Tapped="AppTapped">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="AppToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="68">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
        <local:AppIcon Source="{Binding Icon}" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -87,48 +79,45 @@
         </ItemsControl.ItemTemplate>
        </ItemsControl>
        <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" MinWidth="36" ToolTipService.ToolTip="Crashes, times it stopped responding, and times it could not start"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
-       <Button Grid.Column="4" Click="AppDetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
-
-      <Border Visibility="{Binding DetailsVisibility}" Margin="66,0,16,14" Padding="0,2,0,0">
-       <StackPanel Spacing="10">
-        <StackPanel Visibility="{Binding SignaturesVisibility}" Spacing="6">
-         <TextBlock Text="What failed" Style="{StaticResource GroupLabel}" />
-         <ItemsControl ItemsSource="{Binding Signatures}" IsTabStop="False">
-          <ItemsControl.ItemTemplate>
-           <DataTemplate>
-            <Grid ColumnSpacing="12" Margin="0,0,0,4">
-             <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-             <TextBlock Text="{Binding Count}" FontSize="12" FontWeight="SemiBold" />
-             <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            </Grid>
-           </DataTemplate>
-          </ItemsControl.ItemTemplate>
-         </ItemsControl>
-        </StackPanel>
-        <TextBlock Text="{Binding Versions}" Visibility="{Binding VersionsVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Path}" Visibility="{Binding PathVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Click="CopyAppClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy a summary of this program" ToolTipService.ToolTip="Copy a summary and the latest events, with your Windows account name hidden">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy summary" /></StackPanel>
-         </Button>
-         <Button Click="ShowAppFolderClick" Visibility="{Binding PathVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show in folder" /></StackPanel>
-         </Button>
-        </StackPanel>
-        <TextBlock Text="What happened" Style="{StaticResource GroupLabel}" Margin="0,6,0,0" />
-        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Margin="-16,0,-16,0">
-         <ItemsControl ItemsSource="{Binding Events}" ItemTemplate="{StaticResource EventRowTemplate}" IsTabStop="False" />
-        </Border>
-        <Button Click="ShowAllClick" Visibility="{Binding MoreVisibility}" Style="{StaticResource RowAction}" HorizontalAlignment="Left">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE70D;" FontSize="12" /><TextBlock Text="{Binding MoreText}" /></StackPanel>
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <StackPanel Spacing="10">
+       <StackPanel Visibility="{Binding SignaturesVisibility}" Spacing="6">
+        <TextBlock Text="What failed" Style="{StaticResource GroupLabel}" />
+        <ItemsControl ItemsSource="{Binding Signatures}" IsTabStop="False">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <Grid ColumnSpacing="12" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Count}" FontSize="12" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+           </Grid>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
+       <TextBlock Text="{Binding Versions}" Visibility="{Binding VersionsVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
+       <TextBlock Visibility="{Binding PathVisibility}" Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Click="CopyAppClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy a summary of this program" ToolTipService.ToolTip="Copy a summary and the latest events, with your Windows account name hidden">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy summary" /></StackPanel>
+        </Button>
+        <Button Click="ShowAppFolderClick" Visibility="{Binding PathVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show in folder" /></StackPanel>
         </Button>
        </StackPanel>
-      </Border>
-     </StackPanel>
-    </Border>
+       <TextBlock Text="What happened" Style="{StaticResource GroupLabel}" Margin="0,6,0,0" />
+       <!-- The events run edge to edge, past the drawer's own padding, like rows of the list itself. -->
+       <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Margin="-18,0,-18,0">
+        <ItemsControl ItemsSource="{Binding Events}" ItemTemplate="{StaticResource EventRowTemplate}" IsTabStop="False" />
+       </Border>
+       <Button Click="ShowAllClick" Visibility="{Binding MoreVisibility}" Style="{StaticResource RowAction}" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE70D;" FontSize="12" /><TextBlock Text="{Binding MoreText}" /></StackPanel>
+       </Button>
+      </StackPanel>
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
    </DataTemplate>
 
    <DataTemplate x:Key="InsightTemplate">
@@ -246,13 +235,13 @@
 
   <!-- The lists -->
   <Grid x:Name="TabBody" Grid.Row="2">
-   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}">
+   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}" local:CardClip.Enabled="True">
     <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Apps that crashed or froze" />
    </Border>
-   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding WindowsVisibility}">
+   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding WindowsVisibility}" local:CardClip.Enabled="True">
     <ListView ItemsSource="{Binding WindowsEvents}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Windows problems" />
    </Border>
-   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding TimelineVisibility}">
+   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding TimelineVisibility}" local:CardClip.Enabled="True">
     <ListView ItemsSource="{Binding Timeline}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Everything, newest first" />
    </Border>
    <TextBlock Text="{Binding MoreRowsNote}" Visibility="{Binding MoreRowsVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Center" />

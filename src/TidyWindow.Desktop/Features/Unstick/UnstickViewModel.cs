@@ -61,9 +61,8 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
         foreach (var name in new[] { nameof(Result), nameof(Took), nameof(ResultVisibility), nameof(GoodVisibility), nameof(WarnVisibility), nameof(Facts) }) Changed(name);
     }
 
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "ChevronUp" : "ChevronDown";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public bool Expanded => expanded;
+    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
 

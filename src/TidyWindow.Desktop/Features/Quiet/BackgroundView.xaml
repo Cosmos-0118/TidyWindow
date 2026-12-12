@@ -8,11 +8,13 @@
 
    <!-- One row for each thing Windows runs in the background. The line says what it is and has the switch; the small print opens underneath. -->
    <DataTemplate x:Key="BackgroundRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,12" MinHeight="64" ColumnSpacing="14" Background="Transparent" Tapped="RowTapped">
+    <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
+    <Grid>
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" Opacity="{Binding Dim}">
@@ -38,29 +40,13 @@
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
         <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" ToolTipService.ToolTip="Other things rely on this, so it cannot be turned off here" />
        </Grid>
-
-       <Button Grid.Column="4" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
-
-      <!-- Opened with the arrow or by clicking the row. -->
-      <Border Visibility="{Binding DetailsVisibility}" Margin="66,0,16,14" Padding="14,12,14,4" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
-       <ItemsControl ItemsSource="{Binding Facts}" IsTabStop="False">
-        <ItemsControl.ItemTemplate>
-         <DataTemplate>
-          <Grid ColumnSpacing="14" Margin="0,0,0,8">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-           <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-           <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-           <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding MonoVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-          </Grid>
-         </DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </Border>
-     </StackPanel>
-    </Border>
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <local:FactList ItemsSource="{Binding Facts}" />
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
+    </Grid>
    </DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -133,7 +119,7 @@
       </Grid>
      </Border>
      <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" TextWrapping="NoWrap" />
-     <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
+     <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BackgroundRowTemplate}" AutomationProperties.Name="Background items"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">

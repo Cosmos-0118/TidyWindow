@@ -77,6 +77,22 @@ internal sealed record AppTheme
     /// <summary>The tab count chip in page headers: a faint wash of the theme's own ink, so it reads on the track, on a hovered tab and on the accented open tab.</summary>
     public ThemeColor HeaderCount => TextPrimary.WithAlpha(IsLight ? (byte)0x14 : (byte)0x1F);
 
+    /// <summary>The recessed surface of an expanded row's drawer: one calm step off the card, toward the canvas on dark themes and toward the elevated tone on light ones.</summary>
+    public ThemeColor Tray => DeriveTray(Panel, Canvas, Elevated, IsLight);
+
+    /// <summary>The faint tint an expanded row's header wears so the header and its drawer read as one surface.</summary>
+    public ThemeColor RowExpanded => Panel.Mix(Hover, IsLight ? 0.35 : 0.30);
+
+    /// <summary>A quiet hairline: between a row header and its drawer, and between the fact rows inside the drawer.</summary>
+    public ThemeColor LineSubtle => Border.Mix(Panel, 0.45);
+
+    /// <summary>The inset well behind multi-line monospace values (services, commands, registry paths). On light themes it is the paper tone inside the tinted <see cref="Tray"/>; on dark ones it is the deepest step.</summary>
+    public ThemeColor CodeWell => DeriveCodeWell(Input, Canvas, IsLight);
+
+    private static ThemeColor DeriveTray(ThemeColor panel, ThemeColor canvas, ThemeColor elevated, bool light) => light ? panel.Mix(elevated, 0.35) : panel.Mix(canvas, 0.58);
+
+    private static ThemeColor DeriveCodeWell(ThemeColor input, ThemeColor canvas, bool light) => light ? canvas.Mix(input, 0.5) : input.Mix(canvas, 0.35);
+
     /// <summary>The colours that must read as text on both <see cref="Canvas"/> and <see cref="Panel"/>.</summary>
     internal const double TextContrast = 4.5;
 
@@ -102,7 +118,11 @@ internal sealed record AppTheme
         var elevatedColor = ThemeColor.Parse(elevated);
         if (ThemeColor.Contrast(elevatedColor, canvasColor) < 1.08) elevatedColor = canvasColor.Mix(hoverColor, 0.85);
 
-        var mutedColor = Reach(ThemeColor.Parse(muted), TextContrast, textColor, canvasColor, panelColor, elevatedColor);
+        // Muted text also labels the rows inside an expanded drawer, so it has to read on the recessed tray and the code well too.
+        var inputColor = ThemeColor.Parse(input);
+        var trayColor = DeriveTray(panelColor, canvasColor, elevatedColor, light);
+        var codeWellColor = DeriveCodeWell(inputColor, canvasColor, light);
+        var mutedColor = Reach(ThemeColor.Parse(muted), TextContrast, textColor, canvasColor, panelColor, elevatedColor, trayColor, codeWellColor);
 
         // Dark text on a light accent, light text on a dark one; the theme's own choice wins whenever it already reads.
         var accentFgColor = ThemeColor.Parse(accentFg);
@@ -131,7 +151,7 @@ internal sealed record AppTheme
         {
             Id = id, Name = name, Tagline = tagline, IsLight = light, Group = group,
             TitleBar = ThemeColor.Parse(titleBar), Sidebar = ThemeColor.Parse(sidebar), Canvas = canvasColor, Panel = panelColor, Elevated = elevatedColor,
-            Input = ThemeColor.Parse(input), Hover = hoverColor, Active = ThemeColor.Parse(active), Badge = hoverColor,
+            Input = inputColor, Hover = hoverColor, Active = ThemeColor.Parse(active), Badge = hoverColor,
             Border = ThemeColor.Parse(border), BorderStrong = ThemeColor.Parse(border).Mix(mutedColor, 0.4),
             TextPrimary = textColor, TextMuted = mutedColor, TextDim = ThemeColor.Parse(dim),
             Accent = accentColor, AccentHover = hoverAccent, AccentFg = accentFgColor, AccentText = accentTextColor,

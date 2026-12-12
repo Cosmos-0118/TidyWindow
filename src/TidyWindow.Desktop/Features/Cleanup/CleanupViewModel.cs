@@ -117,11 +117,10 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     public Visibility AppOpenVisibility => Finding.AppRunning ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Name}, {SizeText}";
     private bool first, last;
-    /// <summary>The first and last rows of a group card round their hover backdrop to nest inside the card's 8px corners, and the last row drops its bottom divider.</summary>
-    public bool IsFirst { get => first; set { if (Set(ref first, value)) Changed(nameof(HoverCornerRadius)); } }
-    public bool IsLast { get => last; set { if (Set(ref last, value)) { Changed(nameof(DividerThickness)); Changed(nameof(HoverCornerRadius)); } } }
+    /// <summary>The last row of a group card drops its bottom divider.</summary>
+    public bool IsFirst { get => first; set => Set(ref first, value); }
+    public bool IsLast { get => last; set { if (Set(ref last, value)) Changed(nameof(DividerThickness)); } }
     public Thickness DividerThickness => last ? new Thickness(0) : new Thickness(0, 0, 0, 1);
-    public CornerRadius HoverCornerRadius => new(first ? 7 : 0, first ? 7 : 0, last && !expanded ? 7 : 0, last && !expanded ? 7 : 0);
     private string stateText = "";
     /// <summary>What is happening to this row during a clean: Waiting, Working…, Cleaned. Empty otherwise.</summary>
     public string StateText { get => stateText; set { if (Set(ref stateText, value)) { Changed(nameof(StateInfo)); Changed(nameof(StateGood)); Changed(nameof(StateWarn)); Changed(nameof(StateMuted)); } } }
@@ -133,8 +132,6 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     // The folder tree opens under the row. It is built the first time it is shown, so a scan stays instant.
     public BulkObservableCollection<CleanupTreeNode> Tree { get; } = new();
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
     public string DetailsName => $"Folders of {Name}";
     public void ToggleDetails()
     {
@@ -146,7 +143,7 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
             treeRoots = entries.Select(x => new CleanupTreeNode(x, 0, Reflatten)).ToList();
             Reflatten();
         }
-        Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); Changed(nameof(HoverCornerRadius));
+        Changed(nameof(Expanded));
     }
     /// <summary>Opens the folder list if it is not open already.</summary>
     public void ShowDetails() { if (!expanded) ToggleDetails(); }
