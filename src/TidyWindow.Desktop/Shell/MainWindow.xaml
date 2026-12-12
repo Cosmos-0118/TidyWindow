@@ -15,11 +15,10 @@
   <Grid Grid.Row="1">
    <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <!-- Rests as an icon rail. On a wide window it opens over the page; on a narrower one the page moves aside so the titles stay visible. -->
-   <!-- The border is the 1px SidebarEdge below instead of a BorderThickness, so the compositor can slide it along with the reveal. -->
-   <Border x:Name="Sidebar" Grid.ColumnSpan="2" Canvas.ZIndex="1" Width="56" HorizontalAlignment="Left" Background="{ThemeResource SidebarBrush}"
+   <!-- The right border is the 1px SidebarEdge below instead of a BorderThickness, so the compositor can slide it along with the reveal. The sidebar ends 64px above the bottom, with a hairline under it, and the settings orb sits in the pocket beneath. -->
+   <Border x:Name="Sidebar" Grid.ColumnSpan="2" Canvas.ZIndex="1" Width="56" HorizontalAlignment="Left" Margin="0,0,0,64" Background="{ThemeResource SidebarBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1"
      PointerEntered="SidebarPointerEntered" PointerExited="SidebarPointerExited" GotFocus="SidebarGotFocus" LostFocus="SidebarLostFocus">
     <Grid Margin="10,20,10,12">
-     <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
      <!-- No system bar: on a 56px rail it becomes a gray stripe. A hairline sits in the padding, and only while the pointer is here. -->
      <Grid>
       <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" ZoomMode="Disabled" ViewChanged="NavScrolled" SizeChanged="NavScrollSized">
@@ -78,12 +77,6 @@
        <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" Visibility="{Binding UnseenVisibility}"><TextBlock Text="{Binding UnseenText}" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
       </StackPanel>
      </Button>
-     <Button x:Name="QueueButton" Style="{StaticResource NavButton}" Click="QueueClick" AutomationProperties.Name="Queue">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE8FD;" FontSize="15" /><TextBlock x:Name="QueueLabel" Text="{Binding Label}" FontSize="13" /></StackPanel>
-     </Button>
-     <Button x:Name="LogsNav" Style="{StaticResource NavButton}" Click="LogsClick" AutomationProperties.Name="Logs">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE81C;" FontSize="15" /><TextBlock x:Name="LogsLabel" Text="Logs" FontSize="13" /></StackPanel>
-     </Button>
       </StackPanel>
       <!-- The open page's marker. One shape that glides between buttons (the compositor moves it), instead of each button drawing its own. -->
       <Border x:Name="NavIndicator" Width="3" Height="16" CornerRadius="2" Margin="2,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" />
@@ -91,27 +84,11 @@
       </ScrollViewer>
       <Border x:Name="NavThumb" Width="3" CornerRadius="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,-6,0" Background="{ThemeResource ScrollThumbBrush}" IsHitTestVisible="False" Opacity="0" />
      </Grid>
-     <StackPanel Grid.Row="1" Spacing="4">
-     <Button Style="{StaticResource NavButton}" x:Name="AppearanceNav" AutomationProperties.Name="Appearance">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE790;" FontSize="15" /><TextBlock x:Name="AppearanceLabel" Text="Appearance" FontSize="13" /></StackPanel>
-      <!-- Themes with a swatch of their colours, in groups; the person can stay in the menu and try several. The sidebar stays open while it shows. -->
-      <Button.Flyout><Flyout x:Name="AppearanceMenu" Placement="RightEdgeAlignedBottom">
-       <Flyout.FlyoutPresenterStyle>
-        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-         <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="348" /><Setter Property="MaxHeight" Value="520" />
-         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
-        </Style>
-       </Flyout.FlyoutPresenterStyle>
-       <local:ThemeMenu x:Name="ThemePicker" />
-      </Flyout></Button.Flyout>
-     </Button>
-     <Button x:Name="SettingsNav" Style="{StaticResource NavButton}" Click="SettingsClick" AutomationProperties.Name="Settings">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="15" /><TextBlock x:Name="SettingsLabel" Text="Settings" FontSize="13" /></StackPanel>
-     </Button>
-     </StackPanel>
     </Grid>
    </Border>
-   <Rectangle x:Name="SidebarEdge" Grid.ColumnSpan="2" Canvas.ZIndex="2" Width="1" HorizontalAlignment="Left" Fill="{ThemeResource LineBrush}" IsHitTestVisible="False" />
+   <Rectangle x:Name="SidebarEdge" Grid.ColumnSpan="2" Canvas.ZIndex="2" Width="1" HorizontalAlignment="Left" Margin="0,0,0,64" Fill="{ThemeResource LineBrush}" IsHitTestVisible="False" />
+   <!-- The settings orb sits in the 56x64 pocket under the sidebar, detached from it, and its chips float over both the sidebar and the page. -->
+   <local:UtilityOrbMenu x:Name="UtilityOrb" Grid.ColumnSpan="2" Canvas.ZIndex="10" />
    <Grid x:Name="ContentArea" Grid.Column="1" Padding="36,24,36,28">
     <!-- Non-ancestor plane behind the pages so floating toasts cast a clean ThemeShadow onto the content surface. -->
     <Grid x:Name="ToastShadowPlane" IsHitTestVisible="False" />

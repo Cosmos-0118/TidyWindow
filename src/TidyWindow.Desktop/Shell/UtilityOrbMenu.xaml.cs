@@ -1,0 +1,415 @@
+using System.ComponentModel;
+using System.Numerics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+
+namespace TidyWindow.Next.Desktop;
+
+/// <summary>
+/// The round settings orb at the bottom left of the shell, and the Settings, Appearance, Logs and Queue chips that fan out around it along a quarter-circle arc.
+/// It floats over the page and the sidebar, so opening it never moves anything. Hovering the orb previews the chips; clicking it (or Enter/Space) holds them open until
+/// something else is clicked, Escape is pressed or a chip is used. The rules for that live in <see cref="RadialMenuState"/>; the motion runs on the compositor and is skipped
+/// (the chips just appear and go) when Windows has animations off.
+/// </summary>
+public sealed partial class UtilityOrbMenu : UserControl
+{
+    private const float Elevation = 32f;
+    private static readonly TimeSpan OpenTime = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan CloseTime = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan SpinOutTime = TimeSpan.FromMilliseconds(180);
+    private const int OpenStaggerMs = 28;
+    private const int CloseStaggerMs = 18;
+
+    private sealed record Chip(RadialItem Item, Grid Host, Button Button, Border Caster, Visual Visual, ChipSlot Slot);
+
+    private readonly RadialMenuState state = new();
+    private readonly Chip[] chips;
+    private readonly Visual iconVisual, backdropVisual;
+    private readonly HashSet<object> hoveredSurfaces = [];
+    private DispatcherQueueTimer? hoverTimer, graceTimer;
+    private OperationQueueViewModel? queue;
+    private RadialItem? activeItem;
+    private Brush? selectedBrush, primaryBrush, accentBrush;
+    // The menu is drawn open (it may still be on its way in or out), and the chips are on screen at all, including while they fade out.
+    private bool rendered, chipsShown;
+    // Bumped by every open and close, so a close that finished after the menu was opened again does not collapse the chips.
+    private int generation;
+
+    /// <summary>Raised as the menu opens, so the main sidebar can close at once and the two never overlap.</summary>
+    internal event EventHandler? MenuOpening;
+    /// <summary>A page chip (Settings, Logs or Queue) was used; the menu has already closed.</summary>
+    internal event EventHandler<RadialItem>? ItemInvoked;
+
+    public UtilityOrbMenu()
+    {
+        InitializeComponent();
+        var slots = RadialMenuLayout.Slots(4);
+        chips =
+        [
+            MakeChip(RadialItem.Settings, SettingsHost, SettingsButton, SettingsCaster, slots[0]),
+            MakeChip(RadialItem.Appearance, AppearanceHost, AppearanceButton, AppearanceCaster, slots[1]),
+            MakeChip(RadialItem.Logs, LogsHost, LogsButton, LogsCaster, slots[2]),
+            MakeChip(RadialItem.Queue, QueueHost, QueueButton, QueueCaster, slots[3])
+        ];
+        ElementCompositionPreview.SetIsTranslationEnabled(OrbHost, true);
+        iconVisual = ElementCompositionPreview.GetElementVisual(OrbIcon);
+        backdropVisual = ElementCompositionPreview.GetElementVisual(Backdrop);
+        backdropVisual.Opacity = 0;
+        AppearanceMenu.Opened += (_, _) => Apply(state.FlyoutOpened());
+        AppearanceMenu.Closed += (_, _) => Apply(state.FlyoutClosed());
+        Loaded += (_, _) => { ApplyShadows(); UpdateBackdropShade(); };
+        Unloaded += (_, _) => { hoverTimer?.Stop(); graceTimer?.Stop(); hoveredSurfaces.Clear(); };
+    }
+
+    private static Chip MakeChip(RadialItem item, Grid host, Button button, Border caster, ChipSlot slot)
+    {
+        host.Margin = new Thickness(slot.Left, 0, 0, slot.Bottom);
+        ElementCompositionPreview.SetIsTranslationEnabled(host, true);
+        var visual = ElementCompositionPreview.GetElementVisual(host);
+        // Scale grows from the chip's left cap, which is the part that sits on the orb's centre while the chip is folded in.
+        visual.CenterPoint = new Vector3((float)(RadialMenuLayout.ChipHeight / 2), (float)(RadialMenuLayout.ChipHeight / 2), 0);
+        visual.Opacity = 0;
+        return new(item, host, button, caster, visual, slot);
+    }
+
+    private void ApplyShadows()
+    {
+        foreach (var caster in new[] { OrbCaster, chips[0].Caster, chips[1].Caster, chips[2].Caster, chips[3].Caster })
+        {
+            if (caster.Shadow is not null) continue;
+            var shadow = new ThemeShadow();
+            try { shadow.Receivers.Add(ShadowPlane); }
+            catch (ArgumentException) { return; }
+            caster.Shadow = shadow;
+            caster.Translation = new Vector3(0, 0, Elevation);
+        }
+    }
+
+    // ---- what the shell tells the orb ----
+
+    /// <summary>The page now showing, when it is one of the orb's own (Settings, Logs, Queue); null for any other page. The orb lights up while it is.</summary>
+    internal void SetActivePage(RadialItem? item)
+    {
+        if (activeItem == item) return;
+        activeItem = item;
+        Restyle();
+    }
+
+    /// <summary>The theme's brushes for the page that is open: the soft fill, the primary text and the accent. In high contrast the shell passes no fill and the text colour for both.</summary>
+    internal void UpdateThemeChrome(Brush selected, Brush primary, Brush accent)
+    {
+        selectedBrush = selected; primaryBrush = primary; accentBrush = accent;
+        UpdateBackdropShade();
+        Restyle();
+    }
+
+    private void UpdateBackdropShade()
+    {
+        var canvas = ThemeEngine.Effective.Canvas;
+        var shade = new RadialGradientBrush
+        {
+            MappingMode = BrushMappingMode.RelativeToBoundingBox,
+            Center = new Windows.Foundation.Point(0, 1),
+            GradientOrigin = new Windows.Foundation.Point(0, 1),
+            RadiusX = 1.0,
+            RadiusY = 1.0
+        };
+        shade.GradientStops.Add(new GradientStop { Color = ThemeEngine.ToColor(canvas.WithAlpha(0xEB)), Offset = 0.0 });
+        shade.GradientStops.Add(new GradientStop { Color = ThemeEngine.ToColor(canvas.WithAlpha(0xCC)), Offset = 0.48 });
+        shade.GradientStops.Add(new GradientStop { Color = ThemeEngine.ToColor(canvas.WithAlpha(0x80)), Offset = 0.68 });
+        shade.GradientStops.Add(new GradientStop { Color = ThemeEngine.ToColor(canvas.WithAlpha(0x26)), Offset = 0.86 });
+        shade.GradientStops.Add(new GradientStop { Color = ThemeEngine.ToColor(canvas.WithAlpha(0x00)), Offset = 1.0 });
+        Backdrop.Background = shade;
+    }
+    internal void BindThemes(object themes) => ThemePicker.DataContext = themes;
+
+    internal void BindQueue(OperationQueueViewModel model)
+    {
+        queue = model;
+        model.PropertyChanged += QueueChanged;
+        RefreshQueue();
+    }
+
+    internal void SetAppearanceSaveError(string? message) => ToolTipService.SetToolTip(AppearanceButton, message);
+
+    /// <summary>The pointer entered the main sidebar: the radial menu goes (unless the theme menu is showing from it).</summary>
+    internal void CloseForSidebar()
+    {
+        if (state.IsOpen) Apply(state.SidebarEntered());
+    }
+
+    private void QueueChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (null or "" or nameof(OperationQueueViewModel.HasWork) or nameof(OperationQueueViewModel.Label))) return;
+        if (DispatcherQueue.HasThreadAccess) RefreshQueue(); else DispatcherQueue.TryEnqueue(RefreshQueue);
+    }
+
+    private void RefreshQueue()
+    {
+        if (queue is null) return;
+        QueueText.Text = queue.Label;
+        var dot = queue.HasWork ? Visibility.Visible : Visibility.Collapsed;
+        QueueDot.Visibility = dot;
+        OrbDot.Visibility = dot;
+    }
+
+    // ---- look ----
+
+    // The open look (the page's soft accent pill with an accent border) is a local value; clearing it returns to the resting brushes the style carries.
+    private void Restyle()
+    {
+        Mark(OrbButton, state.IsOpen || activeItem is not null);
+        foreach (var chip in chips) Mark(chip.Button, chip.Item == activeItem);
+    }
+
+    private void Mark(Button button, bool active)
+    {
+        if (active && selectedBrush is not null && primaryBrush is not null && accentBrush is not null)
+        {
+            button.Background = selectedBrush;
+            button.BorderBrush = accentBrush;
+            button.Foreground = primaryBrush;
+        }
+        else
+        {
+            button.ClearValue(Control.BackgroundProperty);
+            button.ClearValue(Control.BorderBrushProperty);
+            button.ClearValue(Control.ForegroundProperty);
+        }
+    }
+
+    private void OrbIconResized(object sender, SizeChangedEventArgs e) =>
+        iconVisual.CenterPoint = new Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);
+
+    // ---- the state machine's host ----
+
+    private static long Now => Environment.TickCount64;
+
+    private void Apply(RadialStep step)
+    {
+        switch (step.Timer)
+        {
+            case RadialTimer.Cancel:
+                hoverTimer?.Stop(); graceTimer?.Stop();
+                break;
+            case RadialTimer.HoverIntent:
+                graceTimer?.Stop();
+                StartTimer(ref hoverTimer, RadialMenuState.HoverIntentMs, () => Apply(state.HoverIntentElapsed(Now)));
+                break;
+            case RadialTimer.CloseGrace:
+                hoverTimer?.Stop();
+                StartTimer(ref graceTimer, RadialMenuState.CloseGraceMs, () => Apply(state.CloseGraceElapsed()));
+                break;
+        }
+        if (step.Changed) Render();
+    }
+
+    private void StartTimer(ref DispatcherQueueTimer? slot, int milliseconds, Action elapsed)
+    {
+        if (slot is null)
+        {
+            if (DispatcherQueue?.CreateTimer() is not { } created) return;
+            created.IsRepeating = false;
+            created.Tick += (_, _) => { created.Stop(); elapsed(); };
+            slot = created;
+        }
+        slot.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        slot.Start();
+    }
+
+    private void Render()
+    {
+        var open = state.IsOpen;
+        Scrim.Visibility = state.ScrimVisible ? Visibility.Visible : Visibility.Collapsed;
+        Bridge.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open != rendered)
+        {
+            rendered = open;
+            if (open) { MenuOpening?.Invoke(this, EventArgs.Empty); ShowChips(); }
+            else HideChips();
+        }
+        Restyle();
+    }
+
+    // ---- motion ----
+
+    private void ShowChips()
+    {
+        generation++;
+        var fresh = !chipsShown;
+        chipsShown = true;
+        var animate = SystemUi.AnimationsEnabled;
+        Backdrop.Visibility = Visibility.Visible;
+        foreach (var chip in chips)
+        {
+            chip.Host.Visibility = Visibility.Visible;
+            chip.Host.IsHitTestVisible = true;
+        }
+        if (!animate)
+        {
+            backdropVisual.Opacity = 1;
+            foreach (var chip in chips) Settle(chip);
+            iconVisual.RotationAngleInDegrees = 90;
+            return;
+        }
+        var compositor = iconVisual.Compositor;
+        var smooth = compositor.CreateCubicBezierEasingFunction(new(0.16f, 1f), new(0.3f, 1f));
+        if (fresh) backdropVisual.Opacity = 0;
+        var backdropFade = compositor.CreateScalarKeyFrameAnimation();
+        backdropFade.InsertKeyFrame(1f, 1f, smooth); backdropFade.Duration = OpenTime;
+        backdropVisual.StartAnimation("Opacity", backdropFade);
+        // A touch of overshoot on the flight, so the chips settle into place instead of stopping dead.
+        var spring = compositor.CreateCubicBezierEasingFunction(new(0.20f, 1.06f), new(0.32f, 1f));
+        for (var i = 0; i < chips.Length; i++)
+        {
+            var chip = chips[i];
+            var delay = TimeSpan.FromMilliseconds(i * OpenStaggerMs);
+            if (fresh)
+            {
+                chip.Visual.Opacity = 0;
+                chip.Visual.Scale = new Vector3(0.72f, 0.72f, 1f);
+                chip.Visual.Properties.InsertVector3("Translation", Origin(chip));
+            }
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(1f, 1f, smooth); fade.Duration = OpenTime; fade.DelayTime = delay;
+            var grow = compositor.CreateVector3KeyFrameAnimation();
+            grow.InsertKeyFrame(1f, Vector3.One, smooth); grow.Duration = OpenTime; grow.DelayTime = delay;
+            var fly = compositor.CreateVector3KeyFrameAnimation();
+            fly.InsertKeyFrame(1f, Vector3.Zero, spring); fly.Duration = OpenTime; fly.DelayTime = delay;
+            chip.Visual.StartAnimation("Opacity", fade);
+            chip.Visual.StartAnimation("Scale", grow);
+            chip.Visual.Properties.StartAnimation("Translation", fly);
+        }
+        var spin = compositor.CreateScalarKeyFrameAnimation();
+        spin.InsertKeyFrame(1f, 90f, smooth); spin.Duration = OpenTime;
+        iconVisual.StartAnimation("RotationAngleInDegrees", spin);
+    }
+
+    private void HideChips()
+    {
+        var mine = ++generation;
+        ClearOpenSurfaces();
+        if (!chipsShown) { iconVisual.RotationAngleInDegrees = 0; return; }
+        foreach (var chip in chips) chip.Host.IsHitTestVisible = false;
+        if (!SystemUi.AnimationsEnabled)
+        {
+            iconVisual.RotationAngleInDegrees = 0;
+            CollapseChips();
+            return;
+        }
+        var compositor = iconVisual.Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        // The top chip leaves first, so they fold back into the orb one after another.
+        for (var i = 0; i < chips.Length; i++)
+        {
+            var chip = chips[i];
+            var delay = TimeSpan.FromMilliseconds((chips.Length - 1 - i) * CloseStaggerMs);
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(1f, 0f, ease); fade.Duration = CloseTime; fade.DelayTime = delay;
+            var shrink = compositor.CreateVector3KeyFrameAnimation();
+            shrink.InsertKeyFrame(1f, new Vector3(0.78f, 0.78f, 1f), ease); shrink.Duration = CloseTime; shrink.DelayTime = delay;
+            var retract = compositor.CreateVector3KeyFrameAnimation();
+            retract.InsertKeyFrame(1f, Origin(chip), ease); retract.Duration = CloseTime; retract.DelayTime = delay;
+            chip.Visual.StartAnimation("Opacity", fade);
+            chip.Visual.StartAnimation("Scale", shrink);
+            chip.Visual.Properties.StartAnimation("Translation", retract);
+        }
+        var backdropOut = compositor.CreateScalarKeyFrameAnimation();
+        backdropOut.InsertKeyFrame(1f, 0f, ease); backdropOut.Duration = CloseTime;
+        backdropVisual.StartAnimation("Opacity", backdropOut);
+        var spin = compositor.CreateScalarKeyFrameAnimation();
+        spin.InsertKeyFrame(1f, 0f, compositor.CreateCubicBezierEasingFunction(new(0.16f, 1f), new(0.3f, 1f))); spin.Duration = SpinOutTime;
+        iconVisual.StartAnimation("RotationAngleInDegrees", spin);
+        batch.End();
+        // Opening again while the chips were folding in must not take them off the page.
+        batch.Completed += (_, _) => DispatcherQueue.TryEnqueue(() => { if (mine == generation && !state.IsOpen) CollapseChips(); });
+    }
+    private static Vector3 Origin(Chip chip) => new((float)chip.Slot.OriginX, (float)chip.Slot.OriginY, 0);
+
+    private static void Settle(Chip chip)
+    {
+        chip.Visual.Opacity = 1;
+        chip.Visual.Scale = Vector3.One;
+        chip.Visual.Properties.InsertVector3("Translation", Vector3.Zero);
+    }
+
+    private void CollapseChips()
+    {
+        chipsShown = false;
+        ClearOpenSurfaces();
+        backdropVisual.Opacity = 0;
+        Backdrop.Visibility = Visibility.Collapsed;
+        foreach (var chip in chips) chip.Host.Visibility = Visibility.Collapsed;
+    }
+
+    // Sibling surfaces (Bridge, OrbHost and the chip hosts) overlap, so WinUI can fire PointerEntered on the next one before PointerExited on the previous one.
+    // Tracking the set of hovered surfaces ensures moving from the orb across the bridge onto a chip never drops PointerInside to false.
+    private void ClearOpenSurfaces()
+    {
+        hoveredSurfaces.Remove(Bridge);
+        foreach (var chip in chips) hoveredSurfaces.Remove(chip.Host);
+    }
+
+    // ---- input ----
+
+    private void OrbEntered(object sender, PointerRoutedEventArgs e)
+    {
+        hoveredSurfaces.Add(sender);
+        Apply(state.OrbEntered());
+    }
+
+    private void SurfaceEntered(object sender, PointerRoutedEventArgs e)
+    {
+        hoveredSurfaces.Add(sender);
+        Apply(state.SurfaceEntered());
+    }
+
+    private void SurfaceExited(object sender, PointerRoutedEventArgs e)
+    {
+        hoveredSurfaces.Remove(sender);
+        if (hoveredSurfaces.Count == 0) Apply(state.PointerExited());
+    }
+    private void OrbClicked(object sender, RoutedEventArgs e) => Apply(state.OrbClicked(Now));
+    private void ScrimPressed(object sender, PointerRoutedEventArgs e) { Apply(state.Close()); e.Handled = true; }
+
+    private void ChipClicked(object sender, RoutedEventArgs e)
+    {
+        var chip = chips.FirstOrDefault(x => ReferenceEquals(x.Button, sender));
+        if (chip is null) return;
+        Apply(state.Close());
+        ItemInvoked?.Invoke(this, chip.Item);
+    }
+
+    private void LayerKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || !state.IsOpen || state.FlyoutOpen) return;
+        Apply(state.Close());
+        OrbButton.Focus(FocusState.Keyboard);
+        e.Handled = true;
+    }
+
+    // Tabbing out of a menu that a click holds open closes it; a hover preview is left to the pointer.
+    private void LayerLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (state.Mode != RadialMenuMode.PinnedOpen || state.FlyoutOpen) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (state.Mode != RadialMenuMode.PinnedOpen || state.FlyoutOpen || XamlRoot is null) return;
+            if (FocusManager.GetFocusedElement(XamlRoot) is DependencyObject focused && Contains(focused)) return;
+            Apply(state.Close());
+        });
+    }
+
+    private bool Contains(DependencyObject element)
+    {
+        for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, this)) return true;
+        return false;
+    }
+}
