@@ -1,7 +1,7 @@
 namespace TidyWindow.Next.Desktop;
 
-/// <summary>The utilities the orb offers, bottom to top along the arc.</summary>
-internal enum RadialItem { Settings, Appearance, Logs, Queue }
+/// <summary>The utilities the orb offers, bottom to top in one column.</summary>
+internal enum RadialItem { Settings, Appearance, Logs, Queue, Updates }
 
 /// <summary>
 /// Where one floating chip rests. <see cref="Left"/> and <see cref="Bottom"/> are the chip's left and bottom edges measured from the bottom-left corner of the shell;
@@ -11,7 +11,7 @@ internal readonly record struct ChipSlot(double Left, double Bottom, double Orig
 
 /// <summary>
 /// The geometry of the utility orb and the chips that fan out around it, with no UI types so it can be tested on its own.
-/// The orb is a 40px circle in the 56x64 pocket under the sidebar; the chips are 36px pills on a uniform 44px pitch whose left edges follow a circular curve.
+/// The orb is a 40px circle in the 56x64 pocket under the sidebar; the chips are 36px pills of one width on a uniform 44px pitch, stacked in a single straight column 8px to the right of the sidebar.
 /// </summary>
 internal static class RadialMenuLayout
 {
@@ -22,28 +22,34 @@ internal static class RadialMenuLayout
     public const double OrbCenterBottom = 32;
     public const double ChipHeight = 36;
     public const double ChipPitch = 44;
+    /// <summary>The left edge shared by every chip: an 8px gap right of the 56px sidebar rail.</summary>
+    public const double ChipLeft = PocketWidth + 8;
+    /// <summary>The width every chip shares, so each icon and each right edge lines up.</summary>
+    public const double ChipWidth = 184;
+    /// <summary>The right edge of the chip column.</summary>
+    public const double ChipRight = ChipLeft + ChipWidth;
     /// <summary>The bottom edge of a chip whose centre is level with the orb's centre.</summary>
     public const double OrbChipBottom = OrbCenterBottom - ChipHeight / 2;
-    /// <summary>How far the invisible hover bridge reaches from the orb's centre.</summary>
-    public const double BridgeRadius = 190;
-
-    private const double ArcStart = 12;
-    private const double ArcReach = 52;
-    private const double ArcSweep = 0.90;
+    /// <summary>The invisible hover bridge starts level with the orb's centre and reaches to the chip column's right edge.</summary>
+    public const double BridgeLeft = OrbCenterX;
+    public const double BridgeRight = ChipRight;
 
     public static IReadOnlyList<ChipSlot> Slots(int count)
     {
         var slots = new ChipSlot[Math.Max(0, count)];
         for (var i = 0; i < slots.Length; i++)
         {
-            var t = slots.Length <= 1 ? 0 : (double)i / (slots.Length - 1);
-            var u = t * ArcSweep;
-            var left = Math.Round(ArcStart + ArcReach * Math.Sqrt(1.0 - u * u), 1);
             var bottom = OrbChipBottom + i * ChipPitch;
-            slots[i] = new(left, bottom, OrbCenterX - (left + ChipHeight / 2), bottom - OrbChipBottom);
+            slots[i] = new(ChipLeft, bottom, OrbCenterX - (ChipLeft + ChipHeight / 2), bottom - OrbChipBottom);
         }
         return slots;
     }
+
+    /// <summary>How tall the hover bridge is: from the bottom of the shell to the top of the highest chip.</summary>
+    public static double BridgeHeight(int count) => TotalHeight(count);
+
+    /// <summary>Whether a point (x from the shell's left edge, y up from its bottom) is on the hover bridge, so the pointer can cross from the orb to any chip without a dead zone.</summary>
+    public static bool BridgeContains(double x, double y, int count) => x >= BridgeLeft && x <= BridgeRight && y >= 0 && y <= BridgeHeight(count);
 
     /// <summary>The height from the bottom of the shell to the top of the highest chip.</summary>
     public static double TotalHeight(int count) => count <= 0 ? PocketHeight : OrbChipBottom + (count - 1) * ChipPitch + ChipHeight;
@@ -138,6 +144,17 @@ internal sealed class RadialMenuState
         PointerInside = false;
         if (Mode == RadialMenuMode.Closed) return new(RadialTimer.Cancel, false);
         Mode = RadialMenuMode.Closed;
+        return new(RadialTimer.Cancel, true);
+    }
+
+    /// <summary>
+    /// A chip whose result shows in the menu itself (Check for updates) was used: a hover preview becomes a held menu, so the person can watch it change before the pointer drifts away.
+    /// Closed and already-held menus are left as they are.
+    /// </summary>
+    public RadialStep PinOpen()
+    {
+        if (Mode != RadialMenuMode.HoverOpen) return RadialStep.None;
+        Mode = RadialMenuMode.PinnedOpen;
         return new(RadialTimer.Cancel, true);
     }
 

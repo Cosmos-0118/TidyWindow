@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
  IsTabStop="False">
- <!-- The settings orb in the pocket under the sidebar, and the four chips (Settings, Appearance, Logs, Queue) that fan out around it. The control covers the shell but has no
+ <!-- The settings orb in the pocket under the sidebar, and the five chips (Settings, Appearance, Logs, Queue, Updates) that stand in one straight column beside it. The control covers the shell but has no
       fill, so only the orb, the open chips, the hover bridge and the scrim take the pointer; nothing here ever moves the page. -->
  <UserControl.Resources>
   <!-- The round trigger: a quiet disc that fills in when pointed at, and takes the accent while the menu is open or one of its pages is showing. -->
@@ -35,9 +35,9 @@
     </Setter.Value>
    </Setter>
   </Style>
-  <!-- A floating pill: the same hover as the sidebar buttons (a fill, a stronger border, a small nudge to the right). -->
+  <!-- A floating pill: the same hover as the sidebar buttons (a fill, a stronger border, a small nudge to the right). Every pill is the same width, so the icons and the right edges line up. -->
   <Style x:Key="ChipButtonStyle" TargetType="Button">
-   <Setter Property="Height" Value="36" /><Setter Property="Padding" Value="12,0,14,0" /><Setter Property="CornerRadius" Value="18" /><Setter Property="BorderThickness" Value="1" />
+   <Setter Property="Width" Value="184" /><Setter Property="Height" Value="36" /><Setter Property="Padding" Value="12,0,14,0" /><Setter Property="CornerRadius" Value="18" /><Setter Property="BorderThickness" Value="1" />
    <Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="VerticalContentAlignment" Value="Center" />
    <Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" />
    <Setter Property="Template">
@@ -80,31 +80,38 @@
  </UserControl.Resources>
  <Grid x:Name="Layer" KeyDown="LayerKeyDown" LostFocus="LayerLostFocus">
   <!-- Softly shades only the bottom-left corner behind the open chips so background text recedes while the rest of the window stays sharp. -->
-  <Border x:Name="Backdrop" Width="400" Height="340" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" IsHitTestVisible="False" />
+  <Border x:Name="Backdrop" Width="340" Height="300" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" IsHitTestVisible="False" />
   <Grid x:Name="ShadowPlane" Width="300" Height="260" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" />
   <Rectangle x:Name="Scrim" Fill="Transparent" Visibility="Collapsed" PointerPressed="ScrimPressed" />
-  <!-- An invisible quarter disc around the orb and the chips, so the pointer can cross the gaps between them (and the sidebar edge) without the preview closing. -->
-  <Path x:Name="Bridge" Fill="Transparent" Width="190" Height="210" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,12" Visibility="Collapsed"
-   Data="M 0,210 L 0,0 A 190,190 0 0 1 190,190 L 190,210 Z" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited" />
+  <!-- An invisible block from the orb's centre to the right edge of the pill column and up to the top pill, so the pointer can cross the gaps between the orb, the pills and the sidebar edge without the preview closing. -->
+  <Rectangle x:Name="Bridge" Fill="Transparent" Width="220" Height="226" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,0" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited" />
   <!-- Hit-test rule (see SelectionBar.xaml): the shadow comes from a Caster behind each button; a button itself never gets a Z translation, which would move its click area away from where it is drawn. -->
   <Grid x:Name="OrbHost" Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,12" PointerEntered="OrbEntered" PointerExited="SurfaceExited">
    <Border x:Name="OrbCaster" CornerRadius="20" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
    <Button x:Name="OrbButton" Style="{StaticResource OrbButtonStyle}" Click="OrbClicked" AutomationProperties.Name="Settings and utilities">
     <FontIcon x:Name="OrbIcon" Glyph="&#xE713;" FontSize="16" SizeChanged="OrbIconResized" />
    </Button>
-   <!-- Work in the queue: visible while the menu is closed too, like the dot on Crashes. -->
+   <!-- Work in the queue, or an update waiting or downloading: visible while the menu is closed too, like the dot on Crashes. -->
    <Ellipse x:Name="OrbDot" Width="8" Height="8" Fill="{ThemeResource AccentBrush}" Stroke="{ThemeResource CanvasBrush}" StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="30,2,0,0" IsHitTestVisible="False" Visibility="Collapsed" />
   </Grid>
   <Grid x:Name="SettingsHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="SettingsCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
    <Button x:Name="SettingsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Settings">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE713;" FontSize="14" /><TextBlock Text="Settings" FontSize="13" /></StackPanel>
+    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE713;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="Settings" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Grid>
    </Button>
   </Grid>
   <Grid x:Name="AppearanceHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="AppearanceCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
    <Button x:Name="AppearanceButton" Style="{StaticResource ChipButtonStyle}" AutomationProperties.Name="Appearance">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE790;" FontSize="14" /><TextBlock Text="Appearance" FontSize="13" /></StackPanel>
+    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE790;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="Appearance" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Grid>
     <!-- Themes with a swatch of their colours, in groups; the person can stay in the menu and try several. It opens up and to the right, with room above. -->
     <Button.Flyout><Flyout x:Name="AppearanceMenu" Placement="RightEdgeAlignedBottom">
      <Flyout.FlyoutPresenterStyle>
@@ -120,17 +127,37 @@
   <Grid x:Name="LogsHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="LogsCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
    <Button x:Name="LogsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Logs">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE81C;" FontSize="14" /><TextBlock Text="Logs" FontSize="13" /></StackPanel>
+    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE81C;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="1" Text="Logs" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Grid>
    </Button>
   </Grid>
   <Grid x:Name="QueueHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="QueueCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
    <Button x:Name="QueueButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Queue">
-    <StackPanel Orientation="Horizontal" Spacing="8">
-     <FontIcon Glyph="&#xE8FD;" FontSize="14" />
-     <TextBlock x:Name="QueueText" Text="Queue" FontSize="13" />
-     <Ellipse x:Name="QueueDot" Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
-    </StackPanel>
+    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <FontIcon Glyph="&#xE8FD;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+     <TextBlock x:Name="QueueText" Grid.Column="1" Text="Queue" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <Ellipse x:Name="QueueDot" Grid.Column="2" Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+    </Grid>
+   </Button>
+  </Grid>
+  <!-- Updates, at the top of the column: one pill that goes from "Check for updates" through "Checking…" to "Update available" (or "Up to date"), and shows a download as it runs. -->
+  <Grid x:Name="UpdatesHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
+   <Border x:Name="UpdatesCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+   <Button x:Name="UpdatesButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Check for updates">
+    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Grid Width="20" Height="20" VerticalAlignment="Center">
+      <FontIcon x:Name="UpdatesIcon" Glyph="&#xE895;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <ProgressRing x:Name="UpdatesRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+     </Grid>
+     <TextBlock x:Name="UpdatesText" Grid.Column="1" Text="Check for updates" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <Ellipse x:Name="UpdatesDot" Grid.Column="2" Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+    </Grid>
    </Button>
   </Grid>
  </Grid>

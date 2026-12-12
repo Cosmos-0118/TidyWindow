@@ -219,6 +219,7 @@ public sealed partial class MainWindow : Window
         // The status pill floats above the selection bar while it is up, and drops back to the bottom when it goes.
         InstalledSelectionBar.OccupiedHeightChanged += (_, height) => InstalledStatusPill.BottomOffset = height;
         UtilityOrb.BindQueue(operationQueue);
+        UtilityOrb.BindUpdates(settings);
         QueuePage.DataContext = operationQueue;
         ScoutPage.DataContext = scout;
         ScoutType.ItemsSource = ScoutChoices.Types.Select(x => x.Label).ToArray();
@@ -1455,13 +1456,19 @@ public sealed partial class MainWindow : Window
     {
         switch (item)
         {
-            case RadialItem.Settings:
-                ShowPage(Page.Settings);
-                _ = settings.EnsureLoadedAsync();
-                break;
+            case RadialItem.Settings: ShowPage(Page.Settings); break;
             case RadialItem.Logs: ShowPage(Page.Logs); break;
             case RadialItem.Queue: ShowPage(Page.Queue); break;
+            case RadialItem.Updates: Run(ShowUpdateDialogAsync, "opening the update window"); break;
         }
+    }
+
+    /// <summary>The update pop-up: the download options and, one step over, the release notes. It reads and drives the same view model as the sidebar's Updates pill.</summary>
+    private async Task ShowUpdateDialogAsync()
+    {
+        var dialog = new AppUpdateDialog(settings);
+        dialog.Prepare(Root.XamlRoot);
+        await ShowDialogAsync(dialog);
     }
 
     private void ReportProblem(string key, string title, string detail) =>
