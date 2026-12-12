@@ -91,7 +91,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
         // Win32Exception: this process may not end it. AggregateException: the program went, but part of its tree (an elevated installer) could not be ended.
         catch (Exception ex) when (ex is Win32Exception or AggregateException) { return true; }
         // Ending the tree should finish it at once; if it does not, the caller must still get control back.
-        try { await process.WaitForExitAsync(CancellationToken.None).WaitAsync(KillWait).ConfigureAwait(false); return false; }
+        try { await process.WaitForExitAsync(CancellationToken.None).ObserveFaults().WaitAsync(KillWait).ConfigureAwait(false); return false; }
         catch (TimeoutException) { return true; }
     }
 
@@ -109,6 +109,8 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
     /// </summary>
     internal static async Task<bool> FinishReadingAsync(Task reading, CancellationTokenSource drain, TimeSpan grace, TimeSpan limit)
     {
+        // Readers that are given up on may still fail later, when their pipes are closed under them; that is expected, not left unobserved.
+        _ = reading.ObserveFaults();
         try { await reading.WaitAsync(grace).ConfigureAwait(false); return true; }
         catch (TimeoutException) { }
         drain.Cancel();

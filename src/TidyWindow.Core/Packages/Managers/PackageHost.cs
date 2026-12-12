@@ -263,7 +263,8 @@ public static class PackageHost
         Task<string?>? pending = null;
         while (true)
         {
-            var read = pending ?? reader.ReadLineAsync(lifetime.Token);
+            // A read that loses to the idle timer is abandoned; when the pipe closes under it, that failure is expected.
+            var read = (pending ?? reader.ReadLineAsync(lifetime.Token)).ObserveFaults();
             pending = null;
             var first = await Task.WhenAny(read, Task.Delay(idle ?? TimeSpan.FromMinutes(5))).ConfigureAwait(false);
             if (first != read) return 0;
@@ -369,13 +370,11 @@ public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTim
             try
             {
                 var launched = Task.Run(() => launch(name), CancellationToken.None);
-                var connecting = server.WaitForConnectionAsync(cancellationToken);
-                if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
+                if (!await HelperPipe.ConnectedFirstAsync(server, launched, cancellationToken).ConfigureAwait(false))
                 {
                     await launched.ConfigureAwait(false);
                     throw new IOException("The administrator helper stopped before it could connect.");
                 }
-                await connecting.ConfigureAwait(false);
                 var fresh = new PipeLineReader(server);
                 var toHelper = new StreamWriter(server) { AutoFlush = true };
                 var reply = await GreetAsync(fresh, toHelper, cancellationToken).ConfigureAwait(false) ?? throw new IOException("The administrator helper connected but did not answer.");

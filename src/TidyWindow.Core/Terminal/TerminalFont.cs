@@ -270,14 +270,12 @@ public sealed class FontSession(Func<string, string, Task> launch)
         await using var server = HelperPipe.CreateServer(name);
         // Starting an elevated process waits for the permission prompt, so it never runs on the caller's thread and has no timer of its own.
         var launched = Task.Run(() => launch(name, op), CancellationToken.None);
-        var connecting = server.WaitForConnectionAsync(cancellationToken);
-        if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
+        if (!await HelperPipe.ConnectedFirstAsync(server, launched, cancellationToken).ConfigureAwait(false))
         {
             if (HelperPipe.WasDeclined(launched)) return new(false, "Administrator permission was declined, so the font was not changed.");
             if (launched.IsFaulted) return new(false, "The administrator helper could not be started.", launched.Exception!.GetBaseException().Message);
             return new(false, "The administrator helper stopped before it could report back.");
         }
-        await connecting.ConfigureAwait(false);
 
         var reader = new PipeLineReader(server);
         var writer = new StreamWriter(server) { AutoFlush = true };

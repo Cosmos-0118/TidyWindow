@@ -30,6 +30,7 @@ public partial class App : Application
             // Cancellation of abandoned work is expected and not worth recording.
             if (!e.Exception.Flatten().InnerExceptions.All(x => x is OperationCanceledException))
                 log.Write(ActivityLevel.Error, ActivityArea.App, "A background task failed", e.Exception.ToString());
+            e.SetObserved();
         };
     }
 

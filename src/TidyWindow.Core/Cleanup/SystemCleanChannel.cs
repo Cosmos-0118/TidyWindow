@@ -125,18 +125,15 @@ public sealed class SystemCleanLauncher(Func<string, IReadOnlyList<string>, Task
         await using var server = HelperPipe.CreateServer(name);
         // Starting an elevated process waits for the permission prompt, so it never runs on the caller's thread.
         var launched = Task.Run(() => start(name, ids), CancellationToken.None);
-        var connecting = server.WaitForConnectionAsync(cancellationToken);
         // No timer here: the permission prompt can sit open as long as the person likes. A helper that starts but never connects
         // gives up on its own after 15 s and exits, which completes <c>launched</c>.
-        var first = await Task.WhenAny(connecting, launched).ConfigureAwait(false);
-        if (first != connecting)
+        if (!await HelperPipe.ConnectedFirstAsync(server, launched, cancellationToken).ConfigureAwait(false))
         {
             // A declined prompt surfaces as a cancelled task or as a faulted one, depending on how the launcher threw; both mean "no".
             if (HelperPipe.WasDeclined(launched)) return (null, true);
             if (launched.IsFaulted) return (launched.Exception!.GetBaseException().Message, false);
             return ("The helper stopped before it could report back.", false);
         }
-        await connecting.ConfigureAwait(false);
 
         var reader = new PipeLineReader(server);
         var writer = new StreamWriter(server) { AutoFlush = true };

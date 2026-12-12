@@ -671,7 +671,7 @@ public sealed class FixStepExecutor(TimeSpan? pipeGrace = null) : IFixStepExecut
             catch (OperationCanceledException)
             {
                 try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or AggregateException) { }
-                try { await process.WaitForExitAsync(CancellationToken.None).WaitAsync(KillWait).ConfigureAwait(false); } catch (TimeoutException) { }
+                try { await process.WaitForExitAsync(CancellationToken.None).ObserveFaults().WaitAsync(KillWait).ConfigureAwait(false); } catch (TimeoutException) { }
                 await FinishAsync(reading, drain, pumps, progress).ConfigureAwait(false);
                 if (cancellationToken.IsCancellationRequested) throw;
                 throw new TimeoutException();
@@ -826,7 +826,8 @@ public static class FixHost
         Task<string?>? pending = null;
         while (true)
         {
-            var read = pending ?? reader.ReadLineAsync(lifetime.Token);
+            // A read that loses to the idle timer is abandoned; when the pipe closes under it, that failure is expected.
+            var read = (pending ?? reader.ReadLineAsync(lifetime.Token)).ObserveFaults();
             pending = null;
             var first = await Task.WhenAny(read, Task.Delay(idle ?? TimeSpan.FromMinutes(5))).ConfigureAwait(false);
             if (first != read) return 0;
@@ -916,13 +917,11 @@ public sealed class FixSession(Func<string, Task> launch, TimeSpan? replyTimeout
             try
             {
                 var launched = Task.Run(() => launch(name), CancellationToken.None);
-                var connecting = server.WaitForConnectionAsync(cancellationToken);
-                if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
+                if (!await HelperPipe.ConnectedFirstAsync(server, launched, cancellationToken).ConfigureAwait(false))
                 {
                     await launched.ConfigureAwait(false);
                     throw new IOException("The administrator helper stopped before it could connect.");
                 }
-                await connecting.ConfigureAwait(false);
                 var fresh = new PipeLineReader(server);
                 var toHelper = new StreamWriter(server) { AutoFlush = true };
                 var reply = await GreetAsync(fresh, toHelper, cancellationToken).ConfigureAwait(false) ?? throw new IOException("The administrator helper connected but did not answer.");

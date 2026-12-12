@@ -347,6 +347,8 @@ public static class VolumeCacheHost
         }
         if (reason is null) return await work.ConfigureAwait(false);
         try { stop.Cancel(); } catch (ObjectDisposedException) { }
+        // A handler that is left behind may still fail later; nobody is waiting for that.
+        _ = work.ObserveFaults();
         var finished = await Task.WhenAny(work, Task.Delay(Grace, CancellationToken.None)).ConfigureAwait(false) == work;
         var answer = finished ? await work.ConfigureAwait(false) : null;
         var detail = reason switch

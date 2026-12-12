@@ -49,13 +49,11 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
         {
             // Starting an elevated process waits for the permission prompt, so it never runs on the caller's thread and has no timer of its own.
             var launched = Task.Run(() => launch(name), CancellationToken.None);
-            var connecting = server.WaitForConnectionAsync(cancellationToken);
-            if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) != connecting)
+            if (!await HelperPipe.ConnectedFirstAsync(server, launched, cancellationToken).ConfigureAwait(false))
             {
                 await launched.ConfigureAwait(false);
                 throw new IOException("The administrator helper stopped before it could connect.");
             }
-            await connecting.ConfigureAwait(false);
             var input = new PipeLineReader(server);
             var output = new StreamWriter(server) { AutoFlush = true };
             string? line;
@@ -64,7 +62,7 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
                 limit.CancelAfter(hello);
                 try
                 {
-                    await Observe(output.WriteLineAsync(greeting)).WaitAsync(limit.Token).ConfigureAwait(false);
+                    await output.WriteLineAsync(greeting).ObserveFaults().WaitAsync(limit.Token).ConfigureAwait(false);
                     line = await input.ReadLineAsync(limit.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new IOException("The administrator helper did not answer."); }
@@ -102,7 +100,7 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
             try
             {
                 // The pipe only takes a line once the helper reads it, so the write is bounded by the same clock as the reply.
-                Observe(output.WriteLineAsync(request)).WaitAsync(limit.Token).GetAwaiter().GetResult();
+                output.WriteLineAsync(request).ObserveFaults().WaitAsync(limit.Token).GetAwaiter().GetResult();
                 var line = input.ReadLineAsync(limit.Token).GetAwaiter().GetResult();
                 reply = line is null ? null : parse(line);
             }
@@ -161,7 +159,7 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
     /// <exception cref="IOException">The pipe broke, or the helper did not take the line in time.</exception>
     internal static void WriteLine(StreamWriter output, string line, TimeSpan limit)
     {
-        try { Observe(output.WriteLineAsync(line)).WaitAsync(limit).GetAwaiter().GetResult(); }
+        try { output.WriteLineAsync(line).ObserveFaults().WaitAsync(limit).GetAwaiter().GetResult(); }
         catch (TimeoutException) { throw new IOException("The administrator helper did not take the request."); }
     }
 
@@ -169,14 +167,7 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
     internal static void SayBye(StreamWriter? output, string bye)
     {
         if (output is null) return;
-        try { Observe(output.WriteLineAsync(bye)).Wait(ByeTimeout); }
+        try { output.WriteLineAsync(bye).ObserveFaults().Wait(ByeTimeout); }
         catch (Exception ex) when (ex is AggregateException or IOException or ObjectDisposedException or InvalidOperationException) { }
-    }
-
-    /// <summary>A write that is given up on may fail later, when the pipe is closed under it; that failure is expected and is not left unobserved.</summary>
-    private static Task Observe(Task write)
-    {
-        write.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        return write;
     }
 }
