@@ -15,6 +15,8 @@ public sealed record CrashFact(string Label, string Value, bool Mono)
 {
     public Visibility MonoVisibility => Mono ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PlainVisibility => Mono ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility InlineVisibility => Mono && !FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BlockVisibility => Mono && FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
 }
 
 /// <summary>One bar of the small per-day chart on an app's row.</summary>
@@ -68,11 +70,9 @@ public sealed class CrashEventRow : ObservableState
     });
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
     public string CopyGlyph => copied ? "" : "";
     public string DetailsName => $"Details: {Headline}";
-    public void Toggle() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public void Toggle() { expanded = !expanded; Changed(nameof(Expanded)); }
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
     internal void SetTheme(AppTheme value) { if (ReferenceEquals(theme, value)) return; theme = value; Changed(nameof(DotBrush)); }
     // A screen reader announces a list item by its string form.
@@ -158,8 +158,6 @@ public sealed class CrashAppRow : ObservableState
     }
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
     public BulkObservableCollection<CrashEventRow> Events { get; } = new();
     public string MoreText => $"Show all {current.Events.Count:N0} events";
     public Visibility MoreVisibility => expanded && !showAll && current.Events.Count > FirstEvents ? Visibility.Visible : Visibility.Collapsed;
@@ -168,7 +166,7 @@ public sealed class CrashAppRow : ObservableState
     public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Events) row.SetTheme(value); }
-    public void Toggle() { expanded = !expanded; LoadEvents(); Notify(nameof(Expanded), nameof(DetailsVisibility), nameof(Chevron), nameof(MoreVisibility)); }
+    public void Toggle() { expanded = !expanded; LoadEvents(); Notify(nameof(Expanded), nameof(MoreVisibility)); }
     public void ShowAll() { showAll = true; LoadEvents(); Notify(nameof(MoreVisibility)); }
 
     public void Update(CrashApp app, int max, DateTimeOffset clock)

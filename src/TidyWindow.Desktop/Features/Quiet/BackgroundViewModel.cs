@@ -68,9 +68,7 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     public bool Reverted { get => reverted; set { if (Set(ref reverted, value)) Changed(nameof(RevertedVisibility)); } }
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "" : "";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
     /// <summary>The small print, kept out of sight until the row is opened.</summary>
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();

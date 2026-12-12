@@ -9,11 +9,11 @@
 
    <!-- One row for every kind of startup item. The line shows what it is and the switch; everything else opens underneath. -->
    <DataTemplate x:Key="StartupRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,12" MinHeight="64" ColumnSpacing="14" Background="Transparent" Tapped="RowTapped">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <local:AppIcon Source="{Binding Icon}" Glyph="{Binding Glyph}" Opacity="{Binding Dim}" />
@@ -46,28 +46,14 @@
         <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" ToolTipService.ToolTip="Windows needs this, so it cannot be changed here" />
         <Button Click="RemoveClick" IsEnabled="{Binding CanRemove}" Visibility="{Binding InlineRemoveVisibility}" Padding="10,5" FontSize="12" HorizontalAlignment="Right" Content="Remove" AutomationProperties.Name="{Binding RemoveName}" ToolTipService.ToolTip="Windows has no switch for this, so it can only be removed. A copy is kept so you can put it back." />
        </Grid>
-
-       <Button Grid.Column="4" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
-
-      <!-- Opened with the arrow or by clicking the row. -->
-      <Border Visibility="{Binding DetailsVisibility}" Margin="66,0,16,14" Padding="14,12,14,4" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
-       <StackPanel Spacing="4">
-        <ItemsControl ItemsSource="{Binding Facts}" IsTabStop="False">
-         <ItemsControl.ItemTemplate>
-          <DataTemplate>
-           <Grid ColumnSpacing="14" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="84" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-            <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding MonoVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-           </Grid>
-          </DataTemplate>
-         </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <StackPanel>
+       <local:FactList ItemsSource="{Binding Facts}" />
+       <!-- The actions sit under the facts, set apart by a hairline. -->
+       <Border Margin="0,10,0,0" Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
          <Button Click="ShowFolderClick" Visibility="{Binding FolderVisibility}" Padding="10,6" FontSize="12">
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show in folder" FontSize="12" /></StackPanel>
          </Button>
@@ -84,10 +70,10 @@
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove from startup" FontSize="12" /></StackPanel>
          </Button>
         </StackPanel>
-       </StackPanel>
-      </Border>
-     </StackPanel>
-    </Border>
+       </Border>
+      </StackPanel>
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
    </DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -170,7 +156,7 @@
      </StackPanel>
     </Grid>
    </Border>
-   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top">
+   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" local:CardClip.Enabled="True">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
      <Grid Visibility="{Binding ProtectedNoteVisibility}" Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">

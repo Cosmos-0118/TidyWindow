@@ -17,20 +17,11 @@ public sealed partial class DebloatView : UserControl
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
     private void SuggestClick(object sender, RoutedEventArgs e) => Model?.SelectSuggested();
     private void ClearClick(object sender, RoutedEventArgs e) => Model?.ClearSelection();
-    private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is DebloatRow row) row.ToggleDetails(); }
+    private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is DebloatRow row) row.ToggleDetails(); }
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
         if (Model is { } model && sender is RadioButton { Tag: string tag } radio && Enum.TryParse<DebloatTab>(tag, out var next)) { model.Tab = next; Motion.RevealTab(TabBody, radio); }
-    }
-
-    // Clicking anywhere on a row opens it, except on the controls that do their own thing.
-    private void RowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: DebloatRow row } line) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, line); node = VisualTreeHelper.GetParent(node))
-            if (node is CheckBox or ButtonBase) return;
-        row.ToggleDetails();
     }
 
     // Nothing is removed without the person reading what goes and what it costs.

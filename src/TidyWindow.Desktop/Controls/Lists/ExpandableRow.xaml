@@ -1,0 +1,46 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.ExpandableRow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ IsTabStop="False" HorizontalContentAlignment="Stretch">
+ <!-- One list row that opens in place: a header line you click (or the arrow at its right), and a drawer that slides open under it. The header gets a quiet
+      hover and press wash, and a tint plus an accent rail while open, so the header and the drawer read as one connected surface. The drawer is recessed
+      and runs edge to edge: no inset card, no empty gutter under the row's icon. Header and Details are slots; the row's DataContext flows into both. -->
+ <Grid x:Name="Root">
+  <Border x:Name="RowBorder" BorderBrush="{ThemeResource LineBrush}" BorderThickness="{x:Bind DividerThickness, Mode=OneWay}">
+   <StackPanel>
+    <!-- Opened by pressing anywhere on the header that is not itself a control. The press is acted on at release (no wait for a double-tap). -->
+    <local:PointerHandGrid x:Name="HeaderHost" Background="Transparent" IsDoubleTapEnabled="False" IsHoldingEnabled="False" IsRightTapEnabled="False"
+     PointerEntered="HeaderEntered" PointerExited="HeaderExited" PointerPressed="HeaderPressed" PointerReleased="HeaderReleased" PointerCanceled="HeaderCanceled" PointerCaptureLost="HeaderCanceled">
+     <Border x:Name="ExpandedTint" Background="{ThemeResource RowExpandedBrush}" IsHitTestVisible="False" />
+     <Border x:Name="HoverWash" Background="{ThemeResource RowHoverBrush}" IsHitTestVisible="False" />
+     <Border x:Name="PressedWash" Background="{ThemeResource ActiveBrush}" IsHitTestVisible="False" />
+     <Grid x:Name="HeaderLayout" Padding="{x:Bind HeaderPadding, Mode=OneWay}" MinHeight="{x:Bind HeaderMinHeight, Mode=OneWay}" ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <ContentPresenter Content="{x:Bind Header, Mode=OneWay}" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+      <Button x:Name="ChevronButton" Grid.Column="1" Width="30" Height="30" Padding="0" CornerRadius="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+       Click="ChevronClicked" PointerEntered="ChevronEntered" PointerExited="ChevronExited"
+       AutomationProperties.Name="{x:Bind ToggleAutomationName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ChevronToolTip, Mode=OneWay}">
+       <!-- Lucide ChevronDown on its 24-unit grid, drawn muted with an ink copy that fades in on hover and while open. It turns half a revolution when the row opens. -->
+       <Viewbox x:Name="ChevronGlyph" Width="14" Height="14" UseLayoutRounding="True" IsHitTestVisible="False">
+        <Grid Width="24" Height="24">
+         <Path Data="M6,9 L12,15 L18,9" Stroke="{ThemeResource MutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+         <Path x:Name="ChevronInk" Data="M6,9 L12,15 L18,9" Stroke="{ThemeResource InkBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+        </Grid>
+       </Viewbox>
+      </Button>
+     </Grid>
+    </local:PointerHandGrid>
+
+    <local:CollapsiblePanel x:Name="Drawer">
+     <Border Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="{x:Bind DrawerPadding, Mode=OneWay}">
+      <ContentPresenter Content="{x:Bind Details, Mode=OneWay}" HorizontalContentAlignment="Stretch" />
+     </Border>
+    </local:CollapsiblePanel>
+   </StackPanel>
+  </Border>
+
+  <!-- The accent rail down the left edge while the row is open. -->
+  <Border x:Name="Rail" Width="2.5" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="{ThemeResource AccentBrush}" IsHitTestVisible="False" />
+ </Grid>
+</UserControl>

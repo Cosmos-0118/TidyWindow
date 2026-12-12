@@ -9,6 +9,8 @@ public sealed record StartupFact(string Label, string Value, bool Mono)
 {
     public Visibility MonoVisibility => Mono ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PlainVisibility => Mono ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility InlineVisibility => Mono && !FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BlockVisibility => Mono && FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public enum StartupTab { Apps, Background, Protected, Changes }
@@ -121,9 +123,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public IconQuery IconQuery => IconHints.ForStartup(current);
 
     public bool Expanded => expanded;
-    public Visibility DetailsVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => expanded ? "\uE70E" : "\uE70D";
-    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); }
+    public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
     /// <summary>The small print, kept out of sight until the row is opened.</summary>
     public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();

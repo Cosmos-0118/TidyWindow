@@ -45,9 +45,9 @@
            </Grid>
           </DataTemplate>
 <DataTemplate x:Key="RepairRowTemplate">
-           <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
-            <StackPanel Spacing="10">
-             <Grid ColumnSpacing="12" Background="Transparent" Tapped="UndoRowTapped" AutomationProperties.Name="{Binding ToggleName}">
+           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="What this repair changed" HeaderMinHeight="60" HeaderPadding="18,10" DrawerPadding="18,10,18,12">
+            <local:ExpandableRow.Header>
+             <Grid ColumnSpacing="12">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center"><FontIcon Glyph="&#xE81C;" FontSize="14" Foreground="{ThemeResource MutedBrush}" /></Border>
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -57,53 +57,47 @@
                </StackPanel>
                <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
               </StackPanel>
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-               <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="4,0" />
-               <Button Click="UndoRowClick" Padding="14,7" FontSize="12" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Put back everything this repair removed">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo" FontSize="12" /></StackPanel>
+              <Button Grid.Column="2" Click="UndoRowClick" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Put back everything this repair removed">
+               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo" FontSize="12" /></StackPanel>
+              </Button>
+             </Grid>
+            </local:ExpandableRow.Header>
+            <local:ExpandableRow.Details>
+             <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" AutomationProperties.Name="What this repair changed" />
+            </local:ExpandableRow.Details>
+           </local:ExpandableRow>
+          </DataTemplate>
+<DataTemplate x:Key="QuarantineRowTemplate">
+           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="Details" HeaderMinHeight="60" HeaderPadding="18,10" DrawerPadding="18,10,18,12">
+            <local:ExpandableRow.Header>
+             <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectAutomationName}" />
+              <Border Grid.Column="1" Width="32" Height="32" CornerRadius="8" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource MutedBrush}" /></Border>
+              <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+               <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+                <TextBlock Text="{Binding Size}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+                <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+               </StackPanel>
+               <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+               <TextBlock Text="{Binding Original}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.8" TextTrimming="CharacterEllipsis" local:TrimTip.Enabled="True" />
+              </StackPanel>
+              <TextBlock Grid.Column="3" Text="{Binding ExpiresText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+               <Button Click="KeepRowClick" Padding="14,7" FontSize="12" AutomationProperties.Name="{Binding KeepAutomationName}" ToolTipService.ToolTip="Put it back where it was">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+               </Button>
+               <Button Click="RemoveRowClick" Padding="14,7" FontSize="12" AutomationProperties.Name="{Binding RemoveAutomationName}" ToolTipService.ToolTip="Delete it for good">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove" FontSize="12" /></StackPanel>
                </Button>
               </StackPanel>
              </Grid>
-             <Border Visibility="{Binding DetailsVisibility}" Margin="44,0,0,2" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}">
-              <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" AutomationProperties.Name="What this repair changed" />
-             </Border>
-            </StackPanel>
-           </Border>
-          </DataTemplate>
-<DataTemplate x:Key="QuarantineRowTemplate">
-           <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
-            <StackPanel Spacing="10">
-            <Grid ColumnSpacing="12" Background="Transparent" Tapped="QuarantineRowTapped" AutomationProperties.Name="{Binding ToggleName}">
-             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-             <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectAutomationName}" />
-             <Border Grid.Column="1" Width="32" Height="32" CornerRadius="8" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center"><FontIcon Glyph="{Binding Glyph}" FontSize="14" Foreground="{ThemeResource MutedBrush}" /></Border>
-             <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-               <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
-               <TextBlock Text="{Binding Size}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-               <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-              </StackPanel>
-              <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-              <TextBlock Text="{Binding Original}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.8" TextTrimming="CharacterEllipsis" local:TrimTip.Enabled="True" />
-             </StackPanel>
-             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-              <TextBlock Text="{Binding ExpiresText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
-              <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-             </StackPanel>
-             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Button Click="KeepRowClick" Padding="14,7" FontSize="12" AutomationProperties.Name="{Binding KeepAutomationName}" ToolTipService.ToolTip="Put it back where it was">
-               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
-              </Button>
-              <Button Click="RemoveRowClick" Padding="14,7" FontSize="12" AutomationProperties.Name="{Binding RemoveAutomationName}" ToolTipService.ToolTip="Delete it for good">
-               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove" FontSize="12" /></StackPanel>
-              </Button>
-             </StackPanel>
-            </Grid>
-            <Border Visibility="{Binding DetailsVisibility}" Margin="44,0,0,2" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}">
+            </local:ExpandableRow.Header>
+            <local:ExpandableRow.Details>
              <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" AutomationProperties.Name="Details" />
-            </Border>
-            </StackPanel>
-           </Border>
+            </local:ExpandableRow.Details>
+           </local:ExpandableRow>
           </DataTemplate>
    <local:ArchiveTemplateSelector x:Key="UndoRows" Header="{StaticResource ArchiveHeaderTemplate}" Repair="{StaticResource RepairRowTemplate}" />
    <local:ArchiveTemplateSelector x:Key="QuarantineRows" Header="{StaticResource ArchiveHeaderTemplate}" Quarantined="{StaticResource QuarantineRowTemplate}" />
@@ -286,7 +280,7 @@
      <CheckBox Grid.Column="1" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Content="Show hidden sub-packages" FontSize="12" MinWidth="0" AutomationProperties.Name="Show hidden sub-packages" ToolTipService.ToolTip="Also list the packages other programs install for themselves. Windows hides them, but one that is half removed can block an install with “another version is already installed”." />
      <TextBlock Grid.Column="2" Text="{Binding ProgramCount}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
     </Grid>
-    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
       <ListView ItemsSource="{Binding Programs}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Installed programs">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
@@ -323,7 +317,7 @@
     <StackPanel Spacing="12" Margin="0,8,0,0">
      <local:ArchiveToolbar DataContext="{Binding UndoState}" />
     </StackPanel>
-    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
       <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource UndoRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Repairs that can be undone">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
@@ -355,7 +349,7 @@
       </local:ArchiveToolbar.Lead>
      </local:ArchiveToolbar>
     </StackPanel>
-    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
       <ListView x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Things repairs removed and kept">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>

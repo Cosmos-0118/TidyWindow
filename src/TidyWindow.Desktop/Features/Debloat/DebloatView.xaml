@@ -8,11 +8,13 @@
 
    <!-- One row for each thing that can be removed. The line says what it is and has the tick; the small print opens underneath. -->
    <DataTemplate x:Key="DebloatRowTemplate">
-    <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <StackPanel>
-      <Grid Padding="16,12" MinHeight="64" ColumnSpacing="14" Background="Transparent" Tapped="RowTapped">
+    <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
+    <Grid>
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <Grid VerticalAlignment="Center">
@@ -32,29 +34,13 @@
         <Grid Visibility="{Binding SuggestedVisibility}" Background="Transparent" ToolTipService.ToolTip="Suggested: almost nobody uses this. It is ticked by Select suggested." AutomationProperties.Name="Suggested"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Bulb" /></Viewbox></Grid>
         <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: this has a trade-off. You will be told what it is before anything is removed." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
        </StackPanel>
-
-       <Button Grid.Column="4" Click="DetailsClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding DetailsName}" ToolTipService.ToolTip="Details">
-        <FontIcon Glyph="{Binding Chevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-       </Button>
       </Grid>
-
-      <!-- Opened with the arrow or by clicking the row. -->
-      <Border Visibility="{Binding DetailsVisibility}" Margin="94,0,16,14" Padding="14,12,14,4" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource CanvasBrush}">
-       <ItemsControl ItemsSource="{Binding Facts}" IsTabStop="False">
-        <ItemsControl.ItemTemplate>
-         <DataTemplate>
-          <Grid ColumnSpacing="14" Margin="0,0,0,8">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-           <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-           <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-           <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding MonoVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-          </Grid>
-         </DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </Border>
-     </StackPanel>
-    </Border>
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <local:FactList ItemsSource="{Binding Facts}" />
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
+    </Grid>
    </DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -110,7 +96,7 @@
   <ScrollViewer x:Name="TabBody" Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
     <StackPanel x:Name="ListBody" Visibility="{Binding ListVisibility}" Spacing="10" Margin="0,0,0,12">
-     <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
+     <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" AutomationProperties.Name="Apps"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">

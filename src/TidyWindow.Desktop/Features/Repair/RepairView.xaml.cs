@@ -100,12 +100,6 @@ public sealed partial class RepairView : UserControl
     private void ClearSelectionClick(object sender, RoutedEventArgs e) { Model?.ClearSelection(); }
     private void ClearUndoSearchClick(object sender, RoutedEventArgs e) => Model?.UndoState.Clear();
     private void ClearQuarantineSearchClick(object sender, RoutedEventArgs e) => Model?.QuarantineState.Clear();
-    // A tap anywhere on a row opens or closes it; the buttons and the tick box inside keep doing their own job.
-    private static bool OnControl(Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => e.OriginalSource is DependencyObject source && (FindParent<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase>(source) is not null || FindParent<CheckBox>(source) is not null);
-
-    private void UndoRowTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) { if (!OnControl(e) && (sender as FrameworkElement)?.DataContext is HistoryRow row) row.IsOpen = !row.IsOpen; }
-    private void QuarantineRowTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) { if (!OnControl(e) && (sender as FrameworkElement)?.DataContext is QuarantineRow row) row.IsOpen = !row.IsOpen; }
-
     private async Task<bool> Confirm(string title, string text)
     {
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = text, PrimaryButtonText = "Remove for good", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, RequestedTheme = ActualTheme };

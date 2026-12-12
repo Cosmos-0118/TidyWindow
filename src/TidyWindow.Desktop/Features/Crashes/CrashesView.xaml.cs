@@ -73,19 +73,9 @@ public sealed partial class CrashesView : UserControl
 
     private void TechnicalClick(object sender, RoutedEventArgs e) => Row<CrashEventRow>(sender)?.ToggleTechnical();
     private void DismissInsightClick(object sender, RoutedEventArgs e) { if (Row<CrashInsight>(sender) is { } insight) Model?.DismissInsight(insight); }
-    private void AppDetailsClick(object sender, RoutedEventArgs e) => Row<CrashAppRow>(sender)?.Toggle();
-    private void EventDetailsClick(object sender, RoutedEventArgs e) => Row<CrashEventRow>(sender)?.Toggle();
+    private void AppToggled(object sender, RoutedEventArgs e) => Row<CrashAppRow>(sender)?.Toggle();
+    private void EventToggled(object sender, RoutedEventArgs e) => Row<CrashEventRow>(sender)?.Toggle();
     private void ShowAllClick(object sender, RoutedEventArgs e) => Row<CrashAppRow>(sender)?.ShowAll();
-    private void AppTapped(object sender, TappedRoutedEventArgs e) { if (Row<CrashAppRow>(sender) is { } row && !FromControl(sender, e)) row.Toggle(); }
-    private void EventTapped(object sender, TappedRoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row && !FromControl(sender, e)) row.Toggle(); }
-
-    // Clicking anywhere on a row opens it, except on the buttons, which do their own thing.
-    private static bool FromControl(object sender, TappedRoutedEventArgs e)
-    {
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
-            if (node is ButtonBase) return true;
-        return false;
-    }
 
     private async void CopyEventClick(object sender, RoutedEventArgs e)
     {

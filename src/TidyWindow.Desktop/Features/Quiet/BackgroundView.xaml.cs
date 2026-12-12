@@ -40,7 +40,7 @@ public sealed partial class BackgroundView : UserControl
     private async void RestoreAllClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.RestoreAllAsync(); }
     private async void TurnBackOnClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is BackgroundChangeRow row) await model.TurnBackOnAsync(row); }
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
-    private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is BackgroundRow row) row.ToggleDetails(); }
+    private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is BackgroundRow row) row.ToggleDetails(); }
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
@@ -50,15 +50,6 @@ public sealed partial class BackgroundView : UserControl
     private void FilterChecked(object sender, RoutedEventArgs e)
     {
         if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<BackgroundFilter>(tag, out var next)) model.Filter = next;
-    }
-
-    // Clicking anywhere on a row opens it, except on the controls that do their own thing.
-    private void RowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: BackgroundRow row } line) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, line); node = VisualTreeHelper.GetParent(node))
-            if (node is ToggleSwitch or ButtonBase) return;
-        row.ToggleDetails();
     }
 
     // The switch follows the real state: it only stays where the person put it once Windows has accepted the change.

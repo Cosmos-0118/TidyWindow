@@ -56,6 +56,10 @@ internal static class ThemeResourceMap
         Brush(t.ScrollThumb, "ScrollThumbBrush");
         Brush(t.ScrollThumbHover, "ScrollThumbHoverBrush");
         Brush(t.HeaderCount, "HeaderCountBrush");
+        Brush(t.Tray, "TrayBrush");
+        Brush(t.RowExpanded, "RowExpandedBrush");
+        Brush(t.LineSubtle, "LineSubtleBrush");
+        Brush(t.CodeWell, "CodeWellBrush");
         Colour(t.LoadingTint, "LoadingTintColor");
         Colour(t.LoadingFallback, "LoadingFallbackColor");
         Colour(t.LoadingAccentStart, "LoadingAccentStart");

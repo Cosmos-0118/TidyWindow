@@ -53,7 +53,7 @@ public sealed partial class SettingsView : UserControl
         if (sender is ToggleSwitch toggle) Model?.SetFastWingetDownloads(toggle.IsOn);
     }
 
-    private void ReleaseToggleClick(object sender, RoutedEventArgs e)
+    private void ReleaseToggled(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ReleaseNoteRow row }) row.Toggle();
     }

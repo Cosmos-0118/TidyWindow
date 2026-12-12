@@ -45,6 +45,11 @@ public sealed class ThemeCatalogTests
         Assert.True(ThemeColor.Contrast(t.TextMuted, t.Elevated) >= 4.5, $"{id}: muted on elevated");
         Assert.True(ThemeColor.Contrast(t.TextPrimary, t.Sidebar) >= 4.5, $"{id}: primary on sidebar");
         Assert.True(ThemeColor.Contrast(t.TextMuted, t.Sidebar) >= 4.5, $"{id}: muted on sidebar");
+        // The inside of an opened row: its recessed drawer and the code well behind monospace values.
+        Assert.True(ThemeColor.Contrast(t.TextPrimary, t.Tray) >= 4.5, $"{id}: primary on tray");
+        Assert.True(ThemeColor.Contrast(t.TextMuted, t.Tray) >= 4.5, $"{id}: muted on tray");
+        Assert.True(ThemeColor.Contrast(t.TextPrimary, t.CodeWell) >= 4.5, $"{id}: primary on code well");
+        Assert.True(ThemeColor.Contrast(t.TextMuted, t.CodeWell) >= 4.5, $"{id}: muted on code well");
     }
 
     [Theory, MemberData(nameof(Ids))]

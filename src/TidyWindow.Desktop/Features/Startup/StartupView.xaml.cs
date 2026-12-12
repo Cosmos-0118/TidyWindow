@@ -191,7 +191,7 @@ public sealed partial class StartupView : UserControl
     private async void TurnBackOnClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is ChangeRow row) await model.TurnBackOnAsync(row); }
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
     private void ShowFolderClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is StartupRow row) StartupViewModel.ShowInFolder(row); }
-    private void DetailsClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is StartupRow row) row.ToggleDetails(); }
+    private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is StartupRow row) row.ToggleDetails(); }
 
     private async void RemoveClick(object sender, RoutedEventArgs e)
     {
@@ -217,15 +217,6 @@ public sealed partial class StartupView : UserControl
     private void FilterChecked(object sender, RoutedEventArgs e)
     {
         if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<StartupFilter>(tag, out var next)) model.Filter = next;
-    }
-
-    // Clicking anywhere on a row opens it, except on the controls that do their own thing.
-    private void RowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: StartupRow row } line) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, line); node = VisualTreeHelper.GetParent(node))
-            if (node is ToggleSwitch or ButtonBase) return;
-        row.ToggleDetails();
     }
 
     // The switch follows the real state: it only stays where the person put it once Windows has accepted the change.

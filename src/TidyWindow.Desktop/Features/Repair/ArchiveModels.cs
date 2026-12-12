@@ -68,9 +68,7 @@ public sealed class HistoryRow : ObservableState
     public Visibility AdminVisibility => Machine ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"Undo {Title}, {When}";
 
-    public bool IsOpen { get => open; set { if (Set(ref open, value)) { Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); Changed(nameof(ToggleName)); } } }
-    public Visibility DetailsVisibility => open ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => open ? DetailLine.Up : DetailLine.Down;
+    public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
     public string ToggleName => open ? $"Hide what {Title} changed" : $"Show what {Title} changed";
 
     /// <summary>What the repair changed, one line each (the first sixty), each kind in its own colour. Built only when the row is opened.</summary>
@@ -144,9 +142,7 @@ public sealed class QuarantineRow : ObservableState
         }
     }
 
-    public bool IsOpen { get => open; set { if (Set(ref open, value)) { Changed(nameof(DetailsVisibility)); Changed(nameof(Chevron)); Changed(nameof(ToggleName)); } } }
-    public Visibility DetailsVisibility => open ? Visibility.Visible : Visibility.Collapsed;
-    public string Chevron => open ? DetailLine.Up : DetailLine.Down;
+    public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
     public string ToggleName => open ? $"Hide details of {Name}" : $"Show details of {Name}";
 
     /// <summary>Where it was, when and by which repair it was set aside, how big it is and when it goes. Built when the row is opened, so a size that was measured meanwhile is included.</summary>

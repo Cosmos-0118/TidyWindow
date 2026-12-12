@@ -42,20 +42,13 @@ public sealed class ReleaseNoteRow : ObservableState
     public string Markdown => SettingsViewModel.MarkdownOf(Release);
     public string Url => Release.HtmlUrl;
     public bool IsExpanded => expanded;
-    public Visibility NotesVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CurrentVisibility { get; }
     public Visibility LatestVisibility { get; }
-    public string Chevron => expanded ? "\uE70E" : "\uE70D";
-    /// <summary>The <see cref="FixIconPaths"/> name of the row's chevron: up while the notes are open.</summary>
-    public string ChevronIcon => expanded ? "ChevronUp" : "ChevronDown";
 
     public void Toggle()
     {
         expanded = !expanded;
         Changed(nameof(IsExpanded));
-        Changed(nameof(NotesVisibility));
-        Changed(nameof(Chevron));
-        Changed(nameof(ChevronIcon));
     }
 }
 
@@ -359,6 +352,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public void ToggleReleases()
     {
         releasesOpen = !releasesOpen;
+        Changed(nameof(ReleasesOpen));
         Changed(nameof(ReleasesChevron));
         Changed(nameof(ReleasesChevronIcon));
         Changed(nameof(ReleasesBodyVisibility));
