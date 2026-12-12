@@ -173,4 +173,58 @@ public sealed class ToastCenterTests
             center.Dispose();
         }
     }
+
+    [Fact]
+    public void TheDismissCallbackRunsWhenThePersonDismissesAndNotWhenTheProgramRemovesTheToast()
+    {
+        using var center = new ToastCenter(ui.Enqueue);
+        var dismissed = 0;
+        center.Show("asked", ToastKind.Warning, "Close it", seconds: 0, onDismiss: () => dismissed++);
+        center.Remove("asked");
+        Assert.Equal(0, dismissed);
+        Assert.True(Until(() => center.Items.Count == 0));
+
+        center.Show("asked", ToastKind.Warning, "Close it", seconds: 0, onDismiss: () => dismissed++);
+        var item = center.Items.Single();
+        item.Dismiss();
+        Assert.Equal(1, dismissed);
+        Assert.True(item.Closing);
+        // A second press on the toast that is already leaving does not tell anyone again.
+        item.Dismiss();
+        Assert.Equal(1, dismissed);
+    }
+
+    [Fact]
+    public async Task AButtonOnTheToastIsNotADismissal()
+    {
+        using var center = new ToastCenter(ui.Enqueue);
+        var dismissed = 0; var ran = 0;
+        center.Show("asked", ToastKind.Warning, "Close it", action: "Retry", run: () => { ran++; return Task.CompletedTask; }, seconds: 0, secondAction: "Skip", runSecond: () => { ran += 10; return Task.CompletedTask; }, onDismiss: () => dismissed++);
+        await center.Items.Single().RunAsync();
+        center.Show("asked2", ToastKind.Warning, "Close it", action: "Retry", run: () => Task.CompletedTask, seconds: 0, secondAction: "Skip", runSecond: () => { ran += 10; return Task.CompletedTask; }, onDismiss: () => dismissed++);
+        await center.Items.Single(x => x.Key == "asked2").RunSecondAsync();
+        Assert.Equal(11, ran);
+        Assert.Equal(0, dismissed);
+    }
+
+    [Fact]
+    public void ARenewedToastKeepsTheLatestDismissCallback()
+    {
+        using var center = new ToastCenter(ui.Enqueue);
+        var first = 0; var second = 0;
+        center.Show("k", ToastKind.Warning, "Close it", seconds: 0, onDismiss: () => first++);
+        center.Show("k", ToastKind.Warning, "Close it again", seconds: 0, onDismiss: () => second++);
+        center.Items.Single().Dismiss();
+        Assert.Equal((0, 1), (first, second));
+    }
+
+    [Fact]
+    public void ADismissCallbackThatThrowsStillLetsTheToastGo()
+    {
+        using var center = new ToastCenter(ui.Enqueue);
+        center.Show("k", ToastKind.Warning, "Close it", seconds: 0, onDismiss: () => throw new InvalidOperationException("boom"));
+        var item = center.Items.Single();
+        item.Dismiss();
+        Assert.True(item.Closing);
+    }
 }

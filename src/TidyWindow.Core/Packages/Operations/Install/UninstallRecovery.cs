@@ -23,6 +23,14 @@ public interface IUninstallHost
     string ReadHead(string path, int bytes);
     /// <summary>Executable names of the processes running from inside <paramref name="folder"/> (a read-only look: nothing is closed), or none.</summary>
     IReadOnlyList<string> RunningProgramsIn(string folder) => [];
+    /// <summary>
+    /// What runs from <paramref name="folders"/> or under one of the Store packages <paramref name="packageFullNames"/> and so blocks an update, sorted by what can be done about it (a read-only look).
+    /// A host that cannot tell windows from background programs reports everything it finds as background.
+    /// </summary>
+    RunningBlockers InspectBlockers(IReadOnlyList<string> folders, IReadOnlyList<string> packageFullNames) =>
+        new([], [.. folders.SelectMany(RunningProgramsIn).Distinct(StringComparer.OrdinalIgnoreCase)], [], []);
+    /// <summary>Closes the programs that run under one of the Store packages' identity, wherever they run from; the same rules as <see cref="CloseProgramsInAsync"/>.</summary>
+    Task<ClosedPrograms> ClosePackageProgramsAsync(IReadOnlyList<string> packageFullNames, CancellationToken token) => Task.FromResult(ClosedPrograms.None);
     /// <summary>The program to run when <paramref name="fileName"/> is to run with administrator rights, and the reason it must not be, if any: see <see cref="ElevatedProgram"/>.</summary>
     (string FileName, string? Problem) Elevated(string fileName) => ElevatedProgram.Resolve(fileName);
 }
@@ -506,58 +514,116 @@ public sealed class WindowsUninstallHost : IUninstallHost
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
+    /// <summary>A running program that lies in a blocked folder or runs under a blocking package's identity, and whether TidyWindow may end it.</summary>
+    private sealed record Found(Process Process, string Name, bool Endable);
+
+    private static List<string> Roots(IReadOnlyList<string> folders) =>
+        folders.Select(Normalize).OfType<string>().Where(x => !IsProtected(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// The programs running from <paramref name="roots"/> or under one of <paramref name="packages"/>. Where a program runs from is asked of Windows with the least access there is
+    /// (<c>PROCESS_QUERY_LIMITED_INFORMATION</c>), which works for programs of other users, for administrator programs and for services, where reading the main module is refused.
+    /// A program that cannot be opened for ending is one TidyWindow may not end. The caller disposes the processes.
+    /// </summary>
+    private static List<Found> Scan(IReadOnlyList<string> roots, IReadOnlyList<string> packages)
+    {
+        var found = new List<Found>();
+        var prefixes = roots.Select(x => x + "\\").ToList();
+        foreach (var process in Process.GetProcesses())
+        {
+            var keep = false;
+            try
+            {
+                if (process.Id == Environment.ProcessId) continue;
+                var (path, package) = ProcessProbe.Where(process.Id);
+                if (path is null)
+                {
+                    try { path = process.MainModule?.FileName; }
+                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
+                }
+                var inFolder = path is not null && prefixes.Any(x => path.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+                var inPackage = package is not null && packages.Contains(package, StringComparer.OrdinalIgnoreCase);
+                if (!inFolder && !inPackage) continue;
+                var name = path is not null ? Path.GetFileName(path) : process.ProcessName + ".exe";
+                found.Add(new(process, name, ProcessProbe.CanEnd(process.Id)));
+                keep = true;
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
+            finally { if (!keep) process.Dispose(); }
+        }
+        return found;
+    }
+
+    private static HashSet<uint> ServiceProcesses(IReadOnlyList<string> roots) =>
+        roots.Count == 0 ? [] : [.. new WindowsServiceBackend().Running().Where(s => s.ProcessId != 0 && roots.Any(r => ServiceImagePath.IsInside(s.ImagePath, r))).Select(s => s.ProcessId)];
+
     public IReadOnlyList<string> RunningProgramsIn(string folder)
     {
         if (Normalize(folder) is not { } root || IsProtected(root)) return [];
-        var prefix = root + "\\";
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses())
-        {
-            try
-            {
-                if (process.Id != Environment.ProcessId && process.MainModule?.FileName is { } path && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) names.Add(Path.GetFileName(path));
-            }
-            // Processes of other users and protected processes cannot be inspected, and are not an app's.
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
-            finally { process.Dispose(); }
-        }
-        return [.. names];
+        var found = Scan([root], []);
+        try { return [.. found.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase)]; }
+        finally { foreach (var item in found) item.Process.Dispose(); }
     }
 
-    public async Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token)
+    public RunningBlockers InspectBlockers(IReadOnlyList<string> folders, IReadOnlyList<string> packageFullNames)
     {
-        if (Normalize(folder) is not { } root || IsProtected(root)) return ClosedPrograms.None;
-        var prefix = root + "\\";
-        var found = new List<Process>(); var names = new Dictionary<Process, string>();
-        foreach (var process in Process.GetProcesses())
-        {
-            try
-            {
-                if (process.Id != Environment.ProcessId && process.MainModule?.FileName is { } path && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { found.Add(process); names[process] = Path.GetFileName(path); continue; }
-            }
-            // Processes of other users and protected processes cannot be inspected, and are not an app's to close.
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
-            process.Dispose();
-        }
+        var roots = Roots(folders);
+        var packages = packageFullNames.Where(x => PackageFullName.IsValid(x)).ToList();
+        if (roots.Count == 0 && packages.Count == 0) return RunningBlockers.None;
+        var services = roots.Count == 0 ? [] : new WindowsServiceBackend().Running().Where(s => roots.Any(r => ServiceImagePath.IsInside(s.ImagePath, r))).ToList();
+        var servicePids = services.Select(x => x.ProcessId).Where(x => x != 0).ToHashSet();
+        var found = Scan(roots, packages);
         try
         {
-            foreach (var process in found.Where(HasWindow)) { try { process.CloseMainWindow(); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { } }
+            List<string> windowed = [], background = [], elevated = [];
+            foreach (var item in found)
+            {
+                // A service's own program is reported as the service: it is stopped, not ended like a program.
+                if (servicePids.Contains((uint)item.Process.Id)) continue;
+                (!item.Endable ? elevated : HasWindow(item.Process) ? windowed : background).Add(item.Name);
+            }
+            return new(Distinct(windowed), Distinct(background), Distinct(elevated), [.. services.Select(x => new BlockingService(x.Name, x.DisplayName, x.AutoStart))]);
+        }
+        finally { foreach (var item in found) item.Process.Dispose(); }
+    }
+
+    private static List<string> Distinct(List<string> names) => names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    public Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token)
+    {
+        if (Normalize(folder) is not { } root || IsProtected(root)) return Task.FromResult(ClosedPrograms.None);
+        return CloseAsync(Scan([root], []), [root], token);
+    }
+
+    public Task<ClosedPrograms> ClosePackageProgramsAsync(IReadOnlyList<string> packageFullNames, CancellationToken token)
+    {
+        var packages = packageFullNames.Where(x => PackageFullName.IsValid(x)).ToList();
+        return packages.Count == 0 ? Task.FromResult(ClosedPrograms.None) : CloseAsync(Scan([], packages), [], token);
+    }
+
+    private async Task<ClosedPrograms> CloseAsync(List<Found> all, IReadOnlyList<string> roots, CancellationToken token)
+    {
+        try
+        {
+            // Only what TidyWindow may end: an administrator program or a service is left alone (a service is stopped by the helper that has the rights to).
+            var services = ServiceProcesses(roots);
+            var found = all.Where(x => x.Endable && !services.Contains((uint)x.Process.Id)).ToList();
+            foreach (var process in found.Where(x => HasWindow(x.Process))) { try { process.Process.CloseMainWindow(); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { } }
             var deadline = DateTime.UtcNow + Grace;
-            while (DateTime.UtcNow < deadline && found.Any(x => HasWindow(x) && !Exited(x))) await Task.Delay(250, token).ConfigureAwait(false);
+            while (DateTime.UtcNow < deadline && found.Any(x => HasWindow(x.Process) && !Exited(x.Process))) await Task.Delay(250, token).ConfigureAwait(false);
 
             var closed = new List<string>(); var open = new List<string>();
-            foreach (var process in found)
+            foreach (var item in found)
             {
-                var name = names[process];
-                if (Exited(process)) closed.Add(name);
+                if (Exited(item.Process)) closed.Add(item.Name);
                 // A window that stayed open may be asking whether to save; a person decides that, not TidyWindow.
-                else if (HasWindow(process)) open.Add(name);
-                else if (End(process)) closed.Add(name);
-                else open.Add(name);
+                else if (HasWindow(item.Process)) open.Add(item.Name);
+                else if (End(item.Process)) closed.Add(item.Name);
+                else open.Add(item.Name);
             }
             return new(closed.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), open.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }
-        finally { foreach (var process in found) process.Dispose(); }
+        finally { foreach (var item in all) item.Process.Dispose(); }
     }
 
     private static bool HasWindow(Process process) { try { return process.MainWindowHandle != IntPtr.Zero; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return false; } }

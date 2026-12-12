@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace TidyWindow.Next.Core;
@@ -14,7 +13,10 @@ public sealed record UpdateLadderResult(CommandResult Result, IReadOnlyList<stri
 /// vendor changed the installer after WinGet recorded its checksum, or the installer needs its own window. Each remedy is tried at most once and only when the failure points to it.
 /// Nothing here runs before the first failure, and nothing here ever switches off WinGet's checksum check.
 /// </summary>
-public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null, SignedInstallerUpdate? signedUpdate = null)
+/// <param name="appClosePrompt">Asks the person to close an app, or let TidyWindow close it, when something other than a quiet background program keeps the update from finishing. Without one nothing is asked and the update just fails with the reason.</param>
+/// <param name="serviceController">Stops the Windows services of a Store package (needs administrator rights, which the package helper has). Without one a blocking service is only named.</param>
+public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null, SignedInstallerUpdate? signedUpdate = null,
+    IAppClosePrompt? appClosePrompt = null, IPackageServiceController? serviceController = null)
 {
     /// <summary>How a retried WinGet command differs from the first one.</summary>
     public sealed record Variant(bool Elevated = false, bool Interactive = false, bool Store = false);
@@ -59,12 +61,15 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
         var tried = new HashSet<string>();
         var retriedAfterRefresh = false;
         var uninstall = new UninstallRecovery(system, host, runner);
+        // WinGet says the new version is staged and only the app's restart is missing; the corrected result keeps those words, and this remembers them across runs.
+        var deferredSeen = InstallFailure.UpgradeDeferred(first);
 
         async Task<CommandResult> Again(string what)
         {
             Say(progress, what);
             var started = Now();
             var next = await rerun(variant).ConfigureAwait(false);
+            deferredSeen |= InstallFailure.UpgradeDeferred(next);
             var how = $"{(variant.Elevated ? " as administrator" : "")}{(variant.Store ? " from the Microsoft Store" : "")}{(variant.Interactive ? " with the installer’s own window" : "")}";
             trail.Add(NotStarted(next) ? $"Did not run the update again{how}: {next.Error.Trim()}" : $"Ran the update again{how}; it returned {next.ExitCode}.");
             if (NotStarted(next)) return next;
@@ -108,27 +113,22 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
             }
 
             // 3. The app, or a helper of it in the tray, is running, which blocks the update. Windowed programs are asked to close and never ended: a window may be asking to save.
+            // What TidyWindow cannot close by itself (a window, a Windows service, a program with more rights) is put to the person, when there is a way to ask.
             if (InstallFailure.AppIsRunning(result) && tried.Add("close"))
             {
                 var folders = BlockedFolders(app, result, uninstall);
-                if (folders.Count == 0)
+                var packages = BlockingPackages(app, result);
+                var stopped = new List<BlockingService>();
+                Closing outcome;
+                try { outcome = await CloseBlockersAsync(app, folders, packages, deferredSeen || InstallFailure.UpgradeDeferred(result), stopped, trail, progress, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (stopped.Count > 0) { await RestartServicesAsync(packages, stopped, trail, CancellationToken.None).ConfigureAwait(false); throw; }
+                if (outcome == Closing.Stop) { await RestartServicesAsync(packages, stopped, trail, token).ConfigureAwait(false); break; }
+                if (outcome == Closing.Retry)
                 {
-                    trail.Add($"{app.Name} is running, but TidyWindow could not tell where it runs from, so it closed nothing. Close {app.Name} (and its icon by the clock), then update again.");
-                    break;
+                    result = await Again("Trying the update again…").ConfigureAwait(false);
+                    // A service that was stopped for an update that still did not go through is put back as it was.
+                    if (!Succeeded(result)) await RestartServicesAsync(packages, stopped, trail, token).ConfigureAwait(false);
                 }
-                Say(progress, $"Closing {app.Name} if it is running…");
-                var closed = new List<string>(); var open = new List<string>();
-                foreach (var folder in folders)
-                {
-                    var found = await host.CloseProgramsInAsync(folder, token).ConfigureAwait(false);
-                    closed.AddRange(found.Closed); open.AddRange(found.StillOpen);
-                }
-                closed = closed.Distinct(StringComparer.OrdinalIgnoreCase).ToList(); open = open.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (closed.Count > 0) trail.Add($"Closed {string.Join(", ", closed)}, which {(closed.Count == 1 ? "was" : "were")} running in the background.");
-                // A window that stayed open belongs to a person; every other remedy would run the installer into it again.
-                if (open.Count > 0) { trail.Add($"{string.Join(", ", open)} is still open. Save your work and close it yourself, then update again."); break; }
-                if (closed.Count > 0) result = await Again("Trying the update again…").ConfigureAwait(false);
-                else trail.Add($"Nothing was running from the folders {app.Name} said were in use.");
                 continue;
             }
 
@@ -206,12 +206,161 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
         return folders;
     }
 
+    /// <summary>The Store packages Windows named as in use, and the one the app's own id carries: the full names a service stop is allowed to be asked about.</summary>
+    private static List<string> BlockingPackages(ManagedPackage app, CommandResult result)
+    {
+        var names = new List<string>(WingetDiagLog.BlockingPackageNames(result.Output + "\n" + result.Error));
+        if (UninstallRecovery.StoreFullName(app) is { } own) names.Add(own);
+        return [.. names.Where(x => PackageFullName.IsValid(x)).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private enum Closing { Retry, Continue, Stop }
+
+    private RunningBlockers Inspect(IReadOnlyList<string> folders, IReadOnlyList<string> packages) =>
+        UninstallRecovery.Safe(() => host.InspectBlockers(folders, packages)) ?? RunningBlockers.None;
+
+    private async Task<(List<string> Closed, List<string> Open)> CloseAllAsync(IReadOnlyList<string> folders, IReadOnlyList<string> packages, CancellationToken token)
+    {
+        var closed = new List<string>(); var open = new List<string>();
+        foreach (var folder in folders)
+        {
+            var found = await host.CloseProgramsInAsync(folder, token).ConfigureAwait(false);
+            closed.AddRange(found.Closed); open.AddRange(found.StillOpen);
+        }
+        if (packages.Count > 0)
+        {
+            var found = await host.ClosePackageProgramsAsync(packages, token).ConfigureAwait(false);
+            closed.AddRange(found.Closed); open.AddRange(found.StillOpen);
+        }
+        return (closed.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), open.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    /// <summary>
+    /// Gets what keeps the app from updating out of the way, or puts it to the person. Background programs are closed at once. Windows, services and programs with more rights are
+    /// only asked about, and only when there is something to ask with; a window is never ended, and a service is stopped only when the person says so.
+    /// </summary>
+    private async Task<Closing> CloseBlockersAsync(ManagedPackage app, List<string> folders, List<string> packages, bool deferred, List<BlockingService> stopped, List<string> trail, IProgress<CommandOutput>? progress, CancellationToken token)
+    {
+        var blockers = Inspect(folders, packages);
+        var prompt = appClosePrompt;
+        // With someone to ask, a window or a service is never closed before they have said so; only background programs are closed unasked.
+        var askFirst = prompt is not null && blockers.HasUserFacingOrPrivileged;
+        if (!askFirst && prompt is null && !blockers.Any && folders.Count == 0)
+        {
+            trail.Add($"{app.Name} is running, but TidyWindow could not tell where it runs from, so it closed nothing. Close {app.Name} (and its icon by the clock), then update again.");
+            return Closing.Stop;
+        }
+        // Where it runs from is unknown and nothing can be seen running: there is nothing to close, so the person is asked straight away.
+        if (!askFirst && (blockers.Any || folders.Count > 0))
+        {
+            Say(progress, $"Closing {app.Name} if it is running…");
+            var (closed, open) = await CloseAllAsync(folders, packages, token).ConfigureAwait(false);
+            if (closed.Count > 0) trail.Add($"Closed {string.Join(", ", closed)}, which {(closed.Count == 1 ? "was" : "were")} running in the background.");
+            if (prompt is null)
+            {
+                // A window that stayed open belongs to a person; every other remedy would run the installer into it again.
+                if (open.Count > 0) { trail.Add($"{string.Join(", ", open)} is still open. Save your work and close it yourself, then update again."); return Closing.Stop; }
+                if (blockers.Services.Count > 0 || blockers.Elevated.Count > 0)
+                    trail.Add($"{app.Name} is also held open by {new RunningBlockers([], [], blockers.Elevated, blockers.Services).Describe()}, which TidyWindow does not stop here. Close {app.Name} and stop that, then update again.");
+                if (closed.Count > 0) return Closing.Retry;
+                if (blockers.Services.Count == 0 && blockers.Elevated.Count == 0) trail.Add($"Nothing was running from the folders {app.Name} said were in use.");
+                return Closing.Continue;
+            }
+            // The quiet case: only background programs, and they are closed. No one has to be asked.
+            if (open.Count == 0 && closed.Count > 0) return Closing.Retry;
+        }
+
+        var asked = 0; var stayedOpen = false;
+        while (prompt is not null)
+        {
+            blockers = Inspect(folders, packages);
+            var known = blockers.Any;
+            var canStopServices = blockers.Services.Count > 0 && packages.Count > 0 && serviceController is not null;
+            var canClose = blockers.Windowed.Count + blockers.Background.Count > 0 || canStopServices;
+            var request = new AppClosePromptRequest(app.Name, app.Id, blockers.Windowed, blockers.Background, blockers.Elevated, blockers.Services, canClose, deferred, stayedOpen,
+                known ? () => Inspect(folders, packages).Any : null);
+            Say(progress, known ? $"{app.Name} can’t finish updating while {blockers.Describe()} is running. Waiting for you…" : $"Windows says {app.Name} is still in use. Waiting for you to close it…");
+            var decision = await prompt.AskAsync(request, token).ConfigureAwait(false);
+            asked++;
+            switch (decision)
+            {
+                case AppCloseDecision.Skip:
+                    var deferredNote = blockers.Services.Count > 0
+                        ? "WinGet had already staged the new version; it finishes after that service stops or Windows restarts."
+                        : $"WinGet had already staged the new version; it finishes the next time {app.Name} is restarted.";
+                    trail.Add($"You skipped updating {app.Name}. {(known ? $"It was held open by {blockers.Describe()}." : "Windows said it was still in use.")} " +
+                        (deferred ? deferredNote : $"{app.Name} was not changed."));
+                    return Closing.Stop;
+                case AppCloseDecision.ClosedByUser:
+                    trail.Add($"{app.Name} was closed, so TidyWindow tried the update again.");
+                    return Closing.Retry;
+                case AppCloseDecision.Retry:
+                    trail.Add("You asked to try again.");
+                    return Closing.Retry;
+            }
+
+            // CloseAndRetry: what runs for the person is closed, a blocking service is stopped by the administrator helper, and a window that stays open is asked about once more.
+            Say(progress, $"Closing {app.Name}…");
+            var (nowClosed, nowOpen) = await CloseAllAsync(folders, packages, token).ConfigureAwait(false);
+            if (nowClosed.Count > 0) trail.Add($"Closed {string.Join(", ", nowClosed)}.");
+            if (canStopServices) await StopServicesAsync(blockers.Services, packages, stopped, trail, progress, token).ConfigureAwait(false);
+            if (nowOpen.Count == 0) return Closing.Retry;
+            if (asked >= 2)
+            {
+                trail.Add($"{string.Join(", ", nowOpen)} is still open. Save your work and close it yourself, then update again.");
+                return Closing.Stop;
+            }
+            stayedOpen = true;
+            trail.Add($"{string.Join(", ", nowOpen)} stayed open, which may mean it is asking you to save. You were asked to close it yourself.");
+        }
+        return Closing.Continue;
+    }
+
+    private async Task StopServicesAsync(IReadOnlyList<BlockingService> services, IReadOnlyList<string> packages, List<BlockingService> stopped, List<string> trail, IProgress<CommandOutput>? progress, CancellationToken token)
+    {
+        var names = string.Join(", ", services.Select(x => x.ServiceName));
+        Say(progress, $"Stopping {names}…");
+        try
+        {
+            var reply = await serviceController!.StopPackageServicesAsync(packages, token).ConfigureAwait(false);
+            stopped.AddRange(reply.Done);
+            if (reply.Done.Count > 0) trail.Add($"Stopped {(reply.Done.Count == 1 ? "the background service" : "the background services")} {string.Join(", ", reply.Done.Select(x => x.ServiceName))}.");
+            if (reply.Failed.Count > 0) trail.Add($"{string.Join(", ", reply.Failed.Select(x => x.ServiceName))} did not stop, so the update may fail again.");
+        }
+        // The person said no to the Windows permission prompt that the helper needs: that is their answer, not a failure of the update.
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { trail.Add($"Administrator permission was declined, so {names} was not stopped."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PackageHostException or InvalidOperationException)
+        {
+            trail.Add($"{names} could not be stopped: {ex.Message.Trim().TrimEnd('.')}.");
+        }
+    }
+
+    private async Task RestartServicesAsync(IReadOnlyList<string> packages, List<BlockingService> stopped, List<string> trail, CancellationToken token)
+    {
+        var again = stopped.Where(x => x.AutoStart).Select(x => x.ServiceName).ToList();
+        stopped.Clear();
+        if (again.Count == 0 || serviceController is null) return;
+        try
+        {
+            var reply = await serviceController.StartPackageServicesAsync(packages, again, token).ConfigureAwait(false);
+            if (reply.Done.Count > 0) trail.Add($"Started {string.Join(", ", reply.Done.Select(x => x.ServiceName))} again, since the update did not go through.");
+            if (reply.Failed.Count > 0) trail.Add($"{string.Join(", ", reply.Failed.Select(x => x.ServiceName))} could not be started again; it starts the next time Windows does.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PackageHostException or InvalidOperationException or OperationCanceledException)
+        {
+            trail.Add($"{string.Join(", ", again)} could not be started again ({ex.Message.Trim().TrimEnd('.')}); it starts the next time Windows does.");
+        }
+    }
+
     private static string? RegistryPackageFolder(string fullName) => OperatingSystem.IsWindows() ? ReadPackageFolder(fullName) : null;
 
+    /// <summary>The package's folder: the current user's package list first, else the machine-wide <c>WindowsApps</c> folder. The name is checked against the package full-name pattern first.</summary>
     [SupportedOSPlatform("windows")]
-    private static string? ReadPackageFolder(string fullName)
+    private static string? ReadPackageFolder(string fullName) => PackageFolders.Resolve(fullName, ReadRepository);
+
+    [SupportedOSPlatform("windows")]
+    private static string? ReadRepository(string fullName)
     {
-        if (!Regex.IsMatch(fullName, @"^[A-Za-z0-9._\-]+$")) return null;
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\" + fullName);
         return key?.GetValue("PackageRootFolder") as string;
     }
