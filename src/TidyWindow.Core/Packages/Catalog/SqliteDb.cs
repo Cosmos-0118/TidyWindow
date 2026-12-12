@@ -9,7 +9,7 @@ namespace TidyWindow.Next.Core;
 /// </summary>
 internal sealed class SqliteDb : IDisposable
 {
-    private const int OpenReadOnly = 0x01, OpenReadWrite = 0x02, OpenCreate = 0x04, OpenUri = 0x40, Row = 100, Done = 101;
+    private const int FlagReadOnly = 0x01, OpenReadWrite = 0x02, OpenCreate = 0x04, OpenUri = 0x40, Row = 100, Done = 101;
     private static readonly IntPtr Transient = new(-1);
     private IntPtr db;
     private readonly Lock gate = new();
@@ -23,7 +23,26 @@ internal sealed class SqliteDb : IDisposable
         {
             if (!OperatingSystem.IsWindows() || !File.Exists(path)) return null;
             var uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
-            return sqlite3_open_v2(uri, out var handle, OpenReadOnly | OpenUri, IntPtr.Zero) == 0 ? new(handle) : Close(handle);
+            return sqlite3_open_v2(uri, out var handle, FlagReadOnly | OpenUri, IntPtr.Zero) == 0 ? new(handle) : Close(handle);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or IOException or UnauthorizedAccessException or UriFormatException)
+        { return null; }
+    }
+
+    /// <summary>
+    /// A database another program may be writing, opened read-only the ordinary way (not <c>immutable</c>, which would ignore a write-ahead log WinGet has just written), waiting at most a tenth of a second
+    /// for a lock. Null when it is missing, locked, unreadable, or this PC has no <c>winsqlite3.dll</c>: the caller then asks the program itself. The handle must be closed at the end of the read.
+    /// </summary>
+    public static SqliteDb? OpenReadOnly(string path)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows() || !File.Exists(path)) return null;
+            var uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?mode=ro";
+            if (sqlite3_open_v2(uri, out var handle, FlagReadOnly | OpenUri, IntPtr.Zero) != 0) return Close(handle);
+            var db = new SqliteDb(handle);
+            try { db.Execute("PRAGMA busy_timeout=100; PRAGMA query_only=1;"); return db; }
+            catch (InvalidOperationException) { db.Dispose(); return null; }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or IOException or UnauthorizedAccessException or UriFormatException)
         { return null; }

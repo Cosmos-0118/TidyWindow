@@ -83,11 +83,17 @@ public sealed partial class MainWindow : Window
         packageSession = PackageSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
         var runner = new ElevatedPackageRunner(new ProcessRunner(), packageSession); var locator = new ExecutableLocator();
         // Store apps are read in process (no PowerShell), once for the Store update check and once for the Installed page's own first layer, which also checks each program against WinGet's catalog on disk.
-        var appx = new WindowsAppxInventory();
+        // What is slow to learn and does not change until the file or package does (a Store app's name, a program file's version details, where an installer put its files, the Store's and the vendors' answers) is
+        // remembered between runs in one folder, so a second start asks for almost none of it again.
+        var appx = new WindowsAppxInventory(PackageCaches.File("appx-packages.json"));
+        var metadata = new LocalMetadataCache(PackageCaches.File("local-metadata.json"));
+        // WinGet's package index is also kept fresh here from WinGet's own CDN, and whichever copy was written last is the one read.
+        var indexSync = new WingetIndexSync(PackageCaches.Folder, () => WingetCatalogIndex.Locate(appx));
+        var catalog = WingetCatalogIndex.Opener(appx, indexSync.IndexPath);
         var scoopHome = Environment.GetEnvironmentVariable("SCOOP") is { Length: > 0 } scoopRoot ? scoopRoot : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop");
-        var local = new LocalInventory(appx) { OtherManagedFolders = () => [Path.Combine(scoopHome, "apps"), Path.Combine(ScoopDisk.GlobalRoot(), "apps"), .. (ChocolateyDisk.Root() is { } choco ? new[] { Path.Combine(choco, "lib") } : [])] };
+        var local = new LocalInventory(appx, catalog, metadata: metadata) { OtherManagedFolders = () => [Path.Combine(scoopHome, "apps"), Path.Combine(ScoopDisk.GlobalRoot(), "apps"), .. (ChocolateyDisk.Root() is { } choco ? new[] { Path.Combine(choco, "lib") } : [])] };
         // WinGet's search is answered from its own package index on disk (milliseconds, no process); the Install page also learns what is installed from Windows' own list, tied to that catalog.
-        var packages = new PackageService(runner, locator, new ChocolateyFeed(), new ScoopCatalog(), WingetCatalogIndex.Opener(appx), local);
+        var packages = new PackageService(runner, locator, new ChocolateyFeed(), new ScoopCatalog(), catalog, local);
         packages.Log = log;
         // Repairs to Windows-wide records go through a helper that only runs after the person approves the Windows permission prompt.
         // An uninstall that fails uses the same repair engine, so the helper is shared.
@@ -106,8 +112,10 @@ public sealed partial class MainWindow : Window
         var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator),
             appClose, new PackageSessionServices(packageSession));
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
-        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx), updateRecovery,
-            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck(), new WingetWebsiteLookup(WingetCatalogIndex.Opener(appx)));
+        var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx) { CachePath = PackageCaches.File("store-updates.json") }, updateRecovery,
+            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck { CachePath = PackageCaches.File("vendor-updates.json") },
+            new WingetWebsiteLookup(catalog) { CachePath = PackageCaches.File("winget-websites.json") },
+            new ChocolateyUpdateCheck { CachePath = PackageCaches.File("chocolatey-updates.json") }, new WingetDiskInventory(catalog, appx), indexSync);
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
@@ -1212,7 +1220,7 @@ public sealed partial class MainWindow : Window
         ShowPage(Page.Installed);
         if (installations.NeedsRefresh) await installations.RefreshAsync();
     }, "loading the installed apps");
-    private void InstalledRefreshClick(object sender, RoutedEventArgs e) => Run(() => installations.RefreshAsync(), "refreshing the installed apps");
+    private void InstalledRefreshClick(object sender, RoutedEventArgs e) => Run(() => installations.RefreshAsync(forceNetwork: true), "refreshing the installed apps");
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? installedFilterTimer;
     private void ApplyInstalledFilter() => installations.Filter(InstalledSearch.Text, Enum.IsDefined((InstalledFilterMode)Math.Max(InstalledFilter.SelectedIndex, 0)) ? (InstalledFilterMode)Math.Max(InstalledFilter.SelectedIndex, 0) : InstalledFilterMode.All);
     private void InstalledFilterChanged(object sender, RoutedEventArgs e)

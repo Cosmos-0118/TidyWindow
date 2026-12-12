@@ -22,6 +22,8 @@ public sealed partial class PortableAppScanner
 {
     public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public string WindowsFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+    /// <summary>What was learned about program files on earlier runs. Null reads each file once per scan.</summary>
+    public LocalMetadataCache? Metadata { get; init; }
     public IReadOnlyList<string> StartMenuFolders { get; init; } =
     [
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs"),
@@ -57,12 +59,14 @@ public sealed partial class PortableAppScanner
         var found = new Dictionary<string, PortableApp>(StringComparer.OrdinalIgnoreCase);
         bool Excluded(string exe) => !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || IsHelperExecutable(Path.GetFileName(exe))
             || IsUnder(exe, WindowsFolder) || IsUnder(exe, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps")) || known.Any(k => IsUnder(exe, k));
+        // What each program file says about itself is read side by side (a file's version details are a disk read, and one unlucky binary takes a tenth of a second); the choices below then run in order on what was read.
+        var details = Metadata ?? new LocalMetadataCache();
         void Add(string exe, string name)
         {
             if (found.Count >= Limit || found.ContainsKey(exe) || Excluded(exe) || !File.Exists(exe) || isKnownName(name)) return;
             try
             {
-                var info = FileVersionInfo.GetVersionInfo(exe);
+                if (details.Details(exe) is not { } info) return;
                 // A program that calls itself an installer or updater in its own details is not an app, whatever its file is named.
                 if (AppBinaryClassifier.IsAuxiliaryExecutable(exe, info)) return;
                 var version = AppBinaryClassifier.Prefer(CleanVersion(info.ProductVersion), CleanVersion(info.FileVersion));
@@ -72,12 +76,13 @@ public sealed partial class PortableAppScanner
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { /* Unreadable program: not listed. */ }
         }
 
+        var programCandidates = new List<(string Executable, string Name)>();
         try
         {
             var programs = Path.Combine(LocalAppData, "Programs");
             if (Directory.Exists(programs))
                 foreach (var folder in Folders(programs, 2))
-                    if (MainExecutable(folder) is { } exe) Add(exe, Path.GetFileName(folder));
+                    if (MainExecutable(folder) is { } exe) programCandidates.Add((exe, Path.GetFileName(folder)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* No user programs folder: nothing from it. */ }
 
@@ -93,6 +98,12 @@ public sealed partial class PortableAppScanner
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* An unreadable Start menu folder adds nothing. */ }
         }
+        try
+        {
+            Parallel.ForEach(programCandidates.Select(x => x.Executable).Concat(shortcuts.Select(x => x.Executable)).Distinct(StringComparer.OrdinalIgnoreCase).Where(x => !Excluded(x) && File.Exists(x)), x => details.Details(x));
+        }
+        catch (AggregateException) { /* A file that cannot be read is skipped below, as before. */ }
+        foreach (var (exe, name) in programCandidates) Add(exe, name);
         // A folder whose several programs each have a shortcut (Python's python.exe and pythonw.exe) is one product with several entry points, and which one is "the app" is not a guess to make.
         foreach (var folder in shortcuts.GroupBy(x => Path.GetDirectoryName(x.Executable) ?? "", StringComparer.OrdinalIgnoreCase))
         {

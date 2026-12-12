@@ -78,8 +78,13 @@ public sealed record PackageActionResult(ActionOutcome Outcome, string Message, 
 
 /// <summary>Manages exact installed identities. Shares the install/setup operation gate.</summary>
 /// <param name="store">Asked about newer Microsoft Store versions after WinGet has answered. Without it only the package managers' own answers are shown.</param>
+/// <param name="websites">Asked, apart from the check for updates (<see cref="FindWebsitesAsync"/>), for the website of a package whose Windows entry names none.</param>
+/// <param name="chocolatey">Chocolatey's updates asked of its community feed directly. Without it (or when it cannot answer) <c>choco outdated</c> is run.</param>
+/// <param name="disk">WinGet's installed packages and updates read from its own files. Without it (or when it cannot answer) <c>winget list</c> and <c>winget upgrade</c> are run.</param>
+/// <param name="indexSync">Keeps a copy of WinGet's package index fresh in the background, which the disk reader and the page's other catalog reads use when it is newer than WinGet's own.</param>
 public sealed class InstallationService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, SkippedUpdates? skipped = null, UninstallRecovery? recovery = null, StoreUpdateCheck? store = null, UpdateRecovery? updateRecovery = null,
-    LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null, WingetWebsiteLookup? websites = null)
+    LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null, WingetWebsiteLookup? websites = null,
+    ChocolateyUpdateCheck? chocolatey = null, WingetDiskInventory? disk = null, WingetIndexSync? indexSync = null)
 {
     private readonly SkippedUpdates skipped = skipped ?? new();
     private readonly UnknownVersionTracker applied = applied ?? new();
@@ -99,12 +104,14 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         Path.GetDirectoryName(executable) is { } bin && Path.GetFileName(bin).Equals("bin", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(bin) is { } root
         && Directory.Exists(Path.Combine(root, "lib")) ? root : null;
 
-    /// <param name="installedReady">Told what is installed as soon as it is known, before the (much slower) check for updates starts, so a page can show the list while the check runs.
-    /// For WinGet it is told twice: first what this PC itself reports (registry, Store, portable apps; no command line involved), then that merged with WinGet's own list.</param>
-    public async Task<ManagedInventory> ReadAsync(ManagerStatus manager, bool checkUpdates = true, CancellationToken token = default, IProgress<ManagedInventory>? installedReady = null)
+    /// <param name="updatesReady">Told what the PC can know about updates at once, before any live feed has been asked: WinGet's own files, Scoop's buckets and the answers of the feeds that are still fresh. A page can show them (and act on them) while the live check runs;
+    /// the return value is the final answer, with the live feeds' say. Not told when WinGet's command line has to be asked instead.</param>
+    /// <param name="forceNetwork">Asks the live feeds (the Store, Windows Update, the vendors, Chocolatey's) again even when an earlier answer is still fresh: the page's Refresh button.</param>
+    public async Task<ManagedInventory> ReadAsync(ManagerStatus manager, bool checkUpdates = true, CancellationToken token = default, IProgress<ManagedInventory>? installedReady = null,
+        IProgress<ManagedInventory>? updatesReady = null, bool forceNetwork = false)
     {
         var kind = manager.Definition.Kind;
-        if (kind == ManagerKind.Winget && local is not null) return await ReadWingetAsync(manager, checkUpdates, token, installedReady).ConfigureAwait(false);
+        if (kind == ManagerKind.Winget && local is not null) return await ReadWingetAsync(manager, checkUpdates, token, installedReady, updatesReady, forceNetwork).ConfigureAwait(false);
         if (manager.Health != ManagerHealth.Ready || manager.Executable is null)
             return new(kind, [], $"{manager.Definition.Name} is unavailable. Check Overview.");
         try
@@ -113,7 +120,11 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (error is not null) return new(kind, [], error);
             if (!checkUpdates || installed.Count == 0) return new(kind, installed);
             Report(installedReady, new(kind, installed));
-            return await WithUpdatesAsync(manager, installed, token).ConfigureAwait(false);
+            // Chocolatey's feed answers are kept for a quarter of an hour: when they are still fresh the updates are known at once, and the live check only confirms them.
+            if (updatesReady is not null && kind == ManagerKind.Chocolatey && chocolatey is not null && ChocolateyRoot(manager.Executable) is { } chocolateyRoot
+                && chocolatey.CachedOutdated(chocolateyRoot, installed) is { } cached)
+                Report(updatesReady, new(kind, Reconcile(manager, installed, cached)));
+            return await WithUpdatesAsync(manager, installed, token, forceNetwork).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { return new(kind, [], ex.Message); }
     }
@@ -125,19 +136,23 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
     }
 
     /// <summary>WinGet's list (when WinGet works) merged with what the PC itself reports, so the page is complete even when WinGet is missing, broken or slow.</summary>
-    private async Task<ManagedInventory> ReadWingetAsync(ManagerStatus manager, bool checkUpdates, CancellationToken token, IProgress<ManagedInventory>? installedReady)
+    private async Task<ManagedInventory> ReadWingetAsync(ManagerStatus manager, bool checkUpdates, CancellationToken token, IProgress<ManagedInventory>? installedReady, IProgress<ManagedInventory>? updatesReady, bool forceNetwork)
     {
         const ManagerKind kind = ManagerKind.Winget;
         var ready = manager.Health == ManagerHealth.Ready && manager.Executable is not null;
         try
         {
-            // WinGet's list starts first (it is the slow one), and the local layer is read while it runs.
-            var listing = ready ? packages.ReadInstalledAsync(manager, token, windowsApps: true) : null;
+            // With WinGet's files readable, what is installed and what has an update comes from them and WinGet's command line is not started at all. Without that reader, WinGet's list starts first (it is the slow one), and the local layer is read while it runs.
+            var useDisk = disk is not null && ready && checkUpdates;
+            var listing = ready && !useDisk ? packages.ReadInstalledAsync(manager, token, windowsApps: true) : null;
             var localApps = await Task.Run(() =>
             {
                 try { return local!.Read(); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { return new LocalApps([], [ex.Message]); }
             }, token).ConfigureAwait(false);
+            if (useDisk && localApps.Apps.Count > 0 && disk!.Read(localApps.Apps) is { } fast)
+                return await ReadWingetFastAsync(manager, localApps, fast, token, installedReady, updatesReady, forceNetwork).ConfigureAwait(false);
+            listing ??= ready && useDisk ? packages.ReadInstalledAsync(manager, token, windowsApps: true) : null;
             if (checkUpdates && localApps.Apps.Count > 0 && (listing is null || !listing.IsCompleted))
             {
                 // The catalog's version of an update is from an earlier look and unverified: it is shown only once WinGet and the vendors have confirmed it, never as a flash that later vanishes.
@@ -160,10 +175,64 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (wingetError is not null) return merged.Count == 0 && ready ? new(kind, [], wingetError) : new(kind, merged, UpdateError: wingetError);
             if (!checkUpdates || merged.Count == 0) return new(kind, merged);
             Report(installedReady, new(kind, merged));
-            return await WithUpdatesAsync(manager, merged, token).ConfigureAwait(false);
+            return await WithUpdatesAsync(manager, merged, token, forceNetwork).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { return new(kind, [], ex.Message); }
     }
+
+    /// <summary>
+    /// The two-stage read of WinGet's page, for a PC whose WinGet files can be read. Stage one (milliseconds) is what the PC and WinGet's files say: the list, the updates WinGet's index offers each package, and the
+    /// answers of the vendors', the Store's and Windows Update's feeds that are still fresh; it passes every guard a live answer does (self-managed environments, pre-releases, skipped updates, version order, unknown versions),
+    /// and an app whose vendor feed is the final word (Roblox, Discord) shows no update of the index's until that feed has said so. Stage two asks the live feeds, side by side, and is the return value.
+    /// </summary>
+    private async Task<ManagedInventory> ReadWingetFastAsync(ManagerStatus manager, LocalApps localApps, WingetDiskRead fast, CancellationToken token, IProgress<ManagedInventory>? installedReady,
+        IProgress<ManagedInventory>? updatesReady, bool forceNetwork)
+    {
+        const ManagerKind kind = ManagerKind.Winget;
+        var mergedApps = InstallationOutput.MergeWindowsApps(fast.Installed, fast.Remaining);
+        var merged = InstallationOutput.WithoutPlatformComponents(UseDiskReaders ? InstallationOutput.WithWingetPackageFolders(mergedApps) : mergedApps);
+        if (merged.Count == 0) return new(kind, merged);
+        // The list as the page first shows it: what is installed, with no update information yet.
+        Report(installedReady, new(kind, [.. merged.Select(x => x.AvailableVersion is null ? x : x with { AvailableVersion = null })]));
+        // Kept up to date in the background so the next look sees a release made since WinGet last refreshed its own copy; this look does not wait for it.
+        if (indexSync is not null) _ = indexSync.CheckAsync(forceNetwork, CancellationToken.None);
+        var reconciled = Reconcile(manager, merged, fast.Updates, fast.ArpRangeVerified);
+        if (updatesReady is not null)
+        {
+            var cachedVendor = vendor?.CachedNewer(merged, reportCurrent: true);
+            var firstLook = reconciled.Select(app => cachedVendor is not null && cachedVendor.ContainsKey(app.Key) ? app
+                // An index offer for an app whose vendor is the final word is not shown until that vendor has said so.
+                : vendor is not null && app.AvailableVersion is not null && vendor.HasAuthoritativeFeed(app) ? app with { AvailableVersion = null } : app).ToArray();
+            var cachedStore = store?.CachedNewer(merged);
+            Report(updatesReady, new(kind, Overlay(firstLook, cachedVendor, cachedStore)));
+        }
+        try
+        {
+            using var live = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var vendorAsk = vendor?.NewerAsync(merged, live.Token, reportCurrent: true, forceNetwork);
+            var storeAsk = store?.NewerAsync(merged, live.Token, forceNetwork);
+            var announced = vendorAsk is null ? null : await vendorAsk.ConfigureAwait(false);
+            var newer = storeAsk is null ? null : await storeAsk.ConfigureAwait(false);
+            return new(kind, Overlay(reconciled, announced, newer));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { return new(kind, reconciled, UpdateError: ex.Message); }
+    }
+
+    /// <summary>A vendor's own feed puts its version in place of WinGet's older one, and the Store's catalog adds the updates WinGet does not list, onto apps that are already reconciled.</summary>
+    private ManagedPackage[] Overlay(ManagedPackage[] reconciled, IReadOnlyDictionary<string, VendorUpdateInfo>? announced, IReadOnlyDictionary<string, StoreUpdateInfo>? newer)
+    {
+        // A vendor's feed can be ahead of WinGet (Roblox), and a release page covers apps no package manager knows (GitHub). Applied before the Store's answer, which skips what is already settled.
+        if (announced is { Count: > 0 }) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).ToArray();
+        // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
+        if (newer is { Count: > 0 }) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
+            ? app with { StoreVersion = info.Version, StoreProductId = skipped.IsSkipped(app, info.Version) ? null : info.ProductId } : app).ToArray();
+        return reconciled;
+    }
+
+    /// <summary>The website of a WinGet package whose Windows entry names none, found in its manifest: asked apart from the check for updates, which never waits for it. Package key → address.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> FindWebsitesAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default, bool forceNetwork = false) =>
+        websites is null ? new Dictionary<string, string>() : await websites.FindAsync(installed, token, forceNetwork).ConfigureAwait(false);
 
     private async Task<(IReadOnlyList<ManagedPackage> Installed, string? Error)> ReadInstalledOnlyAsync(ManagerStatus manager, CancellationToken token)
     {
@@ -187,7 +256,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
     }
 
     /// <summary>The check for updates, and the answer put onto <paramref name="installed"/>. A failure here never empties the list.</summary>
-    private async Task<ManagedInventory> WithUpdatesAsync(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, CancellationToken token)
+    private async Task<ManagedInventory> WithUpdatesAsync(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, CancellationToken token, bool forceNetwork = false)
     {
         var kind = manager.Definition.Kind;
         try
@@ -195,14 +264,15 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             // If WinGet's upgrade list fails, the vendor and Store lookups running beside it are stopped with it.
             using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             // Vendors' own feeds and the Store's catalog are asked while WinGet works out its list, so they add no waiting of their own.
-            var vendorAsk = kind == ManagerKind.Winget && vendor is not null ? vendor.NewerAsync(installed, updateCts.Token, reportCurrent: true) : null;
+            var vendorAsk = kind == ManagerKind.Winget && vendor is not null ? vendor.NewerAsync(installed, updateCts.Token, reportCurrent: true, forceNetwork) : null;
             // WinGet lists no update for a Store app that updates itself, and its catalog lags a vendor's release. The Store's own catalog does not.
-            var storeAsk = kind == ManagerKind.Winget && store is not null ? store.NewerAsync(installed, updateCts.Token) : null;
-            // A WinGet package whose Windows entry names no website has one in its manifest: asked in the same breath, for the page's website link, and never needed for an update.
-            var websiteAsk = kind == ManagerKind.Winget && websites is not null ? websites.FindAsync(installed, updateCts.Token) : null;
+            var storeAsk = kind == ManagerKind.Winget && store is not null ? store.NewerAsync(installed, updateCts.Token, forceNetwork) : null;
             IReadOnlyList<ManagedPackage> updates;
             if (kind == ManagerKind.Scoop && UseDiskReaders && ScoopRoot(manager.Executable) is { } scoopRoot)
                 updates = ScoopDisk.WithUpdates(scoopRoot, ScoopGlobal, installed).Where(x => x.AvailableVersion is not null).ToArray();
+            // Chocolatey's community feed asked directly (one small request per package, side by side) in place of `choco outdated`, which starts the .NET Framework command line.
+            else if (kind == ManagerKind.Chocolatey && chocolatey is not null && ChocolateyRoot(manager.Executable) is { } chocolateyRoot && await chocolatey.OutdatedAsync(chocolateyRoot, installed, forceNetwork, token).ConfigureAwait(false) is { } direct)
+                updates = direct;
             else
             {
                 var command = kind switch
@@ -229,25 +299,10 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 }
             }
             var reconciled = Reconcile(manager, installed, updates);
-            // A vendor's feed can be ahead of WinGet (Roblox), and a release page covers apps no package manager knows (GitHub). Applied before the Store's answer, which skips what is already settled.
-            if (vendorAsk is not null)
-            {
-                var announced = await vendorAsk.ConfigureAwait(false);
-                if (announced.Count > 0) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).ToArray();
-            }
-            if (storeAsk is not null)
-            {
-                var newer = await storeAsk.ConfigureAwait(false);
-                // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
-                if (newer.Count > 0) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
-                    ? app with { StoreVersion = info.Version, StoreProductId = skipped.IsSkipped(app, info.Version) ? null : info.ProductId } : app).ToArray();
-            }
-            if (websiteAsk is not null)
-            {
-                var sites = await websiteAsk.ConfigureAwait(false);
-                if (sites.Count > 0) reconciled = reconciled.Select(app => app.UpdateUrl is null && sites.TryGetValue(app.Key, out var site) ? app with { UpdateUrl = site } : app).ToArray();
-            }
-            return new(kind, reconciled);
+            var announced = vendorAsk is null ? null : await vendorAsk.ConfigureAwait(false);
+            var newer = storeAsk is null ? null : await storeAsk.ConfigureAwait(false);
+            // The website of a package whose Windows entry names none is not asked here: the page asks for it afterwards (FindWebsitesAsync), so no update waits for it.
+            return new(kind, Overlay(reconciled, announced, newer));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { return new(kind, installed, UpdateError: ex.Message); }
@@ -269,7 +324,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         return app with { AvailableVersion = info.Version, Note = "", NoteKind = PackageNoteKind.None };
     }
 
-    private ManagedPackage[] Reconcile(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, IReadOnlyList<ManagedPackage> updates)
+    private ManagedPackage[] Reconcile(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, IReadOnlyList<ManagedPackage> updates, IReadOnlySet<string>? arpRangeVerified = null)
     {
         var kind = manager.Definition.Kind;
         var updatesById = updates.ToLookup(x => x.Id, StringComparer.OrdinalIgnoreCase);
@@ -290,8 +345,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (update.AvailableVersion is { Length: > 0 } offered)
             {
                 // WinGet could not read the installed version, but Windows' own records could: when they say it is already this version, there is nothing to update.
-                if (PackageVersionComparer.Compare(app.Version, offered) is >= 0) return app;
-                // An app whose version stays unknown was already updated to this version: offering it again would be a loop.
+                // Skip this check when the catalog's ARP version range (e.g. Python Launcher 3.15.2150.0 vs 3.15.3150.0 for release 3.15.3) already proved the installed ARP number is older.
+                if ((arpRangeVerified is null || !arpRangeVerified.Contains(app.Id)) && PackageVersionComparer.Compare(app.Version, offered) is >= 0) return app;
                 if ((app.VersionUnknown || update.VersionUnknown) && applied.WasApplied(app, offered)) return app;
             }
             return app with

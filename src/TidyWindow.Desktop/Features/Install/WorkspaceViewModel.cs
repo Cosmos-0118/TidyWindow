@@ -207,7 +207,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     {
         this.service = service; this.log = log; this.queue = queue; queue.StateChanged += QueueChanged;
         runner ??= new ProcessRunner(); var locator = new ExecutableLocator();
-        health = new(service, runner, locator);
+        health = new(service, runner, locator, fast: ManagerFastHealth.ForThisPc(PackageCaches.File("winget-version.json")));
         recovery = new(service, runner, locator);
         scoopBuckets = new(service, runner);
         ShowStarter();

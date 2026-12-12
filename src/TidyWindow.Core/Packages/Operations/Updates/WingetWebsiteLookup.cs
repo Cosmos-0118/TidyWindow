@@ -21,6 +21,16 @@ public sealed partial class WingetWebsiteLookup : IDisposable
     private readonly Func<WingetCatalogIndex>? catalog;
     private readonly Lock gate = new();
     private readonly Dictionary<string, (DateTimeOffset At, string? Url)> cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTimeOffset At, string? Url)> stored = new(StringComparer.OrdinalIgnoreCase);
+    private bool loaded, dirty;
+
+    internal sealed record WebsiteEntry(DateTimeOffset At, string? Url);
+    internal sealed record WebsiteCacheFile(Dictionary<string, WebsiteEntry>? Entries);
+
+    /// <summary>Where answers are kept between runs. Null keeps nothing on disk, as in tests. A website rarely changes, so a found address is kept for <see cref="FoundFor"/>, "none" for <see cref="NoneFor"/>.</summary>
+    public string? CachePath { get; init; }
+    public TimeSpan FoundFor { get; init; } = TimeSpan.FromDays(30);
+    public TimeSpan NoneFor { get; init; } = TimeSpan.FromHours(24);
 
     /// <summary>How long an answer (including "no website") is reused.</summary>
     public TimeSpan CacheFor { get; init; } = TimeSpan.FromMinutes(30);
@@ -34,7 +44,7 @@ public sealed partial class WingetWebsiteLookup : IDisposable
     public WingetWebsiteLookup(Func<WingetCatalogIndex>? catalog = null, HttpMessageHandler? handler = null)
     {
         this.catalog = catalog;
-        client = new(handler ?? new SocketsHttpHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        client = new(handler ?? new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 
@@ -60,9 +70,10 @@ public sealed partial class WingetWebsiteLookup : IDisposable
     }
 
     /// <summary>Package key → website, for the installed WinGet packages that have none and whose manifest names one.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> FindAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default)
+    public async Task<IReadOnlyDictionary<string, string>> FindAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default, bool forceNetwork = false)
     {
         var result = new Dictionary<string, string>();
+        Load();
         try
         {
             var byId = installed.Where(Wants).GroupBy(x => x.UpdateId, StringComparer.OrdinalIgnoreCase).Take(MaxPackages).ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
@@ -71,7 +82,9 @@ public sealed partial class WingetWebsiteLookup : IDisposable
             var uncached = new List<string>();
             lock (gate)
                 foreach (var id in byId.Keys)
-                    if (cache.TryGetValue(id, out var hit) && DateTimeOffset.UtcNow - hit.At < CacheFor) urls[id] = hit.Url;
+                    if (!forceNetwork && cache.TryGetValue(id, out var hit) && DateTimeOffset.UtcNow - hit.At < CacheFor) urls[id] = hit.Url;
+                    // An answer kept on disk lasts longer than one kept in memory: a manifest's website almost never changes.
+                    else if (!forceNetwork && CacheFor > TimeSpan.Zero && stored.TryGetValue(id, out var old) && DateTimeOffset.UtcNow - old.At < (old.Url is null ? NoneFor : FoundFor)) urls[id] = old.Url;
                     else uncached.Add(id);
             if (uncached.Count > 0)
             {
@@ -90,7 +103,7 @@ public sealed partial class WingetWebsiteLookup : IDisposable
                     {
                         var (answered, url) = await FetchAsync(canonical, version, budget.Token).ConfigureAwait(false);
                         if (!answered) return;
-                        lock (gate) { cache[asked] = (DateTimeOffset.UtcNow, url); urls[asked] = url; }
+                        lock (gate) { cache[asked] = stored[asked] = (DateTimeOffset.UtcNow, url); urls[asked] = url; dirty = true; }
                     }));
                 }
                 try { await Task.WhenAll(work).ConfigureAwait(false); }
@@ -104,7 +117,34 @@ public sealed partial class WingetWebsiteLookup : IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
         { /* A lookup that fails says nothing. */ }
+        Persist();
         return result;
+    }
+
+    private void Load()
+    {
+        lock (gate)
+        {
+            if (loaded) return;
+            loaded = true;
+            if (CachePath is null || DiskCache.Load<WebsiteCacheFile>(CachePath) is not { } file) return;
+            foreach (var (id, entry) in file.Entries ?? [])
+                // Only an absolute web address is ever kept or returned.
+                if (entry.Url is null || WebAddress.Http(entry.Url) is not null) stored.TryAdd(id, (entry.At, entry.Url));
+        }
+    }
+
+    private void Persist()
+    {
+        WebsiteCacheFile file;
+        lock (gate)
+        {
+            if (CachePath is null || !dirty) return;
+            dirty = false;
+            var now = DateTimeOffset.UtcNow;
+            file = new(stored.Where(x => now - x.Value.At < (x.Value.Url is null ? NoneFor : FoundFor)).ToDictionary(x => x.Key, x => new WebsiteEntry(x.Value.At, x.Value.Url), StringComparer.OrdinalIgnoreCase));
+        }
+        DiskCache.Save(CachePath, file);
     }
 
     /// <summary>The catalog's spelling and newest version of each id. WinGet's index is opened once, read, and closed, so the file is never held.</summary>

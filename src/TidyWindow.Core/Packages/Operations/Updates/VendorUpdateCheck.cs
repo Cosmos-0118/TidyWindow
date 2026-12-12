@@ -31,13 +31,22 @@ public sealed partial class VendorUpdateCheck : IDisposable
     private const string FirefoxFeed = "https://product-details.mozilla.org/1.0/firefox_versions.json";
     private const string ThunderbirdFeed = "https://product-details.mozilla.org/1.0/thunderbird_versions.json";
     private const string EdgeFeed = "https://edgeupdates.microsoft.com/api/products";
-    private const int Concurrency = 6;
+    private const int Concurrency = 16;
+    /// <summary>A feed's body larger than this is not kept on disk (it is asked again next time).</summary>
+    private const int MaxStoredBody = 256 * 1024;
     /// <summary>The most GitHub repositories asked about in one check: a PC with hundreds of unmanaged apps must not make hundreds of requests.</summary>
     private const int MaxRepositories = 60;
 
     private readonly HttpClient client;
     private readonly Lock gate = new();
     private readonly Dictionary<string, (DateTimeOffset At, string? Value)> cache = new(StringComparer.OrdinalIgnoreCase);
+    private bool loaded, dirty;
+
+    internal sealed record VendorCacheEntry(DateTimeOffset At, string? Value);
+    internal sealed record VendorCacheFile(Dictionary<string, VendorCacheEntry>? Entries);
+
+    /// <summary>Where answers are kept between runs (each for <see cref="CacheFor"/>). Null keeps nothing on disk, as in tests. A failed request, a rate limit or an unreadable answer is never stored.</summary>
+    public string? CachePath { get; init; }
 
     /// <summary>How long an answer (including "no release") is reused.</summary>
     public TimeSpan CacheFor { get; init; } = TimeSpan.FromMinutes(30);
@@ -55,7 +64,8 @@ public sealed partial class VendorUpdateCheck : IDisposable
     /// <param name="handler">Tests replace the network. Redirects are never followed by the default handler: the redirect itself is the answer.</param>
     public VendorUpdateCheck(HttpMessageHandler? handler = null)
     {
-        client = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(8) };
+        // The redirect itself is the answer for GitHub's latest release, so it is never followed. Many small requests go to a few hosts: compression and several HTTP/2 connections make them cheaper.
+        client = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 
@@ -319,9 +329,31 @@ public sealed partial class VendorUpdateCheck : IDisposable
     /// <summary>Package key → what the vendor says is newest, for the installed apps whose vendor knows of a version ahead of what is installed.</summary>
     /// <param name="reportCurrent">Also answer for an app whose own feed says it is current, so a package manager's bogus offer can be cleared. The service asks while WinGet is still working, when
     /// <see cref="ManagedPackage.AvailableVersion"/> is not on the apps yet, so it cannot be left to that check here. Without it only a newer version, or an app that already has an offer, is answered.</param>
-    public async Task<IReadOnlyDictionary<string, VendorUpdateInfo>> NewerAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default, bool reportCurrent = false)
+    /// <param name="forceNetwork">Asks every feed again even when a stored answer is still fresh (the page's Refresh button).</param>
+    public Task<IReadOnlyDictionary<string, VendorUpdateInfo>> NewerAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default, bool reportCurrent = false, bool forceNetwork = false) =>
+        RunAsync(installed, token, reportCurrent, forceNetwork, cacheOnly: false);
+
+    /// <summary>The same answer from what is already stored and fresh, with no request at all: a feed that is not stored says nothing. For a first look that must not wait for the network.</summary>
+    public IReadOnlyDictionary<string, VendorUpdateInfo> CachedNewer(IReadOnlyList<ManagedPackage> installed, bool reportCurrent = false)
+    {
+        var task = RunAsync(installed, CancellationToken.None, reportCurrent, forceNetwork: false, cacheOnly: true);
+        // Nothing awaits the network in cache-only mode, so this has already finished.
+        return task.IsCompletedSuccessfully ? task.Result : new Dictionary<string, VendorUpdateInfo>();
+    }
+
+    /// <summary>True when the vendor's own feed is the final word on this app's newest client (Roblox, and Discord when its install id is known): a package manager's offer for it is never shown on its own.</summary>
+    public bool HasAuthoritativeFeed(ManagedPackage app)
+    {
+        if (app.Manager != ManagerKind.Winget || ManagedPackage.UsableVersion(app.Version) is null) return false;
+        if (RobloxFeedFor(app) is not null) return true;
+        return DiscordApp.Match(app) is { } discord && DiscordFeedFor(app, discord).Authoritative;
+    }
+
+    private async Task<IReadOnlyDictionary<string, VendorUpdateInfo>> RunAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token, bool reportCurrent, bool forceNetwork, bool cacheOnly)
     {
         var result = new Dictionary<string, VendorUpdateInfo>();
+        var mode = new Mode(forceNetwork, cacheOnly);
+        Load();
         try
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -339,7 +371,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
                     var current = app;
                     work.Add(Guarded(limit, async () =>
                     {
-                        var text = await CachedAsync("roblox:" + feed, () => FetchRobloxAsync(feed, budget.Token), budget.Token).ConfigureAwait(false);
+                        var text = await CachedAsync("roblox:" + feed, () => FetchRobloxAsync(feed, budget.Token), budget.Token, mode).ConfigureAwait(false);
                         // Roblox's feed is authoritative for its client: newer than installed is an update, and an offer WinGet already made is replaced or, when current, cleared.
                         if (text is not null && (reportCurrent || current.AvailableVersion is { Length: > 0 } || PackageVersionComparer.IsNewer(current.Version, text)))
                             lock (found) found.Add((current, new(text, null, Direct: true, Authoritative: true)));
@@ -353,7 +385,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
                     work.Add(Guarded(limit, async () =>
                     {
                         var (url, authoritative) = DiscordFeedFor(current, discord);
-                        var body = await CachedAsync("feed:" + url, () => FetchTextAsync(url, budget.Token), budget.Token).ConfigureAwait(false);
+                        var body = await CachedAsync("feed:" + url, () => FetchTextAsync(url, budget.Token), budget.Token, mode).ConfigureAwait(false);
                         if (body is null || DiscordVersion(body) is not { } version) return;
                         // Without the install_id the manifest shows the newest build, even to a PC the rollout has not reached, so it can only offer; with it, a current answer also clears WinGet's early offer.
                         if (authoritative ? reportCurrent || current.AvailableVersion is { Length: > 0 } || PackageVersionComparer.IsNewer(current.Version, version) : PackageVersionComparer.IsNewer(current.Version, version))
@@ -367,7 +399,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
                     fed.Add(app.Key);
                     work.Add(Guarded(limit, async () =>
                     {
-                        if (await LatestVersionAsync(publicFeed, budget.Token).ConfigureAwait(false) is { } version && PackageVersionComparer.IsNewer((publicFeed.Installed ?? (v => v))(current.Version), version))
+                        if (await LatestVersionAsync(publicFeed, budget.Token, mode).ConfigureAwait(false) is { } version && PackageVersionComparer.IsNewer((publicFeed.Installed ?? (v => v))(current.Version), version))
                             lock (found) found.Add((current, new(version, publicFeed.ReleaseUrl, publicFeed.Direct)));
                     }));
                 }
@@ -383,7 +415,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
                 var apps = group.ToArray();
                 work.Add(Guarded(limit, async () =>
                 {
-                    var tag = await CachedAsync("github:" + group.Key, () => FetchLatestTagAsync(owner, repo, budget.Token), budget.Token).ConfigureAwait(false);
+                    var tag = await CachedAsync("github:" + group.Key, () => FetchLatestTagAsync(owner, repo, budget.Token), budget.Token, mode).ConfigureAwait(false);
                     if (tag is null || VersionOfTag(tag) is not { } version) return;
                     var url = $"https://github.com/{owner}/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
                     foreach (var app in apps)
@@ -396,18 +428,47 @@ public sealed partial class VendorUpdateCheck : IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         // Offline, behind a firewall, too slow or an unreadable answer: no answer, not a problem.
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or FormatException or IOException) { }
+        finally { if (!cacheOnly) Persist(); }
         return result;
     }
 
+    private readonly record struct Mode(bool Force, bool CacheOnly);
+
+    private void Load()
+    {
+        lock (gate)
+        {
+            if (loaded) return;
+            loaded = true;
+            if (CachePath is null || DiskCache.Load<VendorCacheFile>(CachePath) is not { } file) return;
+            foreach (var (key, entry) in file.Entries ?? [])
+                cache.TryAdd(key, (entry.At, entry.Value));
+        }
+    }
+
+    private void Persist()
+    {
+        VendorCacheFile file;
+        lock (gate)
+        {
+            if (CachePath is null || !dirty) return;
+            dirty = false;
+            var now = DateTimeOffset.UtcNow;
+            file = new(cache.Where(x => now - x.Value.At < CacheFor && (x.Value.Value?.Length ?? 0) <= MaxStoredBody)
+                .ToDictionary(x => x.Key, x => new VendorCacheEntry(x.Value.At, x.Value.Value), StringComparer.OrdinalIgnoreCase));
+        }
+        DiskCache.Save(CachePath, file);
+    }
+
     /// <summary>The newest version a public feed lists, or null. A GitHub release feed shares its answer (the release tag) with the lookup of unmanaged apps by repository, so one request serves both.</summary>
-    private async Task<string?> LatestVersionAsync(Feed feed, CancellationToken token)
+    private async Task<string?> LatestVersionAsync(Feed feed, CancellationToken token, Mode mode)
     {
         if (feed.Repository is { } repository)
         {
-            var tag = await CachedAsync("github:" + repository.Owner.ToLowerInvariant() + "/" + repository.Repo.ToLowerInvariant(), () => FetchLatestTagAsync(repository.Owner, repository.Repo, token), token).ConfigureAwait(false);
+            var tag = await CachedAsync("github:" + repository.Owner.ToLowerInvariant() + "/" + repository.Repo.ToLowerInvariant(), () => FetchLatestTagAsync(repository.Owner, repository.Repo, token), token, mode).ConfigureAwait(false);
             return VersionOfTag(tag);
         }
-        var body = await CachedAsync("feed:" + feed.Url, () => FetchTextAsync(feed.Url, token), token).ConfigureAwait(false);
+        var body = await CachedAsync("feed:" + feed.Url, () => FetchTextAsync(feed.Url, token), token, mode).ConfigureAwait(false);
         return body is null ? null : feed.Version(body);
     }
 
@@ -450,12 +511,14 @@ public sealed partial class VendorUpdateCheck : IDisposable
     }
 
     /// <summary>A fresh answer, or the last one within <see cref="CacheFor"/>. A failed request (exception) is not remembered, so the next check tries again; "no release" is.</summary>
-    private async Task<string?> CachedAsync(string key, Func<Task<string?>> fetch, CancellationToken token)
+    private async Task<string?> CachedAsync(string key, Func<Task<string?>> fetch, CancellationToken token, Mode mode)
     {
-        lock (gate) if (cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.At < CacheFor) return hit.Value;
+        lock (gate) if (!mode.Force && cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.At < CacheFor) return hit.Value;
+        // A first look never waits for the network: what is not stored says nothing yet.
+        if (mode.CacheOnly) return null;
         token.ThrowIfCancellationRequested();
         var value = await fetch().ConfigureAwait(false);
-        lock (gate) cache[key] = (DateTimeOffset.UtcNow, value);
+        lock (gate) { cache[key] = (DateTimeOffset.UtcNow, value); dirty = true; }
         return value;
     }
 

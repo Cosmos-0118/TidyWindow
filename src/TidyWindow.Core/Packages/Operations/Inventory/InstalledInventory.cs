@@ -105,11 +105,15 @@ internal static partial class WindowsInstalledApps
     /// <param name="listedByWindows">Only what Windows shows in Settings: no hidden system components and no updates of other products.</param>
     /// <param name="upgradeCodes">Also read each Windows Installer program's upgrade code (a second registry pass), which ties it to WinGet's catalog when its product code changed.</param>
     [SupportedOSPlatform("windows")]
-    public static (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) Read(bool listedByWindows = false, bool upgradeCodes = false)
+    /// <param name="metadata">What earlier runs learned about program files and Windows Installer products, so a file's version details are read from disk once and not on every launch. Null reads everything afresh.</param>
+    public static (IReadOnlyList<InstalledApp> Apps, IReadOnlyList<string> Errors) Read(bool listedByWindows = false, bool upgradeCodes = false, LocalMetadataCache? metadata = null)
     {
         var apps = new List<InstalledApp>();
+        // Programs that register no version are looked up in their own files after the list is read, all at once.
+        var versionLookups = new List<(int Index, string? Icon, string? Location, string Name)>();
         var errors = new List<string>();
-        var upgrades = upgradeCodes ? ReadUpgradeCodes() : null;
+        // The Windows Installer's upgrade codes are a separate part of the registry: they are read while the program list is.
+        var upgradesRead = upgradeCodes ? Task.Run(ReadUpgradeCodes) : null;
         // The current user's uninstall list is one list: Windows does not split it into a 64-bit and a 32-bit copy, so the 32-bit view of it shows the same entries again.
         var userSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var hidden = new Dictionary<string, (string? InstallLocation, string? UpdateUrl)>(StringComparer.OrdinalIgnoreCase);
@@ -148,18 +152,16 @@ internal static partial class WindowsInstalledApps
                         var location = LocationOf(Text("InstallLocation"), icon, quietUninstall: Text("QuietUninstallString"), uninstall: Text("UninstallString"));
                         var version = Text("DisplayVersion") ?? "";
                         // A program that registers no version still has one in its own file: better than "Unknown", and it is what an update check needs.
-                        if (version.Length == 0) version = VersionFromFiles(icon, location, name) ?? "";
+                        if (version.Length == 0) versionLookups.Add((apps.Count, icon, location, name));
                         var update = new[] { Text("URLUpdateInfo"), Text("URLInfoAbout"), Text("HelpLink") }.Select(WebAddress.Http).FirstOrDefault(x => x is not null);
                         // A WiX bundle (Burn) keeps its setup in the Package Cache and installs its parts as hidden MSI entries: the parts are asked for what the bundle's entry lacks.
                         var bundleKey = Text("BundleProviderKey") ?? (Text("BundleCachePath") is not null && Guid().IsMatch(key) ? key : null);
                         if (bundleKey is not null) bundles.Add((apps.Count, bundleKey));
-                        string? upgrade = null;
-                        if (productCode is not null && upgrades is not null) upgrades.TryGetValue(productCode.ToUpperInvariant(), out upgrade);
                         long size = 0;
                         if (app.GetValue("EstimatedSize") is int kb and > 0) size = kb;
                         apps.Add(new(null, null, name, version, Publisher: Text("Publisher"), InstallLocation: location, UninstallString: Text("UninstallString"),
                             QuietUninstallString: Text("QuietUninstallString"), DisplayIcon: icon, UpdateUrl: update, WindowsInstaller: windowsInstaller,
-                            ProductCode: productCode, UpgradeCode: upgrade, EstimatedSizeKb: size, ArpId: $@"ARP\{scope}\{arch}\{key}"));
+                            ProductCode: productCode, EstimatedSizeKb: size, ArpId: $@"ARP\{scope}\{arch}\{key}"));
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
                     { errors.Add("Some Windows app entries could not be read."); }
@@ -169,8 +171,17 @@ internal static partial class WindowsInstalledApps
             { errors.Add("Windows installed-app information could not be fully read."); }
         }
         // A program that registered no folder may still be a Windows Installer package: its own records know where its files went. Only those are asked.
+        if (upgradesRead is not null)
+        {
+            var upgrades = upgradesRead.Result;
+            for (var i = 0; i < apps.Count; i++)
+                if (apps[i].ProductCode is { } code && upgrades.TryGetValue(code.ToUpperInvariant(), out var upgrade)) apps[i] = apps[i] with { UpgradeCode = upgrade };
+        }
+        ResolveVersions(apps, versionLookups, metadata);
         var children = InheritFromBundleChildren(apps, bundles, hidden, ReadBundleChildren);
-        ResolveMsiLocations(apps, children, MsiInstallLocator.Find);
+        if (metadata is null) ResolveMsiLocations(apps, children, MsiInstallLocator.Find);
+        else ResolveMsiLocations(apps, children, (code, name, version) => metadata.MsiLocation(code, version, () => MsiInstallLocator.Find(code, name)));
+        metadata?.Save();
         return (apps, errors.Distinct().ToArray());
     }
 
@@ -204,9 +215,25 @@ internal static partial class WindowsInstalledApps
         return result;
     }
 
+    /// <summary>The programs that registered no version are given the one in their own files, looked up side by side.</summary>
+    private static void ResolveVersions(List<InstalledApp> apps, IReadOnlyList<(int Index, string? Icon, string? Location, string Name)> lookups, LocalMetadataCache? metadata)
+    {
+        if (lookups.Count == 0) return;
+        var found = new string?[lookups.Count];
+        Func<string, string?>? versionOf = metadata is null ? null : metadata.VersionOf;
+        try { Parallel.For(0, lookups.Count, i => found[i] = VersionFromFiles(lookups[i].Icon, lookups[i].Location, lookups[i].Name, versionOf)); }
+        catch (AggregateException) { /* A lookup that fails leaves that program without a version, as before. */ }
+        for (var i = 0; i < lookups.Count; i++)
+            if (found[i] is { Length: > 0 } version) apps[lookups[i].Index] = apps[lookups[i].Index] with { Version = version };
+    }
+
     /// <summary>The Windows Installer packages (and a bundle's parts) of entries that still have no folder are asked where their files went.</summary>
     /// <param name="locate">Product code and display name to a folder. Replaceable in tests.</param>
-    internal static void ResolveMsiLocations(List<InstalledApp> apps, IReadOnlyDictionary<int, List<string>> children, Func<string, string, string?> locate)
+    internal static void ResolveMsiLocations(List<InstalledApp> apps, IReadOnlyDictionary<int, List<string>> children, Func<string, string, string?> locate) =>
+        ResolveMsiLocations(apps, children, (code, name, _) => locate(code, name));
+
+    /// <param name="locate">Product code, display name and display version to a folder.</param>
+    internal static void ResolveMsiLocations(List<InstalledApp> apps, IReadOnlyDictionary<int, List<string>> children, Func<string, string, string, string?> locate)
     {
         for (var i = 0; i < apps.Count; i++)
         {
@@ -217,7 +244,7 @@ internal static partial class WindowsInstalledApps
             if (children.TryGetValue(i, out var parts)) codes.AddRange(parts);
             foreach (var code in codes)
             {
-                if (locate(code, app.Name) is not { } folder) continue;
+                if (locate(code, app.Name, app.Version) is not { } folder) continue;
                 apps[i] = app with { InstallLocation = folder };
                 break;
             }
