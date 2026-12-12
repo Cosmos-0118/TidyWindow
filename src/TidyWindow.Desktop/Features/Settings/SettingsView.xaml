@@ -21,100 +21,10 @@
    <RowDefinition Height="*" />
   </Grid.RowDefinitions>
 
-  <local:PageHeader Title="Settings" InfoSummary="Updates, release notes, logs and project links." />
+  <local:PageHeader Title="Settings" InfoSummary="WinGet downloads, release notes and project links." />
 
   <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
    <StackPanel Spacing="16" Margin="0,0,0,12">
-    <!-- Updates: one status row (state tile, headline, version strip, detail) with the actions on the right; the download strip appears only while a download runs. -->
-    <Border Style="{StaticResource Card}" Padding="0">
-     <StackPanel>
-      <Grid Padding="20" ColumnSpacing="16">
-       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-       </Grid.ColumnDefinitions>
-
-       <Grid Width="44" Height="44" VerticalAlignment="Center">
-        <Border CornerRadius="10" Background="{ThemeResource ElevatedBrush}" />
-        <Border CornerRadius="10" Background="{ThemeResource GoodSoftBrush}" Visibility="{Binding StatusGoodVisibility}" />
-        <Border CornerRadius="10" Background="{ThemeResource AccentSoftBrush}" Visibility="{Binding StatusWarnVisibility}" />
-        <Border CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" />
-        <FontIcon Glyph="&#xE895;" FontSize="18" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding StatusMutedVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding StatusGoodVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <FontIcon Glyph="&#xE896;" FontSize="18" Foreground="{ThemeResource AccentBrush}" Visibility="{Binding StatusWarnVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-       </Grid>
-
-       <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Headline}" Style="{StaticResource SectionTitle}" TextWrapping="Wrap" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <TextBlock Text="{Binding CurrentVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Current version" />
-         <FontIcon Glyph="&#xE72A;" FontSize="10" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding UpdateVisibility}" VerticalAlignment="Center" />
-         <TextBlock Text="{Binding LatestVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" Visibility="{Binding UpdateVisibility}" VerticalAlignment="Center" AutomationProperties.Name="Latest version" />
-         <TextBlock Text="·" Foreground="{ThemeResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
-         <TextBlock Text="{Binding InstallKind}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
-        </StackPanel>
-        <TextBlock Text="{Binding StatusDetail}" Visibility="{Binding NormalDetailVisibility}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding StatusDetail}" Visibility="{Binding ErrorVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
-       </StackPanel>
-
-       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding ActionButtonsVisibility}">
-         <HyperlinkButton Click="ReleasePageClick" Visibility="{Binding ReleasePageVisibility}" Content="View release" Padding="8,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Open the release page" />
-         <Button Click="InstallClick" Visibility="{Binding InstallerSecondaryVisibility}" Padding="14,7" FontSize="12" Content="Use installer" AutomationProperties.Name="Install the update with Setup" ToolTipService.ToolTip="Runs Setup and adds a Start menu entry. Settings stay on this PC." />
-         <Button Click="InstallClick" Visibility="{Binding InstallerPrimaryVisibility}" Style="{StaticResource PrimaryButton}" AutomationProperties.Name="Update to the latest release" ToolTipService.ToolTip="Setup replaces this copy and keeps your settings.">
-          <TextBlock Text="{Binding DownloadText}" />
-         </Button>
-         <Button Click="PortableClick" Visibility="{Binding ZipVisibility}" Style="{StaticResource PrimaryButton}" AutomationProperties.Name="Download the portable ZIP" ToolTipService.ToolTip="Portable copy, no install needed. Use the installer instead for a Start menu entry.">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-           <FontIcon Glyph="&#xE896;" FontSize="12" />
-           <TextBlock Text="Download ZIP" />
-          </StackPanel>
-         </Button>
-        </StackPanel>
-        <Button Click="CheckClick" Visibility="{Binding RecheckVisibility}" Padding="9,8" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="Check for updates again" ToolTipService.ToolTip="Check again">
-         <FontIcon Glyph="&#xE72C;" FontSize="13" Foreground="{ThemeResource MutedBrush}" />
-        </Button>
-        <Button Click="CheckClick" Visibility="{Binding CheckVisibility}" Padding="14,7" FontSize="12" Content="Check for updates" VerticalAlignment="Center" AutomationProperties.Name="Check for updates" />
-        <ProgressRing IsActive="True" Width="18" Height="18" Visibility="{Binding CheckingVisibility}" VerticalAlignment="Center" AutomationProperties.Name="Checking for updates" />
-        <Button Click="CancelClick" Visibility="{Binding CancelVisibility}" Padding="14,7" FontSize="12" Content="Cancel" VerticalAlignment="Center" AutomationProperties.Name="Cancel the download" />
-       </StackPanel>
-      </Grid>
-
-      <StackPanel Spacing="8" Padding="20,14,20,18" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Visibility="{Binding ProgressVisibility}">
-       <!-- The fill is sized from code-behind (DownloadFraction × track width); a soft highlight sweeps across it while data arrives. -->
-       <Grid x:Name="DownloadTrack" Height="6" CornerRadius="3" Background="{ThemeResource BadgeBrush}" SizeChanged="DownloadTrackSizeChanged" AutomationProperties.Name="Download progress">
-        <Border x:Name="DownloadFill" Width="0" CornerRadius="3" HorizontalAlignment="Left">
-         <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-           <GradientStop Color="{ThemeResource LoadingAccentStart}" Offset="0" />
-           <GradientStop Color="{ThemeResource LoadingAccentEnd}" Offset="1" />
-          </LinearGradientBrush>
-         </Border.Background>
-         <Border CornerRadius="3">
-          <Border.Background>
-           <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-            <LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="ShimmerShift" X="-0.6" /></LinearGradientBrush.RelativeTransform>
-            <GradientStop Color="#00FFFFFF" Offset="0.35" />
-            <GradientStop Color="#66FFFFFF" Offset="0.5" />
-            <GradientStop Color="#00FFFFFF" Offset="0.65" />
-           </LinearGradientBrush>
-          </Border.Background>
-         </Border>
-        </Border>
-       </Grid>
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="10">
-         <TextBlock Text="{Binding DownloadPercentText}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" MinWidth="34" />
-         <TextBlock Text="{Binding DownloadProgressText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-        </StackPanel>
-        <TextBlock Grid.Column="1" Text="{Binding DownloadPaceText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" />
-       </Grid>
-      </StackPanel>
-     </StackPanel>
-    </Border>
-
     <!-- WinGet downloads: its own setting file decides how it downloads; this switch is the only place a person changes it. -->
     <Border Style="{StaticResource Card}" Padding="20">
      <Grid ColumnSpacing="14">
@@ -221,7 +131,7 @@
           </Button>
           <Border Visibility="{Binding NotesVisibility}" Background="{ThemeResource CanvasBrush}" Margin="20,0,20,16" Padding="14,12" CornerRadius="6" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1">
            <StackPanel Spacing="8">
-            <TextBlock Text="{Binding Notes}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            <local:MarkdownView Markdown="{Binding Markdown}" />
             <HyperlinkButton Content="Open this release" Click="OpenReleaseClick" Padding="0" FontSize="12" HorizontalAlignment="Left" AutomationProperties.Name="Open this release" />
            </StackPanel>
           </Border>

@@ -9,11 +9,11 @@ public sealed class RadialMenuLayoutTests
     private const double SmallestChipWidth = 80;
 
     [Fact]
-    public void FourChipsFollowTheDesignedArc()
+    public void FiveChipsStandInOneStraightColumn()
     {
-        var slots = RadialMenuLayout.Slots(4);
-        Assert.Equal([64.0, 61.6, 53.6, 34.7], slots.Select(x => x.Left));
-        Assert.Equal([14.0, 58.0, 102.0, 146.0], slots.Select(x => x.Bottom));
+        var slots = RadialMenuLayout.Slots(5);
+        Assert.Equal([14.0, 58.0, 102.0, 146.0, 190.0], slots.Select(x => x.Bottom));
+        Assert.All(slots, slot => Assert.Equal(64.0, slot.Left));
     }
 
     [Theory]
@@ -21,12 +21,17 @@ public sealed class RadialMenuLayoutTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public void LeftEdgesCurveInwardAsTheyRise(int count)
+    [InlineData(5)]
+    public void EveryLeftEdgeSitsTheSameClearGapRightOfTheSidebar(int count)
     {
         var slots = RadialMenuLayout.Slots(count);
         Assert.Equal(count, slots.Count);
-        for (var i = 1; i < slots.Count; i++) Assert.True(slots[i].Left < slots[i - 1].Left, $"chip {i} should sit left of chip {i - 1}");
-        Assert.Equal(64.0, slots[0].Left);
+        Assert.All(slots, slot =>
+        {
+            Assert.Equal(RadialMenuLayout.ChipLeft, slot.Left);
+            Assert.True(slot.Left > RadialMenuLayout.PocketWidth);
+            Assert.Equal(8, slot.Left - RadialMenuLayout.PocketWidth);
+        });
     }
 
     [Theory]
@@ -34,6 +39,7 @@ public sealed class RadialMenuLayoutTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
+    [InlineData(5)]
     public void ChipsKeepAnEvenPitchWithAClearGap(int count)
     {
         var slots = RadialMenuLayout.Slots(count);
@@ -50,6 +56,7 @@ public sealed class RadialMenuLayoutTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
+    [InlineData(5)]
     public void NoChipTouchesTheOrb(int count)
     {
         foreach (var slot in RadialMenuLayout.Slots(count))
@@ -63,34 +70,54 @@ public sealed class RadialMenuLayoutTests
     }
 
     [Fact]
-    public void TheOrbAndChipsFitTheSmallestWindow()
+    public void TheOrbAndFiveChipsFitTheSmallestWindow()
     {
         // The window may be 480x420; the title bar takes 40, leaving 380 for the shell.
         const double shellHeight = 380, shellWidth = 480;
-        Assert.Equal(182, RadialMenuLayout.TotalHeight(4));
-        Assert.True(RadialMenuLayout.TotalHeight(4) < shellHeight);
-        foreach (var slot in RadialMenuLayout.Slots(4)) Assert.True(slot.Left + 160 < shellWidth);
+        Assert.Equal(226, RadialMenuLayout.TotalHeight(5));
+        Assert.True(RadialMenuLayout.TotalHeight(5) < shellHeight);
+        Assert.True(RadialMenuLayout.ChipRight < shellWidth);
+        foreach (var slot in RadialMenuLayout.Slots(5)) Assert.True(slot.Left + RadialMenuLayout.ChipWidth < shellWidth);
         Assert.True(RadialMenuLayout.OrbCenterX + RadialMenuLayout.OrbSize / 2 <= RadialMenuLayout.PocketWidth);
         Assert.True(RadialMenuLayout.OrbCenterBottom + RadialMenuLayout.OrbSize / 2 <= RadialMenuLayout.PocketHeight);
     }
 
     [Fact]
-    public void BridgeCoversTheChipArc()
+    public void ChipsShareOneWidthSoTheRightEdgesFormAColumnToo()
     {
-        // The invisible bridge is a quarter disc around the orb's centre; every chip's left cap centre must be inside it.
-        foreach (var slot in RadialMenuLayout.Slots(4))
+        Assert.Equal(248, RadialMenuLayout.ChipRight);
+        Assert.Equal(RadialMenuLayout.ChipLeft + RadialMenuLayout.ChipWidth, RadialMenuLayout.ChipRight);
+    }
+
+    [Fact]
+    public void BridgeCoversTheOrbAndEveryChipWithNoDeadZone()
+    {
+        var slots = RadialMenuLayout.Slots(5);
+        // The orb's centre and right edge, every corner and centre of every chip, and every gap between two chips are on the bridge.
+        Assert.True(RadialMenuLayout.BridgeContains(RadialMenuLayout.OrbCenterX, RadialMenuLayout.OrbCenterBottom, 5));
+        Assert.True(RadialMenuLayout.BridgeContains(RadialMenuLayout.OrbCenterX + RadialMenuLayout.OrbSize / 2, RadialMenuLayout.OrbCenterBottom, 5));
+        foreach (var slot in slots)
         {
-            var dx = slot.Left + RadialMenuLayout.ChipHeight / 2 - RadialMenuLayout.OrbCenterX;
-            var dy = slot.Bottom + RadialMenuLayout.ChipHeight / 2 - RadialMenuLayout.OrbCenterBottom;
-            Assert.True(dx >= 0 && dy >= 0);
-            Assert.True(Math.Sqrt(dx * dx + dy * dy) < RadialMenuLayout.BridgeRadius);
+            foreach (var x in new[] { slot.Left, slot.Left + RadialMenuLayout.ChipWidth / 2, slot.Left + RadialMenuLayout.ChipWidth })
+            foreach (var y in new[] { slot.Bottom, slot.Bottom + RadialMenuLayout.ChipHeight / 2, slot.Bottom + RadialMenuLayout.ChipHeight })
+                Assert.True(RadialMenuLayout.BridgeContains(x, y, 5), $"({x}, {y}) is not on the bridge");
         }
+        for (var i = 1; i < slots.Count; i++)
+        {
+            var gapY = slots[i - 1].Bottom + RadialMenuLayout.ChipHeight + 4;
+            Assert.True(RadialMenuLayout.BridgeContains(slots[i].Left + 20, gapY, 5));
+        }
+        // The gap between the orb and the chip column is bridged.
+        Assert.True(RadialMenuLayout.BridgeContains(56, 40, 5));
+        Assert.Equal(226, RadialMenuLayout.BridgeHeight(5));
+        Assert.False(RadialMenuLayout.BridgeContains(RadialMenuLayout.ChipRight + 1, 40, 5));
+        Assert.False(RadialMenuLayout.BridgeContains(100, RadialMenuLayout.BridgeHeight(5) + 1, 5));
     }
 
     [Fact]
     public void FoldedChipsSitOnTheOrbsCentre()
     {
-        foreach (var slot in RadialMenuLayout.Slots(4))
+        foreach (var slot in RadialMenuLayout.Slots(5))
         {
             // Moving the chip by its origin offset puts its left cap centre exactly on the orb's centre (y grows downward).
             var capX = slot.Left + RadialMenuLayout.ChipHeight / 2 + slot.OriginX;
@@ -98,8 +125,8 @@ public sealed class RadialMenuLayoutTests
             Assert.Equal(RadialMenuLayout.OrbCenterX, capX, 6);
             Assert.Equal(RadialMenuLayout.OrbCenterBottom, capYFromBottom, 6);
         }
-        Assert.Equal(0, RadialMenuLayout.Slots(4)[0].OriginY);
-        Assert.True(RadialMenuLayout.Slots(4)[3].OriginY > RadialMenuLayout.Slots(4)[1].OriginY);
+        Assert.Equal(0, RadialMenuLayout.Slots(5)[0].OriginY);
+        Assert.True(RadialMenuLayout.Slots(5)[4].OriginY > RadialMenuLayout.Slots(5)[1].OriginY);
     }
 
     // ---- the state machine ----
@@ -164,6 +191,35 @@ public sealed class RadialMenuLayoutTests
         var state = Previewing(openedAt: 1000);
         state.OrbClicked(1000 + RadialMenuState.UpgradeWindowMs);
         Assert.Equal(RadialMenuMode.Closed, state.Mode);
+    }
+
+    [Fact]
+    public void PinningAHoverPreviewHoldsItOpenWithAScrim()
+    {
+        var state = Previewing();
+        Assert.False(state.ScrimVisible);
+        var step = state.PinOpen();
+        Assert.True(step.Changed);
+        Assert.Equal(RadialTimer.Cancel, step.Timer);
+        Assert.Equal(RadialMenuMode.PinnedOpen, state.Mode);
+        Assert.True(state.ScrimVisible);
+        // The pointer leaving no longer starts a close.
+        Assert.Equal(RadialTimer.Keep, state.PointerExited().Timer);
+        Assert.False(state.CloseGraceElapsed().Changed);
+        Assert.True(state.IsOpen);
+    }
+
+    [Fact]
+    public void PinningDoesNothingWhenClosedOrAlreadyHeld()
+    {
+        var closed = new RadialMenuState();
+        Assert.Equal(RadialStep.None, closed.PinOpen());
+        Assert.False(closed.IsOpen);
+
+        var held = new RadialMenuState();
+        held.OrbClicked(0);
+        Assert.Equal(RadialStep.None, held.PinOpen());
+        Assert.Equal(RadialMenuMode.PinnedOpen, held.Mode);
     }
 
     [Fact]

@@ -14,6 +14,12 @@ internal static class SettingsLinks
     public const string BuyMeACoffeeUrl = "https://buymeacoffee.com/cosmos0118";
 }
 
+/// <summary>What the sidebar's Updates pill (and the update pop-up) shows for the current state of checking and downloading.</summary>
+public enum UpdatePillState { Idle, Checking, UpdateAvailable, UpToDate, Downloading, Failed }
+
+/// <summary>How the person wants to receive an update.</summary>
+public enum UpdateDeliveryKind { Installer, PortableZip }
+
 public sealed class ReleaseNoteRow : ObservableState
 {
     private bool expanded;
@@ -32,6 +38,8 @@ public sealed class ReleaseNoteRow : ObservableState
     public Visibility TitleVisibility => Title.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public string When => Release.PublishedAt == default ? "" : Release.PublishedAt.ToLocalTime().ToString("d MMM yyyy");
     public string Notes => string.IsNullOrWhiteSpace(Release.CleanNotes) ? "No notes were published with this release." : Release.CleanNotes;
+    /// <summary>The release's GitHub Markdown as published, or its cleaned notes when the body is empty. Empty when nothing was published.</summary>
+    public string Markdown => SettingsViewModel.MarkdownOf(Release);
     public string Url => Release.HtmlUrl;
     public bool IsExpanded => expanded;
     public Visibility NotesVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -67,6 +75,12 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private bool attempted;
     private bool disposed;
     private bool downloadingZip;
+    private bool checkFailed;
+    private bool deliveryChosen;
+    private UpdateDeliveryKind delivery = UpdateDeliveryKind.Installer;
+    private string? lastZipPath;
+    private bool launched;
+    private string lastPillText = "";
     private string error = "";
     private string note = "";
     private DateTimeOffset? checkedAt;
@@ -125,6 +139,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         try { return readDownloader() != WingetDownloaderMode.DeliveryOptimization; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return true; }
     }
+    public bool ReleasesOpen => releasesOpen;
     public bool QueueBusy => queueHasWork();
     public string CurrentVersionText => "v" + updates.CurrentVersion;
     public string InstallKind => installed ? "Installed with Setup" : "Portable copy";
@@ -170,6 +185,115 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public Visibility ReleasePageVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ActionButtonsVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public string ReleasePageUrl => result?.LatestRelease?.HtmlUrl is { Length: > 0 } url ? url : SettingsLinks.ReleasesUrl;
+
+    // ---- the sidebar pill and the update pop-up ----
+
+    public UpdatePillState PillState => phase switch
+    {
+        Phase.Checking => UpdatePillState.Checking,
+        Phase.Downloading => UpdatePillState.Downloading,
+        _ when checkFailed => UpdatePillState.Failed,
+        _ when result?.UpdateAvailable == true => UpdatePillState.UpdateAvailable,
+        _ when result is not null => UpdatePillState.UpToDate,
+        _ => UpdatePillState.Idle
+    };
+
+    public string PillText => PillState switch
+    {
+        UpdatePillState.Checking => "Checking…",
+        UpdatePillState.UpdateAvailable => "Update available",
+        UpdatePillState.UpToDate => "Up to date",
+        UpdatePillState.Downloading => meter.Percent() is { Length: > 0 } percent ? $"Downloading {percent}" : "Downloading…",
+        UpdatePillState.Failed => "Check failed",
+        _ => "Check for updates"
+    };
+
+    public string PillTooltip => PillState switch
+    {
+        UpdatePillState.Checking => "Checking GitHub for a newer release…",
+        UpdatePillState.UpdateAvailable => $"TidyWindow {LatestVersionText} is available — click to view update",
+        UpdatePillState.UpToDate => $"TidyWindow {CurrentVersionText} is the latest release · Click to check again",
+        UpdatePillState.Downloading => $"Downloading TidyWindow {LatestVersionText} — click to view or cancel",
+        UpdatePillState.Failed => $"{(error.Length > 0 ? error : "The check failed.")} · Click to try again",
+        _ => "Check GitHub for a newer release of TidyWindow"
+    };
+
+    /// <summary>Whether the orb should show its dot: an update is waiting, or one is being downloaded.</summary>
+    public bool HasUpdateIndicator => PillState is UpdatePillState.UpdateAvailable or UpdatePillState.Downloading;
+    public bool IsChecking => phase == Phase.Checking;
+    public bool IsDownloading => phase == Phase.Downloading;
+    public bool UpdateAvailable => result?.UpdateAvailable == true;
+    public AppRelease? LatestRelease => result?.LatestRelease;
+    public bool IsInstalledBuild => installed;
+
+    /// <summary>The GitHub Markdown of the latest release, or its cleaned notes when the body is empty; empty when there is no release.</summary>
+    public string LatestNotesMarkdown => result?.LatestRelease is { } latest ? MarkdownOf(latest) : "";
+
+    internal static string MarkdownOf(AppRelease release) =>
+        !string.IsNullOrWhiteSpace(release.Body) ? release.Body : release.CleanNotes ?? "";
+
+    public UpdateDeliveryKind SelectedDelivery => delivery;
+    public bool InstallerAvailable => result?.LatestRelease?.InstallerAsset is not null;
+    public bool PortableAvailable => result?.LatestRelease?.PortableAsset is not null;
+    /// <summary>An installed copy is best updated by Setup, which replaces it in place.</summary>
+    public bool InstallerRecommended => installed && InstallerAvailable;
+    /// <summary>A portable copy has nothing for Setup to replace, so the ZIP is the match.</summary>
+    public bool PortableRecommended => !installed && PortableAvailable;
+    public string InstallerFileName => result?.LatestRelease?.InstallerAsset?.Name ?? "";
+    public string InstallerSizeText => FormatSize(result?.LatestRelease?.InstallerAsset?.SizeBytes ?? 0);
+    public string InstallerDetailText => Detail(result?.LatestRelease?.InstallerAsset);
+    public string PortableFileName => result?.LatestRelease?.PortableAsset?.Name ?? "";
+    public string PortableSizeText => FormatSize(result?.LatestRelease?.PortableAsset?.SizeBytes ?? 0);
+    public string PortableDetailText => Detail(result?.LatestRelease?.PortableAsset);
+    public string PrimaryActionText => delivery == UpdateDeliveryKind.Installer
+        ? (result?.LatestRelease is { } latest ? $"Install v{latest.Version}" : "Install")
+        : "Download ZIP";
+    public string DownloadLabel => downloadingZip ? "Downloading portable ZIP…" : "Downloading installer…";
+    /// <summary>Where the portable ZIP landed once it has downloaded; null until then, and again once another check or download starts.</summary>
+    public string? LastDownloadedZipPath => lastZipPath;
+    /// <summary>Whether Setup has just been started by the last download, so the update pop-up can close.</summary>
+    public bool InstallerLaunched => launched;
+    public bool CanStartSelectedDownload => phase == Phase.Idle && (delivery == UpdateDeliveryKind.Installer ? InstallerAvailable : PortableAvailable);
+
+    /// <summary>Chooses the installer or the portable ZIP. Not while a download runs.</summary>
+    public void SelectDelivery(UpdateDeliveryKind kind)
+    {
+        if (disposed || phase == Phase.Downloading) return;
+        deliveryChosen = true;
+        if (delivery == kind) return;
+        delivery = kind;
+        NotifyDelivery();
+    }
+
+    /// <summary>Downloads whichever of the installer and the ZIP is selected. The installer then starts (answering null); the ZIP answers the file it saved, or null when it did not.</summary>
+    public async Task<string?> DownloadSelectedAsync()
+    {
+        if (delivery == UpdateDeliveryKind.Installer)
+        {
+            await DownloadAndLaunchAsync();
+            return null;
+        }
+        return await DownloadPortableAsync();
+    }
+
+    private UpdateDeliveryKind Recommended() =>
+        installed && InstallerAvailable ? UpdateDeliveryKind.Installer
+        : PortableAvailable ? UpdateDeliveryKind.PortableZip
+        : UpdateDeliveryKind.Installer;
+
+    private bool Available(UpdateDeliveryKind kind) => kind == UpdateDeliveryKind.Installer ? InstallerAvailable : PortableAvailable;
+
+    private static string Detail(AppReleaseAsset? asset) =>
+        asset is null ? "" : asset.SizeBytes > 0 ? $"{asset.Name} · {FormatSize(asset.SizeBytes)}" : asset.Name;
+
+    /// <summary>"42.8 MB", "310.0 KB" or "512 B"; empty when the size is not known.</summary>
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        <= 0 => "",
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => (bytes / 1024d).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " KB",
+        _ => (bytes / (1024d * 1024d)).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " MB"
+    };
     public double DownloadFraction => meter.Fraction;
     public bool DownloadIndeterminate => meter.Indeterminate;
     public string DownloadProgressText => meter.Progress();
@@ -184,6 +308,9 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public string ReleasesEmptyDetail => error.Length > 0 ? "Check your connection and try again." : "They load when GitHub is checked.";
     private bool CanInstall => phase == Phase.Idle && result is { UpdateAvailable: true, LatestRelease.InstallerAsset: not null };
 
+    /// <summary>Loads the release list when it is empty and nothing is running, for the Release notes card opened before any check.</summary>
+    public Task EnsureReleasesAsync() => Releases.Count == 0 && phase == Phase.Idle ? CheckAsync() : Task.CompletedTask;
+
     public async Task EnsureLoadedAsync()
     {
         if (attempted || phase != Phase.Idle) return;
@@ -197,6 +324,9 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         phase = Phase.Checking;
         error = "";
         note = "";
+        checkFailed = false;
+        lastZipPath = null;
+        launched = false;
         Notify();
         try
         {
@@ -251,6 +381,8 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         phase = Phase.Downloading;
         error = "";
         note = "";
+        lastZipPath = null;
+        launched = false;
         meter.Reset(asset.SizeBytes > 0 ? asset.SizeBytes : null);
         Notify();
         using var animation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -328,6 +460,19 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         Changed(nameof(DownloadProgressText));
         Changed(nameof(DownloadPaceText));
         Changed(nameof(DownloadPercentText));
+        // The pill shows the percentage, but only the whole numbers; the rest of the ticks change nothing it draws.
+        if (PillText != lastPillText) NotifyPill();
+    }
+
+    private void NotifyPill()
+    {
+        lastPillText = PillText;
+        foreach (var name in new[] { nameof(PillState), nameof(PillText), nameof(PillTooltip), nameof(HasUpdateIndicator), nameof(IsChecking), nameof(IsDownloading), nameof(UpdateAvailable) }) Changed(name);
+    }
+
+    private void NotifyDelivery()
+    {
+        foreach (var name in new[] { nameof(SelectedDelivery), nameof(PrimaryActionText), nameof(CanStartSelectedDownload) }) Changed(name);
     }
 
     private void Apply(UpdateCheckResult next)
@@ -340,7 +485,10 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         phase = Phase.Idle;
         error = "";
         note = "";
+        checkFailed = false;
         checkedAt = DateTimeOffset.Now;
+        // An untouched choice follows the recommendation; a choice the person made stays unless this release has no such file.
+        if (!deliveryChosen || !Available(delivery)) delivery = Recommended();
         var latest = next.LatestRelease?.TagName;
         Releases.Reset(next.RecentReleases.Select(release =>
         {
@@ -356,6 +504,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         if (disposed) return;
         phase = Phase.Idle;
         error = Explain(ex);
+        checkFailed = true;
         log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not check for updates", ex.Message);
         Notify();
     }
@@ -364,6 +513,8 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     {
         if (disposed) return;
         phase = Phase.Idle;
+        lastZipPath = launch ? null : path;
+        launched = launch;
         note = launch
             ? "The installer is starting. TidyWindow closes if Setup needs to replace this copy. Your settings stay on this PC."
             : $"Portable ZIP downloaded to {path}";
@@ -403,8 +554,12 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
             nameof(ProgressVisibility), nameof(DownloadText), nameof(InstallerPrimaryVisibility), nameof(InstallerSecondaryVisibility),
             nameof(ZipVisibility), nameof(ReleasePageVisibility), nameof(ActionButtonsVisibility), nameof(ReleasePageUrl),
             nameof(DownloadFraction), nameof(DownloadIndeterminate), nameof(DownloadProgressText), nameof(DownloadPaceText), nameof(DownloadPercentText),
-            nameof(ReleasesLoadingVisibility), nameof(ReleasesEmptyVisibility), nameof(ReleasesListVisibility), nameof(ReleasesEmptyTitle), nameof(ReleasesEmptyDetail)
+            nameof(ReleasesLoadingVisibility), nameof(ReleasesEmptyVisibility), nameof(ReleasesListVisibility), nameof(ReleasesEmptyTitle), nameof(ReleasesEmptyDetail),
+            nameof(LatestRelease), nameof(LatestNotesMarkdown), nameof(InstallerAvailable), nameof(PortableAvailable), nameof(InstallerRecommended), nameof(PortableRecommended),
+            nameof(InstallerFileName), nameof(InstallerSizeText), nameof(InstallerDetailText), nameof(PortableFileName), nameof(PortableSizeText), nameof(PortableDetailText),
+            nameof(DownloadLabel), nameof(LastDownloadedZipPath), nameof(InstallerLaunched), nameof(SelectedDelivery), nameof(PrimaryActionText), nameof(CanStartSelectedDownload)
         }) Changed(name);
+        NotifyPill();
     }
 
     private static string Explain(Exception ex) => ex switch

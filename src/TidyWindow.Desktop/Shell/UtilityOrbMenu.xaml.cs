@@ -3,6 +3,7 @@ using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
@@ -11,7 +12,7 @@ using Microsoft.UI.Xaml.Media;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
-/// The round settings orb at the bottom left of the shell, and the Settings, Appearance, Logs and Queue chips that fan out around it along a quarter-circle arc.
+/// The round settings orb at the bottom left of the shell, and the Settings, Appearance, Logs, Queue and Updates chips that fly out of it into one straight column.
 /// It floats over the page and the sidebar, so opening it never moves anything. Hovering the orb previews the chips; clicking it (or Enter/Space) holds them open until
 /// something else is clicked, Escape is pressed or a chip is used. The rules for that live in <see cref="RadialMenuState"/>; the motion runs on the compositor and is skipped
 /// (the chips just appear and go) when Windows has animations off.
@@ -33,6 +34,7 @@ public sealed partial class UtilityOrbMenu : UserControl
     private readonly HashSet<object> hoveredSurfaces = [];
     private DispatcherQueueTimer? hoverTimer, graceTimer;
     private OperationQueueViewModel? queue;
+    private SettingsViewModel? updates;
     private RadialItem? activeItem;
     private Brush? selectedBrush, primaryBrush, accentBrush;
     // The menu is drawn open (it may still be on its way in or out), and the chips are on screen at all, including while they fade out.
@@ -42,19 +44,20 @@ public sealed partial class UtilityOrbMenu : UserControl
 
     /// <summary>Raised as the menu opens, so the main sidebar can close at once and the two never overlap.</summary>
     internal event EventHandler? MenuOpening;
-    /// <summary>A page chip (Settings, Logs or Queue) was used; the menu has already closed.</summary>
+    /// <summary>A chip that leaves the menu (Settings, Logs, Queue, or Updates when there is an update to view) was used; the menu has already closed.</summary>
     internal event EventHandler<RadialItem>? ItemInvoked;
 
     public UtilityOrbMenu()
     {
         InitializeComponent();
-        var slots = RadialMenuLayout.Slots(4);
+        var slots = RadialMenuLayout.Slots(5);
         chips =
         [
             MakeChip(RadialItem.Settings, SettingsHost, SettingsButton, SettingsCaster, slots[0]),
             MakeChip(RadialItem.Appearance, AppearanceHost, AppearanceButton, AppearanceCaster, slots[1]),
             MakeChip(RadialItem.Logs, LogsHost, LogsButton, LogsCaster, slots[2]),
-            MakeChip(RadialItem.Queue, QueueHost, QueueButton, QueueCaster, slots[3])
+            MakeChip(RadialItem.Queue, QueueHost, QueueButton, QueueCaster, slots[3]),
+            MakeChip(RadialItem.Updates, UpdatesHost, UpdatesButton, UpdatesCaster, slots[4])
         ];
         ElementCompositionPreview.SetIsTranslationEnabled(OrbHost, true);
         iconVisual = ElementCompositionPreview.GetElementVisual(OrbIcon);
@@ -79,7 +82,7 @@ public sealed partial class UtilityOrbMenu : UserControl
 
     private void ApplyShadows()
     {
-        foreach (var caster in new[] { OrbCaster, chips[0].Caster, chips[1].Caster, chips[2].Caster, chips[3].Caster })
+        foreach (var caster in chips.Select(x => x.Caster).Prepend(OrbCaster))
         {
             if (caster.Shadow is not null) continue;
             var shadow = new ThemeShadow();
@@ -105,6 +108,7 @@ public sealed partial class UtilityOrbMenu : UserControl
     {
         selectedBrush = selected; primaryBrush = primary; accentBrush = accent;
         UpdateBackdropShade();
+        RefreshUpdates();
         Restyle();
     }
 
@@ -135,6 +139,14 @@ public sealed partial class UtilityOrbMenu : UserControl
         RefreshQueue();
     }
 
+    /// <summary>Shows the update state in the Updates pill and the orb's dot, and checks for updates when the pill is used while nothing is known yet.</summary>
+    internal void BindUpdates(SettingsViewModel model)
+    {
+        updates = model;
+        model.PropertyChanged += UpdatesChanged;
+        RefreshUpdates();
+    }
+
     internal void SetAppearanceSaveError(string? message) => ToolTipService.SetToolTip(AppearanceButton, message);
 
     /// <summary>The pointer entered the main sidebar: the radial menu goes (unless the theme menu is showing from it).</summary>
@@ -153,23 +165,84 @@ public sealed partial class UtilityOrbMenu : UserControl
     {
         if (queue is null) return;
         QueueText.Text = queue.Label;
-        var dot = queue.HasWork ? Visibility.Visible : Visibility.Collapsed;
-        QueueDot.Visibility = dot;
-        OrbDot.Visibility = dot;
+        QueueDot.Visibility = queue.HasWork ? Visibility.Visible : Visibility.Collapsed;
+        RefreshOrbDot();
+    }
+
+    private void RefreshOrbDot() =>
+        OrbDot.Visibility = queue?.HasWork == true || updates?.HasUpdateIndicator == true ? Visibility.Visible : Visibility.Collapsed;
+
+    private static readonly string[] UpdateProperties =
+    [
+        nameof(SettingsViewModel.PillState), nameof(SettingsViewModel.PillText), nameof(SettingsViewModel.PillTooltip), nameof(SettingsViewModel.HasUpdateIndicator)
+    ];
+
+    private void UpdatesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (null or "") && !UpdateProperties.Contains(e.PropertyName)) return;
+        if (DispatcherQueue.HasThreadAccess) { RefreshUpdates(); Restyle(); } else DispatcherQueue.TryEnqueue(() => { RefreshUpdates(); Restyle(); });
+    }
+
+    private bool UpdateAccented => updates?.PillState is UpdatePillState.UpdateAvailable or UpdatePillState.Downloading;
+
+    /// <summary>Draws the Updates pill for the state the view model is in: glyph or spinner, text, tooltip and the little dot. Its accent look is applied by <see cref="Restyle"/>.</summary>
+    private void RefreshUpdates()
+    {
+        RefreshOrbDot();
+        if (updates is null) return;
+        var theme = ThemeEngine.Effective;
+        var state = updates.PillState;
+        var busy = state is UpdatePillState.Checking or UpdatePillState.Downloading;
+        UpdatesText.Text = updates.PillText;
+        UpdatesText.FontWeight = state is UpdatePillState.UpdateAvailable or UpdatePillState.Downloading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        UpdatesRing.IsActive = busy;
+        UpdatesRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        UpdatesIcon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        UpdatesDot.Visibility = state == UpdatePillState.UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+        switch (state)
+        {
+            case UpdatePillState.UpdateAvailable:
+                UpdatesIcon.Glyph = "";
+                UpdatesIcon.Foreground = BrushCache.Of(theme.AccentText);
+                break;
+            case UpdatePillState.UpToDate:
+                UpdatesIcon.Glyph = "";
+                UpdatesIcon.Foreground = BrushCache.Of(theme.Good);
+                break;
+            case UpdatePillState.Failed:
+                UpdatesIcon.Glyph = "";
+                UpdatesIcon.Foreground = BrushCache.Of(theme.Warn);
+                break;
+            default:
+                UpdatesIcon.Glyph = "";
+                UpdatesIcon.ClearValue(IconElement.ForegroundProperty);
+                break;
+        }
+        ToolTipService.SetToolTip(UpdatesButton, updates.PillTooltip);
+        AutomationProperties.SetName(UpdatesButton, updates.PillText);
     }
 
     // ---- look ----
 
     // The open look (the page's soft accent pill with an accent border) is a local value; clearing it returns to the resting brushes the style carries.
+    // The Updates pill takes the same look while an update is waiting or downloading, so a restyle for a new theme or page never wipes it.
     private void Restyle()
     {
         Mark(OrbButton, state.IsOpen || activeItem is not null);
-        foreach (var chip in chips) Mark(chip.Button, chip.Item == activeItem);
+        foreach (var chip in chips) Mark(chip.Button, chip.Item == activeItem || chip.Item == RadialItem.Updates && UpdateAccented);
     }
 
     private void Mark(Button button, bool active)
     {
-        if (active && selectedBrush is not null && primaryBrush is not null && accentBrush is not null)
+        if (active && ReferenceEquals(button, UpdatesButton) && UpdateAccented)
+        {
+            // Before the shell has handed over its brushes (and in high contrast it hands over none for the fill), the theme's own accent colours stand in.
+            var theme = ThemeEngine.Effective;
+            button.Background = selectedBrush ?? BrushCache.Of(theme.AccentSoft);
+            button.BorderBrush = accentBrush ?? BrushCache.Of(theme.Accent);
+            button.Foreground = primaryBrush ?? BrushCache.Of(theme.TextPrimary);
+        }
+        else if (active && selectedBrush is not null && primaryBrush is not null && accentBrush is not null)
         {
             button.Background = selectedBrush;
             button.BorderBrush = accentBrush;
@@ -227,6 +300,9 @@ public sealed partial class UtilityOrbMenu : UserControl
         var open = state.IsOpen;
         Scrim.Visibility = state.ScrimVisible ? Visibility.Visible : Visibility.Collapsed;
         Bridge.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        // Once the menu is held open the scrim handles every click outside the pills, so the bridge no longer takes the pointer.
+        Bridge.IsHitTestVisible = state.Mode == RadialMenuMode.HoverOpen;
+        if (!Bridge.IsHitTestVisible) hoveredSurfaces.Remove(Bridge);
         if (open != rendered)
         {
             rendered = open;
@@ -382,8 +458,32 @@ public sealed partial class UtilityOrbMenu : UserControl
     {
         var chip = chips.FirstOrDefault(x => ReferenceEquals(x.Button, sender));
         if (chip is null) return;
+        if (chip.Item == RadialItem.Updates) { UpdatesInvoked(); return; }
         Apply(state.Close());
         ItemInvoked?.Invoke(this, chip.Item);
+    }
+
+    /// <summary>
+    /// With an update waiting or downloading the pill opens the update pop-up. Otherwise it checks in place: the menu is held open so the pill can be watched going from
+    /// "Checking…" to its result, and a click while it is checking does nothing.
+    /// </summary>
+    private void UpdatesInvoked()
+    {
+        switch (updates?.PillState)
+        {
+            case UpdatePillState.UpdateAvailable or UpdatePillState.Downloading:
+                Apply(state.Close());
+                ItemInvoked?.Invoke(this, RadialItem.Updates);
+                break;
+            case UpdatePillState.Checking:
+                break;
+            case null:
+                break;
+            default:
+                Apply(state.PinOpen());
+                _ = updates.CheckAsync();
+                break;
+        }
     }
 
     private void LayerKeyDown(object sender, KeyRoutedEventArgs e)

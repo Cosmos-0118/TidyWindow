@@ -34,26 +34,32 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     /// <summary>Answers the release list with one newer release and every download with the matching file.</summary>
-    private sealed class GitHub(byte[]? setup = null) : HttpMessageHandler
+    private sealed class GitHub(byte[]? setup = null, string? releases = null, HttpStatusCode? failWith = null, Task? holdList = null, Task? holdFile = null) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var address = request.RequestUri!.AbsoluteUri;
-            if (address == AppUpdateServiceUrl) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Releases) });
+            if (address == AppUpdateServiceUrl)
+            {
+                if (holdList is not null) await holdList;
+                return failWith is { } status ? new HttpResponseMessage(status) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(releases ?? Releases) };
+            }
+            if (holdFile is not null) await holdFile;
             var body = address.EndsWith(".zip", StringComparison.Ordinal) ? Zip : setup ?? Setup;
             var content = new ByteArrayContent(body);
             content.Headers.ContentLength = body.Length;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }
     }
 
     private const string AppUpdateServiceUrl = "https://api.github.com/repos/Cosmos-0118/TidyWindow/releases?per_page=10";
 
-    private SettingsViewModel Model(Func<bool>? queueHasWork = null, Action? before = null, Action<string>? launch = null, byte[]? setup = null)
+    private SettingsViewModel Model(Func<bool>? queueHasWork = null, Action? before = null, Action<string>? launch = null, byte[]? setup = null,
+        bool installed = true, string? releases = null, HttpStatusCode? failWith = null, Task? holdList = null, Task? holdFile = null)
     {
-        var http = new HttpClient(new GitHub(setup)) { Timeout = Timeout.InfiniteTimeSpan };
+        var http = new HttpClient(new GitHub(setup, releases, failWith, holdList, holdFile)) { Timeout = Timeout.InfiniteTimeSpan };
         owned.Add(http);
-        var service = new AppUpdateService(http, new Version(5, 0, 0), () => true, folder);
+        var service = new AppUpdateService(http, new Version(5, 0, 0), () => installed, folder);
         var log = new ActivityLog();
         var toasts = new ToastCenter(action => action(), log);
         owned.Add(toasts);
@@ -220,5 +226,335 @@ public sealed class SettingsViewModelTests : IDisposable
         await model.DownloadAndLaunchAsync().WaitAsync(Step);
 
         Assert.Empty(steps);
+    }
+
+    // ---- the sidebar pill ----
+
+    private static string Release(string tag, string assets, string body = "Notes") =>
+        $$"""[{"tag_name":"{{tag}}","name":"TidyWindow {{tag.TrimStart('v')}}","draft":false,"prerelease":false,"published_at":"2026-10-01T00:00:00Z","html_url":"https://github.com/Cosmos-0118/TidyWindow/releases/tag/{{tag}}","body":"{{body}}","assets":[{{assets}}]}]""";
+
+    private static string SetupAsset(string version, long size) =>
+        $$"""{"name":"TidyWindow-Setup-{{version}}.exe","browser_download_url":"https://github.com/Cosmos-0118/TidyWindow/releases/download/v{{version}}/TidyWindow-Setup-{{version}}.exe","size":{{size}}}""";
+
+    private static string ZipAsset(string version, long size) =>
+        $$"""{"name":"TidyWindow-{{version}}-win-x64.zip","browser_download_url":"https://github.com/Cosmos-0118/TidyWindow/releases/download/v{{version}}/TidyWindow-{{version}}-win-x64.zip","size":{{size}}}""";
+
+    [Fact]
+    public void BeforeAnyCheckThePillInvitesOne()
+    {
+        var model = Model();
+
+        Assert.Equal(UpdatePillState.Idle, model.PillState);
+        Assert.Equal("Check for updates", model.PillText);
+        Assert.False(model.HasUpdateIndicator);
+        Assert.False(model.IsChecking);
+        Assert.False(model.UpdateAvailable);
+        Assert.Null(model.LatestRelease);
+        Assert.NotEmpty(model.PillTooltip);
+    }
+
+    [Fact]
+    public async Task ThePillShowsCheckingWhileGitHubIsAsked()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdList: hold.Task);
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)model).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        var check = model.CheckAsync();
+
+        Assert.Equal(UpdatePillState.Checking, model.PillState);
+        Assert.Equal("Checking…", model.PillText);
+        Assert.True(model.IsChecking);
+        Assert.False(model.HasUpdateIndicator);
+        Assert.Contains(nameof(SettingsViewModel.PillState), changed);
+        Assert.Contains(nameof(SettingsViewModel.PillText), changed);
+
+        hold.SetResult();
+        await check.WaitAsync(Step);
+        Assert.Equal(UpdatePillState.UpdateAvailable, model.PillState);
+        Assert.False(model.IsChecking);
+    }
+
+    [Fact]
+    public async Task ANewerReleaseTurnsThePillIntoAnUpdateInvitationWithTheOrbDot()
+    {
+        var model = Model();
+        await model.CheckAsync();
+
+        Assert.Equal(UpdatePillState.UpdateAvailable, model.PillState);
+        Assert.Equal("Update available", model.PillText);
+        Assert.True(model.HasUpdateIndicator);
+        Assert.True(model.UpdateAvailable);
+        Assert.Contains("v5.1.0 is available", model.PillTooltip);
+        Assert.Contains("click to view update", model.PillTooltip);
+        Assert.Equal("5.1.0", model.LatestRelease!.Version.ToString());
+    }
+
+    [Fact]
+    public async Task TheLatestReleaseMakesThePillUpToDate()
+    {
+        var model = Model(releases: Release("v5.0.0", SetupAsset("5.0.0", 6)));
+        await model.CheckAsync();
+
+        Assert.Equal(UpdatePillState.UpToDate, model.PillState);
+        Assert.Equal("Up to date", model.PillText);
+        Assert.False(model.HasUpdateIndicator);
+        Assert.Contains("v5.0.0 is the latest release", model.PillTooltip);
+        Assert.Contains("Click to check again", model.PillTooltip);
+    }
+
+    [Fact]
+    public async Task AFailedCheckShowsInThePillUntilTheNextTry()
+    {
+        var model = Model(failWith: HttpStatusCode.InternalServerError);
+        await model.CheckAsync();
+
+        Assert.Equal(UpdatePillState.Failed, model.PillState);
+        Assert.Equal("Check failed", model.PillText);
+        Assert.False(model.HasUpdateIndicator);
+        Assert.False(model.IsChecking);
+        Assert.EndsWith("Click to try again", model.PillTooltip);
+        Assert.Contains(model.StatusDetail, model.PillTooltip);
+    }
+
+    [Fact]
+    public async Task ThePillShowsTheDownloadAndGoesBackToTheInvitationWhenItEnds()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdFile: hold.Task);
+        await model.CheckAsync();
+
+        var download = model.DownloadAndLaunchAsync();
+
+        Assert.Equal(UpdatePillState.Downloading, model.PillState);
+        Assert.StartsWith("Downloading", model.PillText);
+        Assert.True(model.HasUpdateIndicator);
+        Assert.True(model.IsDownloading);
+        Assert.False(model.CanStartSelectedDownload);
+        Assert.Contains("click to view or cancel", model.PillTooltip);
+
+        hold.SetResult();
+        await download.WaitAsync(Step);
+        Assert.False(model.IsDownloading);
+        Assert.Equal(UpdatePillState.UpdateAvailable, model.PillState);
+    }
+
+    [Fact]
+    public async Task ACancelledDownloadLeavesTheUpdateAvailable()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdFile: hold.Task);
+        await model.CheckAsync();
+        var download = model.DownloadAndLaunchAsync();
+
+        model.CancelDownload();
+        hold.SetResult();
+        await download.WaitAsync(Step);
+
+        Assert.Equal(UpdatePillState.UpdateAvailable, model.PillState);
+        Assert.Equal("Download cancelled.", model.StatusDetail);
+    }
+
+    [Fact]
+    public async Task AFailedDownloadDoesNotLookLikeAFailedCheck()
+    {
+        var model = Model(setup: [1, 2, 3, 4, 5, 6]);
+        await model.CheckAsync();
+
+        await model.DownloadAndLaunchAsync().WaitAsync(Step);
+
+        Assert.Equal(Visibility.Visible, model.ErrorVisibility);
+        Assert.Equal(UpdatePillState.UpdateAvailable, model.PillState);
+    }
+
+    // ---- installer or portable ZIP ----
+
+    [Theory]
+    [InlineData(true, UpdateDeliveryKind.Installer)]
+    [InlineData(false, UpdateDeliveryKind.PortableZip)]
+    public async Task TheRecommendedWayFollowsHowThisCopyWasInstalled(bool installed, UpdateDeliveryKind expected)
+    {
+        var model = Model(installed: installed);
+        Assert.Equal(UpdateDeliveryKind.Installer, model.SelectedDelivery);
+
+        await model.CheckAsync();
+
+        Assert.Equal(expected, model.SelectedDelivery);
+        Assert.Equal(installed, model.InstallerRecommended);
+        Assert.Equal(!installed, model.PortableRecommended);
+        Assert.True(model.InstallerAvailable);
+        Assert.True(model.PortableAvailable);
+        Assert.Equal(installed, model.IsInstalledBuild);
+    }
+
+    [Fact]
+    public async Task WithOnlyOneFileTheChoiceFallsBackToIt()
+    {
+        var onlyInstaller = Model(installed: false, releases: Release("v5.1.0", SetupAsset("5.1.0", 6)));
+        await onlyInstaller.CheckAsync();
+        Assert.Equal(UpdateDeliveryKind.Installer, onlyInstaller.SelectedDelivery);
+        Assert.True(onlyInstaller.InstallerAvailable);
+        Assert.False(onlyInstaller.PortableAvailable);
+        Assert.False(onlyInstaller.PortableRecommended);
+        Assert.True(onlyInstaller.CanStartSelectedDownload);
+
+        var onlyZip = Model(installed: true, releases: Release("v5.1.0", ZipAsset("5.1.0", 4)));
+        await onlyZip.CheckAsync();
+        Assert.Equal(UpdateDeliveryKind.PortableZip, onlyZip.SelectedDelivery);
+        Assert.False(onlyZip.InstallerAvailable);
+        Assert.False(onlyZip.InstallerRecommended);
+        Assert.Equal("Download ZIP", onlyZip.PrimaryActionText);
+        Assert.True(onlyZip.CanStartSelectedDownload);
+    }
+
+    [Fact]
+    public async Task EitherWayCanBeChosenAndTheActionFollows()
+    {
+        var model = Model(installed: true);
+        await model.CheckAsync();
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)model).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("Install v5.1.0", model.PrimaryActionText);
+
+        model.SelectDelivery(UpdateDeliveryKind.PortableZip);
+        Assert.Equal(UpdateDeliveryKind.PortableZip, model.SelectedDelivery);
+        Assert.Equal("Download ZIP", model.PrimaryActionText);
+        Assert.True(model.CanStartSelectedDownload);
+        Assert.Contains(nameof(SettingsViewModel.SelectedDelivery), changed);
+        Assert.Contains(nameof(SettingsViewModel.PrimaryActionText), changed);
+
+        model.SelectDelivery(UpdateDeliveryKind.Installer);
+        Assert.Equal("Install v5.1.0", model.PrimaryActionText);
+    }
+
+    [Fact]
+    public async Task AChoiceTheOwnerMadeSurvivesTheNextCheck()
+    {
+        var model = Model(installed: true);
+        await model.CheckAsync();
+        model.SelectDelivery(UpdateDeliveryKind.PortableZip);
+
+        await model.CheckAsync();
+
+        Assert.Equal(UpdateDeliveryKind.PortableZip, model.SelectedDelivery);
+    }
+
+    [Fact]
+    public async Task TheChoiceCannotChangeWhileADownloadRuns()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdFile: hold.Task);
+        await model.CheckAsync();
+        var download = model.DownloadAndLaunchAsync();
+
+        model.SelectDelivery(UpdateDeliveryKind.PortableZip);
+
+        Assert.Equal(UpdateDeliveryKind.Installer, model.SelectedDelivery);
+        hold.SetResult();
+        await download.WaitAsync(Step);
+    }
+
+    [Fact]
+    public async Task DownloadingTheSelectedInstallerStartsSetupAndAnswersNothing()
+    {
+        var started = new List<string>();
+        var model = Model(launch: started.Add);
+        await model.CheckAsync();
+
+        var path = await model.DownloadSelectedAsync().WaitAsync(Step);
+
+        Assert.Null(path);
+        Assert.EndsWith("TidyWindow-Setup-5.1.0.exe", Assert.Single(started));
+    }
+
+    [Fact]
+    public async Task DownloadingTheSelectedZipAnswersItsFileAndRemembersIt()
+    {
+        var started = new List<string>();
+        var model = Model(launch: started.Add);
+        await model.CheckAsync();
+        model.SelectDelivery(UpdateDeliveryKind.PortableZip);
+        Assert.Null(model.LastDownloadedZipPath);
+
+        var path = await model.DownloadSelectedAsync().WaitAsync(Step);
+
+        Assert.NotNull(path);
+        Assert.EndsWith(".zip", path);
+        Assert.Empty(started);
+        Assert.Equal(path, model.LastDownloadedZipPath);
+
+        await model.CheckAsync();
+        Assert.Null(model.LastDownloadedZipPath);
+    }
+
+    [Fact]
+    public async Task NothingIsDownloadedForAWayThatHasNoFile()
+    {
+        var started = new List<string>();
+        var model = Model(launch: started.Add, releases: Release("v5.1.0", SetupAsset("5.1.0", 6)));
+        await model.CheckAsync();
+        model.SelectDelivery(UpdateDeliveryKind.PortableZip);
+
+        Assert.False(model.CanStartSelectedDownload);
+        Assert.Null(await model.DownloadSelectedAsync().WaitAsync(Step));
+        Assert.Empty(started);
+    }
+
+    [Fact]
+    public async Task EachFileIsDescribedByNameAndSize()
+    {
+        const long installer = 44_883_968, zip = 43_200_000;
+        var model = Model(releases: Release("v5.1.0", SetupAsset("5.1.0", installer) + "," + ZipAsset("5.1.0", zip)));
+        Assert.Equal("", model.InstallerFileName);
+        Assert.Equal("", model.InstallerSizeText);
+
+        await model.CheckAsync();
+
+        var megabytes = (double size) => (size / (1024d * 1024d)).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " MB";
+        Assert.Equal("TidyWindow-Setup-5.1.0.exe", model.InstallerFileName);
+        Assert.Equal(megabytes(installer), model.InstallerSizeText);
+        Assert.Equal("TidyWindow-5.1.0-win-x64.zip", model.PortableFileName);
+        Assert.Equal(megabytes(zip), model.PortableSizeText);
+        Assert.Equal("TidyWindow-Setup-5.1.0.exe · " + megabytes(installer), model.InstallerDetailText);
+        Assert.EndsWith(" MB", model.InstallerSizeText);
+    }
+
+    [Theory]
+    [InlineData(0L, "")]
+    [InlineData(512L, "512 B")]
+    [InlineData(2048L, "2.0 KB")]
+    [InlineData(1_048_576L, "1.0 MB")]
+    public void SizesAreShownInTheUnitThatFits(long bytes, string expected)
+    {
+        var shown = SettingsViewModel.FormatSize(bytes);
+        Assert.Equal(expected.Replace('.', System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator[0]), shown);
+    }
+
+    [Fact]
+    public async Task TheNotesAreTheGitHubBodyOrTheCleanedNotes()
+    {
+        var model = Model(releases: Release("v5.1.0", SetupAsset("5.1.0", 6), body: "## What's new\\r\\n- one"));
+        Assert.Equal("", model.LatestNotesMarkdown);
+        await model.CheckAsync();
+
+        Assert.Contains("## What's new", model.LatestNotesMarkdown);
+        Assert.Equal(model.LatestNotesMarkdown, Assert.Single(model.Releases).Markdown);
+    }
+
+    [Fact]
+    public async Task TheReleaseListLoadsOnDemandOnlyWhenEmptyAndIdle()
+    {
+        var model = Model();
+        Assert.Empty(model.Releases);
+
+        await model.EnsureReleasesAsync().WaitAsync(Step);
+        Assert.Single(model.Releases);
+
+        // Already loaded: nothing is asked again.
+        var first = model.Releases[0];
+        await model.EnsureReleasesAsync().WaitAsync(Step);
+        Assert.Same(first, model.Releases[0]);
     }
 }
