@@ -144,6 +144,12 @@ public static partial class InstallFailure
     public static bool HashMismatch(CommandResult result) =>
         unchecked((uint)result.ExitCode) == 0x8A150011 || InnerExitCode(result) == unchecked((int)0x8A150011);
 
+    internal const string DeferredUpgradeText = "Restart the application to complete the upgrade.";
+
+    /// <summary>WinGet staged the new version and says the app must be restarted to finish (what it prints, and exits 0, when Windows put the update off because the app is in use).</summary>
+    public static bool UpgradeDeferred(CommandResult result) =>
+        result.Output.Contains("Restart the application to complete the upgrade", StringComparison.OrdinalIgnoreCase) || result.Error.Contains("Restart the application to complete the upgrade", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The Store package system refused because the app, or a helper of it, is still running (0x80073D02).</summary>
     public static bool AppIsRunning(CommandResult result) => InnerExitCode(result) == unchecked((int)0x80073D02)
         || unchecked((uint)result.ExitCode) is 0x8A150101 or 0x8A150103 || InnerExitCode(result) == 32;

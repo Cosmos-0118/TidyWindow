@@ -44,7 +44,8 @@ public sealed class ToastCenter : IDisposable
     }
 
     /// <param name="seconds">How long it stays. Negative works it out from the kind and how much there is to read; 0 keeps it until it is dismissed.</param>
-    public void Show(string key, ToastKind kind, string title, string detail = "", string action = "", Func<Task>? run = null, double seconds = -1, string secondAction = "", Func<Task>? runSecond = null)
+    /// <param name="onDismiss">Called only when the person presses Dismiss, never when the toast goes away by <see cref="Remove"/>, by its timer or by one of its buttons.</param>
+    public void Show(string key, ToastKind kind, string title, string detail = "", string action = "", Func<Task>? run = null, double seconds = -1, string secondAction = "", Func<Task>? runSecond = null, Action? onDismiss = null)
     {
         if (lifetime.IsCancellationRequested) return;
         title = ToastPolicy.Clamp(title, ToastPolicy.MaxTitle);
@@ -53,10 +54,10 @@ public sealed class ToastCenter : IDisposable
         // A newer message about the same thing updates the toast that is there instead of stacking up or flickering out and in.
         if (Items.FirstOrDefault(x => x.Key == key && !x.Closing) is { } existing)
         {
-            existing.Renew(kind, title, detail, action, run, seconds, secondAction, runSecond);
+            existing.Renew(kind, title, detail, action, run, seconds, secondAction, runSecond, onDismiss);
             return;
         }
-        var item = new ToastItem(key, kind, title, detail, action, run, Close, Failed, seconds, Clock, secondAction, runSecond);
+        var item = new ToastItem(key, kind, title, detail, action, run, Close, Failed, seconds, Clock, secondAction, runSecond, onDismiss);
         if (!attentive) item.Hold("away", true);
         Items.Add(item);
         MakeRoom();

@@ -218,8 +218,11 @@ public partial class PackagePlanner
     }
 }
 
-/// <summary>What the app sends. "hello" greets, "package" and "recover" carry a structured request, "cancel" stops what is running, "bye" ends the helper.</summary>
-public sealed record PackageMessage(string Op, PackageRequest? Package = null, RecoveryRequest? Recovery = null, int TimeoutMs = 0);
+/// <summary>
+/// What the app sends. "hello" greets, "package" and "recover" carry a structured request, "stop-package-services" and "start-package-services" carry package full names (see
+/// <see cref="PackageServiceOps"/>), "cancel" stops what is running, "bye" ends the helper.
+/// </summary>
+public sealed record PackageMessage(string Op, PackageRequest? Package = null, RecoveryRequest? Recovery = null, int TimeoutMs = 0, ServiceRequest? Services = null);
 
 /// <summary>
 /// The elevated side of package operations. It runs one Chocolatey or WinGet operation, or one recovery of those managers, from fields it checks and turns into a
@@ -233,12 +236,14 @@ public static class PackageHost
 
     /// <param name="planner">What a request becomes. Replaceable in tests.</param>
     /// <param name="runner">Starts the command. The default starts it hidden with its output captured; replaceable in tests.</param>
-    public static async Task<int> RunAsync(string[] args, PackagePlanner? planner = null, ICommandRunner? runner = null, Func<bool>? isAdministrator = null, TimeSpan? idle = null)
+    /// <param name="services">What stops and starts the Windows services of a package. The default works on this PC's services; replaceable in tests.</param>
+    public static async Task<int> RunAsync(string[] args, PackagePlanner? planner = null, ICommandRunner? runner = null, Func<bool>? isAdministrator = null, TimeSpan? idle = null, PackageServiceOps? services = null)
     {
         if (args.Length < 2 || args[0] != Command) return 64;
         if (!OperatingSystem.IsWindows() && runner is null) return 66;
         planner ??= new();
         runner ??= new ProcessRunner();
+        if (services is null && OperatingSystem.IsWindows()) services = new PackageServiceOps(new WindowsServiceBackend());
         isAdministrator ??= () => OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
         using var pipe = await HelperPipe.TryConnectAsync(args[1]).ConfigureAwait(false);
         if (pipe is null) return 65;
@@ -304,6 +309,16 @@ public static class PackageHost
                         // Whatever else goes wrong must be reported, not end the helper: a helper that just vanishes tells the person nothing.
                         catch (Exception ex) { Send(new("fail", Error: "The operation could not be run: " + ex.Message)); }
                     }
+                    break;
+                case "stop-package-services" or "start-package-services" when admin && services is not null:
+                    try
+                    {
+                        var request = message.Services;
+                        var reply = await Task.Run(() => message.Op == "stop-package-services" ? services.Stop(request) : services.Start(request)).ConfigureAwait(false);
+                        Send(new("done", JsonSerializer.Serialize(reply, Json)));
+                    }
+                    catch (PackageHostException ex) { Send(new("fail", Error: ex.Message)); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception) { Send(new("fail", Error: "The services could not be changed: " + ex.Message)); }
                     break;
                 default: Send(new("fail", Error: "That request was not understood.")); break;
             }
@@ -427,6 +442,41 @@ public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTim
                         default: throw new PackageHostException(value.Error.Length > 0 ? value.Error : "The administrator helper could not run that operation.");
                     }
                 }
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
+            {
+                Close();
+                throw new IOException("The administrator helper stopped. Try again.");
+            }
+        }
+        finally { one.Release(); }
+    }
+
+    /// <summary>
+    /// Asks the helper to stop or start the services of packages (see <see cref="PackageServiceOps"/>). The answer is short and bounded by the helper, so it is always read to its end:
+    /// leaving it unread would put it in front of the next operation's output.
+    /// </summary>
+    /// <exception cref="PackageHostException">The helper refused the request.</exception>
+    /// <exception cref="IOException">The helper stopped.</exception>
+    internal async Task<PackageServiceReply> ServicesAsync(PackageMessage message, CancellationToken cancellationToken = default)
+    {
+        if (message.Op is not ("stop-package-services" or "start-package-services")) throw new ArgumentException("That is not a services request.", nameof(message));
+        await one.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            PipeLineReader input; StreamWriter output;
+            lock (gate)
+            {
+                if (!IsOpen || reader is null || writer is null) throw new InvalidOperationException("The administrator helper is not running.");
+                input = reader; output = writer;
+            }
+            try
+            {
+                lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(message, PackageHost.Json), WriteLimit);
+                var line = await input.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) ?? throw new IOException("The administrator helper stopped. Try again.");
+                var value = JsonSerializer.Deserialize<FixEvent>(line, PackageHost.Json) ?? throw new IOException("The administrator helper sent something unreadable.");
+                if (value.Type != "done") throw new PackageHostException(value.Error.Length > 0 ? value.Error : "The administrator helper could not change those services.");
+                return JsonSerializer.Deserialize<PackageServiceReply>(value.Text, PackageHost.Json) ?? PackageServiceReply.Empty;
             }
             catch (Exception ex) when (ex is IOException or JsonException or ObjectDisposedException)
             {

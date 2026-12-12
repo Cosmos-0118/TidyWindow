@@ -83,6 +83,8 @@ public static partial class WingetDiagLog
         if (findings.BlockingPackages.Count > 0)
             lines.Add("Unable to install because the following apps need to be closed " + string.Join(" ", findings.BlockingPackages) + ".");
         foreach (var error in findings.Errors.TakeLast(3)) lines.Add(error);
+        // WinGet's own words that the new version is staged and only the app's restart is missing are kept: the person is told when it is the case.
+        if (InstallFailure.UpgradeDeferred(result)) lines.Add(InstallFailure.DeferredUpgradeText);
         if (findings.File.Length > 0) lines.Add($"(From WinGet’s own log, {findings.File}.)");
         return result with { ExitCode = exit, Output = string.Join("\n", lines), Error = "" };
     }

@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     private readonly RepairViewModel repair;
     private readonly ToastCenter toasts;
     private readonly UacNotifier uac;
+    private readonly WindowsNotificationBridge notifications;
+    private readonly AppCloseNotifier appClose;
     private readonly GitHubStarPromptCoordinator starPrompt;
     private readonly RepairSession repairSession;
     private readonly StartupViewModel startup;
@@ -97,7 +99,12 @@ public sealed partial class MainWindow : Window
         var uninstallRecovery = new UninstallRecovery(installSystem, uninstallHost, runner, repairService) { AllowDownload = true };
         // An update tries the app's own updater first (Visual Studio, Microsoft 365, Edge, Chrome), then WinGet, then recovers from what WinGet reports; its log is read after an elevated run.
         // When the vendor has replaced an installer before WinGet's catalog caught up, the installer is run directly only if Windows vouches for it and its signer is the installed app's.
-        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator));
+        // An app that stays open (a window, a Windows service of its package, a program with more rights) is put to the person in a toast or a Windows notification; a blocking
+        // service is stopped by the administrator helper that already runs elevated package operations.
+        notifications = new WindowsNotificationBridge(log);
+        appClose = new AppCloseNotifier(toasts, log, Post, notifications);
+        var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator),
+            appClose, new PackageSessionServices(packageSession));
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx), updateRecovery,
             local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck(), new WingetWebsiteLookup(WingetCatalogIndex.Opener(appx)));
@@ -262,7 +269,7 @@ public sealed partial class MainWindow : Window
         // A toast waits while the window is not in use, so it cannot come and go unseen; and the stack never grows taller than the window.
         Activated += (_, e) => toasts.Attentive = e.WindowActivationState != WindowActivationState.Deactivated;
         // Work that stops for a Windows permission prompt nobody has seen is announced, in the app or at the corner of the screen.
-        uac = new UacNotifier(toasts, log, () => operationQueue.HasWork, Post);
+        uac = new UacNotifier(toasts, log, () => operationQueue.HasWork, Post, notifications);
         // Once the person has used TidyWindow enough, a calm moment asks for a GitHub star. The card sits in the top right; its confetti is thrown on the layer above the page.
         StarToast.ShadowReceiver = ToastShadowPlane;
         StarToast.ConfettiLayer = ConfettiLayer;
@@ -1834,7 +1841,7 @@ public sealed partial class MainWindow : Window
         released = true;
         // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
         Program.UnregisterInstanceKey();
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

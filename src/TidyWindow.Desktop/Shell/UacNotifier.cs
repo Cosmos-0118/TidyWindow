@@ -1,5 +1,3 @@
-using Microsoft.Windows.AppNotifications;
-using Microsoft.Windows.AppNotifications.Builder;
 using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
@@ -10,28 +8,19 @@ namespace TidyWindow.Next.Desktop;
 /// </summary>
 internal sealed class UacNotifier : IDisposable
 {
-    private const string Key = "uac-waiting", Tag = "uac-waiting";
+    private const string Key = "uac-waiting", Tag = "uac-waiting", ActionName = "uac";
     private readonly ToastCenter toasts;
     private readonly ActivityLog log;
     private readonly Action<Action> post;
+    private readonly IWindowsNotifications notifications;
     private readonly UacPromptWatcher watcher;
-    private readonly bool system;
     private bool disposed;
 
-    public UacNotifier(ToastCenter toasts, ActivityLog log, Func<bool> hasWork, Action<Action> post)
+    /// <param name="notifications">The shared Windows notifications; this class never registers or unregisters them.</param>
+    public UacNotifier(ToastCenter toasts, ActivityLog log, Func<bool> hasWork, Action<Action> post, IWindowsNotifications notifications)
     {
-        this.toasts = toasts; this.log = log; this.post = post;
-        try
-        {
-            // Handler first: a click that arrives while registering must not be lost.
-            AppNotificationManager.Default.NotificationInvoked += Invoked;
-            AppNotificationManager.Default.Register();
-            system = true;
-        }
-        catch (Exception ex)
-        {
-            log.Write(ActivityLevel.Warning, ActivityArea.App, "Windows notifications are unavailable", ex.Message + "\nA waiting permission prompt is still announced inside TidyWindow.");
-        }
+        this.toasts = toasts; this.log = log; this.post = post; this.notifications = notifications;
+        notifications.Invoked += Invoked;
         watcher = new UacPromptWatcher(UacPrompt.IsOpen, hasWork);
         watcher.Changed += open => post(() => Changed(open));
     }
@@ -42,11 +31,11 @@ internal sealed class UacNotifier : IDisposable
         if (!open)
         {
             toasts.Remove(Key);
-            if (system) _ = RemoveAsync();
+            if (notifications.Available) _ = notifications.RemoveAsync(Tag);
             return;
         }
         // The prompt is waiting. In TidyWindow a toast says so; with another program in front, so does a notification, since the toast would be unseen.
-        if (toasts.Attentive || !system) ShowToast();
+        if (toasts.Attentive || !notifications.Available) ShowToast();
         else ShowNotification();
     }
 
@@ -55,28 +44,12 @@ internal sealed class UacNotifier : IDisposable
 
     private void ShowNotification()
     {
-        try
-        {
-            var notification = new AppNotificationBuilder()
-                .AddText("Windows is waiting for your approval")
-                .AddText("TidyWindow is paused until a permission prompt is answered.")
-                .AddButton(new AppNotificationButton("Show prompt").AddArgument("action", "uac"))
-                .SetScenario(AppNotificationScenario.Reminder)
-                .BuildNotification();
-            notification.Tag = Tag;
-            notification.ExpiresOnReboot = true;
-            AppNotificationManager.Default.Show(notification);
-        }
-        catch (Exception ex)
-        {
-            log.Write(ActivityLevel.Warning, ActivityArea.App, "The permission-prompt notification could not be shown", ex.Message);
-            ShowToast();
-        }
+        if (!notifications.Show(Tag, "Windows is waiting for your approval", "TidyWindow is paused until a permission prompt is answered.", [new("Show prompt", ActionName)])) ShowToast();
     }
 
-    private void Invoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
+    private void Invoked(string action, string? value)
     {
-        if (args.Arguments.TryGetValue("action", out var action) && action == "uac") post(() => _ = ShowPromptAsync());
+        if (action == ActionName) post(() => _ = ShowPromptAsync());
     }
 
     private Task ShowPromptAsync()
@@ -89,20 +62,12 @@ internal sealed class UacNotifier : IDisposable
         return Task.CompletedTask;
     }
 
-    private static async Task RemoveAsync()
-    {
-        try { await AppNotificationManager.Default.RemoveByTagAsync(Tag); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
-    }
-
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
         watcher.Dispose();
-        if (!system) return;
-        // A notification left behind would start the app if it were clicked later.
-        try { AppNotificationManager.Default.NotificationInvoked -= Invoked; AppNotificationManager.Default.RemoveAllAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); AppNotificationManager.Default.Unregister(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        notifications.Invoked -= Invoked;
+        // The notification itself is taken down with the shared registration, which the window ends.
     }
 }

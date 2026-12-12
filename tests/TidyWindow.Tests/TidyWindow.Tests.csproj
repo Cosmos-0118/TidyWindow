@@ -21,6 +21,8 @@
     <Compile Include="../../src/TidyWindow.Desktop/Common/BrushCache.cs" Link="Desktop/BrushCache.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastItem.cs" Link="Desktop/ToastItem.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastCenter.cs" Link="Desktop/ToastCenter.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/IWindowsNotifications.cs" Link="Desktop/IWindowsNotifications.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/AppCloseNotifier.cs" Link="Desktop/AppCloseNotifier.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Logs/LogsViewModel.cs" Link="Desktop/LogsViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/DownloadMeter.cs" Link="Desktop/DownloadMeter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Health/HealthIconPaths.cs" Link="Desktop/HealthIconPaths.cs" />
