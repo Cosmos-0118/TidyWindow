@@ -8,6 +8,7 @@
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/TidyWindow.Core/TidyWindow.Core.csproj" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/AdaptiveLayout.cs" Link="Desktop/AdaptiveLayout.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Shell/RadialMenuLayout.cs" Link="Desktop/RadialMenuLayout.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Controls/Page/HeaderLayout.cs" Link="Desktop/HeaderLayout.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/Appearance/AppearanceSettings.cs" Link="Desktop/AppearanceSettings.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Theme/ThemeColor.cs" Link="Desktop/ThemeColor.cs" />

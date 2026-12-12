@@ -209,7 +209,7 @@ public sealed partial class MainWindow : Window
         InstalledPage.DataContext = installations;
         // The status pill floats above the selection bar while it is up, and drops back to the bottom when it goes.
         InstalledSelectionBar.OccupiedHeightChanged += (_, height) => InstalledStatusPill.BottomOffset = height;
-        QueueButton.DataContext = operationQueue;
+        UtilityOrb.BindQueue(operationQueue);
         QueuePage.DataContext = operationQueue;
         ScoutPage.DataContext = scout;
         ScoutType.ItemsSource = ScoutChoices.Types.Select(x => x.Label).ToArray();
@@ -226,7 +226,7 @@ public sealed partial class MainWindow : Window
         ApplyBranding();
         PrepareNav();
         preference = appearanceSettings.Load();
-        ThemePicker.DataContext = themes;
+        UtilityOrb.BindThemes(themes);
         themes.Picked += ThemePicked;
         themes.FollowRequested += FollowSystemChanged;
         ThemeEngine.Changed += ThemeApplied;
@@ -246,9 +246,9 @@ public sealed partial class MainWindow : Window
         // Already fully in place on the first frame: nothing eases in behind the splash.
         ShowPage(Page.Overview, animate: false);
         Root.SizeChanged += (_, _) => ApplyResponsiveLayout();
-        // The sidebar stays open while the theme menu it launched is showing, so several themes can be tried in a row.
-        AppearanceMenu.Opened += (_, _) => { sidebarMenu = true; UpdateSidebar(); };
-        AppearanceMenu.Closed += (_, _) => { sidebarMenu = false; UpdateSidebar(); };
+        // The orb's menu and the sidebar never show together: opening one closes the other.
+        UtilityOrb.MenuOpening += (_, _) => { sidebarPointer = sidebarKeyboard = false; sidebarTimer?.Stop(); SetSidebar(false); };
+        UtilityOrb.ItemInvoked += UtilityItemInvoked;
         Root.Loaded += (_, _) => Run(async () =>
         {
             WatchFirstFrames();
@@ -437,11 +437,11 @@ public sealed partial class MainWindow : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? sidebarTimer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? navThumbTimer;
     private bool navThumbHold;
-    private bool sidebarOpen, sidebarReserved, sidebarPointer, sidebarKeyboard, sidebarMenu, keyboardUsed;
+    private bool sidebarOpen, sidebarReserved, sidebarPointer, sidebarKeyboard, keyboardUsed;
     private Microsoft.UI.Composition.CompositionPropertySet? sidebarState;
     private readonly bool sidebarAnimations = SystemUi.AnimationsEnabled;
 
-    private void SidebarPointerEntered(object sender, PointerRoutedEventArgs e) { sidebarPointer = true; UpdateSidebar(); PlaceNavThumb(); }
+    private void SidebarPointerEntered(object sender, PointerRoutedEventArgs e) { UtilityOrb.CloseForSidebar(); sidebarPointer = true; UpdateSidebar(); PlaceNavThumb(); }
     private void SidebarPointerExited(object sender, PointerRoutedEventArgs e) { sidebarPointer = false; UpdateSidebar(); PlaceNavThumb(); }
     // The first control to get focus when the app starts is in the sidebar; only focus the person moved there with the keyboard opens it.
     private void SidebarGotFocus(object sender, RoutedEventArgs e) { sidebarKeyboard = keyboardUsed && (e.OriginalSource as Control)?.FocusState == FocusState.Keyboard; UpdateSidebar(); }
@@ -544,12 +544,12 @@ public sealed partial class MainWindow : Window
 
     private void UpdateSidebar()
     {
-        var wanted = sidebarPointer || sidebarKeyboard || sidebarMenu;
+        var wanted = sidebarPointer || sidebarKeyboard;
         if (sidebarTimer is null)
         {
             sidebarTimer = DispatcherQueue.CreateTimer();
             sidebarTimer.IsRepeating = false;
-            sidebarTimer.Tick += (_, _) => SetSidebar(sidebarPointer || sidebarKeyboard || sidebarMenu);
+            sidebarTimer.Tick += (_, _) => SetSidebar(sidebarPointer || sidebarKeyboard);
         }
         sidebarTimer.Stop();
         if (wanted == sidebarOpen) return;
@@ -705,8 +705,7 @@ public sealed partial class MainWindow : Window
         {
             [Page.Overview] = OverviewNav, [Page.Install] = InstallNav, [Page.Installed] = InstalledNav, [Page.Scout] = ScoutNav, [Page.Cleanup] = CleanupNav,
             [Page.Paths] = PathsNav, [Page.Repair] = RepairNav, [Page.Startup] = StartupNav, [Page.Quiet] = QuietNav, [Page.Tune] = TuneNav, [Page.Debloat] = DebloatNav,
-            [Page.Fixes] = FixesNav, [Page.Unstick] = UnstickNav, [Page.Lab] = LabNav, [Page.Crashes] = CrashesNav, [Page.Queue] = QueueButton, [Page.Logs] = LogsNav,
-            [Page.Settings] = SettingsNav
+            [Page.Fixes] = FixesNav, [Page.Unstick] = UnstickNav, [Page.Lab] = LabNav, [Page.Crashes] = CrashesNav
         };
     }
 
@@ -714,7 +713,18 @@ public sealed partial class MainWindow : Window
     private void UpdateNavSelection()
     {
         if (navButtons is null) return;
-        var target = navButtons[page];
+        // Settings, Logs and Queue are not in the list: the orb shows them, and the list has no open page then.
+        UtilityOrb.SetActivePage(page switch { Page.Settings => RadialItem.Settings, Page.Logs => RadialItem.Logs, Page.Queue => RadialItem.Queue, _ => null });
+        if (!navButtons.TryGetValue(page, out var target))
+        {
+            if (navCurrent is null) return;
+            StyleNav(navCurrent, false);
+            navCurrent = null;
+            Motion.StopSlide(NavIndicator, new System.Numerics.Vector3(0, navIndicatorY, 0));
+            NavIndicator.Opacity = 0;
+            navIndicatorPlaced = false;
+            return;
+        }
         if (ReferenceEquals(target, navCurrent)) return;
         var previous = navCurrent;
         navCurrent = target;
@@ -735,8 +745,8 @@ public sealed partial class MainWindow : Window
     private void StyleNav(Button button, bool active)
     {
         button.Background = active ? navSelected : BrushCache.Transparent;
-        // The list's buttons share the sliding marker; Settings sits outside the list, so it keeps a marker of its own.
-        button.BorderBrush = active && ReferenceEquals(button, SettingsNav) ? navAccent : BrushCache.Transparent;
+        // The open page's marker is the one shared shape that slides between the list's buttons, not a brush on each.
+        button.BorderBrush = BrushCache.Transparent;
         button.Foreground = active ? navPrimary : navMuted;
     }
 
@@ -746,8 +756,8 @@ public sealed partial class MainWindow : Window
     private void PlaceNavIndicator(bool animate)
     {
         if (navCurrent is null || NavIndicator is null) return;
-        // Settings is not in the scrolling list, and a button that has not been laid out yet has no place to go (the layout pass calls this again).
-        if (ReferenceEquals(navCurrent, SettingsNav) || navCurrent.ActualHeight <= 0 || !NavIndicator.IsLoaded)
+        // A button that has not been laid out yet has no place to go (the layout pass calls this again).
+        if (navCurrent.ActualHeight <= 0 || !NavIndicator.IsLoaded)
         {
             Motion.StopSlide(NavIndicator, new System.Numerics.Vector3(0, navIndicatorY, 0));
             NavIndicator.Opacity = 0;
@@ -787,6 +797,7 @@ public sealed partial class MainWindow : Window
             navAccent = BrushCache.Of(theme.Accent);
         }
         RestyleNav();
+        UtilityOrb.UpdateThemeChrome(navSelected, navPrimary, navAccent);
         WindowSurface.SetDarkFrame(hwnd, !theme.IsLight);
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Colors.Transparent;
@@ -813,7 +824,7 @@ public sealed partial class MainWindow : Window
         try { appearanceSettings.Save(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ToolTipService.SetToolTip(AppearanceNav, "Appearance changed, but the preference could not be saved: " + ex.Message);
+            UtilityOrb.SetAppearanceSaveError("Appearance changed, but the preference could not be saved: " + ex.Message);
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Appearance preference could not be saved", ex.Message);
         }
     }
@@ -1431,11 +1442,17 @@ public sealed partial class MainWindow : Window
         }
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) installations.QueueAction(row, PackageAction.Uninstall);
     }, "queueing the uninstall");
-    private void LogsClick(object sender, RoutedEventArgs e) => ShowPage(Page.Logs);
-    private void SettingsClick(object sender, RoutedEventArgs e)
+    private void UtilityItemInvoked(object? sender, RadialItem item)
     {
-        ShowPage(Page.Settings);
-        _ = settings.EnsureLoadedAsync();
+        switch (item)
+        {
+            case RadialItem.Settings:
+                ShowPage(Page.Settings);
+                _ = settings.EnsureLoadedAsync();
+                break;
+            case RadialItem.Logs: ShowPage(Page.Logs); break;
+            case RadialItem.Queue: ShowPage(Page.Queue); break;
+        }
     }
 
     private void ReportProblem(string key, string title, string detail) =>

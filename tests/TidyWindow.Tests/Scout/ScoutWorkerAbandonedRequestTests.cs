@@ -22,6 +22,9 @@ public sealed class ScoutWorkerAbandonedRequestTests : IDisposable
     // Ends at once, so a request is sent to a helper that is gone or going.
     private const string Gone = "@exit /b 7\r\n";
 
+    // The first request waits for a cmd.exe to start, which on a busy CI runner can outlast the worker's 3 second default.
+    private static readonly TimeSpan StartupLimit = TimeSpan.FromSeconds(30);
+
     private string Stub(string body)
     {
         var path = Path.Combine(root, "host" + Guid.NewGuid().ToString("N")[..4] + ".cmd");
@@ -130,7 +133,7 @@ public sealed class ScoutWorkerAbandonedRequestTests : IDisposable
         var tracker = new ChildProcessTracker();
         var seen = await WatchAsync(async () =>
         {
-            using var worker = new PersistentScoutWorker(Stub(AnswerThenDie), processes: tracker);
+            using var worker = new PersistentScoutWorker(Stub(AnswerThenDie), statusLimit: StartupLimit, processes: tracker);
             Assert.True((await worker.QueryAsync(null, false, CancellationToken.None)).Ready);
 
             var reply = await worker.QueryAsync(new ScoutRequest("x", null), false, CancellationToken.None);
@@ -150,7 +153,7 @@ public sealed class ScoutWorkerAbandonedRequestTests : IDisposable
         var tracker = new ChildProcessTracker();
         var seen = await WatchAsync(async () =>
         {
-            var worker = new PersistentScoutWorker(Stub(AnswerThenSilent), processes: tracker);
+            var worker = new PersistentScoutWorker(Stub(AnswerThenSilent), statusLimit: StartupLimit, processes: tracker);
             try
             {
                 Assert.True((await worker.QueryAsync(null, false, CancellationToken.None)).Ready);
@@ -174,7 +177,7 @@ public sealed class ScoutWorkerAbandonedRequestTests : IDisposable
         var tracker = new ChildProcessTracker();
         var seen = await WatchAsync(async () =>
         {
-            using var worker = new PersistentScoutWorker(Stub(AnswerThenDie), processes: tracker);
+            using var worker = new PersistentScoutWorker(Stub(AnswerThenDie), statusLimit: StartupLimit, processes: tracker);
             Assert.True((await worker.QueryAsync(null, false, CancellationToken.None)).Ready);
 
             await worker.TouchAsync(@"C:\file.txt", CancellationToken.None);
