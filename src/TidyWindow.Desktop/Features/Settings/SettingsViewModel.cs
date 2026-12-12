@@ -73,12 +73,19 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private readonly DownloadMeter meter = new();
     private int tickPending;
     private bool releasesOpen;
+    private readonly Func<WingetDownloaderMode> readDownloader;
+    private readonly Func<bool, bool> writeDownloader;
+    private bool? fastWinget;
+    private string fastWingetNote = "";
 
     /// <param name="queueHasWork">Whether anything that changes the PC is running, which the installer closing the app would cut short.</param>
     /// <param name="beforeInstallLaunch">Runs on a background thread just before Setup is started, so the app can let go of what Setup is going to replace (idle administrator helpers).</param>
     /// <param name="launchInstaller">Starts Setup. <see cref="AppUpdateService.LaunchInstaller"/> unless a test supplies its own.</param>
-    public SettingsViewModel(ActivityLog log, ToastCenter toasts, Func<bool> queueHasWork, Action<Action> post, AppUpdateService? updates = null, Action? beforeInstallLaunch = null, Action<string>? launchInstaller = null)
+    public SettingsViewModel(ActivityLog log, ToastCenter toasts, Func<bool> queueHasWork, Action<Action> post, AppUpdateService? updates = null, Action? beforeInstallLaunch = null, Action<string>? launchInstaller = null,
+        Func<WingetDownloaderMode>? readDownloader = null, Func<bool, bool>? writeDownloader = null)
     {
+        this.readDownloader = readDownloader ?? (() => WingetDownloaderSettings.ReadMode());
+        this.writeDownloader = writeDownloader ?? (useWinInet => WingetDownloaderSettings.SetDownloader(useWinInet));
         this.beforeInstallLaunch = beforeInstallLaunch;
         this.launchInstaller = launchInstaller ?? AppUpdateService.LaunchInstaller;
         this.log = log;
@@ -90,6 +97,34 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     }
 
     public BulkObservableCollection<ReleaseNoteRow> Releases { get; } = [];
+
+    /// <summary>
+    /// Whether WinGet downloads directly (WinINet) instead of through Windows' Delivery Optimization. On unless the WinGet settings file says <c>"do"</c>: TidyWindow switches an unset WinGet to the faster way
+    /// the first time it installs or updates something.
+    /// </summary>
+    public bool FastWingetDownloads => fastWinget ??= ReadFast();
+    public string FastWingetNote => fastWingetNote;
+    public Visibility FastWingetNoteVisibility => fastWingetNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Switches WinGet's downloader, keeping its other settings. When the settings file cannot be written the switch goes back and says why.</summary>
+    public void SetFastWingetDownloads(bool fast)
+    {
+        if (disposed || fast == FastWingetDownloads) return;
+        var saved = false;
+        try { saved = writeDownloader(fast); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        if (saved) { fastWinget = fast; fastWingetNote = ""; }
+        else fastWingetNote = "WinGet’s settings file could not be changed, so downloads stay as they were.";
+        Changed(nameof(FastWingetDownloads));
+        Changed(nameof(FastWingetNote));
+        Changed(nameof(FastWingetNoteVisibility));
+    }
+
+    private bool ReadFast()
+    {
+        try { return readDownloader() != WingetDownloaderMode.DeliveryOptimization; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return true; }
+    }
     public bool QueueBusy => queueHasWork();
     public string CurrentVersionText => "v" + updates.CurrentVersion;
     public string InstallKind => installed ? "Installed with Setup" : "Portable copy";

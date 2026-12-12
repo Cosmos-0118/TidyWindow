@@ -351,10 +351,11 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
     {
         if (kind != ManagerKind.Scoop) return new(path, arguments, timeout);
         // Only Scoop needs a PowerShell host. Arguments are literal strings, never executable user input.
+        // PowerShell 5.1 draws its progress bar by repainting the console on every chunk, which throttles the downloads Scoop falls back to PowerShell for to a fraction of the connection's speed; nobody sees the bar here anyway.
         // Scoop runs git, which must fail fast on a repository that asks for a sign-in rather than wait on a prompt nobody can see (or open a sign-in window).
         // A failure's error id, type and category go out after its message, because the message is in the PC's language and the health check reads the ids.
         static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-        var script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; try { & " + Quote(path) + " " + string.Join(" ", arguments.Select(Quote)) + "; if ($LASTEXITCODE) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); [Console]::Error.WriteLine(($_.FullyQualifiedErrorId, $_.Exception.GetType().FullName, $_.CategoryInfo.Category) -join ' '); exit 1 }";
+        var script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; try { & " + Quote(path) + " " + string.Join(" ", arguments.Select(Quote)) + "; if ($LASTEXITCODE) { exit $LASTEXITCODE } } catch { [Console]::Error.WriteLine($_); [Console]::Error.WriteLine(($_.FullyQualifiedErrorId, $_.Exception.GetType().FullName, $_.CategoryInfo.Category) -join ' '); exit 1 }";
         // Scoop's own launcher sets a process policy. RemoteSigned permits local Scoop scripts
         // without changing the user's saved policy; enterprise Group Policy still takes precedence.
         return new(locator.PowerShell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], timeout);

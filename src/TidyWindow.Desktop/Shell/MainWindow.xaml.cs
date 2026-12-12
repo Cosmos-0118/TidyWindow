@@ -116,7 +116,8 @@ public sealed partial class MainWindow : Window
             local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck { CachePath = PackageCaches.File("vendor-updates.json") },
             new WingetWebsiteLookup(catalog) { CachePath = PackageCaches.File("winget-websites.json") },
             new ChocolateyUpdateCheck { CachePath = PackageCaches.File("chocolatey-updates.json") }, new WingetDiskInventory(catalog, appx), indexSync);
-        var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner);
+        var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner,
+            () => WingetDownloaderSettings.EnsureFastDownloader(), () => WingetDownloaderSettings.ReadMode());
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
         fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
         var fixStore = new FixRunStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Fixes"));

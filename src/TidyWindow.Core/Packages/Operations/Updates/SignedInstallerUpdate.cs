@@ -31,7 +31,7 @@ public sealed partial class SignedInstallerUpdate(IInstallSystem system, IUninst
     /// <summary>The folder each run's own folder is made in. Replaceable in tests.</summary>
     public string TempRoot { get; init; } = Path.Combine(Path.GetTempPath(), "TidyWindow.Next", "SignedUpdates");
     /// <summary>Makes the handler downloads go through. Redirects are followed by this class, not the handler, so every hop can be checked. Replaceable in tests.</summary>
-    public Func<HttpMessageHandler> Handler { get; init; } = () => new SocketsHttpHandler { AllowAutoRedirect = false };
+    public Func<HttpMessageHandler> Handler { get; init; } = () => FastFileDownloader.CreateHandler();
     public Func<string, (InstallerSignature Signature, string Signer)> Verify { get; init; } = InstallerTrust.Verify;
     /// <summary>The text a setup program's own version details give (product, description, company, file name), or null when they cannot be read. Replaceable in tests.</summary>
     public Func<string, string?> Details { get; init; } = ReadDetails;
@@ -74,7 +74,7 @@ public sealed partial class SignedInstallerUpdate(IInstallSystem system, IUninst
         {
             Directory.CreateDirectory(folder);
             Say(progress, $"Downloading {app.Name}’s installer from {manifest.Url.Host}…");
-            var (path, downloadProblem) = await DownloadAsync(manifest.Url, folder, manifest.Kind == Kind.Msi ? ".msi" : ".exe", token).ConfigureAwait(false);
+            var (path, downloadProblem) = await DownloadAsync(manifest.Url, folder, manifest.Kind == Kind.Msi ? ".msi" : ".exe", progress, token).ConfigureAwait(false);
             if (path is null) return SignedUpdateOutcome.Refused(downloadProblem!);
             if (IsLink(path)) return SignedUpdateOutcome.Refused("the downloaded file is a link to somewhere else");
             // Read-sharing only: nothing can write to, rename or delete the file while this handle is open, yet Windows can still read it to check it and to run it.
@@ -214,43 +214,29 @@ public sealed partial class SignedInstallerUpdate(IInstallSystem system, IUninst
 
     // ---- Download ----
 
-    private async Task<(string? Path, string? Problem)> DownloadAsync(Uri url, string folder, string extension, CancellationToken token)
+    private async Task<(string? Path, string? Problem)> DownloadAsync(Uri url, string folder, string extension, IProgress<CommandOutput>? progress, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(DownloadTimeout);
         using var client = new HttpClient(Handler(), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
-        var current = url;
-        // Each redirect is followed here, one at a time, so none can lead off HTTPS.
-        for (var hop = 0; hop <= 8; hop++)
+        // Redirects are followed by the downloader, one at a time, so none can lead off HTTPS. A big installer comes over several connections at once.
+        using var downloader = new FastFileDownloader(client) { MaxBytes = MaxDownloadBytes };
+        var file = Path.Combine(folder, FileName(url, extension));
+        var transfer = new TransferReporter(progress);
+        FastDownloadResult result;
+        try { result = await downloader.DownloadAsync(url, file, transfer, timeout.Token).ConfigureAwait(false); }
+        finally { transfer.Clear(); }
+        return result.Failure switch
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, current);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
-            {
-                var next = location.IsAbsoluteUri ? location : new Uri(current, location);
-                if (next.Scheme != Uri.UriSchemeHttps) return (null, $"the download was redirected to an address that is not HTTPS ({next.Scheme}), so it was stopped");
-                current = next;
-                continue;
-            }
-            if (!response.IsSuccessStatusCode) return (null, $"the vendor’s server answered {(int)response.StatusCode} instead of sending the installer");
-            if (response.Content.Headers.ContentLength is > MaxDownloadBytes) return (null, $"the installer is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows");
-            var file = Path.Combine(folder, FileName(url, extension));
-            await using (var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
-            await using (var target = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                var buffer = new byte[81920]; long total = 0; int read;
-                while ((read = await source.ReadAsync(buffer, timeout.Token).ConfigureAwait(false)) > 0)
-                {
-                    total += read;
-                    if (total > MaxDownloadBytes) return (null, $"the installer is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows");
-                    await target.WriteAsync(buffer.AsMemory(0, read), timeout.Token).ConfigureAwait(false);
-                }
-                if (total == 0) return (null, "the vendor’s server sent an empty file");
-            }
-            return (file, null);
-        }
-        return (null, "the download was redirected too many times");
+            FastDownloadFailure.None => (file, null),
+            FastDownloadFailure.NotHttps => (null, $"the download was redirected to an address that is not HTTPS ({result.Detail}), so it was stopped"),
+            FastDownloadFailure.TooManyRedirects => (null, "the download was redirected too many times"),
+            FastDownloadFailure.HttpStatus => (null, $"the vendor’s server answered {result.StatusCode} instead of sending the installer"),
+            FastDownloadFailure.TooLarge => (null, $"the installer is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows"),
+            FastDownloadFailure.Empty => (null, "the vendor’s server sent an empty file"),
+            _ => (null, result.Detail ?? "the download was refused")
+        };
     }
 
     [GeneratedRegex(@"[^A-Za-z0-9._-]")]

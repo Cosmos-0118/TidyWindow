@@ -117,6 +117,11 @@ public sealed partial class SettingsView : UserControl
 
     private void ReleasesToggleClick(object sender, RoutedEventArgs e) => Model?.ToggleReleases();
 
+    private void FastWingetToggled(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleSwitch toggle) Model?.SetFastWingetDownloads(toggle.IsOn);
+    }
+
     private void ReleaseToggleClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ReleaseNoteRow row }) row.Toggle();
