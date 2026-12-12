@@ -128,33 +128,42 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 var current = await CurrentAsync(token).ConfigureAwait(false);
                 if (current.StartError is { } startError) return new(false, [], Error: startError);
                 var id = ++nextId;
-                var answer = current.Expect(id);
+                // A request that is given up on is let go before the helper is, so ending the helper has nothing left to fail and nobody is left holding an unobserved fault.
+                using var pending = current.Expect(id);
                 try
                 {
-                    await current.SendAsync(new ScoutWorkerRequest(id, request is null ? "status" : "search", request, fuzzy)).ConfigureAwait(false);
                     using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
                     limit.CancelAfter(request is null ? statusLimit ?? DefaultStatusLimit : fuzzy ? FuzzyLimit : SearchLimit);
-                    return await answer.WaitAsync(limit.Token).ConfigureAwait(false);
+                    await current.SendAsync(new ScoutWorkerRequest(id, request is null ? "status" : "search", request, fuzzy), limit.Token).ConfigureAwait(false);
+                    return await pending.Task.WaitAsync(limit.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
+                    pending.Dispose();
                     // Stale searches while typing: let a quick one finish and ignore its answer; stop a slow one outright.
                     if (killOnCancel) Drop(current);
                     throw;
                 }
                 catch (OperationCanceledException)
                 {
+                    pending.Dispose();
                     Drop(current);
                     return new(false, [], Error: "The local file index took too long to respond. Try a more specific name or refresh instant search.");
                 }
                 catch (ScoutWorkerExited exited)
                 {
+                    pending.Dispose();
                     Drop(current);
                     failure = ScoutWorkerErrors.Describe(exited.ExitCode, exited.Detail);
                     // A helper that died before ever answering may just have been unlucky; one fresh start is cheap. A helper that cannot start at all is reported at once.
                     if (current.AnsweredAny || exited.ExitCode == 150) break;
                 }
-                catch (IOException) { Drop(current); failure = "The index worker closed unexpectedly. Folder search is still available."; }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+                {
+                    pending.Dispose();
+                    Drop(current);
+                    failure = "The index worker closed unexpectedly. Folder search is still available.";
+                }
             }
             return new(false, [], Error: failure);
         }
@@ -174,11 +183,11 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 Session? running; lock (sessionGate) running = disposed ? null : session;
                 if (running is not { Alive: true } current) return;
                 var id = ++nextId;
-                var answer = current.Expect(id);
-                await current.SendAsync(new ScoutWorkerRequest(id, "touch", Path: fullPath)).ConfigureAwait(false);
+                using var pending = current.Expect(id);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
                 limit.CancelAfter(TimeSpan.FromSeconds(2));
-                await answer.WaitAsync(limit.Token).ConfigureAwait(false);
+                await current.SendAsync(new ScoutWorkerRequest(id, "touch", Path: fullPath), limit.Token).ConfigureAwait(false);
+                await pending.Task.WaitAsync(limit.Token).ConfigureAwait(false);
             }
             finally { gate.Release(); }
         }
@@ -212,6 +221,9 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
         private readonly StreamWriter input;
         private readonly ConcurrentDictionary<int, TaskCompletionSource<ScoutReply>> pending = new();
         private readonly StringBuilder errors = new();
+        // How the helper ended, read once: every request that was waiting is told the same thing, and the process is not asked again after it is disposed.
+        private readonly object exitGate = new();
+        private (int Code, string Detail)? exitInfo;
         private readonly JsonSerializerOptions json;
         private volatile bool answered, exited;
         // Held from before the helper starts until it has really ended, so closing the app waits for it to let go of its files. Released once, by whichever of the
@@ -264,16 +276,34 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             }
         }
 
-        public Task<ScoutReply> Expect(int id)
+        /// <summary>A request waiting for its answer. Disposing it gives the request up: it is forgotten, and whatever would later have failed it is observed instead of left to the finalizer.</summary>
+        public readonly struct PendingRequest(Session session, int id, TaskCompletionSource<ScoutReply> source) : IDisposable
+        {
+            public Task<ScoutReply> Task => source.Task;
+
+            public void Dispose()
+            {
+                session.pending.TryRemove(id, out _);
+                // Wins against a failure that has not been recorded yet; a failure that already won is observed next. Either way nothing is left unobserved.
+                source.TrySetCanceled();
+                if (source.Task.IsFaulted) _ = source.Task.Exception;
+            }
+        }
+
+        public PendingRequest Expect(int id)
         {
             var source = new TaskCompletionSource<ScoutReply>(TaskCreationOptions.RunContinuationsAsynchronously);
             pending[id] = source;
-            // A process that already ended answers nothing; fail now rather than waiting out the timeout.
-            if (exited) Fail(source);
-            return source.Task;
+            // A process that already ended answers nothing; fail now rather than waiting out the timeout. Checked after the entry is in place, so one that
+            // raced with the helper ending is failed by whichever side sees the other.
+            if (exited) FailPending();
+            return new PendingRequest(this, id, source);
         }
 
-        public async Task SendAsync(ScoutWorkerRequest request)
+        /// <summary>Writes one request, for at most as long as <paramref name="token"/> allows: a helper that stopped reading must not hold the caller for good.</summary>
+        public Task SendAsync(ScoutWorkerRequest request, CancellationToken token) => WriteAsync(request).ObserveFaults().WaitAsync(token);
+
+        private async Task WriteAsync(ScoutWorkerRequest request)
         {
             await input.WriteLineAsync(JsonSerializer.Serialize(request, json)).ConfigureAwait(false);
             await input.FlushAsync().ConfigureAwait(false);
@@ -297,7 +327,7 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
             exited = true;
             // The output closing normally means the helper ended; the lease is let go only once it really has.
             if (WaitForExit()) ReleaseLease();
-            foreach (var source in pending.Values) Fail(source);
+            FailPending();
         }
 
         /// <summary>Waits a moment for the helper to end. True when it has. A helper that was already disposed counts as ended: Kill only disposes one it has seen end.</summary>
@@ -309,13 +339,28 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
 
         private void ReleaseLease() => Interlocked.Exchange(ref lease, null)?.Dispose();
 
-        private void Fail(TaskCompletionSource<ScoutReply> source)
+        /// <summary>Tells every request still waiting that the helper is gone. Each is taken out as it is failed, so none is failed twice.</summary>
+        private void FailPending(bool wait = true)
         {
-            int code;
-            try { process.WaitForExit(2000); code = process.HasExited ? process.ExitCode : -1; }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException) { code = -1; }
-            string detail; lock (errors) detail = errors.ToString();
-            source.TrySetException(new ScoutWorkerExited(code, detail));
+            foreach (var id in pending.Keys)
+                if (pending.TryRemove(id, out var source)) source.TrySetException(ExitInfo(wait));
+        }
+
+        /// <summary>How the helper ended. Asked once, waiting a moment for it to be gone; every later call gets the same answer.</summary>
+        private ScoutWorkerExited ExitInfo(bool wait)
+        {
+            lock (exitGate)
+            {
+                if (exitInfo is not { } info)
+                {
+                    int code;
+                    try { if (wait) process.WaitForExit(2000); code = process.HasExited ? process.ExitCode : -1; }
+                    catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException) { code = -1; }
+                    string detail; lock (errors) detail = errors.ToString();
+                    exitInfo = info = (code, detail);
+                }
+                return new ScoutWorkerExited(info.Code, info.Detail);
+            }
         }
 
         /// <summary>
@@ -334,6 +379,9 @@ public sealed class PersistentScoutWorker(string hostPath, bool killOnCancel = f
                 gone = process.WaitForExit(2000);
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { gone = true; }
+            // Whoever is still waiting hears how it ended now, before the process object is disposed, and without waiting for its output to close.
+            if (gone) ExitInfo(wait: false);
+            FailPending(wait: false);
             // A helper that did not end in time keeps its lease and its process object; the reader lets both go when its output finally closes.
             if (!gone) return;
             try { process.Dispose(); } catch (InvalidOperationException) { }

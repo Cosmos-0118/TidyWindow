@@ -106,7 +106,7 @@ public sealed class StoreUpdateCheck : IDisposable
         try
         {
             await limit.WaitAsync(budget).ConfigureAwait(false);
-            try { answer = await applicability!(category, budget).WaitAsync(budget).ConfigureAwait(false); }
+            try { answer = await applicability!(category, budget).ObserveFaults().WaitAsync(budget).ConfigureAwait(false); }
             finally { limit.Release(); }
         }
         // Out of time: no answer, and not remembered, so the next look may do better.

@@ -127,6 +127,25 @@ public static class HelperPipe
         }
     }
 
+    /// <summary>
+    /// Waits until the helper connects (true) or the launch ends first (false: it was declined, failed, or the helper exited early). Whichever side loses is not left behind
+    /// unobserved: the wait for a connection is cancelled, so closing the pipe afterwards cannot fault it, and a failed launch stays readable on <paramref name="launched"/>.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The caller cancelled while waiting for the connection.</exception>
+    public static async Task<bool> ConnectedFirstAsync(NamedPipeServerStream server, Task launched, CancellationToken cancellationToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var connecting = server.WaitForConnectionAsync(stop.Token).ObserveFaults();
+        _ = launched.ObserveFaults();
+        if (await Task.WhenAny(connecting, launched).ConfigureAwait(false) == connecting)
+        {
+            await connecting.ConfigureAwait(false);
+            return true;
+        }
+        stop.Cancel();
+        return false;
+    }
+
     /// <summary>True when a launch task ended because the person declined the permission prompt, however the launcher reported it.</summary>
     public static bool WasDeclined(Task launched) =>
         launched.IsCanceled || (launched.IsFaulted && launched.Exception?.GetBaseException() is OperationCanceledException);

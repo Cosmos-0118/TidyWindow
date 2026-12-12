@@ -135,7 +135,7 @@ public sealed class ScoutWorkerLifecycleTests : IDisposable
             GC.WaitForPendingFinalizers();
             GC.Collect();
             lock (unobserved)
-                Assert.DoesNotContain(unobserved, x => x is ObjectDisposedException { ObjectName: nameof(PersistentScoutWorker) });
+                Assert.DoesNotContain(unobserved, x => x is ObjectDisposedException { ObjectName: nameof(PersistentScoutWorker) } || x.GetType().Name == "ScoutWorkerExited");
         }
         finally { TaskScheduler.UnobservedTaskException -= Watch; }
     }
