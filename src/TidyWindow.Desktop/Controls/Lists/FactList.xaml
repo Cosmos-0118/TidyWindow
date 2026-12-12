@@ -2,23 +2,24 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  IsTabStop="False" HorizontalContentAlignment="Stretch">
- <!-- A quiet specification table: a muted label, then its value, with a hairline between rows. Plain values read as text. Mono values (services, tasks,
-      commands, registry paths) take one of two shapes: a short single line is inline code, a tight borderless tint that hugs the text and bleeds into the
-      gutter so the characters line up with the plain values (a 16px line puts its spare room below the baseline, so the top padding is larger to centre the
-      text in the tint and drop its baseline onto the label's); several lines or a long command sit in a full-width recessed block. FactList.IsBlock picks.
+ <!-- A quiet specification table: a muted label, then its value, with a hairline between rows. Every single-line value (plain text or monospace) sits in the
+      value column at the same left edge and shares one 20px block line height with the label, so baselines lock together across rows and a wrapped long
+      path or command still lines up (BlockLineHeight pins the line box; WinUI otherwise leaves the glyphs off-centre in it). Single-line mono values are
+      pure typography: no pill, no tint, nothing to bleed into the gutter. Only a genuinely multi-line mono value (several targets, a list of packages) gets
+      a recessed code well, stacked under its label across the whole drawer width. FactList.IsBlock picks.
       Each item needs Label, Value, PlainVisibility, InlineVisibility and BlockVisibility. -->
  <UserControl.Resources>
   <DataTemplate x:Key="FactTemplate">
-   <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+   <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,9">
     <Grid ColumnSpacing="20">
      <Grid.ColumnDefinitions><ColumnDefinition Width="136" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,1,0,0" />
-     <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="12.5" LineHeight="19" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Top" />
-     <Border Grid.Column="1" Visibility="{Binding InlineVisibility}" Background="{ThemeResource CodeWellBrush}" CornerRadius="4" Padding="5,4,5,1" Margin="-5,-1,0,-1" HorizontalAlignment="Left" VerticalAlignment="Top">
-      <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="16" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-     </Border>
-     <Border Grid.Column="1" Visibility="{Binding BlockVisibility}" Background="{ThemeResource CodeWellBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" VerticalAlignment="Top">
-      <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" LineHeight="18" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+     <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="Medium" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Top" />
+     <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding PlainVisibility}" FontSize="13" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Top" />
+     <TextBlock Grid.Column="1" Text="{Binding Value}" Visibility="{Binding InlineVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Top" />
+     <!-- The top margin lives here, not in a RowSpacing, so it costs nothing while the well is collapsed. The padding balances the glyphs optically in a 20px block line. -->
+     <Border Grid.Row="1" Grid.ColumnSpan="2" Visibility="{Binding BlockVisibility}" Margin="0,7,0,0" Background="{ThemeResource CodeWellBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7,12,10">
+      <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
      </Border>
     </Grid>
    </Border>

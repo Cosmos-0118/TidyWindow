@@ -55,7 +55,7 @@
      <SolidColorBrush x:Key="TrayBrush" Color="#F3F6F8" />
      <SolidColorBrush x:Key="RowExpandedBrush" Color="#F2F4F7" />
      <SolidColorBrush x:Key="LineSubtleBrush" Color="#E1E6EB" />
-     <SolidColorBrush x:Key="CodeWellBrush" Color="#F3F6F8" />
+     <SolidColorBrush x:Key="CodeWellBrush" Color="#FFFFFF" />
      <Color x:Key="LoadingTintColor">#FFFFFF</Color>
      <Color x:Key="LoadingFallbackColor">#E6FFFFFF</Color>
      <Color x:Key="LoadingAccentStart">#0969DA</Color>

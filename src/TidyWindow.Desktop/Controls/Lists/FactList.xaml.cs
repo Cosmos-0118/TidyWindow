@@ -6,8 +6,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
-/// The key and value table inside an opened row: items with Label, Value, PlainVisibility and MonoVisibility (<c>StartupFact</c>, <c>CrashFact</c>). There is no
-/// hairline above the first row and the first and last rows do not pad the outside of the table, so it sits flush in whatever holds it.
+/// The key and value table inside an opened row: items with Label, Value, PlainVisibility, InlineVisibility and BlockVisibility (<c>StartupFact</c>, <c>CrashFact</c>).
+/// There is no hairline above the first row and the first and last rows do not pad the outside of the table, so it sits flush in whatever holds it.
 /// </summary>
 public sealed partial class FactList : UserControl
 {
@@ -68,13 +68,13 @@ public sealed partial class FactList : UserControl
         var first = index == 0;
         var last = index == count - 1;
         row.BorderThickness = first ? new Thickness(0) : new Thickness(0, 1, 0, 0);
-        row.Padding = count <= 1 ? new Thickness(0) : first ? new Thickness(0, 0, 0, 8) : last ? new Thickness(0, 8, 0, 0) : new Thickness(0, 8, 0, 8);
+        row.Padding = count <= 1 ? new Thickness(0) : first ? new Thickness(0, 0, 0, 9) : last ? new Thickness(0, 9, 0, 0) : new Thickness(0, 9, 0, 9);
         if (grid.ColumnDefinitions.Count > 0) grid.ColumnDefinitions[0].Width = new GridLength(LabelWidth);
     }
 
     /// <summary>
-    /// Whether a mono value needs the full-width block rather than inline code: it has several lines, or is long enough that it would wrap in the value column.
-    /// A lone short value in a box reads as a stray button, so those stay inline.
+    /// Whether a mono value needs the recessed code well under its label: only genuinely multi-line values do. A single line, however long, stays beside its label
+    /// as plain monospace text that wraps in the value column, so every single-line value shares one left edge and baseline.
     /// </summary>
-    public static bool IsBlock(string value) => value.Contains('\n') || value.Length > 64;
+    public static bool IsBlock(string value) => value.IndexOfAny(['\n', '\r']) >= 0;
 }

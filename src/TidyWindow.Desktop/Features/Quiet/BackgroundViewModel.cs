@@ -84,7 +84,10 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         Add("Changes", "Settings for every user of this PC. Needs administrator permission.");
         if (current.WakesPc) Add("Wakes the PC", "A scheduled task here is set to wake this PC from sleep to run.");
         Add("Seen as", string.Join(", ", item.Processes));
-        Add("Includes", string.Join("\n", current.Targets.Where(x => x.Present).Select(Describe)), true);
+        var present = current.Targets.Where(x => x.Present).ToList();
+        // Pad the kind to the widest one in this row so the target names line up in a column (a lone target gets no extra spaces).
+        var kindWidth = present.Count == 0 ? 0 : present.Max(x => KindName(x).Length);
+        Add("Includes", string.Join("\n", present.Select(x => Describe(x, kindWidth))), true);
         if (current.Lock is { } rule && current.On) Add("Why it is locked", rule);
         return list;
     }
@@ -97,12 +100,15 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         var many => $"Running (PID {string.Join(", ", many)})"
     };
 
-    private static string Describe(BackgroundTargetState state) => state.Target.Kind switch
+    private static string KindName(BackgroundTargetState state) => state.Target.Kind switch
     {
-        BackgroundTargetKind.Service => $"Service  {state.Target.Name}{(state.On ? "" : "  (off)")}",
-        BackgroundTargetKind.Task => $"Task  {state.Target.Name}{(state.On ? "" : "  (off)")}",
-        _ => $"Setting  {state.Target.Name}{(state.On ? "" : "  (set)")}"
+        BackgroundTargetKind.Service => "Service",
+        BackgroundTargetKind.Task => "Task",
+        _ => "Setting"
     };
+
+    private static string Describe(BackgroundTargetState state, int kindWidth) =>
+        $"{KindName(state).PadRight(kindWidth)}  {state.Target.Name}{(state.On ? "" : state.Target.Kind is BackgroundTargetKind.Service or BackgroundTargetKind.Task ? "  (off)" : "  (set)")}";
 
     public void Update(BackgroundEntry updated)
     {

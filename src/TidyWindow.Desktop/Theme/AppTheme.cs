@@ -86,12 +86,12 @@ internal sealed record AppTheme
     /// <summary>A quiet hairline: between a row header and its drawer, and between the fact rows inside the drawer.</summary>
     public ThemeColor LineSubtle => Border.Mix(Panel, 0.45);
 
-    /// <summary>The inset well behind monospace values (services, commands, registry paths).</summary>
-    public ThemeColor CodeWell => DeriveCodeWell(Input, Elevated, Canvas, IsLight);
+    /// <summary>The inset well behind multi-line monospace values (services, commands, registry paths). On light themes it is the paper tone inside the tinted <see cref="Tray"/>; on dark ones it is the deepest step.</summary>
+    public ThemeColor CodeWell => DeriveCodeWell(Input, Canvas, IsLight);
 
     private static ThemeColor DeriveTray(ThemeColor panel, ThemeColor canvas, ThemeColor elevated, bool light) => light ? panel.Mix(elevated, 0.35) : panel.Mix(canvas, 0.58);
 
-    private static ThemeColor DeriveCodeWell(ThemeColor input, ThemeColor elevated, ThemeColor canvas, bool light) => light ? elevated.Mix(canvas, 0.35) : input.Mix(canvas, 0.35);
+    private static ThemeColor DeriveCodeWell(ThemeColor input, ThemeColor canvas, bool light) => light ? canvas.Mix(input, 0.5) : input.Mix(canvas, 0.35);
 
     /// <summary>The colours that must read as text on both <see cref="Canvas"/> and <see cref="Panel"/>.</summary>
     internal const double TextContrast = 4.5;
@@ -121,7 +121,7 @@ internal sealed record AppTheme
         // Muted text also labels the rows inside an expanded drawer, so it has to read on the recessed tray and the code well too.
         var inputColor = ThemeColor.Parse(input);
         var trayColor = DeriveTray(panelColor, canvasColor, elevatedColor, light);
-        var codeWellColor = DeriveCodeWell(inputColor, elevatedColor, canvasColor, light);
+        var codeWellColor = DeriveCodeWell(inputColor, canvasColor, light);
         var mutedColor = Reach(ThemeColor.Parse(muted), TextContrast, textColor, canvasColor, panelColor, elevatedColor, trayColor, codeWellColor);
 
         // Dark text on a light accent, light text on a dark one; the theme's own choice wins whenever it already reads.

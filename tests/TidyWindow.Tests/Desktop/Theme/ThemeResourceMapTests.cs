@@ -77,6 +77,7 @@ public sealed class ThemeResourceMapTests
             Assert.Equal(255, theme.Tray.A);
             Assert.Equal(255, theme.CodeWell.A);
             Assert.NotEqual(theme.Panel, theme.Tray);
+            Assert.NotEqual(theme.Tray, theme.CodeWell);
             Assert.NotEqual(theme.Panel, theme.RowExpanded);
         }
     }
