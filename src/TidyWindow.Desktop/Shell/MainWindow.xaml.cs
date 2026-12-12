@@ -611,13 +611,22 @@ public sealed partial class MainWindow : Window
         Page.Cleanup => Build<CleanupView>(value, cleanup), Page.Paths => Build<PathDoctorView>(value, paths), Page.Repair => Build<RepairView>(value, repair),
         Page.Startup => Build<StartupView>(value, startup), Page.Quiet => Build<BackgroundView>(value, quiet), Page.Tune => Build<TuneView>(value, tune),
         Page.Debloat => Build<DebloatView>(value, debloat), Page.Fixes => Build<FixesView>(value, fixes), Page.Unstick => Build<UnstickView>(value, unstick),
-        Page.Settings => Build<SettingsView>(value, settings), Page.Lab => Build<LabView>(value, lab), Page.Crashes => Build<CrashesView>(value, crashes),
+        Page.Settings => BuildSettings(value), Page.Lab => Build<LabView>(value, lab), Page.Crashes => Build<CrashesView>(value, crashes),
         _ => OverviewPage
     };
 
     // The feature pages are made the first time they are opened. Each is a whole screen of controls and styles, so building all twelve at launch was most of the
     // time before the window could draw; later visits find the same page, with its state, where it was left.
     private readonly Dictionary<Page, FrameworkElement> builtPages = [];
+    /// <summary>The Settings page; its About card opens the update pop-up, wired once when the page is first built.</summary>
+    private SettingsView BuildSettings(Page key)
+    {
+        var first = !builtPages.ContainsKey(key);
+        var view = Build<SettingsView>(key, settings);
+        if (first) view.OpenUpdatesRequested += (_, _) => Run(ShowUpdateDialogAsync, "opening the update window");
+        return view;
+    }
+
     private T Build<T>(Page key, object viewModel) where T : FrameworkElement, new()
     {
         if (builtPages.TryGetValue(key, out var built)) return (T)built;

@@ -5,12 +5,121 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <Style x:Key="Tag" TargetType="Border">
-    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="9,2" />
-    <Setter Property="VerticalAlignment" Value="Center" />
+
+   <!-- Geist look, like Health and Fixes: monochrome panels and hairlines, status as a bare dot and a word, links as quiet rows with an arrow. Nothing here is a tinted chip or a bulky button. -->
+
+   <!-- ===== Icons: 24-unit Lucide strokes (FixIconPaths) scaled by a Viewbox so the stroke stays in proportion ===== -->
+   <Style x:Key="Glyph" TargetType="Path">
+    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="2" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+   </Style>
+   <Style x:Key="GlyphDim" TargetType="Path" BasedOn="{StaticResource Glyph}"><Setter Property="Stroke" Value="{ThemeResource DimBrush}" /></Style>
+   <Style x:Key="GlyphGold" TargetType="Path" BasedOn="{StaticResource Glyph}"><Setter Property="Stroke" Value="{ThemeResource LoadingGoldBrush}" /></Style>
+
+   <!-- ===== Surfaces ===== -->
+   <Style x:Key="SettingsCard" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource PanelBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="0" />
+   </Style>
+   <!-- The outlined square an icon sits in -->
+   <Style x:Key="IconTile" TargetType="Border">
+    <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{ThemeResource ElevatedBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+   </Style>
+
+   <!-- ===== A row that is a button: full width, no chrome, a soft inset tint under the pointer, the system ring for the keyboard ===== -->
+   <Style x:Key="SettingsRowButton" TargetType="Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="Padding" Value="18,12" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="6" Margin="6,2" Opacity="0" />
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- The same row, tighter, for the short list of project links -->
+   <Style x:Key="SettingsLinkRow" TargetType="Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="Padding" Value="12,9" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="6" Margin="6,1" Opacity="0" />
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Margin="6,0" Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- A quiet text link: muted words that brighten on a soft pill under the pointer. -->
+   <Style x:Key="GhostLinkButton" TargetType="Button">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="Padding" Value="7,3" />
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Border x:Name="Pill" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Pill.Background" Value="{ThemeResource RowHoverBrush}" /><Setter Target="Presenter.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Pill.Background" Value="{ThemeResource RowHoverBrush}" /><Setter Target="Presenter.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Border>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- Quietly raised action button whose border firms up under the pointer. -->
+   <Style x:Key="SettingsActionButton" TargetType="Button">
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="Padding" Value="14,8" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Border x:Name="Chrome" Background="{ThemeResource ElevatedBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Chrome.Background" Value="{ThemeResource RowHoverBrush}" /><Setter Target="Chrome.BorderBrush" Value="{ThemeResource LineStrongBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Chrome.Background" Value="{ThemeResource RowHoverBrush}" /><Setter Target="Chrome.BorderBrush" Value="{ThemeResource LineStrongBrush}" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Border>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
    </Style>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -21,165 +130,260 @@
    <RowDefinition Height="*" />
   </Grid.RowDefinitions>
 
-  <local:PageHeader Title="Settings" InfoSummary="WinGet downloads, release notes and project links." />
+  <local:PageHeader Title="Settings" InfoSummary="WinGet downloads, release notes and project info." />
 
   <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-   <StackPanel Spacing="16" Margin="0,0,0,12">
+   <StackPanel Spacing="24" Margin="0,0,0,24">
+
     <!-- WinGet downloads: its own setting file decides how it downloads; this switch is the only place a person changes it. -->
-    <Border Style="{StaticResource Card}" Padding="20">
-     <Grid ColumnSpacing="14">
-      <Grid.ColumnDefinitions>
-       <ColumnDefinition Width="Auto" />
-       <ColumnDefinition Width="*" />
-       <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Top">
-       <FontIcon Glyph="&#xE896;" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Border>
-      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-       <TextBlock Text="Fast WinGet downloads" Style="{StaticResource SectionTitle}" />
-       <TextBlock Text="WinGet normally downloads through Windows&#x2019; Delivery Optimization service, which holds big downloads back and can be 10 to 20 times slower than a browser. This makes WinGet download directly instead. Installers are still checked against WinGet&#x2019;s catalog, and you can switch back any time." Style="{StaticResource Muted}" FontSize="12" />
-       <TextBlock Text="{Binding FastWingetNote}" Visibility="{Binding FastWingetNoteVisibility}" Style="{StaticResource Muted}" FontSize="12" />
-      </StackPanel>
-      <ToggleSwitch x:Name="FastWingetToggle" Grid.Column="2" IsOn="{Binding FastWingetDownloads}" OnContent="" OffContent="" MinWidth="0" Toggled="FastWingetToggled" VerticalAlignment="Center" AutomationProperties.Name="Fast WinGet downloads" />
-     </Grid>
-    </Border>
-
-    <Border Style="{StaticResource Card}" Padding="20">
-     <Grid ColumnSpacing="14">
-      <Grid.ColumnDefinitions>
-       <ColumnDefinition Width="Auto" />
-       <ColumnDefinition Width="*" />
-       <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Top">
-       <FontIcon Glyph="&#xEC32;" FontSize="16" Foreground="{ThemeResource LoadingGoldBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Border>
-      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-       <TextBlock Text="Buy me a coffee" Style="{StaticResource SectionTitle}" />
-       <TextBlock Text="TidyWindow is free, open source, and built without ads or telemetry. If it saves you time, buying a coffee helps support future updates and maintenance." Style="{StaticResource Muted}" FontSize="12" />
-      </StackPanel>
-      <Button Grid.Column="2" Click="CoffeeClick" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="Buy me a coffee">
-       <StackPanel Orientation="Horizontal" Spacing="8">
-        <FontIcon Glyph="&#xEC32;" FontSize="12" />
-        <TextBlock Text="Buy me a coffee" FontSize="12" />
-       </StackPanel>
-      </Button>
-     </Grid>
-    </Border>
-
-    <Border Style="{StaticResource Card}" Padding="0">
-     <StackPanel>
-      <!-- The whole header opens and closes the card; the GitHub link beside it is a separate button, since a button cannot sit inside a button. -->
-      <Grid ColumnSpacing="8" Padding="0,0,20,0">
+    <StackPanel Spacing="8">
+     <TextBlock Text="Downloads" Style="{StaticResource GroupLabel}" Margin="2,0,0,0" />
+     <Border Style="{StaticResource SettingsCard}">
+      <Grid Padding="18,14" ColumnSpacing="14">
        <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
-       <Button Click="ReleasesToggleClick" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="20,20,12,20" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Release notes">
-        <Grid ColumnSpacing="14">
-         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-         </Grid.ColumnDefinitions>
-         <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Top">
-          <FontIcon Glyph="&#xE7C3;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-         </Border>
-         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Release notes" Style="{StaticResource SectionTitle}" TextAlignment="Left" />
-         </StackPanel>
-         <FontIcon Grid.Column="2" Glyph="{Binding ReleasesChevron}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        </Grid>
-       </Button>
-       <Button Grid.Column="1" Click="ReleasesClick" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="All releases on GitHub">
-        <TextBlock Text="All releases on GitHub" FontSize="12" />
-       </Button>
+       <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+        <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Zap" /></Viewbox>
+       </Border>
+       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+         <TextBlock Text="Fast WinGet downloads" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+         <Grid Background="Transparent" Padding="2" VerticalAlignment="Center" ToolTipService.ToolTip="WinGet normally downloads through Windows&#x2019; Delivery Optimization service, which can be 10&#x2013;20&#xD7; slower on large files. Direct downloads are still verified against WinGet&#x2019;s catalog, and you can switch back any time." AutomationProperties.Name="About Fast WinGet downloads">
+          <Viewbox Width="13" Height="13"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="Info" /></Viewbox>
+         </Grid>
+        </StackPanel>
+        <TextBlock Text="Download directly instead of through Delivery Optimization (up to 20&#xD7; faster)." Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+        <TextBlock Text="{Binding FastWingetNote}" Visibility="{Binding FastWingetNoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+       </StackPanel>
+       <ToggleSwitch x:Name="FastWingetToggle" Grid.Column="2" IsOn="{Binding FastWingetDownloads}" OnContent="" OffContent="" MinWidth="0" Toggled="FastWingetToggled" VerticalAlignment="Center" AutomationProperties.Name="Fast WinGet downloads" />
       </Grid>
-
-      <StackPanel Visibility="{Binding ReleasesBodyVisibility}">
-      <StackPanel Visibility="{Binding ReleasesLoadingVisibility}" Orientation="Horizontal" Spacing="10" Padding="20,0,20,20">
-       <ProgressRing IsActive="True" Width="14" Height="14" />
-       <TextBlock Text="Checking GitHub…" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
-      </StackPanel>
-      <StackPanel Visibility="{Binding ReleasesEmptyVisibility}" Spacing="4" Padding="20,4,20,20">
-       <TextBlock Text="{Binding ReleasesEmptyTitle}" Style="{StaticResource ItemTitle}" />
-       <TextBlock Text="{Binding ReleasesEmptyDetail}" Style="{StaticResource Muted}" FontSize="12" />
+     </Border>
       </StackPanel>
 
-      <ItemsControl ItemsSource="{Binding Releases}" Visibility="{Binding ReleasesListVisibility}" IsTabStop="False" AutomationProperties.Name="Release notes">
-       <ItemsControl.ItemTemplate>
-        <DataTemplate>
-         <StackPanel BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
-          <Button Click="ReleaseToggleClick" Background="Transparent" BorderThickness="0" Padding="20,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Tag}">
-           <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-             <ColumnDefinition Width="*" />
-             <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="4">
-             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="{Binding Tag}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding CurrentVisibility}"><TextBlock Text="Current" FontSize="11" /></Border>
-              <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="9,2" VerticalAlignment="Center" Visibility="{Binding LatestVisibility}"><TextBlock Text="Latest" FontSize="11" /></Border>
-              <TextBlock Text="{Binding When}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-             </StackPanel>
-             <TextBlock Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
-            </StackPanel>
-            <FontIcon Grid.Column="1" Glyph="{Binding Chevron}" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-           </Grid>
-          </Button>
-          <Border Visibility="{Binding NotesVisibility}" Background="{ThemeResource CanvasBrush}" Margin="20,0,20,16" Padding="14,12" CornerRadius="6" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1">
-           <StackPanel Spacing="8">
-            <local:MarkdownView Markdown="{Binding Markdown}" />
-            <HyperlinkButton Content="Open this release" Click="OpenReleaseClick" Padding="0" FontSize="12" HorizontalAlignment="Left" AutomationProperties.Name="Open this release" />
+      <!-- Release notes: the header opens and closes the list; each release opens its own notes. -->
+      <StackPanel Spacing="8">
+       <Grid MinHeight="22" Margin="2,0,0,0">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="*" />
+         <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Changelog" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Style="{StaticResource GhostLinkButton}" Padding="7,1" Click="ReleasesClick" AutomationProperties.Name="All releases on GitHub">
+         <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock Text="All on GitHub" FontSize="12" VerticalAlignment="Center" />
+          <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+         </StackPanel>
+        </Button>
+       </Grid>
+       <Border Style="{StaticResource SettingsCard}">
+        <StackPanel>
+         <Button Style="{StaticResource SettingsRowButton}" Padding="18,15" Click="ReleasesToggleClick" AutomationProperties.Name="Release notes">
+          <Grid ColumnSpacing="14">
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+           </Grid.ColumnDefinitions>
+           <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+            <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="FileText" /></Viewbox>
+           </Border>
+           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="Release notes" Style="{StaticResource ItemTitle}" />
+            <TextBlock Text="What&#x2019;s new and fixed across recent TidyWindow releases" Style="{StaticResource RowSub}" />
+           </StackPanel>
+           <Viewbox Grid.Column="2" Width="13" Height="13" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="{Binding ReleasesChevronIcon}" /></Viewbox>
+          </Grid>
+         </Button>
+
+         <StackPanel Visibility="{Binding ReleasesBodyVisibility}">
+          <Border Visibility="{Binding ReleasesLoadingVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,16">
+           <StackPanel Orientation="Horizontal" Spacing="10">
+            <ProgressRing IsActive="{Binding IsChecking}" Width="14" Height="14" />
+            <TextBlock Text="Checking GitHub…" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
            </StackPanel>
           </Border>
+
+          <Border Visibility="{Binding ReleasesEmptyVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,16">
+           <StackPanel Spacing="4">
+            <TextBlock Text="{Binding ReleasesEmptyTitle}" Style="{StaticResource ItemTitle}" />
+            <TextBlock Text="{Binding ReleasesEmptyDetail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+            <Button Visibility="{Binding ErrorVisibility}" Style="{StaticResource GhostLinkButton}" HorizontalAlignment="Left" Margin="-7,4,0,0" Click="RetryReleasesClick" AutomationProperties.Name="Try again">
+             <TextBlock Text="Try again" FontSize="12" />
+            </Button>
+           </StackPanel>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding Releases}" Visibility="{Binding ReleasesListVisibility}" IsTabStop="False" AutomationProperties.Name="Release notes">
+           <ItemsControl.ItemTemplate>
+           <DataTemplate>
+            <StackPanel BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
+             <Grid>
+              <local:LatestRowGlow Visibility="{Binding LatestVisibility}" IsHitTestVisible="False" />
+              <Button Style="{StaticResource SettingsRowButton}" Padding="18,12" Click="ReleaseToggleClick" AutomationProperties.Name="{Binding Tag}">
+               <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                 <ColumnDefinition Width="*" />
+                 <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                 <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="{Binding Tag}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+                  <StackPanel Visibility="{Binding CurrentVisibility}" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                   <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
+                   <TextBlock Text="Current" FontSize="11.5" FontWeight="Medium" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+                  </StackPanel>
+                 </StackPanel>
+                 <TextBlock Text="{Binding Title}" Visibility="{Binding TitleVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                 <TextBlock Text="{Binding When}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{ThemeResource DimBrush}" VerticalAlignment="Center" />
+                 <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="{Binding ChevronIcon}" /></Viewbox>
+                </StackPanel>
+               </Grid>
+              </Button>
+             </Grid>
+              <Border Visibility="{Binding NotesVisibility}" Background="{ThemeResource CanvasBrush}" Margin="18,2,18,16" Padding="16,14" CornerRadius="8" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1">
+               <StackPanel Spacing="12">
+                <local:MarkdownView Markdown="{Binding Markdown}" />
+                <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                 <Button Style="{StaticResource GhostLinkButton}" HorizontalAlignment="Left" Margin="-7,0,0,0" Click="OpenReleaseClick" AutomationProperties.Name="Open release on GitHub">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                   <TextBlock Text="Open release on GitHub" FontSize="12" VerticalAlignment="Center" />
+                   <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+                  </StackPanel>
+                 </Button>
+                </Border>
+               </StackPanel>
+              </Border>
+             </StackPanel>
+            </DataTemplate>
+           </ItemsControl.ItemTemplate>
+          </ItemsControl>
          </StackPanel>
-        </DataTemplate>
-       </ItemsControl.ItemTemplate>
-      </ItemsControl>
+        </StackPanel>
+       </Border>
       </StackPanel>
-     </StackPanel>
-    </Border>
+    <!-- About: app identity and live update status on top, quiet hover rows for project links below. -->
+    <StackPanel Spacing="8">
+     <TextBlock Text="About" Style="{StaticResource GroupLabel}" Margin="2,0,0,0" />
+     <Border Style="{StaticResource SettingsCard}">
+      <StackPanel>
+       <Grid Padding="18,16" ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="Auto" />
+         <ColumnDefinition Width="*" />
+         <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border Width="38" Height="38" CornerRadius="9" Background="{ThemeResource ElevatedBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
+         <Image x:Name="AppLogo" Width="24" Height="24" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+         <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="TidyWindow" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding CurrentVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+         </StackPanel>
+         <TextBlock Text="{Binding InstallKind}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+        </StackPanel>
+        <!-- Live update state: a bare dot (or a ring while GitHub is asked), a short status line, and a quiet Check/View link. -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Grid Width="12" Height="12" VerticalAlignment="Center">
+           <ProgressRing IsActive="{Binding IsChecking}" Width="12" Height="12" Visibility="{Binding CheckingVisibility}" />
+           <Grid Visibility="{Binding SettingsUpdateActionVisibility}">
+            <Ellipse Width="7" Height="7" Fill="{ThemeResource GoodBrush}" Visibility="{Binding StatusGoodVisibility}" />
+            <Ellipse Width="7" Height="7" Fill="{ThemeResource WarnBrush}" Visibility="{Binding StatusWarnVisibility}" />
+            <Ellipse Width="7" Height="7" Fill="{ThemeResource DimBrush}" Visibility="{Binding StatusMutedVisibility}" />
+           </Grid>
+          </Grid>
+          <TextBlock Text="{Binding Headline}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+         </StackPanel>
+         <Button Style="{StaticResource GhostLinkButton}" Visibility="{Binding SettingsUpdateActionVisibility}" Click="UpdateActionClick" AutomationProperties.Name="{Binding SettingsUpdateActionText}">
+          <TextBlock Text="{Binding SettingsUpdateActionText}" FontSize="12" />
+         </Button>
+        </StackPanel>
+       </Grid>
 
-    <Border Style="{StaticResource Card}" Padding="0">
-     <StackPanel>
-      <Grid Padding="20,16" ColumnSpacing="16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Source repository" Style="{StaticResource ItemTitle}" />
-        <TextBlock Text="Browse the code, architecture docs and research notes on GitHub." Style="{StaticResource Muted}" FontSize="12" />
-       </StackPanel>
-       <Button Grid.Column="1" Tag="repository" Click="LinkClick" Content="Open GitHub" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Open GitHub" />
-      </Grid>
-      <Grid Padding="20,16" ColumnSpacing="16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Issues and feedback" Style="{StaticResource ItemTitle}" />
-        <TextBlock Text="Report a bug or request an improvement." Style="{StaticResource Muted}" FontSize="12" />
-       </StackPanel>
-       <Button Grid.Column="1" Tag="issues" Click="LinkClick" Content="Report an issue" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Report an issue" />
-      </Grid>
-      <Grid Padding="20,16" ColumnSpacing="16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="Releases" Style="{StaticResource ItemTitle}" />
-        <TextBlock Text="Download installers, portable archives and read the release notes." Style="{StaticResource Muted}" FontSize="12" />
-       </StackPanel>
-       <Button Grid.Column="1" Tag="releases" Click="LinkClick" Content="View releases" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="View releases" />
-      </Grid>
-      <Grid Padding="20,16" ColumnSpacing="16">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <StackPanel Spacing="3" VerticalAlignment="Center">
-        <TextBlock Text="License" Style="{StaticResource ItemTitle}" />
-        <TextBlock Text="Released under the MIT License." Style="{StaticResource Muted}" FontSize="12" />
-       </StackPanel>
-       <Button Grid.Column="1" Tag="license" Click="LinkClick" Content="Read license" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Read license" />
-      </Grid>
-     </StackPanel>
-    </Border>
+       <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+        <StackPanel>
+         <Button Style="{StaticResource SettingsLinkRow}" Tag="repository" Click="LinkClick" AutomationProperties.Name="Source repository">
+          <Grid ColumnSpacing="12">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Viewbox Width="15" Height="15" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Code" /></Viewbox>
+           <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="Source repository" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Cosmos-0118/TidyWindow" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+           </StackPanel>
+           <Viewbox Grid.Column="2" Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+          </Grid>
+         </Button>
+         <Button Style="{StaticResource SettingsLinkRow}" Tag="issues" Click="LinkClick" AutomationProperties.Name="Issues and feedback">
+          <Grid ColumnSpacing="12">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Viewbox Width="15" Height="15" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="MessageSquare" /></Viewbox>
+           <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="Issues &amp; feedback" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Report a bug or suggest a feature" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+           </StackPanel>
+           <Viewbox Grid.Column="2" Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+          </Grid>
+         </Button>
+         <Button Style="{StaticResource SettingsLinkRow}" Tag="releases" Click="LinkClick" AutomationProperties.Name="GitHub releases">
+          <Grid ColumnSpacing="12">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Viewbox Width="15" Height="15" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Package" /></Viewbox>
+           <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="GitHub releases" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Installers &amp; portable archives" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+           </StackPanel>
+           <Viewbox Grid.Column="2" Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+          </Grid>
+         </Button>
+         <Button Style="{StaticResource SettingsLinkRow}" Tag="license" Click="LinkClick" AutomationProperties.Name="License">
+          <Grid ColumnSpacing="12">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Viewbox Width="15" Height="15" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Scale" /></Viewbox>
+           <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="License" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Released under the MIT License" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+           </StackPanel>
+           <Viewbox Grid.Column="2" Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+          </Grid>
+         </Button>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </Border>
+    </StackPanel>
 
+    <!-- Support -->
+    <StackPanel Spacing="8">
+     <TextBlock Text="Support" Style="{StaticResource GroupLabel}" Margin="2,0,0,0" />
+     <Border Style="{StaticResource SettingsCard}" Padding="18,16">
+      <Grid ColumnSpacing="14">
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+       </Grid.ColumnDefinitions>
+       <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+        <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource GlyphGold}" local:FixIcon.Kind="Coffee" /></Viewbox>
+       </Border>
+       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+        <TextBlock Text="Buy me a coffee" Style="{StaticResource ItemTitle}" />
+        <TextBlock Text="TidyWindow is free, open source, and built without ads or telemetry. If it saves you time, a coffee helps fund future updates." FontSize="12" LineHeight="18" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxWidth="680" HorizontalAlignment="Left" />
+       </StackPanel>
+       <Button Grid.Column="2" Style="{StaticResource SettingsActionButton}" Click="CoffeeClick" AutomationProperties.Name="Buy me a coffee">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+         <TextBlock Text="Buy me a coffee" FontSize="12.5" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+         <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="ArrowUpRight" /></Viewbox>
+        </StackPanel>
+       </Button>
+      </Grid>
+     </Border>
+    </StackPanel>
    </StackPanel>
   </ScrollViewer>
  </Grid>
