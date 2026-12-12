@@ -1,13 +1,42 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.System;
 
 namespace TidyWindow.Next.Desktop;
 
 public sealed partial class SettingsView : UserControl
 {
-    public SettingsView() => InitializeComponent();
+    /// <summary>Asks the window to open the update pop-up (an update is available or downloading).</summary>
+    public event EventHandler? OpenUpdatesRequested;
+
+    public SettingsView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => LoadLogo();
+    }
+
+    /// <summary>The app's logo in the About card. Missing art must never stop the page from opening.</summary>
+    private void LoadLogo()
+    {
+        if (AppLogo.Source is not null) return;
+        try
+        {
+            var logo = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "logo-64.png");
+            if (File.Exists(logo)) AppLogo.Source = new BitmapImage(new Uri(logo)) { DecodePixelWidth = 48, DecodePixelType = DecodePixelType.Logical };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or UriFormatException or COMException) { }
+    }
+
+    private void UpdateActionClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model) return;
+        if (model.SettingsUpdateOpensDialog) OpenUpdatesRequested?.Invoke(this, EventArgs.Empty);
+        else _ = model.CheckAsync();
+    }
+
+    private void RetryReleasesClick(object sender, RoutedEventArgs e) => _ = Model?.CheckAsync();
 
     private SettingsViewModel? Model => DataContext as SettingsViewModel;
 

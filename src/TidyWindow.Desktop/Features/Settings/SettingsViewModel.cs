@@ -46,6 +46,8 @@ public sealed class ReleaseNoteRow : ObservableState
     public Visibility CurrentVisibility { get; }
     public Visibility LatestVisibility { get; }
     public string Chevron => expanded ? "\uE70E" : "\uE70D";
+    /// <summary>The <see cref="FixIconPaths"/> name of the row's chevron: up while the notes are open.</summary>
+    public string ChevronIcon => expanded ? "ChevronUp" : "ChevronDown";
 
     public void Toggle()
     {
@@ -53,6 +55,7 @@ public sealed class ReleaseNoteRow : ObservableState
         Changed(nameof(IsExpanded));
         Changed(nameof(NotesVisibility));
         Changed(nameof(Chevron));
+        Changed(nameof(ChevronIcon));
     }
 }
 
@@ -300,6 +303,11 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public string DownloadPaceText => meter.Pace();
     public string DownloadPercentText => meter.Percent();
     public string ReleasesChevron => releasesOpen ? "" : "";
+    public string ReleasesChevronIcon => releasesOpen ? "ChevronUp" : "ChevronDown";
+    /// <summary>The About card's update link: opens the update window when there is something to see, otherwise runs a check.</summary>
+    public bool SettingsUpdateOpensDialog => phase == Phase.Downloading || result?.UpdateAvailable == true;
+    public string SettingsUpdateActionText => SettingsUpdateOpensDialog ? "View" : "Check";
+    public Visibility SettingsUpdateActionVisibility => phase == Phase.Checking ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ReleasesBodyVisibility => releasesOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasesLoadingVisibility => phase == Phase.Checking && Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasesEmptyVisibility => phase != Phase.Checking && Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -352,6 +360,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     {
         releasesOpen = !releasesOpen;
         Changed(nameof(ReleasesChevron));
+        Changed(nameof(ReleasesChevronIcon));
         Changed(nameof(ReleasesBodyVisibility));
     }
 
@@ -550,6 +559,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         {
             nameof(CurrentVersionText), nameof(InstallKind), nameof(LatestVersionText), nameof(Headline), nameof(UpdateVisibility), nameof(StatusDetail),
             nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatusMutedVisibility),
+            nameof(SettingsUpdateActionText), nameof(SettingsUpdateActionVisibility), nameof(SettingsUpdateOpensDialog),
             nameof(NormalDetailVisibility), nameof(ErrorVisibility), nameof(CheckingVisibility), nameof(CheckVisibility), nameof(RecheckVisibility), nameof(CancelVisibility),
             nameof(ProgressVisibility), nameof(DownloadText), nameof(InstallerPrimaryVisibility), nameof(InstallerSecondaryVisibility),
             nameof(ZipVisibility), nameof(ReleasePageVisibility), nameof(ActionButtonsVisibility), nameof(ReleasePageUrl),

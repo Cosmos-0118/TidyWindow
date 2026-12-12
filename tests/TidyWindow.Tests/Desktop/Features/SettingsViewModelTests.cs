@@ -544,6 +544,76 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TheChevronsPointDownWhenClosedAndUpWhenOpen()
+    {
+        var model = Model();
+        await model.CheckAsync();
+        var row = Assert.Single(model.Releases);
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)model).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        ((INotifyPropertyChanged)row).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("ChevronDown", model.ReleasesChevronIcon);
+        Assert.Equal("ChevronDown", row.ChevronIcon);
+
+        model.ToggleReleases();
+        row.Toggle();
+
+        Assert.Equal("ChevronUp", model.ReleasesChevronIcon);
+        Assert.Equal("ChevronUp", row.ChevronIcon);
+        Assert.Contains(nameof(SettingsViewModel.ReleasesChevronIcon), changed);
+        Assert.Contains(nameof(ReleaseNoteRow.ChevronIcon), changed);
+
+        model.ToggleReleases();
+        Assert.Equal("ChevronDown", model.ReleasesChevronIcon);
+    }
+
+    [Fact]
+    public async Task TheSettingsUpdateLinkChecksUntilThereIsAnUpdateToView()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdList: hold.Task);
+        Assert.Equal("Check", model.SettingsUpdateActionText);
+        Assert.Equal(Visibility.Visible, model.SettingsUpdateActionVisibility);
+        Assert.False(model.SettingsUpdateOpensDialog);
+
+        var check = model.CheckAsync();
+        Assert.Equal(Visibility.Collapsed, model.SettingsUpdateActionVisibility);
+
+        hold.SetResult();
+        await check.WaitAsync(Step);
+        Assert.Equal("View", model.SettingsUpdateActionText);
+        Assert.Equal(Visibility.Visible, model.SettingsUpdateActionVisibility);
+        Assert.True(model.SettingsUpdateOpensDialog);
+    }
+
+    [Fact]
+    public async Task TheSettingsUpdateLinkChecksAgainWhenUpToDate()
+    {
+        var model = Model(releases: Release("v5.0.0", SetupAsset("5.0.0", 6)));
+        await model.CheckAsync();
+
+        Assert.Equal("Check", model.SettingsUpdateActionText);
+        Assert.False(model.SettingsUpdateOpensDialog);
+    }
+
+    [Fact]
+    public async Task TheSettingsUpdateLinkViewsTheUpdateWhileItDownloads()
+    {
+        var hold = new TaskCompletionSource();
+        var model = Model(holdFile: hold.Task);
+        await model.CheckAsync();
+
+        var download = model.DownloadAndLaunchAsync();
+        Assert.True(model.SettingsUpdateOpensDialog);
+        Assert.Equal("View", model.SettingsUpdateActionText);
+        Assert.Equal(Visibility.Visible, model.SettingsUpdateActionVisibility);
+
+        hold.SetResult();
+        await download.WaitAsync(Step);
+    }
+
+    [Fact]
     public async Task TheReleaseListLoadsOnDemandOnlyWhenEmptyAndIdle()
     {
         var model = Model();
