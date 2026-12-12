@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace TidyWindow.Next.Core;
 
 /// <param name="elevatedProblem">Why a manager's executable must not be used for runs with administrator rights (kind, path), or null. The default applies <see cref="ElevatedProgram"/> and the Chocolatey account rule; tests that work in temporary folders replace it.</param>
-public sealed partial class ManagerHealthService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, Func<ManagerKind, string, string?>? elevatedProblem = null)
+/// <param name="fast">Judges a manager from its files on disk, without starting it (a millisecond or two instead of a second and a half). Null asks every manager itself, which is what tests of the command-line path want.</param>
+public sealed partial class ManagerHealthService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, Func<ManagerKind, string, string?>? elevatedProblem = null, ManagerFastHealth? fast = null)
 {
     private readonly Func<ManagerKind, string, string?> elevatedProblem = elevatedProblem ?? DefaultElevatedProblem;
 
@@ -25,6 +26,12 @@ public sealed partial class ManagerHealthService(PackageService packages, IComma
         if (elevatedProblem(kind, path) is { } refused) return (status with { Health = ManagerHealth.Unavailable, Problem = ManagerProblem.Executable, Detail = refused }, null);
         try
         {
+            // Source checks, a doubtful file or a manager that is not where it should be all fall through to the manager's own command line below, which is what finds a broken installation.
+            if (!checkSource && fast is not null && await fast.TryAsync(kind, path, status, async cancel =>
+                {
+                    var asked = await runner.RunAsync(packages.BuildCommand(kind, path, ["--version"], TimeSpan.FromSeconds(8)), cancel).ConfigureAwait(false);
+                    return asked.ExitCode == 0 ? asked.Output : null;
+                }, token).ConfigureAwait(false) is { } quick) return quick;
             var version = await runner.RunAsync(packages.BuildCommand(kind, path, ["--version"], TimeSpan.FromSeconds(8)), token).ConfigureAwait(false);
             if (version.ExitCode != 0) return (Failed(status, version, ManagerProblem.Executable), null);
             var number = kind == ManagerKind.Scoop ? ScoopVersion(version.Output) : Regex.Match(PackageOutputParser.Clean(version.Output), @"v?\d+\.\d+(?:\.[\w.-]+)*").Value;

@@ -27,7 +27,11 @@ public static partial class AppBinaryClassifier
     /// True for an installer, bootstrapper, setup program, uninstaller, updater (Squirrel's <c>Update.exe</c>), crash handler or stub, judged by its file name and, when the file's version
     /// details are given, by what they call the file.
     /// </summary>
-    public static bool IsAuxiliaryExecutable(string fileName, FileVersionInfo? info = null)
+    public static bool IsAuxiliaryExecutable(string fileName, FileVersionInfo? info = null) =>
+        IsAuxiliaryExecutable(fileName, info is null ? null : new FileDetails(info.ProductVersion, info.FileVersion, info.FileDescription, info.OriginalFilename, info.ProductName, info.CompanyName));
+
+    /// <summary>The same, with the file's version details as <see cref="LocalMetadataCache"/> keeps them.</summary>
+    public static bool IsAuxiliaryExecutable(string fileName, FileDetails? info)
     {
         var name = Path.GetFileName(fileName);
         if (string.IsNullOrEmpty(name)) return false;

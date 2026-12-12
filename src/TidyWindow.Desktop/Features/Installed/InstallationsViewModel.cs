@@ -117,6 +117,8 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     private static readonly (string Name, Func<InstalledRow, object?> Read)[] Derived =
     [
         (nameof(Name), x => x.Name), (nameof(Detail), x => x.Detail), (nameof(Id), x => x.Id), (nameof(Glyph), x => x.Glyph), (nameof(Subtitle), x => x.Subtitle), (nameof(Source), x => x.Source),
+        // The website a package's manifest names arrives after the list (see BackfillWebsitesAsync) and changes the "more" menu's Open website item.
+        ("UpdateUrl", x => x.Package.UpdateUrl),
         (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(NoMoreVisibility), x => x.NoMoreVisibility), (nameof(MoreName), x => x.MoreName),
         (nameof(UninstallVisibility), x => x.UninstallVisibility), (nameof(FolderVisibility), x => x.FolderVisibility), (nameof(FolderName), x => x.FolderName),
         (nameof(Available), x => x.Available), (nameof(AvailableTip), x => x.AvailableTip), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
@@ -224,7 +226,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     // ---- The status pill: what the read is doing now, and how it ended ----
     /// <summary>The list is on screen and still being read or waiting for its turn: the pill floats over it instead of the page being covered or pushed down.</summary>
     public bool StatusPillActive => !ShowLoading && (all.Count > 0 || loaded) && (Updating || waiting);
-    public string StatusPillText => waiting ? "Preparing package managers…" : !fullReported ? "Checking installed apps…" : "Checking for updates…";
+    public string StatusPillText => waiting ? "Preparing package managers…" : !fullReported ? "Checking installed apps…" : updatesReported ? "Checking live feeds…" : "Checking for updates…";
     private string statusPillCompletion = "";
     /// <summary>How the last full read ended, for the pill to show for a moment: empty when it did not end cleanly (an error or a cancelled read), so "up to date" is never claimed then.</summary>
     public string StatusPillCompletion { get => statusPillCompletion; private set => Set(ref statusPillCompletion, value); }
@@ -235,6 +237,8 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public int StatusPillGeneration { get => statusPillGeneration; private set => Set(ref statusPillGeneration, value); }
     // Some manager has told what is installed, beyond what the PC itself reports: from then on the wait is for the update check.
     private bool fullReported;
+    // Some manager has told the updates it can know at once; the live feeds are still being asked, and the pill says so.
+    private bool updatesReported;
     private void Complete(bool clean)
     {
         var updates = clean ? all.Count(x => x.Package.HasUpdateInfo) : 0;
@@ -367,11 +371,17 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         foreach (var name in new[] { nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(Scene), nameof(TableHeaderVisibility), nameof(ListHeaderVisibility) }) Changed(name);
         NotifySelection();
     }
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshAsync(forceNetwork: false);
+
+    // A forced read asked for while another was running is not lost: the next one asks the live feeds again.
+    private bool forceAgain;
+
+    /// <param name="forceNetwork">Asks the Store, Windows Update, the vendors and Chocolatey again even when their last answer is still fresh: the Refresh button. Every other read reuses a fresh answer.</param>
+    public async Task RefreshAsync(bool forceNetwork)
     {
         if (lifetime.IsCancellationRequested) return;
         // Something finished while a read was already going, so what that read saw may be out of date: read once more when it ends.
-        if (Refreshing || Updating) { if (workspace.CanReadInstalled) refreshAgain = true; return; }
+        if (Refreshing || Updating) { if (workspace.CanReadInstalled) { refreshAgain = true; forceAgain |= forceNetwork; } return; }
         if (!CanRefresh)
         {
             SetWaiting(true);
@@ -380,7 +390,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             return;
         }
         SetWaiting(false);
-        do { refreshAgain = false; await ReadAsync(); }
+        do { refreshAgain = false; var force = forceNetwork || forceAgain; forceAgain = false; forceNetwork = false; await ReadAsync(force); }
         while (refreshAgain && workspace.CanReadInstalled && !lifetime.IsCancellationRequested);
     }
 
@@ -399,12 +409,13 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         finally { loadingSaved = false; }
     }
 
-    private async Task ReadAsync()
+    private async Task ReadAsync(bool forceNetwork)
     {
         if (lifetime.IsCancellationRequested) return;
         Errors = "";
         Complete(clean: false);
         fullReported = false;
+        updatesReported = false;
         var mine = Interlocked.Increment(ref generation);
         // What finished before this read began is in what it reads; what finishes while it runs is not, and keeps its say until the next read.
         // Committed only once the read finishes, so rows do not flash back to stale state while it is still running or if it fails.
@@ -432,7 +443,14 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             var done = new HashSet<ManagerKind>();
             // The list arrives as soon as a manager knows what is installed; its check for updates (the slow part) fills in the rest afterwards.
             var early = new Progress<ManagedInventory>(partial => { if (mine == generation && !done.Contains(partial.Manager)) Apply(partial, partial: true); });
-            var pending = managers.Select(x => service.ReadAsync(x, token: lifetime.Token, installedReady: early)).ToList();
+            // What a manager can tell at once about updates (WinGet's own files, Scoop's buckets, answers that are still fresh) is applied as soon as it arrives, so the updates can be acted on while the live feeds are still being asked.
+            var updatesEarly = new Progress<ManagedInventory>(stage =>
+            {
+                if (mine != generation || done.Contains(stage.Manager)) return;
+                updatesReported = true;
+                Apply(stage, partial: false);
+            });
+            var pending = managers.Select(x => service.ReadAsync(x, token: lifetime.Token, installedReady: early, updatesReady: updatesEarly, forceNetwork: forceNetwork)).ToList();
             while (pending.Count > 0)
             {
                 var completed = await Task.WhenAny(pending); pending.Remove(completed);
@@ -453,6 +471,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             }
             // Neither of these is needed to use the page, so neither holds it up.
             _ = BackfillPublishersAsync(mine);
+            _ = BackfillWebsitesAsync(mine, forceNetwork);
             _ = LogCoverageAsync();
         }
         catch (OperationCanceledException) { }
@@ -586,6 +605,25 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             }
             // The search box may be waiting on a publisher name that only now exists.
             if (mine == generation && query.Length > 0) ApplyFilter(keepPosition: true);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// Asks for the website of the WinGet packages whose Windows entry names none (about half of them) once the list and its updates are on screen: the website is only the "Open website" item of the "more" menu, so no update waits for it.
+    /// What is found is put on the rows where they stand.
+    /// </summary>
+    private async Task BackfillWebsitesAsync(int mine, bool forceNetwork)
+    {
+        try
+        {
+            await Task.Delay(500, lifetime.Token);
+            var wanted = all.Select(x => x.Package).Where(x => x.Manager == ManagerKind.Winget && x.UpdateUrl is null).ToArray();
+            if (wanted.Length == 0) return;
+            var sites = await service.FindWebsitesAsync(wanted, lifetime.Token, forceNetwork);
+            if (mine != generation || sites.Count == 0) return;
+            foreach (var row in all.ToArray())
+                if (row.Package.UpdateUrl is null && sites.TryGetValue(row.Package.Key, out var site)) row.Update(row.Package with { UpdateUrl = site }, row.FromSnapshot);
         }
         catch (OperationCanceledException) { }
     }
