@@ -114,6 +114,8 @@ public sealed class PackageTests(ITestOutputHelper output)
         var script = Encoding.Unicode.GetString(Convert.FromBase64String(Assert.Single(runner.Commands).Arguments[^1]));
         Assert.Contains("$env:GIT_TERMINAL_PROMPT = '0'", script);
         Assert.Contains("$env:GCM_INTERACTIVE = 'never'", script);
+        // PowerShell 5.1 repaints its progress bar on every chunk, which throttles the downloads Scoop falls back to PowerShell for.
+        Assert.Contains("$ProgressPreference = 'SilentlyContinue'", script);
         Assert.Contains("$_.FullyQualifiedErrorId, $_.Exception.GetType().FullName, $_.CategoryInfo.Category", script);
     }
 

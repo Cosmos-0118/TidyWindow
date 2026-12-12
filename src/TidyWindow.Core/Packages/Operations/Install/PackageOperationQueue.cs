@@ -349,7 +349,10 @@ public sealed class PackageOperationQueue
 /// <param name="windowsApps">Reads what Windows lists as installed. Apps installed outside a package manager are invisible to
 /// the manager's own list, so this stops an installer being run over an existing installation. Null skips the check.</param>
 /// <param name="downloads">Reads how far a WinGet download has got, which WinGet itself does not print when its output is piped. Null shows no percentage.</param>
-public sealed class PackageOperationExecutor(PackageService packages, InstallationService installations, IExecutableLocator locator, Func<InstalledInventory>? windowsApps = null, ICommandRunner? downloads = null)
+/// <param name="fastDownloads">Run before a WinGet install or update to make WinGet download directly instead of through Delivery Optimization (see <see cref="WingetDownloaderSettings.EnsureFastDownloader"/>). Null changes nothing.</param>
+/// <param name="downloaderMode">How WinGet is set to download, which decides how a download's progress is read. Null means Delivery Optimization.</param>
+public sealed class PackageOperationExecutor(PackageService packages, InstallationService installations, IExecutableLocator locator, Func<InstalledInventory>? windowsApps = null, ICommandRunner? downloads = null,
+    Func<bool>? fastDownloads = null, Func<WingetDownloaderMode>? downloaderMode = null)
 {
     private async Task<InstalledApp?> FindOnWindowsAsync(Package package)
     {
@@ -363,7 +366,13 @@ public sealed class PackageOperationExecutor(PackageService packages, Installati
 
     public async Task<PackageActionResult> ExecuteAsync(PackageOperation operation, IProgress<CommandOutput>? progress, CancellationToken token)
     {
-        using var download = progress is not null && downloads is not null && operation.Manager == ManagerKind.Winget ? new WingetDownloadWatcher(progress, downloads) : null;
+        // Before WinGet starts downloading: left on its default it fetches through Delivery Optimization, which is many times slower than a browser. A failure to change the setting never fails the operation.
+        if (operation.Manager == ManagerKind.Winget && operation.Kind is PackageOperationKind.Install or PackageOperationKind.Update)
+        {
+            try { fastDownloads?.Invoke(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        }
+        using var download = progress is not null && downloads is not null && operation.Manager == ManagerKind.Winget ? new WingetDownloadWatcher(progress, downloads, packageId: operation.Id, downloaderMode: downloaderMode) : null;
         progress = download ?? progress;
         var path = locator.Find(operation.Manager);
         // A program or Store app that only Windows knows is uninstalled by its own uninstaller, so a PC without WinGet can still do it (the service chooses that route).

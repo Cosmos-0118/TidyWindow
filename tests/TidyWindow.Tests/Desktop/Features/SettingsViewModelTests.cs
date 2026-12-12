@@ -63,6 +63,57 @@ public sealed class SettingsViewModelTests : IDisposable
         return model;
     }
 
+    private SettingsViewModel DownloaderModel(Func<WingetDownloaderMode> read, Func<bool, bool> write)
+    {
+        var http = new HttpClient(new GitHub()) { Timeout = Timeout.InfiniteTimeSpan };
+        owned.Add(http);
+        var log = new ActivityLog();
+        var toasts = new ToastCenter(action => action(), log);
+        owned.Add(toasts);
+        var model = new SettingsViewModel(log, toasts, () => false, action => action(), new AppUpdateService(http, new Version(5, 0, 0), () => true, folder), readDownloader: read, writeDownloader: write);
+        owned.Add(model);
+        return model;
+    }
+
+    [Theory]
+    [InlineData(WingetDownloaderMode.Default, true)]
+    [InlineData(WingetDownloaderMode.WinInet, true)]
+    [InlineData(WingetDownloaderMode.DeliveryOptimization, false)]
+    public void TheFastWingetSwitchReadsWhatWingetIsSetTo(WingetDownloaderMode mode, bool on)
+    {
+        Assert.Equal(on, DownloaderModel(() => mode, _ => true).FastWingetDownloads);
+    }
+
+    [Fact]
+    public void TheFastWingetSwitchWritesTheChoiceAndTellsTheViewWhenItCannot()
+    {
+        var written = new List<bool>();
+        var allowed = true;
+        var model = DownloaderModel(() => WingetDownloaderMode.Default, useWinInet => { written.Add(useWinInet); return allowed; });
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)model).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        model.SetFastWingetDownloads(true);
+        Assert.Empty(written);
+
+        model.SetFastWingetDownloads(false);
+        Assert.Equal([false], written);
+        Assert.False(model.FastWingetDownloads);
+        Assert.Equal(Visibility.Collapsed, model.FastWingetNoteVisibility);
+        Assert.Contains(nameof(SettingsViewModel.FastWingetDownloads), changed);
+
+        allowed = false;
+        model.SetFastWingetDownloads(true);
+        Assert.False(model.FastWingetDownloads);
+        Assert.Contains("could not be changed", model.FastWingetNote);
+        Assert.Equal(Visibility.Visible, model.FastWingetNoteVisibility);
+
+        allowed = true;
+        model.SetFastWingetDownloads(true);
+        Assert.True(model.FastWingetDownloads);
+        Assert.Equal("", model.FastWingetNote);
+    }
+
     [Fact]
     public void QueueBusyFollowsWhetherAnythingThatChangesThePcIsRunning()
     {

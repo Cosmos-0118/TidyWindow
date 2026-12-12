@@ -156,38 +156,33 @@ public sealed class AppUpdateService
         var finalPath = Path.Combine(updatesFolder, name);
         try
         {
-            using var response = await FetchAsync(asset.DownloadUrl, api: false, token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var total = asset.SizeBytes > 0 ? asset.SizeBytes : response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            // A connection that stops delivering is given up on rather than shown as a bar that never moves; the clock restarts with every piece that arrives.
-            using var stalled = CancellationTokenSource.CreateLinkedTokenSource(token);
-            await using (var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            // The downloader follows redirects one at a time (each held to the same GitHub-only HTTPS rule) and fetches a big file over several connections at once.
+            using var downloader = new FastFileDownloader(http)
             {
-                var buffer = new byte[81920];
-                long received = 0;
-                while (true)
-                {
-                    stalled.CancelAfter(stallTimeout);
-                    int read;
-                    try { read = await input.ReadAsync(buffer, stalled.Token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException("The download stopped arriving. Check your connection and try again."); }
-                    if (read == 0) break;
-                    received += read;
-                    if (received > MaxDownloadBytes) throw new IOException("The download is larger than TidyWindow will store.");
-                    hash.AppendData(buffer, 0, read);
-                    await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-                    int? percent = total is > 0 ? (int)Math.Min(100, received * 100 / total.Value) : null;
-                    progress?.Report(new DownloadProgress(received, total, percent));
-                }
+                MaxBytes = MaxDownloadBytes, MaxRedirects = MaxRedirects, StallTimeout = stallTimeout, Overwrite = true, CheckUrl = RefuseUnlessGitHub
+            };
+            var result = await downloader.DownloadAsync(new Uri(asset.DownloadUrl), part, new Reporter(progress, asset.SizeBytes), token).ConfigureAwait(false);
+            switch (result.Failure)
+            {
+                case FastDownloadFailure.Refused: throw new InvalidOperationException(result.Detail);
+                case FastDownloadFailure.NotHttps: throw new InvalidOperationException("The download address is not a secure link.");
+                case FastDownloadFailure.TooManyRedirects: throw new HttpRequestException("GitHub redirected the request too many times.");
+                case FastDownloadFailure.HttpStatus: throw new HttpRequestException($"GitHub answered {result.StatusCode} instead of sending the file.", null, (HttpStatusCode)result.StatusCode);
+                case FastDownloadFailure.TooLarge: throw new IOException("The download is larger than TidyWindow will store.");
+                case FastDownloadFailure.Empty: throw new IOException(asset.SizeBytes > 0 ? $"The download is 0 bytes, but the release lists {asset.SizeBytes}." : "The download is empty.");
             }
             var length = new FileInfo(part).Length;
             if (asset.SizeBytes > 0 && length != asset.SizeBytes)
                 throw new IOException($"The download is {length} bytes, but the release lists {asset.SizeBytes}.");
             // The checksum GitHub lists for the asset is the only thing that ties the bytes to the release itself, not just to the address.
-            if (asset.Sha256 is { } expected && !Convert.ToHexStringLower(hash.GetHashAndReset()).Equals(expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The download does not match the checksum GitHub lists for this release, so it was not kept. Try again; if it happens again, download the release from the GitHub page.");
+            if (asset.Sha256 is { } expected)
+            {
+                string actual;
+                await using (var checkedFile = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                    actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(checkedFile, token).ConfigureAwait(false));
+                if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The download does not match the checksum GitHub lists for this release, so it was not kept. Try again; if it happens again, download the release from the GitHub page.");
+            }
             var header = new byte[2];
             int got;
             await using (var check = File.OpenRead(part))
@@ -241,6 +236,9 @@ public sealed class AppUpdateService
     {
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         AutomaticDecompression = DecompressionMethods.All,
+        // A big download is fetched over several connections at once (see FastFileDownloader), which a single shared HTTP/2 connection would defeat.
+        EnableMultipleHttp2Connections = true,
+        MaxConnectionsPerServer = 16,
         // See FetchAsync: a redirect is only followed once its target has passed the same check as the first address.
         AllowAutoRedirect = false
     })
@@ -338,6 +336,25 @@ public sealed class AppUpdateService
             || host.EndsWith(".github.com", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
         if (!allowed) throw new InvalidOperationException("The download address is not from GitHub.");
+    }
+
+    /// <summary>The reason an address may not be downloaded from, or null: the same rule as <see cref="RequireGitHubHttps"/>, for every hop of a redirect.</summary>
+    private static string? RefuseUnlessGitHub(Uri uri)
+    {
+        try { RequireGitHubHttps(uri.AbsoluteUri); return null; }
+        catch (InvalidOperationException ex) { return ex.Message; }
+    }
+
+    /// <summary>Turns the downloader's byte counts into the progress this service has always reported (the release's own size wins over the server's).</summary>
+    private sealed class Reporter(IProgress<DownloadProgress>? target, long listedSize) : IProgress<(long BytesDownloaded, long? TotalBytes)>
+    {
+        public void Report((long BytesDownloaded, long? TotalBytes) value)
+        {
+            if (target is null) return;
+            var total = listedSize > 0 ? listedSize : value.TotalBytes;
+            int? percent = total is > 0 ? (int)Math.Min(100, value.BytesDownloaded * 100 / total.Value) : null;
+            target.Report(new DownloadProgress(value.BytesDownloaded, total, percent));
+        }
     }
 
     private static string SafeFileName(string name)

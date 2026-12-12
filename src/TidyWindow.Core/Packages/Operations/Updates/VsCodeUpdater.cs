@@ -39,7 +39,7 @@ public partial class VsCodeUpdater(ICommandRunner runner, IUninstallHost host)
     /// <summary>The text a setup program's own version details give, or null when they cannot be read. Replaceable in tests.</summary>
     public Func<string, string?> Details { get; init; } = DefaultDetails;
     /// <summary>Makes the handler requests go through. Redirects are followed by this class, not the handler, so every hop can be checked. Replaceable in tests.</summary>
-    public Func<HttpMessageHandler> Handler { get; init; } = () => new SocketsHttpHandler { AllowAutoRedirect = false };
+    public Func<HttpMessageHandler> Handler { get; init; } = () => FastFileDownloader.CreateHandler();
 
     [GeneratedRegex(@"^[0-9a-fA-F]{64}$")]
     private static partial Regex Sha256Hex();
@@ -214,7 +214,7 @@ public partial class VsCodeUpdater(ICommandRunner runner, IUninstallHost host)
         {
             Directory.CreateDirectory(folder);
             Say(progress, $"Downloading {name} {latest} from {url!.Host}…");
-            var (path, downloadProblem) = await DownloadAsync(client, product, url, folder, timeout.Token).ConfigureAwait(false);
+            var (path, downloadProblem) = await DownloadAsync(client, product, url, folder, progress, timeout.Token).ConfigureAwait(false);
             if (path is null) return Failed(name, downloadProblem!);
             if (IsLink(path)) return Failed(name, "the downloaded file is a link to somewhere else");
             // Read-sharing only: nothing can write to, rename or delete the file while this handle is open, yet Windows can still read it to check it and to run it.
@@ -300,26 +300,25 @@ public partial class VsCodeUpdater(ICommandRunner runner, IUninstallHost host)
         return (null, "the request was redirected too many times");
     }
 
-    private async Task<(string? Path, string? Problem)> DownloadAsync(HttpClient client, CodeProduct product, Uri url, string folder, CancellationToken token)
+    private async Task<(string? Path, string? Problem)> DownloadAsync(HttpClient client, CodeProduct product, Uri url, string folder, IProgress<CommandOutput>? progress, CancellationToken token)
     {
-        var (response, problem) = await GetAsync(client, url, token).ConfigureAwait(false);
-        if (response is null) return (null, problem);
-        using (response)
+        // Redirects are followed by the downloader, one at a time, so none can lead off HTTPS. A big setup program comes over several connections at once.
+        using var downloader = new FastFileDownloader(client) { MaxBytes = MaxDownloadBytes };
+        var file = Path.Combine(folder, product.SetupName);
+        var transfer = new TransferReporter(progress);
+        FastDownloadResult result;
+        try { result = await downloader.DownloadAsync(url, file, transfer, token).ConfigureAwait(false); }
+        finally { transfer.Clear(); }
+        return result.Failure switch
         {
-            if (!response.IsSuccessStatusCode) return (null, $"the vendor’s server answered {(int)response.StatusCode} instead of sending the setup program");
-            if (response.Content.Headers.ContentLength is > MaxDownloadBytes) return (null, $"the setup program is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows");
-            var file = Path.Combine(folder, product.SetupName);
-            await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            await using var target = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            var buffer = new byte[81920]; long total = 0; int read;
-            while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
-            {
-                total += read;
-                if (total > MaxDownloadBytes) return (null, $"the setup program is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows");
-                await target.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-            }
-            return total == 0 ? (null, "the vendor’s server sent an empty file") : (file, null);
-        }
+            FastDownloadFailure.None => (file, null),
+            FastDownloadFailure.NotHttps => (null, $"the request was redirected to an address that is not HTTPS ({result.Detail}), so it was stopped"),
+            FastDownloadFailure.TooManyRedirects => (null, "the request was redirected too many times"),
+            FastDownloadFailure.HttpStatus => (null, $"the vendor’s server answered {result.StatusCode} instead of sending the setup program"),
+            FastDownloadFailure.TooLarge => (null, $"the setup program is larger than the {MaxDownloadBytes / (1024 * 1024)} MB TidyWindow allows"),
+            FastDownloadFailure.Empty => (null, "the vendor’s server sent an empty file"),
+            _ => (null, result.Detail ?? "the download was refused")
+        };
     }
 
     // ---- Helpers ----
