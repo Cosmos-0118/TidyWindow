@@ -87,6 +87,9 @@ public sealed class ElevationBrokerTests : IDisposable
         yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), "temp-files" }];
         yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), "component-store,windows.old,a_b-c,Z9" }];
         yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), new string('a', 4096) }];
+        yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), SystemCleanHost.MeasureMarker }];
+        yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), SystemCleanHost.MeasureMarker + ",component-store,windows.old" }];
+        yield return [SystemCleanHost.Command, new[] { HelperPipe.NewName("clean"), SystemCleanHost.EstimateMarker + ",component-store" }];
     }
 
     [Theory]
@@ -189,6 +192,10 @@ public sealed class ElevationBrokerTests : IDisposable
     [InlineData("..\\..\\x")]
     [InlineData("temp-files\n")]
     [InlineData("temp-files\0")]
+    [InlineData("@measure2,temp-files")]
+    [InlineData("temp-files,@measure")]
+    [InlineData("@other,temp-files")]
+    [InlineData("@")]
     public void CleanupAreasWithUnexpectedCharactersAreRefused(string ids)
     {
         Assert.NotNull(ElevationBrokerHost.ValidateLaunch(SystemCleanHost.Command, [HelperPipe.NewName("clean"), ids]));

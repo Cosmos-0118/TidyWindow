@@ -34,7 +34,8 @@ public static partial class ElevationBrokerHost
 
     [GeneratedRegex(@"^tidywindow-[a-z-]+-[0-9a-f]{32}\z")]
     private static partial Regex PipeName();
-    [GeneratedRegex(@"^[A-Za-z0-9_.,-]+\z")]
+    // The list may start with the helper's @measure or @estimate marker (SystemCleanHost.MeasureMarker/EstimateMarker), which is how the Cleanup page asks for sizes.
+    [GeneratedRegex(@"^(@(measure|estimate)(,|\z))?[A-Za-z0-9_.,-]*\z")]
     private static partial Regex CleanIds();
 
     // Every command that takes only the name of the app's pipe.
