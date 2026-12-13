@@ -503,10 +503,6 @@ public sealed class BackgroundScanTests
         Assert.True(One(new FakeBackgroundPc { UcpdActive = true }, Policy()).CanChange);
 
     [Fact]
-    public void TheWidgetsItemIsMarkedAsBlockedByTheDriver() =>
-        Assert.All(BackgroundCatalog.Load().Single(x => x.Id == "widgets").Targets.Where(x => x.Kind == BackgroundTargetKind.Policy), x => Assert.True(x.BlockedByUcpd));
-
-    [Fact]
     public void ALockedSettingIsRefusedByTheHelperToo()
     {
         var pc = new FakeBackgroundPc { UcpdActive = true };

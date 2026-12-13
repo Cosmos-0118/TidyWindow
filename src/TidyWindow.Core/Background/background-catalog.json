@@ -539,29 +539,6 @@
       "risk": "safe"
     },
     {
-      "id": "widgets",
-      "name": "Widgets",
-      "group": "optional",
-      "topic": "Windows Widgets",
-      "icon": "E71D",
-      "summary": "The Widgets board and the background programs it uses (WidgetService and WidgetBoard).",
-      "effect": "Hides the Widgets button and board and stops its background programs after you sign in again. It also removes the weather on the lock screen.",
-      "processes": [
-        "WidgetService.exe",
-        "WidgetBoard.exe"
-      ],
-      "targets": [
-        {
-          "kind": "policy",
-          "key": "SOFTWARE\\Policies\\Microsoft\\Dsh",
-          "name": "AllowNewsAndInterests",
-          "block": 0,
-          "blockedByUcpd": true
-        }
-      ],
-      "risk": "safe"
-    },
-    {
       "id": "device-census",
       "name": "Device census",
       "group": "telemetry",
