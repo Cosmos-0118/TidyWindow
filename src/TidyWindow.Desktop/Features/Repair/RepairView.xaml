@@ -386,6 +386,6 @@
   </Grid>
 
   <!-- While a repair or undo runs: the whole page is blurred, and it says which item, what is happening now and what already finished. -->
-  <local:LoadingOverlay Grid.RowSpan="2" Margin="-8" IsActive="{Binding FixOverlay}" Heading="{Binding ProgressHeading}" Counter="{Binding ProgressCounter}" Text="{Binding ProgressText}" Steps="{Binding ProgressSteps}" />
+  <local:LoadingOverlay Grid.RowSpan="2" Margin="-8" IsActive="{Binding FixOverlay}" Heading="{Binding ProgressHeading}" Counter="{Binding ProgressCounter}" Text="{Binding ProgressText}" Steps="{Binding ProgressSteps}" CancelText="{Binding CancelLabel}" Cancelled="CancelFixClick" />
  </Grid>
 </UserControl>

@@ -27,17 +27,22 @@ public sealed record MsiProduct(string Code, string Context, string Sid, string 
 
 public sealed record RunningInstaller(int Id, string Name, DateTimeOffset? Started);
 
-/// <summary>An update (patch) a program wears whose saved .msp file is gone, or is there but empty or not a patch (<see cref="Damaged"/>). <see cref="Keys"/> are the registrations of that patch to remove: the program's own links to it, and the patch's shared records when nothing else wears it.</summary>
-public sealed record DeadPatch(string Patch, string File, IReadOnlyList<string> Programs, IReadOnlyList<string> Keys, bool Damaged = false);
+/// <summary>
+/// An update (patch) a program wears whose saved .msp file is gone, or is there but empty or not a patch (<see cref="Damaged"/>). <see cref="Keys"/> are the registrations of that patch to remove: the program's own links to it, and the patch's shared records when nothing else wears it.
+/// <see cref="TransformValues"/> are the values inside keys the program keeps for itself that name the update (the update's transform, such as ":SP1.1;:#SP1.1"), and <see cref="MultiStringValues"/> the lists
+/// (AllPatches, Patches) the update's packed code is one entry of; the entry goes, and the list with the other entries stays.
+/// </summary>
+public sealed record DeadPatch(string Patch, string File, IReadOnlyList<string> Programs, IReadOnlyList<string> Keys, bool Damaged = false, IReadOnlyList<ValueRef>? TransformValues = null, IReadOnlyList<ValueRef>? MultiStringValues = null);
 
 /// <summary>Something wrong that a repair can fix, with exactly the registry keys that fixing it removes.</summary>
 public sealed record RepairFinding(string Id, RepairKind Kind, string Title, string Detail, string Evidence, RepairLevel Level, IReadOnlyList<string> Keys, int? ProcessId = null,
     FootprintRequest? Footprint = null, IReadOnlyList<ValueRef>? Links = null, MsiProduct? Product = null, bool Alive = false, bool ServiceStuck = false, UninstallEntry? Entry = null,
-    IReadOnlyList<string>? Shortcuts = null, bool MachineShortcuts = false, IReadOnlyList<string>? Folders = null, bool MachineFolders = false, DeadPatch? Patch = null)
+    IReadOnlyList<string>? Shortcuts = null, bool MachineShortcuts = false, IReadOnlyList<string>? Folders = null, bool MachineFolders = false, DeadPatch? Patch = null, bool ServiceDisabled = false)
 {
     // A product's record always reaches Windows-wide keys, even a per-user one, because Windows Installer keeps its bookkeeping under UserData.
-    public bool NeedsAdmin => Footprint is not null || ServiceStuck || MachineShortcuts || MachineFolders || Keys.Any(InstallRepair.IsMachine) || (Links?.Any(x => InstallRepair.IsMachine(x.Path)) ?? false);
-    public bool CanFix => Keys.Count > 0 || ProcessId is not null || Footprint is not null || Links is { Count: > 0 } || ServiceStuck || Shortcuts is { Count: > 0 } || Folders is { Count: > 0 };
+    // A Burn bundle's record is only its list entry and its dependency records, which sit in the same hive as the entry: a per-user bundle never reaches Windows-wide keys.
+    public bool NeedsAdmin => (Footprint is not null && (Footprint.Kind != "bundle" || Keys.Any(InstallRepair.IsMachine))) || ServiceStuck || ServiceDisabled || MachineShortcuts || MachineFolders || Keys.Any(InstallRepair.IsMachine) || (Links?.Any(x => InstallRepair.IsMachine(x.Path)) ?? false);
+    public bool CanFix => Keys.Count > 0 || ProcessId is not null || Footprint is not null || Links is { Count: > 0 } || ServiceStuck || ServiceDisabled || Shortcuts is { Count: > 0 } || Folders is { Count: > 0 };
 }
 
 public sealed record RepairScan(IReadOnlyList<UninstallEntry> Entries, IReadOnlyList<MsiProduct> Products, IReadOnlyList<RepairFinding> Findings);
@@ -69,6 +74,12 @@ public interface IInstallSystem
     bool BundleHasChildren(string bundleId) => false;
     /// <summary>The Windows Installer service is stuck starting or stopping, with nothing installing.</summary>
     bool InstallerServiceStuck() => false;
+    /// <summary>The Windows Installer service is set to Disabled, which fails every install with error 1719 (the Windows Installer Service could not be accessed).</summary>
+    bool InstallerServiceDisabled() => false;
+    /// <summary>Whether a program's uninstaller file is certainly broken: an executable or library that is cut short or does not start like one (an empty file, a corrupt download), or an .msi that is not an installer file. A file that merely cannot be read right now is not called damaged.</summary>
+    bool UninstallerDamaged(string path) => false;
+    /// <summary>Whether the unins000.dat that an Inno Setup uninstaller needs is certainly broken (too small to hold its data). One that cannot be read right now is not called damaged.</summary>
+    bool InnoDataDamaged(string path) => false;
     /// <summary>Called once at the start of every scan, so anything read from the registry for the last scan is read again.</summary>
     void BeginScan() { }
     /// <summary>Updates whose saved patch file is gone (or is there but empty or not a patch) while a program still wears them: what repairing, updating or removing that program trips over (error 1612 or 1714).</summary>
@@ -108,11 +119,17 @@ public interface IInstallSystem
 public interface IKeyEditor
 {
     bool IsAllowed(string path) => true;
+    /// <summary>Whether this one value of the key may be removed or changed. By default whatever may be changed on the key.</summary>
+    bool IsValueAllowed(string path, string name) => IsAllowed(path);
+    /// <summary>Whether a copy may be put back: its key may be changed, or it holds only values that may be.</summary>
+    bool CanRestore(KeyBackup backup) => IsAllowed(backup.Path);
     bool Exists(string path);
     KeyBackup? Snapshot(string path);
     KeyBackup? Delete(string path);
     KeyBackup? DeleteValue(string path, string name);
     KeyBackup? SetText(string path, string name, string value);
+    /// <summary>Takes one entry out of a list value (REG_MULTI_SZ), leaving the others. Hands back a copy of the old value, or null when the value or the entry is not there.</summary>
+    KeyBackup? RemoveMultiStringItem(string path, string name, string item) => null;
     void Restore(KeyBackup backup);
     FootprintPlan Footprint(FootprintRequest request);
 }
@@ -173,6 +190,7 @@ public static partial class InstallRepair
             var command = string.IsNullOrWhiteSpace(entry.UninstallString) ? entry.QuietUninstallString : entry.UninstallString;
             string reason;
             string? innoData = null;
+            var broken = false;
             if (string.IsNullOrWhiteSpace(command))
             {
                 if (entry.NoRemove) continue;
@@ -184,21 +202,24 @@ public static partial class InstallRepair
                 innoData = MissingInnoData(system, command);
                 if (innoData is null)
                 {
-                    if (found.Count == 0 || found.Any(x => Exists(system, x) || IsUri(x))) continue;
+                    if (found.Count == 0 || found.Any(x => Usable(system, x) || IsUri(x))) continue;
                     // A program on a drive that is not plugged in is not broken, only out of reach.
                     if (found.Any(x => !system.DriveAvailable(system.Expand(x)))) continue;
-                    reason = "Its uninstaller is missing.";
+                    // An uninstaller that is there but empty or cut short (a failed download, a crash while it was written) fails just the same, and is the program's own proof that it is installed.
+                    broken = found.Any(x => Exists(system, x));
+                    reason = broken ? "Its uninstaller file is empty or damaged." : "Its uninstaller is missing.";
                 }
-                else reason = $"Its uninstaller needs {Path.GetFileName(innoData)}, which is missing.";
+                else reason = system.FileExists(innoData) ? $"Its uninstaller needs {Path.GetFileName(innoData)}, which is empty or damaged." : $"Its uninstaller needs {Path.GetFileName(innoData)}, which is missing.";
             }
 
             // An uninstaller that is there is proof enough that the program is.
-            var alive = innoData is not null || StillThere(system, entry) || (entry.BundleProvider.Length > 0 && system.BundleHasChildren(entry.KeyName));
+            var alive = innoData is not null || broken || StillThere(system, entry) || (entry.BundleProvider.Length > 0 && system.BundleHasChildren(entry.KeyName));
             // Only an entry that says where the program lives, with every one of those places gone, is called safe to remove.
             var named = entry.InstallLocation.Trim().Length > 0 || entry.DisplayIcon.Trim().Length > 0;
             var cached = CacheMarker().IsMatch(command ?? "");
             var (detail, level) =
                 innoData is not null ? ($"{reason} Inno Setup writes that file when the program is installed and it cannot be rebuilt, so Windows cannot uninstall the program. Installing the same version over it puts it back, which TidyWindow can do with WinGet when downloading is allowed.", RepairLevel.Review)
+                : broken ? ($"{reason} The program's files are probably still on this PC, so check that you no longer need it before removing the entry. TidyWindow first looks for another uninstaller in the program's folder, and failing that for the original installer to put one back.", RepairLevel.Review)
                 : alive ? ($"{reason} The program's files are still on this PC, so check that you no longer need it before removing the entry.", RepairLevel.Review)
                 : cached ? ($"{reason} Windows keeps it in a cache that has been cleared. Running the program's installer again restores it; remove the entry only if you do not want the program.", RepairLevel.Review)
                 : !named ? ($"{reason} It does not say where the program lives, so TidyWindow cannot tell whether it is still installed.", RepairLevel.Review)
@@ -226,12 +247,21 @@ public static partial class InstallRepair
         var command = string.IsNullOrWhiteSpace(entry.UninstallString) ? entry.QuietUninstallString : entry.UninstallString;
         if (string.IsNullOrWhiteSpace(command)) return false;
         var found = Launched(system, command);
-        return found.Count > 0 && found.Any(x => Exists(system, x) || IsUri(x)) && MissingInnoData(system, command) is null;
+        return found.Count > 0 && found.Any(x => Usable(system, x) || IsUri(x)) && MissingInnoData(system, command) is null;
+    }
+
+    /// <summary>Whether an uninstall command's file is there and not certainly broken (an empty or cut-short file).</summary>
+    internal static bool Usable(IInstallSystem system, string candidate)
+    {
+        if (!Exists(system, candidate)) return false;
+        var path = system.Expand(candidate.Trim().Trim('"'));
+        // A bare name found through PATH is a system program, which is never judged by its bytes.
+        return path.IndexOfAny(['\\', '/']) < 0 || !system.UninstallerDamaged(path);
     }
 
     /// <summary>
     /// Inno Setup's uninstaller (unins000.exe) only runs with the unins000.dat beside it. The .dat is written when the program is installed and is not in the setup program,
-    /// so a program whose .dat is gone cannot be uninstalled. Returns the missing .dat, or null when the command is not an Inno uninstaller or has its data.
+    /// so a program whose .dat is gone, or is empty or cut short, cannot be uninstalled. Returns that .dat, or null when the command is not an Inno uninstaller or has its data.
     /// </summary>
     internal static string? MissingInnoData(IInstallSystem system, string command)
     {
@@ -239,13 +269,20 @@ public static partial class InstallRepair
         {
             var path = system.Expand(candidate.Trim().Trim('"'));
             if (!InnoUninstaller().IsMatch(Path.GetFileName(path)) || !system.FileExists(path)) continue;
-            var data = Path.ChangeExtension(path, ".dat");
-            return system.FileExists(data) ? null : data;
+            return InnoDataProblem(system, path);
         }
         return null;
     }
 
-    private static readonly string[] Hosts = ["cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32"];
+    /// <summary>The unins000.dat beside an Inno Setup uninstaller when it is gone or empty or cut short; null when the file is not an Inno uninstaller or has its data.</summary>
+    internal static string? InnoDataProblem(IInstallSystem system, string uninstallerPath)
+    {
+        if (!InnoUninstaller().IsMatch(Path.GetFileName(uninstallerPath))) return null;
+        var data = Path.ChangeExtension(uninstallerPath, ".dat");
+        return system.FileExists(data) && !system.InnoDataDamaged(data) ? null : data;
+    }
+
+    private static readonly string[] Hosts = ["cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "sdbinst"];
 
     /// <summary>
     /// What an uninstall command has to find to work. Where it only hands a script or library to a system host (cmd, PowerShell, rundll32), that script or library is what counts:
@@ -256,6 +293,12 @@ public static partial class InstallRepair
         var found = Candidates(command).ToList();
         if (found.Count == 0 || !Hosts.Contains(Path.GetFileNameWithoutExtension(system.Expand(found[0].Trim().Trim('"'))), StringComparer.OrdinalIgnoreCase)) return found;
         var wrapped = IconCommand.Targets(command, system.Expand).Select(x => x.Path).Where(x => x.IndexOfAny(['\\', '/']) >= 0).ToList();
+        // The application-compatibility installer is what the system provides; the database it is handed is what the command needs.
+        if (string.Equals(Path.GetFileNameWithoutExtension(system.Expand(found[0].Trim().Trim('"'))), "sdbinst", StringComparison.OrdinalIgnoreCase))
+        {
+            wrapped.RemoveAll(x => string.Equals(Path.GetFileNameWithoutExtension(x), "sdbinst", StringComparison.OrdinalIgnoreCase));
+            wrapped.AddRange(RootedFiles(command, [".sdb"]).Select(system.Expand));
+        }
         return wrapped.Count > 0 ? wrapped : found;
     }
 
@@ -430,6 +473,12 @@ public static partial class InstallRepair
                 "Windows Installer's temporary Config.Msi folder is still on the drive while no install is running. When its permissions are locked, repairs and installs roll back at the end with error 1603 until it is set aside.",
                 rollbackFolder, RepairLevel.Recommended, [], Folders: [rollbackFolder], MachineFolders: RepairFolders.IsMachine(rollbackFolder));
         }
+
+        // A disabled service is not the same as a stuck one: nothing starts it, and every install says error 1719 until it is set back to start on demand.
+        if (system.InstallerServiceDisabled())
+            yield return new("service-disabled", RepairKind.InstallerService, "The Windows Installer service is disabled",
+                "The service that runs installs is switched off, so every install, repair and uninstall fails with “The Windows Installer Service could not be accessed” (error 1719). Setting it back to start when needed is what Windows ships it as.",
+                "msiserver", RepairLevel.Recommended, [], ServiceDisabled: true);
 
         if (!system.InstallerBusy() && installers.Count == 0 && system.InstallerServiceStuck())
             yield return new("service", RepairKind.InstallerService, "The Windows Installer service is stuck",

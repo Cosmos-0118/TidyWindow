@@ -58,6 +58,7 @@ public sealed partial class RepairView : UserControl
     }
 
     private void ClearFoldersClick(object sender, RoutedEventArgs e) => Model?.ClearInstallerFolders();
+    private void CancelFixClick(object sender, RoutedEventArgs e) => Model?.CancelOperation();
     private async void RepairProgramClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is ProgramRow row) await model.RepairProgramAsync(row); }
     private async void UndoRowClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is HistoryRow row) await model.UndoAsync(row); }
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
@@ -127,7 +128,11 @@ public sealed partial class RepairView : UserControl
         {
             XamlRoot = XamlRoot,
             Title = $"Remove {row.Name} from the program list?",
-            Content = "This takes the program off Windows' list, along with Windows Installer's record of it if there is one, so it can be installed again. The program's own files are not deleted, and you can undo this on this page.",
+            // The tick box "Also set aside the program's own folder" decides what happens to the files, so the dialog says which it is.
+            Content = "This takes the program off Windows' list, along with Windows Installer's record of it if there is one, so it can be installed again. "
+                + (model.RemoveProgramFolders
+                    ? "The program's own folder under Program Files will be moved to the Quarantine tab, where you can put it back for 30 days before it is deleted. You can undo this on this page."
+                    : "The program's own files are not deleted, and you can undo this on this page."),
             PrimaryButtonText = "Remove entry",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,

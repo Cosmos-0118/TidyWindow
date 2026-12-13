@@ -378,4 +378,75 @@ public sealed class ElevatedRepairTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(before, after);
         output.WriteLine("Removed and restored with the original owner and permissions on all three keys.");
     }
+
+    [LiveFact]
+    public void EveryUpdateListAndTransformThisPcKeepsIsOneTheAllowListMayChangeAndNoneOfItIsChanged()
+    {
+        var read = RegistryRepair.Elevated(RegistryRepair.CurrentSid());
+        var places = new List<(Microsoft.Win32.RegistryKey Hive, string Prefix, string Path)>();
+        using var machine = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData");
+        foreach (var sid in machine?.GetSubKeyNames() ?? [])
+            places.Add((Microsoft.Win32.Registry.LocalMachine, "HKLM", $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\{sid}\Products"));
+        places.Add((Microsoft.Win32.Registry.LocalMachine, "HKLM", @"SOFTWARE\Classes\Installer\Products"));
+        places.Add((Microsoft.Win32.Registry.CurrentUser, "HKCU", @"SOFTWARE\Microsoft\Installer\Products"));
+        var lists = 0; var transforms = 0;
+        foreach (var (hive, prefix, path) in places)
+        {
+            try
+            {
+                using var products = hive.OpenSubKey(path);
+                foreach (var product in products?.GetSubKeyNames() ?? [])
+                {
+                    using var patches = products!.OpenSubKey(product + @"\Patches");
+                    if (patches is null) continue;
+                    var key = $@"{prefix}\{path}\{product}\Patches";
+                    foreach (var name in patches.GetValueNames())
+                    {
+                        // Every value a product keeps about its updates is one of the three the rules name, or the sub-key's own default; nothing here is ever changed.
+                        var known = name is "AllPatches" or "Patches" || (name.Length == 32 && name.All(Uri.IsHexDigit));
+                        if (!known) { output.WriteLine($"  {key}: another value, {name}"); continue; }
+                        Assert.True(read.IsValueAllowed(key, name), key + " " + name);
+                        if (name.Length == 32) transforms++; else lists++;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        }
+        output.WriteLine($"{lists} update lists and {transforms} transforms on this PC are inside the allow-list.");
+    }
+
+    [LiveFact]
+    public void TheNewDamageChecksAgreeWithAnIndependentReadOfEveryUninstallerOnThisPc()
+    {
+        var system = new WindowsInstallSystem();
+        var checkedCount = 0;
+        foreach (var entry in system.Entries().Where(x => !string.IsNullOrWhiteSpace(x.UninstallString)))
+        {
+            var path = InstallRepair.Candidates(entry.UninstallString).Select(x => system.Expand(x.Trim().Trim('"'))).FirstOrDefault(x => x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(x));
+            if (path is null) continue;
+            bool expected;
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                expected = stream.Length < 64 || stream.ReadByte() != 0x4D || stream.ReadByte() != 0x5A;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+            Assert.Equal(expected, system.UninstallerDamaged(path));
+            if (expected) output.WriteLine($"  damaged uninstaller: {entry.Name}: {path}");
+            checkedCount++;
+        }
+        var disabled = system.InstallerServiceDisabled();
+        output.WriteLine($"{checkedCount} uninstallers checked; Windows Installer service disabled: {disabled}; install transaction active: {WindowsInstallerOps.InstallTransactionActive()}; busy: {system.InstallerBusy()}.");
+    }
+
+    [LiveFact]
+    public void AnInstalledProgramIsStillLookedUpWhenItsEntryListsNoVersion()
+    {
+        var entry = new WindowsInstallSystem().Entries().FirstOrDefault(x => x.BundleProvider.Length > 0 && x.Name.StartsWith("Python", StringComparison.OrdinalIgnoreCase));
+        if (entry is null) { output.WriteLine("No Python bundle on this PC."); return; }
+        var match = new WingetFetcher().Match(entry.Name, "");
+        output.WriteLine($"{entry.Name}: {(match is null ? "not matched without a version" : match.Id + " " + match.Version)}");
+        if (match is not null) Assert.True(PackageOutputParser.IsSafeId(match.Id));
+    }
 }

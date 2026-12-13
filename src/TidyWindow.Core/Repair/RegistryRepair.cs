@@ -55,7 +55,8 @@ public sealed class RegistryRepair : IKeyEditor
         this.privileged = privileged;
     }
 
-    private static Regex Rule(string pattern) => new("^" + pattern + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // The group keeps "^" and "$" around every alternative of a pattern such as "A|B", not only the first and the last.
+    private static Regex Rule(string pattern) => new("^(?:" + pattern + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static IEnumerable<Regex> UserRules(string hive) =>
     [
@@ -94,14 +95,20 @@ public sealed class RegistryRepair : IKeyEditor
         (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\UpgradeCodes\\" + Packed), Rule(Packed)),
         (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Managed\\S-1-[0-9-]+\\Installer\\UpgradeCodes\\" + Packed), Rule(Packed)),
         (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\UserData\\S-1-[0-9-]+\\Components\\" + Packed), Rule(Packed)),
-        (Rule(@"HKLM\\(?:" + Regex.Escape(Uninstall) + "|" + Regex.Escape(Wow64Uninstall) + @")\\[^\\]+"), Rule("UninstallString|QuietUninstallString"))
+        (Rule(@"HKLM\\(?:" + Regex.Escape(Uninstall) + "|" + Regex.Escape(Wow64Uninstall) + @")\\[^\\]+"), Rule("UninstallString|QuietUninstallString")),
+        // The ways a product records an update it wears besides its own key: the list of every update (AllPatches), the list of the product's updates (Patches),
+        // and the update's transform (a value named by the update's packed code, such as ":SP1.1;:#SP1.1").
+        (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\UserData\\S-1-[0-9-]+\\Products\\" + Packed + @"\\Patches"), Rule("AllPatches")),
+        (Rule(@"HKLM\\SOFTWARE\\Classes\\Installer\\Products\\" + Packed + @"\\Patches"), Rule("Patches|" + Packed)),
+        (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Managed\\S-1-[0-9-]+\\Installer\\Products\\" + Packed + @"\\Patches"), Rule("Patches|" + Packed))
     ];
 
     private static IEnumerable<(Regex Path, Regex Name)> UserValueRules(string hive) =>
     [
         (Rule(hive + @"\\SOFTWARE\\(?:Microsoft|Classes)\\Installer\\UpgradeCodes\\" + Packed), Rule(Packed)),
         (Rule(hive + @"\\" + Regex.Escape(Installer) + @"\\UpgradeCodes\\" + Packed), Rule(Packed)),
-        (Rule(hive + @"\\(?:" + Regex.Escape(Uninstall) + "|" + Regex.Escape(Wow64Uninstall) + @")\\[^\\]+"), Rule("UninstallString|QuietUninstallString"))
+        (Rule(hive + @"\\(?:" + Regex.Escape(Uninstall) + "|" + Regex.Escape(Wow64Uninstall) + @")\\[^\\]+"), Rule("UninstallString|QuietUninstallString")),
+        (Rule(hive + @"\\SOFTWARE\\(?:Microsoft|Classes)\\Installer\\Products\\" + Packed + @"\\Patches"), Rule("Patches|" + Packed))
     ];
 
     /// <summary>Windows-wide keys. Only the elevated helper uses these.</summary>
@@ -123,6 +130,12 @@ public sealed class RegistryRepair : IKeyEditor
 
     public bool IsAllowed(string path) => !path.Contains("..") && allowed.Any(x => x.IsMatch(path));
     public bool IsValueAllowed(string path, string name) => !path.Contains("..") && values.Any(x => x.Path.IsMatch(path) && x.Name.IsMatch(name));
+
+    /// <summary>A copy may be put back when its key is on the list, or when it holds only values (and no keys under it) that are: a value taken out of a shared key is put back without that key being removable.</summary>
+    public bool CanRestore(KeyBackup backup) =>
+        IsAllowed(backup.Path)
+        || (backup.ValuesOnly && backup.Children.Count == 0 && backup.Values.Count + (backup.Absent?.Count ?? 0) > 0
+            && backup.Values.All(x => IsValueAllowed(backup.Path, x.Name)) && (backup.Absent ?? []).All(x => IsValueAllowed(backup.Path, x)));
 
     // ---- Reading, for planning and for checking afterwards ----
 
@@ -224,9 +237,10 @@ public sealed class RegistryRepair : IKeyEditor
         }
         try
         {
-            RemoveValue(parent, sub, copy.Name);
+            var borrowed = RemoveValue(parent, sub, copy.Name);
             using var left = OpenKey(parent, sub, false);
             if (left is not null && left.ValueCount == 0 && left.SubKeyCount == 0) { left.Close(); parent.DeleteSubKey(sub, throwOnMissingSubKey: false); }
+            else if (borrowed && sddl is not null && Present(parent, sub)) ApplySecurity(parent, sub, sddl, path);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
         {
@@ -264,18 +278,69 @@ public sealed class RegistryRepair : IKeyEditor
         return new(path, old is null ? [] : [old], [], sddl, ValuesOnly: true, Absent: old is null ? [name] : null);
     }
 
-    private void RemoveValue(RegistryKey parent, string sub, string name)
+    /// <summary>
+    /// Takes one entry out of a list value (REG_MULTI_SZ) of a key other programs also use, leaving the others as they are; the value goes when that empties it, and the key with it when that leaves it bare.
+    /// Hands back the whole old value and the key's permissions, so an undo puts back exactly what was there. Null when the value, or the entry in it, is not there.
+    /// </summary>
+    public KeyBackup? RemoveMultiStringItem(string path, string name, string item)
+    {
+        if (!IsValueAllowed(path, name)) throw new InvalidOperationException("TidyWindow does not change that part of the registry.");
+        var (root, sub) = Open(path);
+        using var parent = root;
+        ValueBackup copy;
+        string? sddl;
+        using (var read = OpenKey(parent, sub, false))
+        {
+            if (read is null) return null;
+            if (RegistryNative.ReadValues(read).FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) is not { RawType: 7 } found) return null;
+            copy = found;
+            sddl = SecurityOf(read);
+        }
+        var entries = System.Text.Encoding.Unicode.GetString(copy.Bytes ?? []).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var left = entries.Where(x => !string.Equals(x, item, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (left.Length == entries.Length) return null;
+        try
+        {
+            var borrowed = false;
+            if (left.Length == 0)
+            {
+                borrowed = RemoveValue(parent, sub, copy.Name);
+                using var empty = OpenKey(parent, sub, false);
+                if (empty is not null && empty.ValueCount == 0 && empty.SubKeyCount == 0) { empty.Close(); parent.DeleteSubKey(sub, throwOnMissingSubKey: false); }
+            }
+            else
+            {
+                try { using var key = OpenKey(parent, sub, true) ?? throw new UnauthorizedAccessException(); key.SetValue(copy.Name, left, RegistryValueKind.MultiString); }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
+                {
+                    TakeControl(parent, sub, recurse: false); borrowed = true;
+                    using var key = OpenKey(parent, sub, true) ?? throw new UnauthorizedAccessException(); key.SetValue(copy.Name, left, RegistryValueKind.MultiString);
+                }
+            }
+            // The permissions the key had are put back after a change made with borrowed rights, so it leaves no trace.
+            if (borrowed && sddl is not null && Present(parent, sub)) ApplySecurity(parent, sub, sddl, path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
+        {
+            throw new UnauthorizedAccessException($"Access to the registry key '{Describe(path)}' is denied.", ex);
+        }
+        return new(path, [copy], [], sddl, ValuesOnly: true);
+    }
+
+    private bool RemoveValue(RegistryKey parent, string sub, string name)
     {
         try
         {
             using var key = OpenKey(parent, sub, true) ?? throw new UnauthorizedAccessException();
             key.DeleteValue(name, throwOnMissingValue: false);
+            return false;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
         {
             TakeControl(parent, sub, recurse: false);
             using var key = OpenKey(parent, sub, true) ?? throw new UnauthorizedAccessException();
             key.DeleteValue(name, throwOnMissingValue: false);
+            return true;
         }
     }
 
@@ -284,7 +349,7 @@ public sealed class RegistryRepair : IKeyEditor
     /// <summary>Writes a removed key back with its values, subkeys and permissions. Values that already exist are replaced.</summary>
     public void Restore(KeyBackup backup)
     {
-        if (!IsAllowed(backup.Path)) throw new InvalidOperationException("TidyWindow does not change that part of the registry.");
+        if (!CanRestore(backup)) throw new InvalidOperationException("TidyWindow does not change that part of the registry.");
         var (root, sub) = Open(backup.Path);
         using var parent = root;
         Write(parent, sub, backup);

@@ -49,6 +49,10 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         public readonly List<FolderBackup> Moved = [];
         /// <summary>The program's record was actually removed from the registry by the item being repaired (it can also be repaired in place, which removes nothing).</summary>
         public bool Removed;
+        /// <summary>The program's folder that a removal of its list entry left in place: said in the summary unless the same run then set that folder aside.</summary>
+        public string? LeftIn;
+        /// <summary>Tokens of the helper's own copies that only an undo's own rollback used; they are let go when the undo ends, whatever its outcome.</summary>
+        public readonly List<string> Spare = [];
         /// <summary>Updates this run already looked for the saved file of, and whether it put it back, so each is looked for once.</summary>
         public readonly Dictionary<string, bool> Patches = new(StringComparer.OrdinalIgnoreCase);
         public readonly List<RepairResult> Results = [];
@@ -64,7 +68,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         private string title = "", doing = "";
         private readonly List<string> done = [];
 
-        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; Send(); }
+        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; LeftIn = null; Send(); }
         public void Doing(string text) { doing = text; Send(); }
         public void Finished(string line) { done.Add(line); Send(); }
         private void Send() => sink?.Report(new(index, Total, title, doing, done.TakeLast(4).ToList()));
@@ -80,7 +84,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     public async Task<RepairOutcome> FixAsync(IReadOnlyList<RepairFinding> findings, string title, CancellationToken cancellationToken = default, RepairOptions? options = null, IProgress<RepairProgress>? progress = null)
     {
         var run = new Run(cancellationToken, options ?? new(), progress) { Total = findings.Count };
-        if (findings.Any(x => x.NeedsAdmin))
+        if (findings.Any(NeedsAdminNow))
         {
             run.Doing("Asking Windows for administrator permission. Approve the prompt when it appears.");
             await unlock(cancellationToken).ConfigureAwait(false); run.Elevated = true;
@@ -113,8 +117,14 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     }
 
     /// <summary>
-    /// Repairs a program that works as far as Windows Installer is concerned, from the saved copy of its own installer, the way Windows' own Repair does (<c>msiexec /fvomus</c>).
-    /// Nothing is removed from the registry, so there is nothing to undo.
+    /// Whether the permission prompt is needed before the first item. A per-user program that is still installed is repaired with its own installer file by this account;
+    /// the helper is only asked for if that does not work and its record has to be removed (or an update's file put back), so a repair that works never shows the prompt.
+    /// </summary>
+    private static bool NeedsAdminNow(RepairFinding finding) => finding.NeedsAdmin && !(finding.Alive && finding.Product is { Context: "User" });
+
+    /// <summary>
+    /// Repairs a program that works as far as Windows Installer is concerned, from the saved copy of its own installer, the way Windows' own Repair does (<c>msiexec /femus</c>).
+    /// What the repair puts back (an update's file, Windows Installer's saved copy) is kept for Undo; the repair itself removes nothing from the registry.
     /// </summary>
     public async Task<RepairResult> RepairProgramAsync(MsiProduct product, string title, CancellationToken cancellationToken = default, IProgress<RepairProgress>? progress = null, RepairOptions? options = null)
     {
@@ -159,20 +169,29 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             var said = WhyItFailed(result.Output);
             if (said is not null) steps.Add($"Windows Installer said: {said}");
             // The saved copy was not enough: Windows Installer wanted files from the program's original installer. Look for that, the way a broken record is repaired.
-            if (said is not null && NeedsOriginal().IsMatch(said))
+            // 1612, 1635, 1636, 1706 and 1714 are Windows Installer asking for a file of the original installer or an update, whether or not its log could be read.
+            var needsOriginal = (said is not null && NeedsOriginal().IsMatch(said)) || result.ExitCode is 1612 or 1635 or 1636 or 1706 or 1714;
+            if (needsOriginal)
             {
-                if (Recover(finding, product, run, steps) is { } restored) return restored;
+                // Looking through bundles and downloading take minutes: never on the thread that called, which is the screen's.
+                if (await Task.Run(() => Recover(finding, product, run, steps), CancellationToken.None).ConfigureAwait(false) is { } restored) return restored;
                 if (steps.Any(x => x.StartsWith("Found the program's own installer file at ", StringComparison.Ordinal)))
                     return Failed(finding, steps[^1].TrimEnd('.') + ".", steps);
             }
-            var hint = said is not null && NeedsOriginal().IsMatch(said) ? " Use “Locate installer folder…” to point at the program's original installer, or allow downloading it from WinGet, then try again." : "";
+            var hint = needsOriginal ? " Use “Locate installer folder…” to point at the program's original installer, or allow downloading it from WinGet, then try again." : "";
             return Failed(finding, $"Windows Installer could not repair it ({(said is null ? Describe(result.ExitCode) : said.TrimEnd('.'))}).{hint}", steps);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return Failed(finding, ex.Message, steps);
         }
-        finally { if (run.Elevated) relock(); }
+        finally
+        {
+            if (run.Elevated) relock();
+            // A file the repair put back (an update's saved file, Windows Installer's saved copy) is undone from the Undo tab like any other change.
+            try { if (run.Changed) history.Save($"Repaired {title}", run.Backups, DateTimeOffset.Now, run.Files, run.Links, run.Moved); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The repair itself worked; there is only no Undo entry for it. */ }
+        }
     }
 
     /// <summary>The first error Windows Installer wrote to the log a repair left (its "Log: path" line), in its own words; null when there is no log to read.</summary>
@@ -233,9 +252,19 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             if (finding.ProcessId is { } id)
             {
                 run.Doing("Ending the stuck Windows Installer process…");
-                steps.Add("Ended the stuck Windows Installer process.");
-                return system.EndProcess(id) ? Done(finding, "It is no longer running.", steps) : Failed(finding, "Windows would not let TidyWindow end it.", steps);
+                var ended = system.EndProcess(id);
+                // An installer started with administrator rights cannot be ended by this account; the helper can.
+                if (!ended && elevated is not null)
+                {
+                    steps.Add("This account could not end it, so the administrator helper tries.");
+                    Elevate(run);
+                    ended = elevated.EndInstallerProcess(id);
+                }
+                if (ended) steps.Add("Ended the stuck Windows Installer process.");
+                else steps.Add("Windows would not let TidyWindow end the Windows Installer process.");
+                return ended ? Done(finding, "It is no longer running.", steps) : Failed(finding, "Windows would not let TidyWindow end it.", steps);
             }
+            if (finding.ServiceDisabled) return EnableService(finding, run, steps);
             if (finding.ServiceStuck) return StopService(finding, run, steps);
             if (finding.Shortcuts is { Count: > 0 } stale) return RemoveStale(finding, stale, run, steps);
             if (finding.Folders is { Count: > 0 } leftover) return SetAsideFound(finding, leftover, run, steps);
@@ -289,7 +318,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
 
         run.Doing("Looking for the program's own uninstaller…");
         var innoData = InstallRepair.MissingInnoData(system, string.IsNullOrWhiteSpace(entry.UninstallString) ? entry.QuietUninstallString : entry.UninstallString);
-        if (innoData is not null) steps.Add($"The uninstaller is there, but {Path.GetFileName(innoData)} beside it is gone. Inno Setup writes that file when the program is installed, so it cannot be rebuilt; the same version installed over the program puts it back.");
+        if (innoData is not null) steps.Add($"The uninstaller is there, but {Path.GetFileName(innoData)} beside it is {(system.FileExists(innoData) ? "empty or damaged" : "gone")}. Inno Setup writes that file when the program is installed, so it cannot be rebuilt; the same version installed over the program puts it back.");
         if (innoData is null && FindUninstaller(entry) is { } found)
         {
             var editor = InstallRepair.IsMachine(entry.Key) ? machine : user;
@@ -299,7 +328,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
                 foreach (var (name, old) in new[] { ("UninstallString", entry.UninstallString), ("QuietUninstallString", entry.QuietUninstallString) })
                 {
                     if (name == "QuietUninstallString" && old.Length == 0) continue;
-                    if (old.Length > 0 && InstallRepair.Candidates(old).Any(x => system.FileExists(system.Expand(x.Trim().Trim('"'))))) continue;
+                    if (old.Length > 0 && InstallRepair.Candidates(old).Any(x => InstallRepair.Usable(system, x))) continue;
                     KeyBackup? copy;
                     try { copy = editor.SetText(entry.Key, name, Repoint(old, found)); }
                     catch (UnauthorizedAccessException) when (!InstallRepair.IsMachine(entry.Key)) { Elevate(run); editor = machine; copy = machine.SetText(entry.Key, name, Repoint(old, found)); }
@@ -405,8 +434,17 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<![A-Za-z0-9])(?:x86|win32|32-bit)(?![A-Za-z0-9])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex X86();
 
+    /// <summary>Whether putting this repair back needs the administrator helper: it changed Windows-wide keys, files under ProgramData or C:\Windows\Installer, the all-users Start menu or Public Desktop, or folders under Program Files.</summary>
+    public static bool NeedsAdmin(RepairBatch batch) =>
+        batch.Keys.Any(x => InstallRepair.IsMachine(x.Path)) || batch.PutBack.Any(NeedsAdminFile) || batch.Shortcuts.Any(x => IsMachineShortcut(x.Path)) || batch.SetAside.Any(x => RepairFolders.IsMachine(x.Original));
+
+    /// <summary>Whether keeping or removing this quarantined item needs the administrator helper: a folder under Program Files, or a shortcut in the all-users Start menu or Public Desktop.</summary>
+    public static bool NeedsAdmin(QuarantineItem item) => item.Folder is not null ? RepairFolders.IsMachine(item.Original) : IsMachineShortcut(item.Original);
+
+    private static bool IsMachineShortcut(string path) => ShortcutPlaces.Roots().Any(x => x.Machine && ShortcutPlaces.Under(path, x.Path));
+
     /// <summary>A file under C:\ProgramData is only reachable with administrator rights.</summary>
-    private static bool NeedsAdminFile(string path) =>
+    public static bool NeedsAdminFile(string path) =>
         path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer").TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
 
@@ -437,13 +475,15 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!system.FolderExists(folder)) continue;
-            var files = system.FilesIn(folder).Where(x => UninstallerName().IsMatch(Path.GetFileName(x))).OrderBy(x => string.Equals(Path.GetFileName(x), wanted, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+            // A candidate that is empty or cut short is no better than none, and an Inno Setup uninstaller does nothing without the .dat beside it.
+            var files = system.FilesIn(folder).Where(x => UninstallerName().IsMatch(Path.GetFileName(x)) && !system.UninstallerDamaged(x) && InstallRepair.InnoDataProblem(system, x) is null).OrderBy(x => string.Equals(Path.GetFileName(x), wanted, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
             if (files.Count > 0) return files[0];
         }
         return null;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:unins\d*|uninst(?:all)?[\w\-]*|uninstall[\w\-]*)\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    // Inno Setup (unins000.exe), NSIS (uninst.exe, uninstall.exe) and electron-builder (Uninstall T3 Code (Nightly).exe, Uninstall WinSCP.exe).
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:unins\d*|uninst(?:all)?[\w\-]*(?:[\s._()]+[\w\s._\-()]*)?)\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex UninstallerName();
 
     /// <summary>The old command with its program swapped for the new one, so its switches (such as /SILENT) stay.</summary>
@@ -569,7 +609,49 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             var said = WhyItFailed(result.Output);
             steps.Add(said is null ? $"Windows Installer could not repair it ({Describe(result.ExitCode)})." : $"Windows Installer could not repair it ({said.TrimEnd('.')}).");
         }
-        return null;
+        // The saved copy is all Windows' own Uninstall, Modify and Repair need: when msiexec could not put it back, the verified installer file is put there directly.
+        return RestoreSavedCopy(finding, product, match, run, steps);
+    }
+
+    /// <summary>
+    /// When Windows Installer could not finish a repair (or finished without putting its saved copy back), puts the program's own installer file there directly, the way FixMissingMSI does.
+    /// The helper checks it is this program's build and signed when it came from a place anyone could write to. Null when there is nothing to put back or it did not work, so the record is dealt with as before.
+    /// </summary>
+    private RepairResult? RestoreSavedCopy(RepairFinding finding, MsiProduct product, string match, Run run, Steps steps)
+    {
+        var now = system.Products().FirstOrDefault(x => string.Equals(x.Code, product.Code, StringComparison.OrdinalIgnoreCase)) ?? product;
+        var target = now.LocalPackage;
+        if (string.IsNullOrWhiteSpace(target) || elevated is null || !InInstallerCache(target)) return null;
+        // A saved copy that is there and usable is what Windows Installer repairs from; it is never replaced.
+        if (system.FileExists(target) && !system.SavedCopyDamaged(now)) return null;
+        run.Doing("Putting the program's own installer file back as Windows Installer's saved copy…");
+        Elevate(run);
+        var put = elevated.RestoreMsiCopy(match, product, target);
+        if (put.ExitCode is not (0 or 183))
+        {
+            steps.Add($"Could not put the installer file back as {target}: {(put.Output.Length > 0 ? put.Output : "Windows would not accept it")}.");
+            return null;
+        }
+        if (put.ExitCode == 0) run.Files.Add(target);
+        var after = system.Products().FirstOrDefault(x => string.Equals(x.Code, product.Code, StringComparison.OrdinalIgnoreCase)) ?? now;
+        if (!system.FileExists(target) || system.SavedCopyDamaged(after))
+        {
+            steps.Add("Put the installer file back, but Windows Installer's saved copy is still missing or damaged.");
+            return null;
+        }
+        steps.Add($"Windows Installer could not finish the repair, so TidyWindow put the verified installer file back directly as Windows Installer's saved copy ({target}).");
+        return Done(finding, "Windows Installer's saved copy of the program's installer is back, so the program can be repaired, modified and uninstalled from Windows' own list again.", steps);
+    }
+
+    /// <summary>A program's saved installer: an .msi directly in C:\Windows\Installer.</summary>
+    private static bool InInstallerCache(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return full.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetDirectoryName(full), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer"), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
     /// <summary>
@@ -594,7 +676,8 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     private static string Describe(int code) => code switch
     {
         1618 => "another install is running", 1612 => "the installer's source files are not all there", 1603 => "the install failed",
-        1605 => "Windows Installer does not know the program", 1925 => "it needs administrator rights", 87 => "that file does not match the program", _ => "error " + code
+        1605 => "Windows Installer does not know the program", 1925 => "it needs administrator rights", 87 => "that file does not match the program",
+        1635 or 1636 => "an update's saved file cannot be opened", 1706 => "the program's own installer cannot be found", 1714 => "an update's saved file is missing", _ => "error " + code
     };
 
     // ---- An update whose saved file is gone ----
@@ -647,12 +730,17 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
 
     // ---- Removing a record completely ----
 
-    private RepairResult Purge(RepairFinding finding, FootprintRequest request, Run run, Steps steps)
+    private RepairResult Purge(RepairFinding finding, FootprintRequest request, Run run, Steps steps, bool helper = false)
     {
-        Elevate(run);
+        // A per-user Burn bundle lives entirely in its own hive (its list entry and its dependency records), so this account removes it without the permission prompt.
+        // When a key's permissions refuse that, the helper takes over (see the catch below).
+        var own = !helper && request.Kind == "bundle" && !finding.Keys.Any(InstallRepair.IsMachine) && !(request.Keys?.Any(InstallRepair.IsMachine) ?? false);
+        var editor = own ? user : machine;
+        if (!own) Elevate(run);
         run.Doing("Finding every place Windows Installer keeps this program's record…");
-        var plan = machine.Footprint(request with { Fresh = !run.Indexed });
+        var plan = editor.Footprint(request with { Fresh = !run.Indexed });
         run.Indexed = true;
+        if (own && plan.Unreadable.Count > 0) return Purge(finding, request, run, steps, helper: true);
         if (plan.Unreadable.Count > 0)
         {
             steps.Add("Looked for every place Windows Installer keeps this record.");
@@ -668,23 +756,29 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         run.Doing($"Removing {plan.Keys.Count} registry {(plan.Keys.Count == 1 ? "key" : "keys")} and saving a copy of each for Undo…");
         try
         {
-            foreach (var key in plan.Keys) if (machine.Delete(key) is { } copy) done.Add(copy);
-            foreach (var link in plan.Values) if (machine.DeleteValue(link.Path, link.Name) is { } copy) done.Add(copy);
+            foreach (var key in plan.Keys) if (editor.Delete(key) is { } copy) done.Add(copy);
+            foreach (var link in plan.Values) if (editor.DeleteValue(link.Path, link.Name) is { } copy) done.Add(copy);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
         {
             steps.Add("Removing the record failed part of the way.");
-            return Failed(finding, ex.Message + RollBack(done, machine, steps), steps);
+            var undone = RollBack(done, editor, steps);
+            if (own && ex is UnauthorizedAccessException && !undone.Contains("could not be put back", StringComparison.Ordinal))
+            {
+                steps.Add("A key's permissions kept this account out, so the administrator helper took over.");
+                return Purge(finding, request, run, steps, helper: true);
+            }
+            return Failed(finding, ex.Message + undone, steps);
         }
 
         run.Doing("Checking that Windows no longer sees the program and nothing is left behind…");
-        var left = Leftovers(plan);
+        var left = Leftovers(plan, editor);
         if (left.Count == 0 && code.Length > 0 && !plan.Elsewhere && system.ProductState(code) != Unknown)
             left.Add($"Windows Installer still reports the program (state {system.ProductState(code)})");
         if (left.Count > 0)
         {
             steps.Add("Checked afterwards that nothing was left.");
-            return Failed(finding, left[0] + ", so the removal was undone." + RollBack(done, machine, steps), steps);
+            return Failed(finding, left[0] + ", so the removal was undone." + RollBack(done, editor, steps), steps);
         }
         steps.Add("Checked afterwards: Windows Installer no longer knows the program and none of its keys are left.");
         run.Backups.AddRange(done);
@@ -692,12 +786,12 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         return Done(finding, $"Removed the whole record ({plan.Keys.Count} keys, {plan.Values.Count} shared links). The program can be installed again.", steps);
     }
 
-    private List<string> Leftovers(FootprintPlan plan)
+    private static List<string> Leftovers(FootprintPlan plan, IKeyEditor editor)
     {
         var left = new List<string>();
-        foreach (var key in plan.Keys) if (machine.Exists(key)) { left.Add($"{key} is still there"); break; }
+        foreach (var key in plan.Keys) if (editor.Exists(key)) { left.Add($"{key} is still there"); break; }
         foreach (var link in plan.Values)
-            if (machine.Snapshot(link.Path) is { } snapshot && snapshot.Values.Any(x => string.Equals(x.Name, link.Name, StringComparison.OrdinalIgnoreCase))) { left.Add($"The link in {link.Path} is still there"); break; }
+            if (editor.Snapshot(link.Path) is { } snapshot && snapshot.Values.Any(x => string.Equals(x.Name, link.Name, StringComparison.OrdinalIgnoreCase))) { left.Add($"The link in {link.Path} is still there"); break; }
         return left;
     }
 
@@ -739,20 +833,30 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     {
         var done = new List<(KeyBackup Copy, IKeyEditor Editor)>();
         run.Doing($"Removing {finding.Keys.Count} registry {(finding.Keys.Count == 1 ? "key" : "keys")} and saving a copy for Undo…");
+
+        void Change(string path, Func<IKeyEditor, KeyBackup?> change)
+        {
+            var editor = InstallRepair.IsMachine(path) ? machine : user;
+            KeyBackup? copy;
+            try { copy = change(editor); }
+            // A key in the user's own hive can carry permissions only an administrator can change; the helper reaches the same hive with more rights.
+            catch (UnauthorizedAccessException) when (!InstallRepair.IsMachine(path))
+            {
+                steps.Add("The key's permissions kept this account out, so the administrator helper took over.");
+                Elevate(run); editor = machine; copy = change(machine);
+            }
+            if (copy is not null) done.Add((copy, editor));
+        }
+
         try
         {
-            foreach (var key in finding.Keys)
+            foreach (var key in finding.Keys) Change(key, editor => editor.Delete(key));
+            // An update's registration is more than its keys: the program's own lists of updates and the update's transform are values in keys the program keeps, and one left dangling
+            // still names the update. They go with the keys, in the same step, so a failure puts every one of them back.
+            if (finding.Patch is { } patch)
             {
-                var editor = InstallRepair.IsMachine(key) ? machine : user;
-                KeyBackup? copy;
-                try { copy = editor.Delete(key); }
-                // A key in the user's own hive can carry permissions only an administrator can change; the helper reaches the same hive with more rights.
-                catch (UnauthorizedAccessException) when (!InstallRepair.IsMachine(key))
-                {
-                    steps.Add("The key's permissions kept this account out, so the administrator helper took over.");
-                    Elevate(run); editor = machine; copy = machine.Delete(key);
-                }
-                if (copy is not null) done.Add((copy, editor));
+                foreach (var value in patch.TransformValues ?? []) Change(value.Path, editor => editor.DeleteValue(value.Path, value.Name));
+                foreach (var value in patch.MultiStringValues ?? []) Change(value.Path, editor => editor.RemoveMultiStringItem(value.Path, value.Name, patch.Patch));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
@@ -766,8 +870,13 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         }
         run.Backups.AddRange(done.Select(x => x.Copy));
         run.Removed = done.Count > 0;
-        var left =finding.Alive && finding.Entry is { InstallLocation.Length: > 0 } entry ? $" The program's own files were left in {entry.InstallLocation}; reinstall it to get them under Windows' control again, or delete that folder." : "";
-        return Done(finding, done.Count == 0 ? "It was already gone." : $"Removed {done.Count} registry {(done.Count == 1 ? "key" : "keys")}.{left}", steps);
+        // Said once the folders are dealt with (see SweptFolders): the program's own folder may be set aside next, and then it is not left anywhere.
+        run.LeftIn = done.Count > 0 && finding.Alive && finding.Entry is { InstallLocation.Length: > 0 } entry ? entry.InstallLocation : null;
+        var keys = done.Count(x => !x.Copy.ValuesOnly);
+        var values = done.Count - keys;
+        var removed = keys > 0 ? $"{keys} registry {(keys == 1 ? "key" : "keys")}" : "";
+        if (values > 0) removed += (removed.Length > 0 ? " and " : "") + $"{values} {(values == 1 ? "value" : "values")} that name the update";
+        return Done(finding, done.Count == 0 ? "It was already gone." : $"Removed {removed}.", steps);
     }
 
     private RepairResult StopService(RepairFinding finding, Run run, Steps steps)
@@ -775,8 +884,27 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         if (elevated is null) return Failed(finding, "The administrator helper is not available.", steps);
         Elevate(run);
         run.Doing("Stopping the Windows Installer service…");
+        if (!elevated.StopInstallerService())
+        {
+            steps.Add("The Windows Installer service would not stop.");
+            return Failed(finding, "The service would not stop. Restarting Windows clears it.", steps);
+        }
         steps.Add("Stopped the Windows Installer service so Windows starts a fresh one.");
-        return elevated.StopInstallerService() ? Done(finding, "The service was stopped. Windows starts it again the next time an install needs it.", steps) : Failed(finding, "The service would not stop. Restarting Windows clears it.", steps);
+        return Done(finding, "The service was stopped. Windows starts it again the next time an install needs it.", steps);
+    }
+
+    private RepairResult EnableService(RepairFinding finding, Run run, Steps steps)
+    {
+        if (elevated is null) return Failed(finding, "The administrator helper is not available.", steps);
+        Elevate(run);
+        run.Doing("Setting the Windows Installer service back to start when needed…");
+        if (!elevated.EnableInstallerService())
+        {
+            steps.Add("Windows would not let the helper change the Windows Installer service.");
+            return Failed(finding, "The service is still disabled. Group policy or security software may be keeping it that way.", steps);
+        }
+        steps.Add("Set the Windows Installer service to start when an install needs it, which is how Windows ships it.");
+        return Done(finding, "The service is switched on again, so installs, repairs and uninstalls can start it.", steps);
     }
 
     // ---- Shortcuts and Start menu folders ----
@@ -875,7 +1003,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             system.ShellChanged(paths);
             run.Links.AddRange(done);
             steps.Add($"Also removed {Describe(paths)} that started the removed program, so Windows Search stops listing it.");
-            return result with { Summary = result.Summary + $" Its leftover {Describe(paths)} were removed too." };
+            return result with { Summary = result.Summary + $" Its leftover {Describe(paths)} {(paths.Count == 1 ? "was" : "were")} removed too." };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
         {
@@ -926,7 +1054,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             return Failed(finding, ex.Message + (stuck.Count == 0 ? " What was already set aside was put back." : $" {stuck.Count} folders could not be put back; use Undo."), steps);
         }
         run.Moved.AddRange(done);
-        steps.Add($"Set {Count(done.Count, "folder", "folders")} aside. They stay in the Undo tab until the repair is undone or ten newer repairs push it out.");
+        steps.Add($"Set {Count(done.Count, "folder", "folders")} aside. They stay in the Quarantine tab until you put them back or 30 days pass.");
         return Done(finding, $"Set {Count(done.Count, "folder", "folders")} aside.", steps);
     }
 
@@ -935,6 +1063,19 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
     /// and the rollback files of an interrupted install whose marker was just removed. Everything is kept for Undo.
     /// </summary>
     private RepairResult SweptFolders(RepairFinding finding, RepairResult result, Run run, Steps steps)
+    {
+        var left = run.LeftIn;
+        run.LeftIn = null;
+        var swept = SweepFolders(finding, result, run, steps);
+        if (left is null || swept.Status == RepairStatus.NotFixed) return swept;
+        // The program's own folder is only said to be left when it was: a removal the person asked to take the folder too has set it aside, and the summary says that instead.
+        var kept = left.TrimEnd('\\');
+        return run.Moved.Any(x => string.Equals(x.Original.TrimEnd('\\'), kept, StringComparison.OrdinalIgnoreCase) || ShortcutPlaces.Under(kept, x.Original))
+            ? swept
+            : swept with { Summary = swept.Summary + $" The program's own files were left in {left}; reinstall it to get them under Windows' control again, or delete that folder." };
+    }
+
+    private RepairResult SweepFolders(RepairFinding finding, RepairResult result, Run run, Steps steps)
     {
         var removed = run.Removed;
         run.Removed = false;
@@ -1068,10 +1209,35 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         }
         run.Doing(batch.Keys.Count > 0 ? $"Putting back {batch.Keys.Count} registry {(batch.Keys.Count == 1 ? "key" : "keys")} with their original permissions…" : "Taking back what the repair put in place…");
         UndoOutcome outcome;
-        try { outcome = await Task.Run(() => Undo(batch, run), CancellationToken.None).ConfigureAwait(false); }
+        try
+        {
+            outcome = await Task.Run(() =>
+            {
+                var result = Undo(batch, run);
+                // Before the helper is let go: its copies of what was put back are only let go once the undo is whole, so one that failed part way can be tried again with the same copies.
+                ForgetCopies(batch, run, result);
+                return result;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
         finally { relock(); }
         if (outcome.Complete) history.Remove(batch.Id);
         return outcome;
+    }
+
+    private void ForgetCopies(RepairBatch batch, Run run, UndoOutcome outcome)
+    {
+        var tokens = new List<string>(run.Spare);
+        if (outcome.Complete)
+        {
+            tokens.AddRange(batch.Keys.Select(x => x.Token ?? ""));
+            tokens.AddRange(batch.Shortcuts.Select(x => x.Token ?? ""));
+            tokens.AddRange(batch.SetAside.Select(x => x.Token ?? ""));
+        }
+        tokens = tokens.Where(x => RepairVault.IsToken(x)).Distinct().ToList();
+        if (tokens.Count == 0 || elevated is null || !run.Elevated) return;
+        try { elevated.ForgetCopies(tokens); }
+        // The helper clears copies nobody names any more by itself, so one that stays does no harm.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 
     private UndoOutcome Undo(RepairBatch batch, Run run)
@@ -1090,6 +1256,8 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
                     Elevate(run); editor = machine; before = editor.Snapshot(copy.Path); editor.Restore(copy);
                 }
                 applied.Add((copy, before, editor));
+                // The snapshot is the helper's own copy, kept only for this undo's own rollback.
+                if (before?.Token is { } spare) run.Spare.Add(spare);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
             {

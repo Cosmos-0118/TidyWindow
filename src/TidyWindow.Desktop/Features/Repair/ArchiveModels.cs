@@ -50,8 +50,7 @@ public sealed class HistoryRow : ObservableState
             | (batch.Shortcuts.Any(x => x.Data is not null) ? ArchiveKinds.Shortcut : 0) | (batch.SetAside.Count > 0 || batch.Shortcuts.Any(x => x.Data is null) ? ArchiveKinds.Folder : 0);
         var paths = batch.Keys.Select(x => x.Path).Concat(batch.PutBack).Concat(batch.Shortcuts.Select(x => x.Path)).Concat(batch.SetAside.Select(x => x.Original));
         Weight = batch.Keys.Count + batch.PutBack.Count + batch.Shortcuts.Count + batch.SetAside.Count;
-        Machine = batch.Keys.Any(x => InstallRepair.IsMachine(x.Path)) || batch.SetAside.Any(x => RepairFolders.IsMachine(x.Original))
-            || batch.Shortcuts.Any(x => ShortcutPlaces.Roots().Any(r => r.Machine && ShortcutPlaces.Under(x.Path, r.Path)));
+        Machine = RepairService.NeedsAdmin(batch);
         Entry = new(batch.Title, string.Join("; ", names), string.Join("; ", paths), batch.Created, kinds, -1, Machine);
     }
 
@@ -126,7 +125,9 @@ public sealed class QuarantineRow : ObservableState
     public string Detail => $"{Kind} · {Item.Created.ToLocalTime():h:mm tt} · {Item.Title}";
     public long Bytes => bytes;
     public string Size => bytes <= 0 ? "" : Format(bytes);
-    public Visibility AdminVisibility => Item.Folder is not null && RepairFolders.IsMachine(Item.Original) ? Visibility.Visible : Visibility.Collapsed;
+    // A shortcut in the all-users Start menu or the Public Desktop needs the helper to put back just as a folder in Program Files does.
+    private bool Machine => RepairService.NeedsAdmin(Item);
+    public Visibility AdminVisibility => Machine ? Visibility.Visible : Visibility.Collapsed;
     public string KeepAutomationName => $"Keep {Name}: put it back where it was";
     public string RemoveAutomationName => $"Remove {Name} for good";
     public string SelectAutomationName => $"Select {Name}";
@@ -167,7 +168,7 @@ public sealed class QuarantineRow : ObservableState
 
     public void SetBytes(long value) { bytes = value; Entry = BuildEntry(); Changed(nameof(Size)); Changed(nameof(Bytes)); Changed(nameof(Lines)); }
 
-    private ArchiveEntry BuildEntry() => new(Item.Title, Item.Name, Item.Original, Item.Created, Item.Kind == QuarantineKind.Folder ? ArchiveKinds.Folder : ArchiveKinds.Shortcut, bytes, Item.Folder is not null && RepairFolders.IsMachine(Item.Original));
+    private ArchiveEntry BuildEntry() => new(Item.Title, Item.Name, Item.Original, Item.Created, Item.Kind == QuarantineKind.Folder ? ArchiveKinds.Folder : ArchiveKinds.Shortcut, bytes, Machine);
 
     public static string Format(long size) => size >= 1L << 30 ? $"{size / (double)(1L << 30):0.0} GB" : size >= 1L << 20 ? $"{size / (double)(1L << 20):0.#} MB" : size >= 1L << 10 ? $"{size / 1024.0:0} KB" : $"{size} B";
 }
