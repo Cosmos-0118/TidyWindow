@@ -170,7 +170,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
 
     public string TabNote => tab switch
     {
-        TuneTab.Speed => "Things you wait for: big folders, shutdown, menus, and Edge running when you are not using it.",
+        TuneTab.Speed => "Things you wait for: big folders, thumbnails, menus, shutdown, and background overhead.",
         TuneTab.Cleaner => "Stop Windows suggesting, installing and recording things you did not ask for.",
         TuneTab.Comfort => "Small annoyances fixed, so Windows behaves the way you expect.",
         _ => "Everything TidyWindow has changed is kept here, even after you close the app. Putting a tweak back restores the value it had before."

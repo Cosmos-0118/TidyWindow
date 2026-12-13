@@ -149,6 +149,11 @@ public static partial class TuneGuard
     private const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string Delivery = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
     public const string ClassicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+    /// <summary>The second new-menu entry that Windows 11 26H2 and recent 24H2 and 25H2 updates added next to <see cref="ClassicMenuClsid"/>.</summary>
+    public const string ClassicMenuClsid2 = @"Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}";
+    private const string ExplorerRoot = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
+    private const string CurrentVersion = @"Software\Microsoft\Windows\CurrentVersion";
+    private const string MachineVersion = @"SOFTWARE\Microsoft\Windows\CurrentVersion";
     /// <summary>The Windows Help type library. Pointing its 64-bit entry at nothing is what stops F1 from opening a Bing search.</summary>
     public const string F1HelpKey = @"Software\Classes\Typelib\{8cec5860-07a1-11d9-b15e-000d56bfe6ee}\1.0\0";
     public const string F1HelpRoot = @"Software\Classes\Typelib\{8cec5860-07a1-11d9-b15e-000d56bfe6ee}";
@@ -158,7 +163,8 @@ public static partial class TuneGuard
         new(TuneScope.User, @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell", ["FolderType"]),
         new(TuneScope.User, @"Control Panel\Desktop", ["AutoEndTasks", "WaitToKillAppTimeout", "MenuShowDelay", "JPEGImportQuality"]),
         new(TuneScope.User, @"Control Panel\Desktop\WindowMetrics", ["MinAnimate"]),
-        new(TuneScope.User, Explorer, ["TaskbarAnimations", "HideFileExt", "LastActiveClick", "LaunchTo", "ShowSyncProviderNotifications", "Start_TrackDocs", "Start_IrisRecommendations", "UseCompactMode", "MultiTaskingAltTabFilter", "DisallowShaking"]),
+        new(TuneScope.User, Explorer, ["TaskbarAnimations", "HideFileExt", "LastActiveClick", "LaunchTo", "ShowSyncProviderNotifications", "Start_TrackDocs", "Start_IrisRecommendations", "UseCompactMode", "MultiTaskingAltTabFilter", "DisallowShaking",
+            "ShouldPrelaunchFileExplorer", "Hidden", "SeparateProcess", "HideMergeConflicts", "ShowSecondsInSystemClock", "IsBatteryPercentageEnabled"]),
         new(TuneScope.User, Explorer.Replace(@"\Advanced", @"\Serialize"), ["StartupDelayInMSec", "WaitForIdleState"]),
         new(TuneScope.User, @"Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", ["System.IsPinnedToNameSpaceTree"]),
         new(TuneScope.User, F1HelpKey + @"\win64", [""]),
@@ -177,27 +183,71 @@ public static partial class TuneGuard
             "SubscribedContent-310093Enabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled", "RotatingLockScreenOverlayEnabled"]),
         new(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", ["Enabled"]),
         new(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\Privacy", ["TailoredExperiencesWithDiagnosticDataEnabled"]),
-        new(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", ["IsWebSuggestionsEnabled", "IsDynamicSearchBoxEnabled", "IsMSACloudSearchEnabled", "IsAADCloudSearchEnabled"]),
+        new(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", ["IsWebSuggestionsEnabled", "IsDynamicSearchBoxEnabled", "IsMSACloudSearchEnabled", "IsAADCloudSearchEnabled", "IsStoreSuggestionsEnabled", "IsDeviceSearchHistoryEnabled"]),
         new(TuneScope.User, ClassicMenuClsid + @"\InprocServer32", [""]),
-        new(TuneScope.User, @"Control Panel\Mouse", ["MouseSpeed", "MouseThreshold1", "MouseThreshold2"]),
+        new(TuneScope.User, ClassicMenuClsid2 + @"\InprocServer32", [""]),
+        new(TuneScope.User, @"Control Panel\Mouse", ["MouseSpeed", "MouseThreshold1", "MouseThreshold2", "MouseHoverTime"]),
         new(TuneScope.User, @"Control Panel\Accessibility\StickyKeys", ["Flags"]),
         new(TuneScope.User, @"Control Panel\Accessibility\ToggleKeys", ["Flags"]),
         new(TuneScope.User, @"Control Panel\Accessibility\Keyboard Response", ["Flags"]),
+        new(TuneScope.User, @"Control Panel\Accessibility\MouseKeys", ["Flags"]),
+        new(TuneScope.User, @"Control Panel\Accessibility\HighContrast", ["Flags"]),
+        new(TuneScope.User, @"Software\Microsoft\Narrator\NoRoam", ["WinEnterLaunchEnabled"]),
         new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Edge", ["StartupBoostEnabled", "BackgroundModeEnabled", "HideFirstRunExperience", "NewTabPageContentEnabled", "EdgeShoppingAssistantEnabled", "ShowRecommendationsEnabled",
-            "SpotlightExperiencesAndRecommendationsEnabled", "DefaultBrowserSettingEnabled", "DefaultBrowserSettingsCampaignEnabled"]),
+            "SpotlightExperiencesAndRecommendationsEnabled", "DefaultBrowserSettingEnabled", "DefaultBrowserSettingsCampaignEnabled", "NewTabPageHideDefaultTopSites", "ShowMicrosoftRewards"]),
         new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\WorkplaceJoin", ["BlockAADWorkplaceJoin"]),
         new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\OneDrive", ["KFMBlockOptIn"]),
-        new(TuneScope.Machine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", ["VerboseStatus"]),
-        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\System", ["PublishUserActivities", "UploadUserActivities", "EnableActivityFeed"]),
+        new(TuneScope.Machine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", ["VerboseStatus", "DisableAutomaticRestartSignOn"]),
+        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\System", ["PublishUserActivities", "UploadUserActivities", "EnableActivityFeed", "AllowCrossDeviceClipboard", "DisableAcrylicBackgroundOnLogon"]),
         new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\CloudContent", ["DisableWindowsConsumerFeatures"]),
         new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\FileSystem", ["LongPathsEnabled"]),
         new(TuneScope.Machine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata", ["PreventDeviceMetadataFromNetwork"]),
         new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", ["HiberbootEnabled"]),
-        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", ["Enabled"])
+        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", ["Enabled"]),
+
+        // Speed
+        new(TuneScope.Machine, MachineVersion + @"\Explorer\VolumeCaches\Thumbnail Cache", ["Autorun"]),
+        new(TuneScope.Machine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache", ["Autorun"]),
+        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", ["PowerThrottlingOff"]),
+        new(TuneScope.Machine, @"SOFTWARE\Microsoft\FTH", ["Enabled"]),
+        new(TuneScope.User, CurrentVersion + @"\Themes\Personalize", ["EnableTransparency"]),
+
+        // Cleaner
+        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\Session Manager", ["DisableWpbtExecution"]),
+        new(TuneScope.Machine, MachineVersion + @"\Device Installer", ["DisableCoInstallers"]),
+        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\EdgeUpdate", ["CreateDesktopShortcutDefault"]),
+        new(TuneScope.User, CurrentVersion + @"\Start\Companions\Microsoft.YourPhone_8wekyb3d8bbwe", ["IsEnabled"]),
+        new(TuneScope.User, CurrentVersion + @"\CDP", ["EnablePromotionalAppsForShare"]),
+        new(TuneScope.User, ExplorerRoot, ["ShowCloudFilesInQuickAccess", "MultipleInvokePromptMinimum", "ShowDriveLettersFirst"]),
+        new(TuneScope.User, @"Software\Microsoft\Siuf\Rules", ["NumberOfSIUFInPeriod"]),
+        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\Appx", ["AllowAutomaticAppArchiving"]),
+        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", ["ExcludeWUDriversInQualityUpdate"]),
+        new(TuneScope.Machine, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", ["IsContinuousInnovationOptedIn"]),
+        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\Remote Assistance", ["fAllowToGetHelp"]),
+        new(TuneScope.User, CurrentVersion + @"\Notifications\Settings", ["NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK"]),
+        new(TuneScope.User, CurrentVersion + @"\PushNotifications", ["LockScreenToastEnabled"]),
+        new(TuneScope.Machine, MachineVersion + @"\Shell Extensions\Blocked", ["{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}"]),
+
+        // Comfort
+        new(TuneScope.User, @"Control Panel\Accessibility", ["DynamicScrollbars"]),
+        new(TuneScope.User, @"Software\Microsoft\Multimedia\Audio", ["UserDuckingPreference"]),
+        new(TuneScope.User, @"Software\Microsoft\Windows NT\CurrentVersion\Windows", ["LegacyDefaultPrinterMode"]),
+        new(TuneScope.User, ExplorerRoot + @"\AutoplayHandlers", ["DisableAutoplay"]),
+        new(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Windows\Personalization", ["NoLockScreen"]),
+        new(TuneScope.User, @"Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", ["System.IsPinnedToNameSpaceTree"]),
+        new(TuneScope.User, @"Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}", ["System.IsPinnedToNameSpaceTree"]),
+        new(TuneScope.User, ExplorerRoot + @"\CabinetState", ["FullPath"]),
+        new(TuneScope.Machine, MachineVersion + @"\Authentication\LogonUI\BootAnimation", ["DisableStartupSound"]),
+        new(TuneScope.Machine, MachineVersion + @"\EditionOverrides", ["UserSetting_DisableStartupSound"]),
+        new(TuneScope.User, @"Keyboard Layout\Toggle", ["Hotkey", "Language Hotkey", "Layout Hotkey"]),
+        new(TuneScope.User, @"Software\Microsoft\Lighting", ["AmbientLightingEnabled"]),
+        new(TuneScope.User, @"Software\Microsoft\Shell\USB", ["NotifyOnUsbErrors"]),
+        new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation", ["RealTimeIsUniversal"]),
+        new(TuneScope.Machine, MachineVersion + @"\Policies\Explorer", ["ConfirmFileDelete"])
     ];
 
     // Keys that may be removed whole, because this page created them.
-    private static readonly (TuneScope Scope, string Key)[] Removable = [(TuneScope.User, ClassicMenuClsid), (TuneScope.User, F1HelpRoot)];
+    private static readonly (TuneScope Scope, string Key)[] Removable = [(TuneScope.User, ClassicMenuClsid), (TuneScope.User, ClassicMenuClsid2), (TuneScope.User, F1HelpRoot)];
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex Slug();
@@ -224,6 +274,7 @@ public static partial class TuneGuard
             foreach (var target in item.Targets)
             {
                 var where = $"{who}: {target.Key}\\{(target.Name.Length > 0 ? target.Name : "(Default)")}";
+                if (item.Scope == TuneScope.User && target.Key.Split('\\').Contains("Policies", StringComparer.OrdinalIgnoreCase)) problems.Add($"{where} is under a Policies key, which Windows locks against non-elevated user writes.");
                 if (!AllowsValue(item.Scope, target.Key, target.Name)) problems.Add($"{where} is not a value this page may write to.");
                 if (!places.Add($"{item.Scope}|{target.Key}|{target.Name}")) problems.Add($"{where} is changed by two items.");
                 if (target.Kind == TuneKind.Other) problems.Add($"{where} must be a number or text.");

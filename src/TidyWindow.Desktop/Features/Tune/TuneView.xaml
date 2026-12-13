@@ -59,7 +59,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Title, the three groups and the list of changes as tabs with their counts, and the scan -->
-  <local:PageHeader Title="Tune" Margin="0,0,0,16" InfoSummary="A short list of Windows settings that make a noticeable difference. Every change can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+  <local:PageHeader Title="Tune" Margin="0,0,0,16" InfoSummary="Reviewed Windows settings that make a noticeable difference. Every change can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Speed" ToolTipService.ToolTip="Things you wait for">

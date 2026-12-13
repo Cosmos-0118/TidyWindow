@@ -61,7 +61,7 @@ public sealed class TuneCatalogTests
     public void TheShippedCatalogIsValidAndReadyToUse()
     {
         var catalog = TuneCatalog.Load();
-        Assert.Equal(38, catalog.Count);
+        Assert.Equal(83, catalog.Count);
         Assert.Empty(TuneGuard.Validate(catalog));
         foreach (var group in Enum.GetValues<TuneGroup>()) Assert.Contains(catalog, x => x.Group == group);
         Assert.All(catalog, x => { Assert.NotEmpty(x.Summary); Assert.NotEmpty(x.Effect); Assert.NotEmpty(x.Sources); });
@@ -290,6 +290,196 @@ public sealed class TuneCatalogTests
         Assert.False(TuneGuard.AllowsRemoval(TuneScope.User, @"Software\Microsoft"));
         var inside = new TuneTarget { Key = @"Control Panel\Mouse", Name = "MouseSpeed", Kind = TuneKind.String, Value = "0", RemoveKey = TuneGuard.ClassicMenuClsid };
         Assert.NotEmpty(TuneGuard.Validate([Item(TuneScope.User, inside)]));
+    }
+
+    private static TuneItem Shipped(string id) => TuneCatalog.Load().Single(x => x.Id == id);
+
+    [Fact]
+    public void EveryItemFromBeforeTheThirteenthOfDecemberKeepsItsIdSoSavedHistoryStillMatches()
+    {
+        var catalog = TuneCatalog.Load();
+        foreach (var id in new[]
+        {
+            "folder-discovery", "shutdown-apps", "quick-menus", "edge-background", "suggestions", "advertising-id", "web-search", "activity-history", "consumer-features", "classic-menu", "mouse-acceleration",
+            "sticky-keys-prompt", "file-extensions", "taskbar-end-task", "long-paths", "memory-integrity", "last-active-click", "explorer-this-pc", "detailed-file-transfer", "no-gamebar-popup", "wallpaper-quality",
+            "no-setup-nags", "clean-start", "no-device-companion-apps", "fast-startup-off", "startup-delay-off", "search-clean", "no-workplace-join", "edge-clean", "no-onedrive-backup-nag", "no-typing-profile",
+            "no-language-list", "hide-explorer-gallery", "explorer-compact-view", "alt-tab-windows-only", "no-aero-shake", "no-f1-help", "verbose-status"
+        })
+            Assert.Contains(catalog, x => x.Id == id);
+        Assert.Single(Shipped("no-device-companion-apps").Targets);
+    }
+
+    [Fact]
+    public void TheCatalogHasTwelveSpeedThirtyOneCleanerAndFortyComfortItems()
+    {
+        var catalog = TuneCatalog.Load();
+        Assert.Equal(12, catalog.Count(x => x.Group == TuneGroup.Speed));
+        Assert.Equal(31, catalog.Count(x => x.Group == TuneGroup.Cleaner));
+        Assert.Equal(40, catalog.Count(x => x.Group == TuneGroup.Comfort));
+    }
+
+    [Fact]
+    public void TheClassicMenuSetsAndRemovesBothNewMenuEntries()
+    {
+        var item = Shipped("classic-menu");
+        Assert.Equal([TuneGuard.ClassicMenuClsid + @"\InprocServer32", TuneGuard.ClassicMenuClsid2 + @"\InprocServer32"], item.Targets.Select(x => x.Key).ToArray());
+        Assert.Equal([TuneGuard.ClassicMenuClsid, TuneGuard.ClassicMenuClsid2], item.Targets.Select(x => x.RemoveKey).ToArray());
+        Assert.True(TuneGuard.AllowsRemoval(TuneScope.User, TuneGuard.ClassicMenuClsid2));
+        Assert.False(TuneGuard.AllowsRemoval(TuneScope.Machine, TuneGuard.ClassicMenuClsid2));
+        var pc = new FakeTunePc();
+        var changer = new LocalTuneChanger(pc, pc, [item]);
+
+        var before = changer.Change(new(item.Id, true)).Before!;
+        Assert.All(item.Targets, x => Assert.Equal("", pc.Read(TuneScope.User, x.Key, "")!.Text));
+
+        Assert.True(changer.Change(new(item.Id, false, before)).Ok);
+        Assert.All(item.Targets, x => Assert.Null(pc.Read(TuneScope.User, x.Key, "")));
+        Assert.Contains($"remove {TuneGuard.ClassicMenuClsid}", pc.Writes);
+        Assert.Contains($"remove {TuneGuard.ClassicMenuClsid2}", pc.Writes);
+        Assert.Contains("Winhance", item.Sources);
+    }
+
+    [Fact]
+    public void TheAccessibilityShortcutItemClearsTheShortcutBitInAllFiveFlagsAndSwitchesOffNarratorsWinEnter()
+    {
+        var item = Shipped("sticky-keys-prompt");
+        const string keys = @"Control Panel\Accessibility\";
+        string[] flagKeys = [keys + "StickyKeys", keys + "ToggleKeys", keys + "Keyboard Response", keys + "MouseKeys", keys + "HighContrast"];
+        Assert.Equal(flagKeys, item.Targets.Take(5).Select(x => x.Key).ToArray());
+        Assert.All(item.Targets.Take(5), x => { Assert.Equal("Flags", x.Name); Assert.Equal(TuneRule.ClearBits, x.Rule); Assert.Equal("4", x.Value); });
+        var narrator = item.Targets[5];
+        Assert.Equal((@"Software\Microsoft\Narrator\NoRoam", "WinEnterLaunchEnabled", "0", "1"), (narrator.Key, narrator.Name, narrator.Value, narrator.Normal));
+
+        var pc = new FakeTunePc();
+        string[] normal = ["510", "62", "126", "62", "126"];
+        for (var i = 0; i < 5; i++) pc.Has(TuneScope.User, flagKeys[i], "Flags", normal[i], TuneKind.String);
+        pc.Has(TuneScope.User, narrator.Key, narrator.Name, "1");
+        var changer = new LocalTuneChanger(pc, pc, [item]);
+
+        var outcome = changer.Change(new(item.Id, true));
+        Assert.True(outcome.Ok);
+        string[] cleared = ["506", "58", "122", "58", "122"];
+        for (var i = 0; i < 5; i++) Assert.Equal(cleared[i], pc.Read(TuneScope.User, flagKeys[i], "Flags")!.Text);
+        Assert.Equal("0", pc.Read(TuneScope.User, narrator.Key, narrator.Name)!.Text);
+
+        Assert.True(changer.Change(new(item.Id, false, outcome.Before)).Ok);
+        for (var i = 0; i < 5; i++) Assert.Equal(normal[i], pc.Read(TuneScope.User, flagKeys[i], "Flags")!.Text);
+        Assert.Equal("1", pc.Read(TuneScope.User, narrator.Key, narrator.Name)!.Text);
+    }
+
+    [Fact]
+    public void EdgeCleanAlsoHidesSponsoredShortcutsAndRewardsPromptsAndLeavesQuietsEdgeValuesAlone()
+    {
+        var item = Shipped("edge-clean");
+        Assert.Contains(item.Targets, x => x.Name == "NewTabPageHideDefaultTopSites" && x.Value == "1");
+        Assert.Contains(item.Targets, x => x.Name == "ShowMicrosoftRewards" && x.Value == "0");
+        Assert.All(item.Targets, x => Assert.False(BackgroundGuard.IsAllowedPolicy(x.Key, x.Name), x.Name));
+        Assert.Equal(TuneRisk.Careful, item.Risk);
+    }
+
+    [Theory]
+    [InlineData("no-clipboard-cloud-sync")]
+    [InlineData("no-app-archiving")]
+    [InlineData("no-wu-driver-overwrites")]
+    [InlineData("no-auto-restart-signon")]
+    [InlineData("no-lock-screen")]
+    [InlineData("clear-sign-in-background")]
+    public void PolicyItemsThatHomeIgnoresAreLockedThereAndEditableOnPro(string id)
+    {
+        var catalog = TuneCatalog.Load();
+        Assert.True(Shipped(id).NeedsPro);
+        var home = TuneScan.Find(new FakeTunePc { Edition = "Core" }, catalog, id)!;
+        Assert.NotNull(home.Lock);
+        Assert.False(home.CanChange);
+        var pro = TuneScan.Find(new FakeTunePc { Edition = "Professional" }, catalog, id)!;
+        Assert.Null(pro.Lock);
+        Assert.True(pro.CanChange);
+    }
+
+    [Theory]
+    [InlineData("explorer-prelaunch-off")]
+    [InlineData("no-search-store-suggestions")]
+    [InlineData("no-share-app-suggestions")]
+    public void SettingsThatCameWith26H2AlsoReachTheOlderBranchesInTheirOwnUpdate(string id)
+    {
+        var item = Shipped(id);
+        Assert.Equal(26300, item.MinBuild);
+        Assert.Equal([(26100, 9445), (26200, 9445)], item.AlsoOn.Select(x => (x.Build, x.Revision)).ToArray());
+        var catalog = TuneCatalog.Load();
+        bool On(int build, int revision) => TuneScan.Find(new FakeTunePc { Build = build, Revision = revision }, catalog, id) is not null;
+
+        Assert.True(On(26300, 0));
+        Assert.True(On(26300, 9999));
+        Assert.True(On(26100, 9445));
+        Assert.True(On(26100, 9999));
+        Assert.True(On(26200, 9445));
+        Assert.False(On(26100, 9444));
+        Assert.False(On(26200, 9444));
+        Assert.False(On(26250, 9999));
+        Assert.False(On(22631, 9999));
+    }
+
+    [Fact]
+    public void TheBatteryPercentageIsOnlyOfferedFrom26100Dot7019()
+    {
+        var item = Shipped("taskbar-battery-percent");
+        Assert.Equal((26100, 7019), (item.MinBuild, item.MinRevision));
+        var catalog = TuneCatalog.Load();
+        bool On(int build, int revision) => TuneScan.Find(new FakeTunePc { Build = build, Revision = revision }, catalog, "taskbar-battery-percent") is not null;
+
+        Assert.True(On(26100, 7019));
+        Assert.True(On(26100, 9999));
+        Assert.True(On(26200, 0));
+        Assert.True(On(26300, 0));
+        Assert.False(On(26100, 7018));
+        Assert.False(On(22631, 9999));
+    }
+
+    [Fact]
+    public void TheItemsThatCanCostYouSomethingAskFirstAndSayWhatTheyCost()
+    {
+        var catalog = TuneCatalog.Load();
+        foreach (var id in new[] { "power-throttling-off", "fth-off", "no-wpbt-bloatware", "no-driver-coinstallers", "no-wu-driver-overwrites", "utc-hardware-clock" })
+            Assert.Equal(TuneRisk.Careful, catalog.Single(x => x.Id == id).Risk);
+        Assert.Contains("battery", Shipped("power-throttling-off").Effect);
+        Assert.Contains("crash", Shipped("fth-off").Effect);
+        Assert.Contains("dual-boot", Shipped("utc-hardware-clock").Effect);
+        Assert.Contains("Windows-only", Shipped("utc-hardware-clock").Effect);
+    }
+
+    [Fact]
+    public void TheSettingsThatWereLookedAtInDecemberAndRejectedAreNotOffered()
+    {
+        // docs/tune-research.md says why for each.
+        var targets = TuneCatalog.Load().SelectMany(x => x.Targets).ToList();
+        var names = targets.Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var left in new[]
+        {
+            "DisableSpotlightCollectionOnDesktop", "WalletDonationEnabled", "WebWidgetAllowed", "HasAccepted", "Start_ShowClassicMode", "HideSCAMeetNow",
+            "WakeUp", "EnableFirstLogonAnimation", "AutoDownload"
+        })
+            Assert.DoesNotContain(left, names);
+        Assert.DoesNotContain(targets, x => x.Key.Contains("DelegateFolders", StringComparison.OrdinalIgnoreCase) || x.Key.Contains("ContextMenuHandlers", StringComparison.OrdinalIgnoreCase));
+        Assert.False(TuneGuard.AllowsValue(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Edge", "WalletDonationEnabled"));
+        Assert.False(TuneGuard.AllowsValue(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Edge", "WebWidgetAllowed"));
+    }
+
+    [Fact]
+    public void UserScopeItemsNeverTargetReadOnlyPolicyKeysAndRecycleDeleteUsesMachineScope()
+    {
+        foreach (var item in TuneCatalog.Load().Where(x => x.Scope == TuneScope.User))
+            foreach (var target in item.Targets)
+                Assert.DoesNotContain("Policies", target.Key.Split('\\'), StringComparer.OrdinalIgnoreCase);
+
+        var recycle = Shipped("confirm-recycle-delete");
+        Assert.Equal(TuneScope.Machine, recycle.Scope);
+        var t = Assert.Single(recycle.Targets);
+        Assert.Equal(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", t.Key);
+        Assert.Equal("ConfirmFileDelete", t.Name);
+        Assert.Equal("1", t.Value);
+        Assert.False(TuneGuard.AllowsValue(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "ConfirmFileDelete"));
+        Assert.Contains(TuneGuard.Validate([Item(TuneScope.User, Target(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "ConfirmFileDelete", "1", TuneKind.Dword, null))]),
+            x => x.Contains("Policies", StringComparison.OrdinalIgnoreCase));
     }
 
     private const string Minimal = """{"items":[{"id":"x","name":"X","group":"comfort","scope":"user","summary":"s","effect":"e","targets":[{"key":"Control Panel\\Mouse","name":"MouseSpeed","kind":"string","value":"0","normal":"1"}]}]}""";
