@@ -31,6 +31,50 @@ public static class DebloatProcesses
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or ArgumentException) { }
         }
     }
+
+    /// <summary>
+    /// Ends every program that runs for a package, so Windows can remove it: a program holds its files open, which makes Windows refuse, and a running WidgetBoard.exe installs Widgets back.
+    /// One look at the process list (about a millisecond) replaces asking PowerShell for every process, which took a third of a second per package. A program counts when Windows says it runs
+    /// for this package, or when its file is inside the package's folder.
+    /// </summary>
+    public static void StopForPackage(string fullName, string installLocation)
+    {
+        if (!DebloatGuard.IsToken(fullName)) return;
+        List<(ProcessEntry Entry, ProcessImageCache.Image Image)> running;
+        try { running = [.. NtProcessSnapshotter.Capture().Where(x => x.Pid > 4).Select(x => (x, ProcessImageCache.Shared.Get(x)))]; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException) { return; }
+        foreach (var pid in PidsOfPackage(running, fullName, installLocation, Environment.ProcessId))
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or ArgumentException) { }
+        }
+    }
+
+    /// <summary>The programs to end for one package. Never this program, and a folder only counts when it is a package folder deep enough not to be something like C:\ or C:\Windows.</summary>
+    internal static IEnumerable<int> PidsOfPackage(IEnumerable<(ProcessEntry Entry, ProcessImageCache.Image Image)> running, string fullName, string installLocation, int self)
+    {
+        var folder = UsableFolder(installLocation);
+        var inside = $@"\WindowsApps\{fullName}\";
+        foreach (var (entry, image) in running)
+        {
+            if (entry.Pid <= 4 || entry.Pid == self) continue;
+            if (string.Equals(image.FullName, fullName, StringComparison.OrdinalIgnoreCase)
+                || (image.Path is { Length: > 0 } path && (path.Contains(inside, StringComparison.OrdinalIgnoreCase) || (folder is not null && path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))))
+                yield return entry.Pid;
+        }
+    }
+
+    private static string? UsableFolder(string location)
+    {
+        if (string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location) || location.Contains("..", StringComparison.Ordinal)) return null;
+        var trimmed = location.Trim().TrimEnd('\\');
+        // C:\Program Files\WindowsApps\Name_1.0 has three separators; C:\Windows has one.
+        return trimmed.Count(x => x == '\\') >= 3 ? trimmed + "\\" : null;
+    }
 }
 /// <summary>Brings an app back after it was removed: WinGet installs it again from the Store. Items with no Store id are only allowed back for new accounts.</summary>
 public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator locator, Action<IReadOnlyList<string>>? stopProcesses = null)
@@ -102,7 +146,8 @@ public sealed class DebloatManager(IDebloatChanger machine, Func<Task> unlock, D
         var outcome = await SendAsync(new DebloatRequest(item.Id, Restore: true, saved?.Families)).ConfigureAwait(false);
         if (!outcome.Ok) return outcome;
         var note = outcome.Note;
-        if (reinstaller is not null && item.Kind != DebloatKind.Recall)
+        // DISM puts back what it took out (Recall, a capability, an optional feature); WinGet has nothing to install for those.
+        if (reinstaller is not null && item.Kind is not (DebloatKind.Recall or DebloatKind.Capability or DebloatKind.OptionalFeature))
         {
             var install = await reinstaller.InstallAsync(item, cancellationToken).ConfigureAwait(false);
             if (!install.Ok) return install;
@@ -172,14 +217,26 @@ public static class DebloatHost
     public static async Task<int> RunAsync(string[] args, IDebloatChanger? changer = null, Func<bool>? isAdministrator = null, TimeSpan? idle = null)
     {
         if (args.Length < 2 || args[0] != Command) return 64;
-        if (changer is null)
+        DebloatPowerShellSession? session = null;
+        try
         {
-            if (!OperatingSystem.IsWindows()) return 66;
-            var system = new WindowsDebloatSystem(elevated: true);
-            changer = new LocalDebloatChanger(system, new AppxRemover(system, new WindowsAppxStore(), new WindowsAppxOps()), new WindowsPlaybooks(), DebloatCatalog.Load());
+            if (changer is null)
+            {
+                if (!OperatingSystem.IsWindows()) return 66;
+                // One Windows PowerShell stays open for the whole visit instead of one being started (about half a second each) for every step of every removal.
+                session = new DebloatPowerShellSession();
+                var system = new WindowsDebloatSystem(elevated: true, session: session);
+                changer = new LocalDebloatChanger(system, new AppxRemover(system, new WindowsAppxStore(), new WindowsAppxOps(session), DebloatProcesses.StopForPackage), new WindowsPlaybooks(session), DebloatCatalog.Load());
+            }
+            return await ServeAsync(args[1], changer, isAdministrator, idle).ConfigureAwait(false);
         }
+        finally { session?.Dispose(); }
+    }
+
+    private static async Task<int> ServeAsync(string pipeName, IDebloatChanger changer, Func<bool>? isAdministrator, TimeSpan? idle)
+    {
         isAdministrator ??= () => OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
-        using var pipe = await HelperPipe.TryConnectAsync(args[1]).ConfigureAwait(false);
+        using var pipe = await HelperPipe.TryConnectAsync(pipeName).ConfigureAwait(false);
         if (pipe is null) return 65;
         // The account that asked is the one whose name the pipe was made in. That is read from the pipe itself, so a request cannot claim to be from another account.
         var owner = OperatingSystem.IsWindows() ? PipeOwner(pipe) : null;

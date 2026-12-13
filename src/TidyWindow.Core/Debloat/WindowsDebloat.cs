@@ -37,7 +37,12 @@ internal static class DebloatProcess
     /// Every script starts with this. Errors stop the script; progress and warnings go nowhere, because the console host prints warnings on the same output as the
     /// JSON the scripts return (a damaged package registration makes Get-AppxPackage warn), and one warning in the middle of it would make the whole list unreadable.
     /// </summary>
-    internal const string Prelude = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$WarningPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;";
+    /// <remarks>
+    /// It also sets the module path again. Windows PowerShell 5.1 puts the account's own Documents\WindowsPowerShell\Modules in front of whatever <c>PSModulePath</c> it was started with,
+    /// so the value in <see cref="StartInfo"/> alone does not keep a module planted there from being found first. Set here, before any module is looked for, it does.
+    /// </remarks>
+    internal static string Prelude { get; } =
+        $"$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$WarningPreference='SilentlyContinue';$env:PSModulePath='{SystemModulePath.Replace("'", "''")}';[Console]::OutputEncoding=[Text.Encoding]::UTF8;";
 
     /// <param name="Output">What the program printed on its standard output.</param>
     /// <param name="Error">What it printed on its error output, with PowerShell's serialised error records turned back into the messages they carry.</param>
@@ -60,6 +65,9 @@ internal static class DebloatProcess
     }
 
     private static readonly AsyncLocal<CancellationToken> Stop = new();
+
+    /// <summary>The stop that <see cref="StopWith"/> set for this thread, if any.</summary>
+    internal static CancellationToken CurrentStop => Stop.Value;
 
     /// <summary>
     /// Until the result is disposed, every program run on this thread that is not given a token of its own ends when <paramref name="token"/> is cancelled. The helper uses
@@ -123,7 +131,7 @@ internal static class DebloatProcess
     }
 
     /// <summary>PowerShell writes its error records to the error output as CLIXML when that output is a pipe; this turns them back into plain messages.</summary>
-    private static string Decode(string error)
+    internal static string Decode(string error)
     {
         if (error.Trim().Length == 0) return "";
         var text = new StringBuilder();
@@ -137,6 +145,10 @@ internal static class DebloatProcess
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Prelude + script));
         return Run(PowerShell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], timeout, cancellationToken: cancellationToken);
     }
+
+    /// <summary>Runs a script in the open Windows PowerShell of a session, or in one of its own when there is no session.</summary>
+    public static Result Script(DebloatPowerShellSession? session, string script, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        session is null ? Script(script, timeout, cancellationToken) : session.Run(script, timeout, cancellationToken);
 }
 
 /// <summary>
@@ -145,25 +157,40 @@ internal static class DebloatProcess
 /// </summary>
 internal static class DebloatScripts
 {
-    public static string Packages(bool elevated) =>
-        (elevated ? "$p=Appx\\Get-AppxPackage -AllUsers;" : "$p=Appx\\Get-AppxPackage;") +
+    // What is read about each package, as JSON.
+    private const string PackageRows =
         "$r=@($p|ForEach-Object{[pscustomobject]@{n=$_.Name;f=$_.PackageFullName;y=$_.PackageFamilyName;r=[bool]$_.NonRemovable;w=[bool]$_.IsFramework;" +
         "l=\"$($_.InstallLocation)\";u=@($_.PackageUserInformation|Where-Object{\"$($_.InstallState)\" -eq 'Installed'}|ForEach-Object{\"$($_.UserSecurityID.SID)\"})}});" +
         "Microsoft.PowerShell.Utility\\ConvertTo-Json -InputObject $r -Compress -Depth 3";
 
+    public static string Packages(bool elevated) =>
+        (elevated ? "$p=Appx\\Get-AppxPackage -AllUsers;" : "$p=Appx\\Get-AppxPackage;") + PackageRows;
+
+    /// <summary>
+    /// Only the packages whose names match, asked of Windows by name: about a tenth of listing all two hundred, and a removal asks twice. Each pattern has passed <see cref="DebloatGuard.IsPattern"/>;
+    /// Get-AppxPackage understands the * at the end of one itself.
+    /// </summary>
+    public static string PackagesFor(IReadOnlyList<string> patterns, bool elevated)
+    {
+        if (patterns.Any(x => !DebloatGuard.IsPattern(x))) throw new ArgumentException("Not a package name.", nameof(patterns));
+        var names = string.Join(',', patterns.Distinct(StringComparer.OrdinalIgnoreCase).Select(x => $"'{x}'"));
+        return $"$p=@();foreach($n in {names}){{$p+=@(Appx\\Get-AppxPackage{(elevated ? " -AllUsers" : "")} -Name $n)}};" + PackageRows;
+    }
+
     /// <summary>
     /// Everyone first: removing it for one account first leaves Windows holding the files for itself, and its "all users" removal then has nothing to finish.
-    /// Each account is tried afterwards, for a package that is still registered for some of them. Before that the package's own programs are closed:
-    /// a running WidgetBoard.exe holds the packageManagement capability and installs Widgets back from C:\Windows\InboxApps, and a running program also holds
-    /// its files open, which makes Windows refuse the removal.
+    /// Each account is tried afterwards, for a package that is still registered for some of them. The package's own programs must be closed first (a running WidgetBoard.exe installs
+    /// Widgets back from C:\Windows\InboxApps, and a running program holds its files open, which makes Windows refuse the removal); the caller does that.
     /// </summary>
     public static string RemovePackage(string fullName, IReadOnlyList<string> sids)
     {
-        var script = new StringBuilder($"$e=@();Microsoft.PowerShell.Management\\Get-Process -ErrorAction SilentlyContinue|Where-Object{{$_.Path -like '*\\WindowsApps\\{fullName}\\*'}}|Microsoft.PowerShell.Management\\Stop-Process -Force -ErrorAction SilentlyContinue;");
+        // The package's programs are ended before this runs (see DebloatProcesses.StopForPackage), which takes a millisecond where asking PowerShell for every process took a third of a second.
+        var script = new StringBuilder("$e=@();");
         script.Append($"try{{Appx\\Remove-AppxPackage -Package '{fullName}' -AllUsers}}catch{{$e+=$_.Exception.Message}};");
         if (sids.Count > 0)
         {
-            script.Append($"if(Appx\\Get-AppxPackage -AllUsers|Where-Object{{$_.PackageFullName -eq '{fullName}'}}){{");
+            // Asked for by name, not by listing every package.
+            script.Append($"if(Appx\\Get-AppxPackage -AllUsers -Name '{DebloatGuard.NameOf(fullName)}'|Where-Object{{$_.PackageFullName -eq '{fullName}'}}){{");
             foreach (var sid in sids) script.Append($"try{{Appx\\Remove-AppxPackage -Package '{fullName}' -User '{sid}'}}catch{{$e+=$_.Exception.Message}};");
             script.Append('}');
         }
@@ -173,6 +200,38 @@ internal static class DebloatScripts
 
     public static string RemoveProvisioned(string packageName) =>
         $"try{{Dism\\Remove-AppxProvisionedPackage -Online -AllUsers -PackageName '{packageName}'|Out-Null}}catch{{$_.Exception.Message}}";
+
+    // The capability names Windows lists are the capability, then ~~~~ and a version (Hello.Face.20134~~~~0.0.1.0). The name before the tildes is what counts: Hello.Face and
+    // Hello.Face.20134 are the same capability, Hello.Face.Migration.20134 is another. See DebloatGuard.CapabilityMatches.
+    private static string CapabilityFilter(string capability) =>
+        $"($_.Name -split '~')[0] -match '^{System.Text.RegularExpressions.Regex.Escape(capability)}(\\.[0-9]+)?$'";
+
+    private static string Require(string capability)
+    {
+        if (!DebloatGuard.IsToken(capability)) throw new ArgumentException("Not a capability name.", nameof(capability));
+        return capability;
+    }
+
+    /// <summary>Removes every installed capability by that name, and answers with their full names and whether Windows needs a restart: <c>{"n":[...],"r":false}</c>.</summary>
+    public static string RemoveCapability(string capability)
+    {
+        Require(capability);
+        return $"$n=@();$x=$false;foreach($c in @(Dism\\Get-WindowsCapability -Online -Name '{capability}*'|Where-Object{{$_.State -eq 'Installed' -and {CapabilityFilter(capability)}}})){{$o=Dism\\Remove-WindowsCapability -Online -Name $c.Name;$n+=$c.Name;if($o -and $o.RestartNeeded){{$x=$true}}}};" +
+            "Microsoft.PowerShell.Utility\\ConvertTo-Json -InputObject ([pscustomobject]@{n=@($n);r=$x}) -Compress -Depth 3";
+    }
+
+    /// <summary>Adds the capabilities that were removed back: the full names that were saved, or, without any, whatever Windows lists as not present under that name.</summary>
+    public static string AddCapability(string capability, IReadOnlyList<string> savedNames)
+    {
+        Require(capability);
+        if (savedNames.Any(x => !DebloatGuard.IsToken(x) || !DebloatGuard.CapabilityMatches(capability, x))) throw new ArgumentException("Not a capability name.", nameof(savedNames));
+        var names = savedNames.Count > 0
+            ? $"@({string.Join(',', savedNames.Distinct(StringComparer.OrdinalIgnoreCase).Select(x => $"'{x}'"))})"
+            : $"@(Dism\\Get-WindowsCapability -Online -Name '{capability}*'|Where-Object{{$_.State -ne 'Installed' -and {CapabilityFilter(capability)}}}|ForEach-Object{{$_.Name}})";
+        return $"$n=@();$x=$false;foreach($c in {names}){{$o=Dism\\Add-WindowsCapability -Online -Name $c;$n+=$c;if($o -and $o.RestartNeeded){{$x=$true}}}};" +
+            "if($n.Count -eq 0){throw 'Windows has no removed capability by that name.'};" +
+            "Microsoft.PowerShell.Utility\\ConvertTo-Json -InputObject ([pscustomobject]@{n=@($n);r=$x}) -Compress -Depth 3";
+    }
 
     public const string ListOneDriveTasks = "Microsoft.PowerShell.Utility\\ConvertTo-Json -InputObject @(ScheduledTasks\\Get-ScheduledTask|Where-Object{$_.TaskName -like 'OneDrive*'}|ForEach-Object{$_.TaskName}) -Compress";
 
@@ -287,10 +346,19 @@ public static partial class EdgeDetection
     private static bool IsInside(string path, string folder) => path.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !path.Contains("..");
 }
 
-/// <summary>Reads packages and the state of OneDrive, Edge and Recall from this PC.</summary>
+/// <summary>Reads packages, capabilities, optional features and the state of OneDrive, Edge and Recall from this PC.</summary>
+/// <param name="readUserPackages">An in-process reader for the current user's packages (the page gives one that asks Windows' package manager, about 40 ms). Used instead of starting PowerShell, which takes about a second; when it fails or finds nothing, PowerShell is used after all.</param>
+/// <param name="readDisplayNames">Reads the names a few packages show; only asked for apps that nothing in the catalog speaks for.</param>
+/// <param name="session">The open Windows PowerShell to run scripts in (the helper has one); without it every script starts its own.</param>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsDebloatSystem(bool elevated) : IDebloatSystem
+public sealed class WindowsDebloatSystem(bool elevated, Func<IReadOnlyList<AppxFact>?>? readUserPackages = null, Func<IReadOnlyList<string>, IReadOnlyDictionary<string, string>>? readDisplayNames = null, DebloatPowerShellSession? session = null) : IDebloatSystem
 {
+    private const string CapabilityIndex = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\CapabilityIndex";
+    private const string ServicingPackages = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+    private const string RemovedMarkers = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Features on Demand\Removed FOD Markers";
+    /// <summary>The servicing state of an installed package.</summary>
+    private const int Installed = 112;
+
     private static readonly string[] KnownFolders = ["Desktop", "Personal", "My Pictures"];
     private static readonly string[] KnownFolderNames = ["Desktop", "Documents", "Pictures"];
     private const string UserShellFolders = @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
@@ -308,11 +376,39 @@ public sealed class WindowsDebloatSystem(bool elevated) : IDebloatSystem
 
     public IReadOnlyList<AppxFact> Packages()
     {
-        var result = DebloatProcess.Script(DebloatScripts.Packages(elevated), TimeSpan.FromSeconds(90));
+        if (!elevated && ReadInProcess() is { Count: > 0 } fast) return WithStoreRecords(fast);
+        var list = ParsePackages(DebloatProcess.Script(session, DebloatScripts.Packages(elevated), TimeSpan.FromSeconds(90)));
+        // Without administrator rights Windows does not say who has a package; what it lists is the current user's. The store adds what is installed for other accounts.
+        return elevated ? list : WithStoreRecords(list);
+    }
+
+    /// <summary>With administrator rights Windows is asked for just these packages, by name. Without them the page's list is cheap already, so it is narrowed here.</summary>
+    public IReadOnlyList<AppxFact> PackagesFor(IReadOnlyList<string> patterns)
+    {
+        if (patterns.Count == 0) return [];
+        if (!elevated) return Packages().Where(x => patterns.Any(p => DebloatGuard.Matches(p, x.Name))).ToList();
+        return ParsePackages(DebloatProcess.Script(session, DebloatScripts.PackagesFor(patterns, elevated: true), TimeSpan.FromSeconds(90))).Where(x => patterns.Any(p => DebloatGuard.Matches(p, x.Name))).ToList();
+    }
+
+    private IReadOnlyList<AppxFact>? ReadInProcess()
+    {
+        if (readUserPackages is null) return null;
+        // Anything that goes wrong here is only a reason to ask PowerShell instead.
+        try { return readUserPackages(); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or PlatformNotSupportedException or IOException or ArgumentException) { return null; }
+    }
+
+    private static IReadOnlyList<AppxFact> WithStoreRecords(IReadOnlyList<AppxFact> list) =>
+        AppxStoreRecords.Merge(list.Select(x => x with { Users = [] }).ToList(), AppxRegistry.Read("Applications", AppxStoreRecords.Package));
+
+    private static List<AppxFact> ParsePackages(DebloatProcess.Result result)
+    {
         if (result.TimedOut || result.ExitCode != 0) throw new InvalidOperationException("Windows did not list the installed apps. " + Brief(result.Problem));
         var list = new List<AppxFact>();
         using var json = JsonDocument.Parse(result.Output.Length == 0 ? "[]" : result.Output);
-        foreach (var row in json.RootElement.EnumerateArray())
+        // One package comes back as the object itself, not as a list of one.
+        var rows = json.RootElement.ValueKind == JsonValueKind.Array ? json.RootElement.EnumerateArray().ToList() : [json.RootElement];
+        foreach (var row in rows)
         {
             var users = new List<string>();
             if (row.TryGetProperty("u", out var u))
@@ -322,8 +418,73 @@ public sealed class WindowsDebloatSystem(bool elevated) : IDebloatSystem
             }
             list.Add(new(Text(row, "n"), Text(row, "f"), Text(row, "y"), Flag(row, "r"), Flag(row, "w"), users, Text(row, "l")));
         }
-        // Without administrator rights Windows does not say who has a package; what it lists is the current user's. The store adds what is installed for other accounts.
-        return elevated ? list : AppxStoreRecords.Merge(list.Select(x => x with { Users = [] }).ToList(), AppxRegistry.Read("Applications", AppxStoreRecords.Package));
+        return list;
+    }
+
+    /// <summary>
+    /// The Features on Demand that are installed, read from the servicing registry in a couple of milliseconds (DISM takes seconds): each name in the capability index counts when one of the
+    /// packages it lists is installed (state 112) and Windows has not marked the capability as removed.
+    /// </summary>
+    public IReadOnlySet<string> InstalledCapabilities()
+    {
+        using var index = Registry.LocalMachine.OpenSubKey(CapabilityIndex);
+        if (index is null) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var packages = Registry.LocalMachine.OpenSubKey(ServicingPackages);
+        var removed = RemovedCapabilityMarkers();
+        return CapabilitiesFrom(index.GetSubKeyNames(), name =>
+        {
+            using var key = index.OpenSubKey(name);
+            return key?.GetValueNames() ?? [];
+        }, package =>
+        {
+            using var state = packages?.OpenSubKey(package);
+            return state?.GetValue("CurrentState") is int value && value == Installed;
+        }, removed.Contains);
+    }
+
+    /// <summary>The names in the capability index that count as installed. The machine is behind delegates so this can be checked without a PC.</summary>
+    internal static HashSet<string> CapabilitiesFrom(IEnumerable<string> names, Func<string, IEnumerable<string>> packagesOf, Func<string, bool> isInstalled, Func<string, bool> isMarkedRemoved)
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+            if (!isMarkedRemoved(name) && packagesOf(name).Any(isInstalled)) found.Add(name);
+        return found;
+    }
+
+    // Windows marks a capability it took out with a value named for it (Windows.Kernel.LA57~~~~0.0.1.0). The part before the tildes is the name in the index.
+    private static HashSet<string> RemovedCapabilityMarkers()
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(RemovedMarkers);
+            foreach (var name in key?.GetValueNames() ?? []) found.Add(name.Split('~')[0]);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return found;
+    }
+
+    /// <summary>
+    /// Whether the optional feature is on, found by looking for a file only the feature puts in System32: under a millisecond, where asking DISM for the state of every feature takes seconds.
+    /// A file that is not a plain path inside System32 is never looked at.
+    /// </summary>
+    public bool IsOptionalFeatureEnabled(DebloatItem item)
+    {
+        if (item.Kind != DebloatKind.OptionalFeature) return false;
+        foreach (var relative in item.DetectFiles)
+        {
+            if (!DebloatGuard.IsSafeRelativePath(relative)) continue;
+            var path = Path.GetFullPath(Path.Combine(DebloatProcess.System32, relative));
+            if (path.StartsWith(DebloatProcess.System32 + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(path)) return true;
+        }
+        return false;
+    }
+
+    public IReadOnlyDictionary<string, string> DisplayNamesFor(IReadOnlyList<string> packageNames)
+    {
+        if (readDisplayNames is null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try { return readDisplayNames(packageNames); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or PlatformNotSupportedException or IOException or ArgumentException) { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
     }
 
     /// <summary>
@@ -586,7 +747,7 @@ public sealed class WindowsAppxStore : IAppxStore
 
 /// <summary>Removes packages with the Windows PowerShell app cmdlets and DISM.</summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsAppxOps : IAppxOps
+public sealed class WindowsAppxOps(DebloatPowerShellSession? session = null) : IAppxOps
 {
     private static string Dism => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "dism.exe");
 
@@ -605,7 +766,7 @@ public sealed class WindowsAppxOps : IAppxOps
     public string? RemovePackage(string fullName, IReadOnlyList<string> sids)
     {
         if (!DebloatGuard.IsToken(fullName) || sids.Any(x => !DebloatGuard.IsSid(x))) return "Not a package name.";
-        var result = DebloatProcess.Script(DebloatScripts.RemovePackage(fullName, sids), TimeSpan.FromMinutes(3));
+        var result = DebloatProcess.Script(session, DebloatScripts.RemovePackage(fullName, sids), TimeSpan.FromMinutes(3));
         if (result.TimedOut) return "Windows took too long to remove the app.";
         return result.Problem.Length == 0 ? null : Brief(result.Problem);
     }
@@ -613,7 +774,7 @@ public sealed class WindowsAppxOps : IAppxOps
     public string? RemoveProvisioned(string packageName)
     {
         if (!DebloatGuard.IsToken(packageName)) return "Not a package name.";
-        var result = DebloatProcess.Script(DebloatScripts.RemoveProvisioned(packageName), TimeSpan.FromMinutes(3));
+        var result = DebloatProcess.Script(session, DebloatScripts.RemoveProvisioned(packageName), TimeSpan.FromMinutes(3));
         if (result.TimedOut) return "Windows took too long to remove the app.";
         return result.Problem.Length == 0 ? null : Brief(result.Problem);
     }
@@ -717,7 +878,7 @@ internal static class UserHives
 /// and none of them deletes a file of yours. A removal only counts, and only has its clean-up applied, once the thing is really gone.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsPlaybooks : IDebloatPlaybooks
+public sealed class WindowsPlaybooks(DebloatPowerShellSession? session = null) : IDebloatPlaybooks
 {
     private const string EdgeStableId = EdgeDetection.StableId;
     private const string EdgeUpdatePolicy = @"SOFTWARE\Policies\Microsoft\EdgeUpdate";
@@ -761,7 +922,7 @@ public sealed class WindowsPlaybooks : IDebloatPlaybooks
     }
 
     // OneDrive: stop it, run its own uninstaller, and stop Windows adding it to new accounts. Files in the OneDrive folder are left exactly where they are.
-    private static DebloatOutcome RemoveOneDrive(string? userSid)
+    private DebloatOutcome RemoveOneDrive(string? userSid)
     {
         foreach (var name in new[] { "OneDrive", "OneDriveStandaloneUpdater", "FileCoAuth" })
             foreach (var process in Process.GetProcessesByName(name))
@@ -801,7 +962,7 @@ public sealed class WindowsPlaybooks : IDebloatPlaybooks
     /// Do not start OneDrive again at sign-in, for any account on this PC or for accounts made later. The helper may be running as another administrator
     /// than the people it is cleaning for, so the current user's registry is not enough: every account is visited, and what is not signed in is loaded for a moment.
     /// </summary>
-    private static void ForgetOneDrive()
+    private void ForgetOneDrive()
     {
         UserHives.ForEach(account =>
         {
@@ -834,9 +995,9 @@ public sealed class WindowsPlaybooks : IDebloatPlaybooks
     }
 
     // The installer registers an update task and a reporting task for each account that signed in; without OneDrive they only fail every day.
-    private static void RemoveOneDriveTasks()
+    private void RemoveOneDriveTasks()
     {
-        var listed = DebloatProcess.Script(DebloatScripts.ListOneDriveTasks, TimeSpan.FromSeconds(60));
+        var listed = DebloatProcess.Script(session, DebloatScripts.ListOneDriveTasks, TimeSpan.FromSeconds(60));
         if (listed.TimedOut || listed.ExitCode != 0 || listed.Output.Length == 0) return;
         List<string> names;
         try
@@ -848,7 +1009,7 @@ public sealed class WindowsPlaybooks : IDebloatPlaybooks
         }
         catch (JsonException) { return; }
         if (names.Count == 0) return;
-        DebloatProcess.Script(DebloatScripts.UnregisterTasks(names), TimeSpan.FromSeconds(60));
+        DebloatProcess.Script(session, DebloatScripts.UnregisterTasks(names), TimeSpan.FromSeconds(60));
     }
 
     // New accounts are made from the Default profile, where Windows says it is: not next to whatever profile this process happens to run under.
@@ -978,6 +1139,66 @@ public sealed class WindowsPlaybooks : IDebloatPlaybooks
         // 0x800f080c: this Windows has no Recall feature, so there is nothing to switch.
         if (result.ExitCode is 0 || result.ExitCode == unchecked((int)0x800F080C)) return new(true);
         return new(false, "Windows would not change Recall. " + Brief(result.Problem));
+    }
+
+    // A Feature on Demand is removed and added with the DISM module's own cmdlets, in the open PowerShell. The full names that went are handed back so that exactly those can be added again.
+    public DebloatOutcome RemoveCapability(string capability) =>
+        CapabilityOutcome(DebloatProcess.Script(session, DebloatScripts.RemoveCapability(capability), TimeSpan.FromMinutes(15)), "remove");
+
+    public DebloatOutcome RestoreCapability(string capability, IReadOnlyList<string> savedNames) =>
+        CapabilityOutcome(DebloatProcess.Script(session, DebloatScripts.AddCapability(capability, savedNames), TimeSpan.FromMinutes(30)), "add back");
+
+    /// <summary>What the capability scripts answered ({"n":[full names],"r":restart}) as an outcome. Nothing found to change is fine: the caller looks at the PC again.</summary>
+    internal static DebloatOutcome CapabilityOutcome(DebloatProcess.Result result, string verb)
+    {
+        if (result.TimedOut) return new(false, $"Windows took too long to {verb} it.");
+        if (result.ExitCode != 0) return new(false, $"Windows would not {verb} it. " + Brief(result.Problem));
+        var names = new List<string>();
+        var restart = false;
+        if (result.Output.Length > 0)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(result.Output);
+                if (json.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.RootElement.TryGetProperty("n", out var n))
+                    {
+                        if (n.ValueKind == JsonValueKind.Array) names.AddRange(n.EnumerateArray().Select(x => x.GetString() ?? "").Where(DebloatGuard.IsToken));
+                        else if (n.ValueKind == JsonValueKind.String && DebloatGuard.IsToken(n.GetString())) names.Add(n.GetString()!);
+                    }
+                    restart = json.RootElement.TryGetProperty("r", out var r) && r.ValueKind == JsonValueKind.True;
+                }
+            }
+            catch (JsonException) { }
+        }
+        return new(true, null, restart ? "Restart Windows to finish." : null, names);
+    }
+
+    // An optional feature is switched off and on with DISM, as Recall is. When it is switched on, the features it needs go on with it.
+    public DebloatOutcome RemoveOptionalFeature(string feature) => SetFeature(feature, enable: false);
+
+    public DebloatOutcome RestoreOptionalFeature(string feature) => SetFeature(feature, enable: true);
+
+    private static DebloatOutcome SetFeature(string feature, bool enable)
+    {
+        if (!DebloatGuard.IsToken(feature)) return new(false, "That is not the name of a Windows feature.");
+        var dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "dism.exe");
+        var arguments = new List<string> { "/Online", enable ? "/Enable-Feature" : "/Disable-Feature", "/FeatureName:" + feature };
+        if (enable) arguments.Add("/All");
+        arguments.Add("/NoRestart");
+        return FeatureOutcome(DebloatProcess.Run(dism, arguments, TimeSpan.FromMinutes(10)), enable, feature);
+    }
+
+    internal static DebloatOutcome FeatureOutcome(DebloatProcess.Result result, bool enable, string feature)
+    {
+        if (result.TimedOut) return new(false, $"Windows took too long to switch {feature} {(enable ? "on" : "off")}.");
+        // 3010: it is done once Windows restarts.
+        if (result.ExitCode == 3010) return new(true, null, "Restart Windows to finish.");
+        if (result.ExitCode == 0) return new(true);
+        // 0x800f080c: this Windows has no such feature, so switching it off has nothing to do, but switching it on cannot work.
+        if (result.ExitCode == unchecked((int)0x800F080C)) return enable ? new(false, $"This Windows has no feature called {feature}.") : new(true);
+        return new(false, $"Windows would not switch {feature} {(enable ? "on" : "off")}. " + Brief(result.Problem));
     }
 
     private static string Brief(string text) => text.Length <= 200 ? text : text[..200] + "…";

@@ -7,14 +7,14 @@
       "packages": ["Clipchamp.Clipchamp"], "sources": ["Win11Debloat Apps.json"]
     },
     {
-      "id": "bing-news-weather", "name": "News, Weather and Bing apps", "group": "microsoft", "topic": "Bing", "icon": "E774", "recommended": true, "storeId": "9WZDNCRFHVFW",
+      "id": "bing-news-weather", "name": "News, Weather and Bing apps", "group": "microsoft", "topic": "Bing", "icon": "E774", "recommended": true, "storeIds": ["9WZDNCRFHVFW", "9WZDNCRFJ3Q2"],
       "summary": "News, Weather, Finance, Sports, Travel, Health and Food apps that open as web feeds full of ads and suggestions.",
-      "effect": "The News and Weather apps go. The Weather and News tiles of the Widgets board are separate and stay.",
+      "effect": "The News and Weather apps go. The Weather and News tiles of the Widgets board are separate and stay. Putting them back installs the Bing News and Bing Weather apps from the Store.",
       "packages": ["Microsoft.BingNews", "Microsoft.News", "Microsoft.BingWeather", "Microsoft.BingFinance", "Microsoft.BingSports", "Microsoft.BingTravel", "Microsoft.BingHealthAndFitness", "Microsoft.BingFoodAndDrink", "Microsoft.BingTranslator"],
       "sources": ["Win11Debloat Apps.json", "AtlasOS appx.yml"]
     },
     {
-      "id": "bing-search", "name": "Bing Search app", "group": "microsoft", "topic": "Bing", "icon": "E721", "recommended": true,
+      "id": "bing-search", "name": "Bing Search app", "group": "microsoft", "topic": "Bing", "icon": "E721", "recommended": true, "storeId": "9NZBF4GT040C",
       "summary": "A background helper that sends what you type in Start to Bing.",
       "effect": "Typing in Start still finds your apps and files. Web results from Bing no longer appear.",
       "packages": ["Microsoft.BingSearch"], "sources": ["Win11Debloat Apps.json"]
@@ -116,10 +116,10 @@
       "packages": ["Microsoft.549981C3F5F10", "Microsoft.Wallet"], "sources": ["Win11Debloat Apps.json"]
     },
     {
-      "id": "media-player-old", "name": "Groove Music and Movies & TV", "group": "microsoft", "icon": "E8B2", "storeId": "9WZDNCRFJ3PT",
-      "summary": "The older music and video players. Windows 11 uses Media Player.",
-      "effect": "Media Player and your files are not touched. Movies you bought from the Microsoft Store can still be played in the Store app.",
-      "packages": ["Microsoft.ZuneMusic", "Microsoft.ZuneVideo"], "sources": ["Win11Debloat Apps.json"]
+      "id": "media-player-old", "name": "Media Player and Movies & TV", "group": "microsoft", "icon": "E8B2", "risk": "careful", "storeIds": ["9WZDNCRFJ3PT", "9WZDNCRFJ3P2"],
+      "summary": "The apps that play your music and videos. The package named ZuneMusic is the Windows 11 Media Player itself (it was called Groove Music before), and ZuneVideo is Movies & TV.",
+      "effect": "You lose Media Player, which is the default player for music files on Windows 11, and Movies & TV. Windows Media Player Legacy is a separate component and stays. Movies you bought from the Microsoft Store can still be played in the Store app. Your files are not touched.",
+      "packages": ["Microsoft.ZuneMusic", "Microsoft.ZuneVideo"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "phone-link", "name": "Phone Link", "group": "microsoft", "icon": "E8EA", "storeId": "9NMPJ99VJBWV",
@@ -128,13 +128,13 @@
       "packages": ["Microsoft.YourPhone", "MicrosoftWindows.CrossDevice"], "sources": ["Win11Debloat Apps.json"]
     },
     {
-      "id": "dev-home", "name": "Dev Home", "group": "microsoft", "icon": "E943", "recommended": true,
-      "summary": "A developer dashboard Microsoft has discontinued.",
-      "effect": "Nothing that works today.",
-      "packages": ["Microsoft.Windows.DevHome"], "sources": ["Win11Debloat Apps.json"]
+      "id": "dev-home", "name": "Dev Home", "group": "microsoft", "icon": "E943", "risk": "careful", "storeId": "9N8MHTPHNGVV",
+      "summary": "A developer dashboard Microsoft has discontinued. On Windows 11 25H2 and later the same package slot is used for Windows Advanced Settings (System > Advanced).",
+      "effect": "On older builds nothing that works today is lost. On Windows 11 25H2 and later, check System > Advanced in Settings first: if that page is the one you use, keep this item. Putting it back installs Dev Home from the Store.",
+      "packages": ["Microsoft.Windows.DevHome"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
-      "id": "quick-assist-family", "name": "Quick Assist and Microsoft Family", "group": "microsoft", "icon": "E902", "storeId": "9P7BP5VNWKX5",
+      "id": "quick-assist-family", "name": "Quick Assist and Microsoft Family", "group": "microsoft", "icon": "E902", "storeIds": ["9P7BP5VNWKX5", "9PDJDJS743XF"],
       "summary": "Remote-help and parental-controls apps.",
       "effect": "You can no longer give or receive remote help with Quick Assist from this PC, and family settings are managed on the web only.",
       "packages": ["MicrosoftCorporationII.QuickAssist", "MicrosoftCorporationII.MicrosoftFamily"], "sources": ["Win11Debloat Apps.json"]
@@ -142,8 +142,8 @@
     {
       "id": "xbox-app", "name": "Xbox app and Game Bar", "group": "microsoft", "topic": "Gaming", "icon": "E7FC", "risk": "careful", "storeId": "9MV0B5HZVK9Z",
       "summary": "The Xbox app, the Game Bar overlay (Win+G) and its helpers.",
-      "effect": "Win+G, game captures and the Xbox app stop working. Games from the Store and Steam still run, but Game Pass games cannot be installed or updated without the Xbox app. The sign-in components that games need are kept.",
-      "packages": ["Microsoft.GamingApp", "Microsoft.XboxApp", "Microsoft.XboxGamingOverlay", "Microsoft.XboxGameOverlay", "Microsoft.XboxSpeechToTextOverlay"], "sources": ["Win11Debloat Apps.json"]
+      "effect": "Win+G, game captures and the Xbox app stop working. Games from the Store and Steam still run, but Game Pass games cannot be installed or updated without the Xbox app. On AMD Ryzen X3D processors, Game Bar is also what tells Windows which games should run on the V-Cache cores, so those games may run slower. The sign-in components that games need are kept.",
+      "packages": ["Microsoft.GamingApp", "Microsoft.XboxApp", "Microsoft.XboxGamingOverlay", "Microsoft.XboxGameOverlay", "Microsoft.XboxSpeechToTextOverlay", "Microsoft.XboxInsider", "Microsoft.Xbox"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "pc-manager", "name": "Microsoft PC Manager", "group": "microsoft", "icon": "E9D9", "recommended": true, "storeId": "9PM860492SZD",
@@ -181,40 +181,118 @@
       "effect": "You can no longer connect to a Cloud PC or work desktop with these apps. Remote Desktop Connection (mstsc) keeps working.",
       "packages": ["MicrosoftCorporationII.Windows365", "Microsoft.RemoteDesktop"], "sources": ["Win11Debloat Apps.json"]
     },
+    {
+      "id": "calculator", "name": "Calculator", "group": "microsoft", "topic": "Everyday tools", "icon": "E8EF", "risk": "careful", "storeId": "9WZDNCRFHVN5",
+      "summary": "The built-in calculator.",
+      "effect": "You lose the calculator, and the Win+R shortcut \"calc\" stops opening one. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsCalculator"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "notepad", "name": "Notepad", "group": "microsoft", "topic": "Everyday tools", "icon": "E70B", "risk": "careful", "storeId": "9MSMLRH6LZF3",
+      "summary": "The Store version of Notepad that Windows 11 opens for text files.",
+      "effect": "Text files no longer open in Notepad. The older Notepad that Windows keeps as a capability (see Components) may open instead. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsNotepad"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "paint", "name": "Paint", "group": "microsoft", "topic": "Everyday tools", "icon": "E790", "risk": "careful", "storeId": "9PCFS5B6T72H",
+      "summary": "The built-in Paint app, with its newer layers and AI tools.",
+      "effect": "You lose Paint and the \"Edit in Paint\" entries. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.Paint"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "snipping-tool", "name": "Snipping Tool", "group": "microsoft", "topic": "Everyday tools", "icon": "E924", "risk": "careful", "storeId": "9MZ95KL8MR0L",
+      "summary": "The screenshot and screen recording tool behind Win+Shift+S.",
+      "effect": "Win+Shift+S and the Print Screen shortcut stop taking screenshots, and screen recording goes. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.ScreenSketch"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "photos", "name": "Photos", "group": "microsoft", "topic": "Everyday tools", "icon": "E91B", "risk": "careful", "storeId": "9WZDNCRFJBH4",
+      "summary": "The built-in image viewer and editor, with the OneDrive photo gallery.",
+      "effect": "Pictures no longer open in Photos, and you need another image viewer first. The picture codecs that other apps use are kept. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.Windows.Photos", "Microsoft.OneDrive.Photos"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "camera", "name": "Camera", "group": "microsoft", "topic": "Everyday tools", "icon": "E722", "risk": "careful", "storeId": "9WZDNCRFJBBG",
+      "summary": "The built-in camera app.",
+      "effect": "The Camera app goes. Video calls in other apps and the camera privacy switch in Settings are not affected. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsCamera"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "windows-terminal", "name": "Windows Terminal", "group": "microsoft", "topic": "Everyday tools", "icon": "E756", "risk": "careful", "storeId": "9N0DX20HK701",
+      "summary": "The tabbed terminal that Windows 11 opens for PowerShell, Command Prompt and WSL.",
+      "effect": "Command Prompt and PowerShell open in the older console window instead. Anything you set up in Terminal (profiles, themes) is lost with the app. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsTerminal"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "clock", "name": "Clock (Alarms and Timers)", "group": "microsoft", "topic": "Everyday tools", "icon": "E916", "storeId": "9WZDNCRFJ3PR",
+      "summary": "The alarm, timer, stopwatch and world clock app.",
+      "effect": "Alarms and timers you set in it stop going off. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsAlarms"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "sound-recorder", "name": "Sound Recorder", "group": "microsoft", "topic": "Everyday tools", "icon": "E720", "storeId": "9WZDNCRFHWKN",
+      "summary": "A simple voice recorder.",
+      "effect": "You lose the recorder. Recordings you already made stay where they are. Put back installs it again from the Microsoft Store.",
+      "packages": ["Microsoft.WindowsSoundRecorder"], "sources": ["Win11Debloat Apps.json", "Winhance WindowsAppDefinitions"]
+    },
+    {
+      "id": "network-speed-test", "name": "Network Speed Test", "group": "microsoft", "icon": "E839", "recommended": true,
+      "summary": "A speed-test app that Microsoft installs on some Windows 11 builds.",
+      "effect": "Nothing that works without it. Any speed-test website does the same job.",
+      "packages": ["Microsoft.NetworkSpeedTest"], "sources": ["Win11Debloat Apps.json"]
+    },
+    {
+      "id": "legacy-windows-apps", "name": "Old Windows 8 and 10 leftovers", "group": "microsoft", "icon": "E7BE", "recommended": true,
+      "summary": "Retired Windows Phone, reading-list, feedback and advertising packages that old upgrades leave behind.",
+      "effect": "Nothing that works today. These packages no longer do anything on Windows 11.",
+      "packages": ["Microsoft.Appconnector", "Microsoft.CommsPhone", "Microsoft.ConnectivityStore", "Microsoft.WindowsPhone", "Microsoft.WindowsReadingList", "Microsoft.WindowsFeedback", "Microsoft.Advertising.Xaml", "Microsoft.FreshPaint"], "sources": ["Win11Debloat Apps.json", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "onedrive-sync-app", "name": "OneDrive sync app (Store)", "group": "microsoft", "icon": "E753", "risk": "careful",
+      "summary": "A Store package that OneDrive's setup adds beside the main OneDrive program. OneDrive itself is the separate item on the Components tab.",
+      "effect": "OneDrive's Store companion goes. If OneDrive misbehaves afterwards, reinstall OneDrive from the Components tab. Your files are not touched.",
+      "packages": ["Microsoft.OneDriveSync"], "sources": ["Win11Debloat Apps.json"]
+    },
+    {
+      "id": "wsl-store", "name": "Windows Subsystem for Linux (Store)", "group": "microsoft", "topic": "Developer", "icon": "E756", "risk": "careful", "storeId": "9P9TQF7MRM4R",
+      "summary": "The Store version of WSL, which runs Linux programs on Windows.",
+      "effect": "WSL stops working and the Linux distributions you installed cannot start. Their files stay on disk. Put back installs WSL again from the Microsoft Store.",
+      "packages": ["MicrosoftCorporationII.WindowsSubsystemForLinux"], "sources": ["Winhance WindowsAppDefinitions"]
+    },
 
     {
       "id": "candy-crush", "name": "Candy Crush and promoted games", "group": "promoted", "topic": "Games", "icon": "E7FC", "recommended": true,
       "summary": "Games Windows installs and pins to Start for you after setup or a feature update.",
       "effect": "The games go, along with their progress on this PC.",
-      "packages": ["king.com.*", "A278AB0D.*", "828B5831.HiddenCityMysteryofShadows", "flaregamesGmbH.RoyalRevolt2", "Playtika.CaesarsSlotsFreeCasino", "NORDCURRENT.COOKINGFEVER", "GAMELOFTSA.Asphalt8Airborne", "DisneyMagicKingdoms*", "FarmVille2CountryEscape*", "MarchofEmpires*", "NYTCrossword*"],
-      "sources": ["Win11Debloat Apps.json", "Revision APPX-REMOVER.ps1"]
+      "packages": ["king.com.*", "A278AB0D.*", "828B5831.*", "flaregamesGmbH.*", "Playtika.*", "NORDCURRENT.*", "GAMELOFTSA.*", "DisneyMagicKingdoms*", "FarmVille2CountryEscape*", "MarchofEmpires*", "NYTCrossword*", "WildTangentGames*", "Zynga.*", "Asphalt8Airborne*", "CaesarsSlotsFreeCasino*", "COOKINGFEVER*", "HiddenCity*", "BubbleWitch3Saga*", "CandyCrush*"],
+      "sources": ["Win11Debloat Apps.json", "Revision APPX-REMOVER.ps1", "Win-Debloat-Tools", "Bloatynosy"]
     },
     {
       "id": "streaming-social", "name": "Streaming and social apps", "group": "promoted", "topic": "Sponsored", "icon": "E8B2", "recommended": true,
       "summary": "Spotify, Netflix, Disney+, Prime Video, TikTok, Facebook, Instagram, X and similar apps that come pinned to Start.",
       "effect": "The pinned app goes. The same service still works in your browser, and you can install the real app again whenever you want.",
-      "packages": ["SpotifyAB.SpotifyMusic", "4DF9E0F8.Netflix", "Disney.37853FC22B2CE", "AmazonVideo.PrimeVideo", "BytedancePte.Ltd.TikTok", "Facebook.Facebook", "Facebook.Instagram", "Facebook.InstagramBeta", "9E2F88E3.Twitter", "Twitter.Twitter", "PandoraMediaInc.*", "ShazamEntertainmentLtd.Shazam", "Duolingo-LearnLanguagesforFree", "7EE7776C.LinkedInforWindows", "LinkedInforWindows", "57540AMZNMobileLLC.AmazonAlexa", "AdobeSystemsIncorporated.AdobeCreativeCloudExpress", "HULULLC.HULUPLUS", "SlingTV*", "iHeartRadio*", "TuneInRadio*", "CAF9E577.Plex"],
-      "sources": ["Win11Debloat Apps.json", "Revision APPX-REMOVER.ps1"]
+      "packages": ["SpotifyAB.*", "4DF9E0F8.Netflix", "Netflix.*", "Disney.*", "AmazonVideo.*", "BytedancePte.Ltd.TikTok", "BytedancePte.Ltd.CapCut*", "Facebook.Facebook", "Facebook.Instagram", "Facebook.InstagramBeta", "FACEBOOK.317180B0BB486", "9E2F88E3.Twitter", "Twitter.*", "PandoraMediaInc.*", "ShazamEntertainmentLtd.*", "Duolingo*", "7EE7776C.LinkedInforWindows", "LinkedInforWindows*", "57540AMZNMobileLLC.*", "AdobeSystemsIncorporated.AdobeCreativeCloudExpress", "HULULLC.*", "SlingTV*", "iHeartRadio*", "TuneInRadio*", "CAF9E577.Plex", "ViberMedia*", "Flipboard*", "XINGAG.*"],
+      "sources": ["Win11Debloat Apps.json", "Revision APPX-REMOVER.ps1", "Win-Debloat-Tools", "Bloatynosy"]
     },
     {
       "id": "preinstalled-trials", "name": "Antivirus and shopping trials", "group": "promoted", "topic": "PC maker", "icon": "E7BA", "risk": "careful",
-      "summary": "McAfee, a Dropbox offer and shopping links (Booking.com, eBay, Amazon, Priceline) that new laptops ship with.",
-      "effect": "The trial and offer apps go. If McAfee is your active antivirus, uninstall McAfee itself from Installed apps first so that Windows Security takes over.",
-      "packages": ["5A894077.McAfeeSecurity", "McAfeeWPSSparsePackage", "McAfeeInc.*", "C27EB4BA.DropboxOEM*", "PricelinePartnerNetwork.*", "4AE8B7C2.Booking.comPartnerEdition", "eBayInc.eBay", "Amazon.com.Amazon"], "sources": ["TidyWindow debloat audit"]
+      "summary": "McAfee, Norton, Avast and other antivirus trials, a Dropbox offer, a VPN and shopping links (Booking.com, eBay, Amazon, Agoda) that new laptops ship with.",
+      "effect": "The trial and offer apps go. If one of these antivirus apps is your active antivirus, uninstall that antivirus itself from Installed apps first so that Windows Security takes over.",
+      "packages": ["5A894077.McAfeeSecurity", "McAfeeWPSSparsePackage", "McAfeeInc.*", "C27EB4BA.DropboxOEM*", "PricelinePartnerNetwork.*", "4AE8B7C2.Booking.com*", "eBayInc.*", "Amazon.com.*", "Agoda.*", "SymantecCorporation.*", "NortonLifeLock.*", "NortonSecurity*", "AVASTSoftware.*", "AVGTechnologies.*", "ExpressVPN*", "KeeperSecurityInc.*", "WPSOffice*", "Kingsoft*", "NitroSoftware*"], "sources": ["TidyWindow debloat audit", "Win11Debloat Apps.json", "Win-Debloat-Tools", "Bloatynosy"]
     },
     {
       "id": "promoted-media-tools", "name": "Photo and video trial apps", "group": "promoted", "topic": "Sponsored", "icon": "E722", "recommended": true,
       "summary": "Trial editors and tools that PC makers or Windows pin to Start: CyberLink, PicsArt, Photoshop Express, WinZip, Drawboard and similar.",
       "effect": "The trial apps go. Files you made with them stay where they are, and you can install the full app again whenever you want.",
-      "packages": ["CyberLinkMediaSuiteEssentials*", "DB6EA5DB.*", "AdobeSystemsIncorporated.AdobePhotoshopExpress", "2FE3CB00.PicsArt-PhotoStudio", "PicsArt-PhotoStudio*", "ActiproSoftwareLLC*", "DrawboardPDF*", "PhototasticCollage*", "PolarrPhotoEditorAcademicEdition*", "AutodeskSketchBook*", "WinZipUniversal*", "Sidia.LiveWallpaper"],
-      "sources": ["Win11Debloat Apps.json"]
+      "packages": ["CyberLink*", "DB6EA5DB.*", "AdobeSystemsIncorporated.AdobePhotoshopExpress", "2FE3CB00.PicsArt-PhotoStudio", "PicsArt-PhotoStudio*", "ActiproSoftwareLLC*", "Drawboard*", "ThumbmunkeysLtd.PhototasticCollage*", "PhototasticCollage*", "Polarr*", "AutodeskSketchBook*", "WinZip*", "Sidia.LiveWallpaper", "ACGMediaPlayer*", "CorelCorporation.*", "OneCalendar*", "EclipseManager*", "46928bounde.EclipseManager*", "Fitbit*", "6Wunderkinder.Wunderlist*"],
+      "sources": ["Win11Debloat Apps.json", "Win-Debloat-Tools", "Bloatynosy", "Revision APPX-REMOVER.ps1"]
     },
 
     {
       "id": "copilot-app", "name": "Copilot app", "group": "ai", "icon": "E99A", "recommended": true, "storeId": "9NHT9RB2F4HD",
       "summary": "The Copilot assistant app and the pieces that put it on the taskbar.",
       "effect": "The Copilot button and app go. Copilot on the web in your browser keeps working.",
-      "packages": ["Microsoft.Copilot", "Microsoft.Windows.Ai.Copilot.Provider", "Microsoft.WindowsCopilot", "Microsoft.WritingAssistant"], "sources": ["Win11Debloat Apps.json", "RemoveWindowsAI"]
+      "packages": ["Microsoft.Copilot", "Microsoft.Windows.Ai.Copilot.Provider", "Microsoft.WindowsCopilot", "Microsoft.WritingAssistant", "MicrosoftWindows.Client.CoPilot"], "sources": ["Win11Debloat Apps.json", "RemoveWindowsAI"]
     },
     {
       "id": "ai-hub", "name": "Copilot+ AI Hub", "group": "ai", "icon": "E950", "recommended": true,
@@ -234,42 +312,60 @@
       "effect": "Recall is switched off as a Windows feature, so it cannot take snapshots or be turned back on from Settings. Snapshots it already took are not deleted by this. You can put it back from the Removed tab.",
       "sources": ["Microsoft Learn: Manage Recall", "RemoveWindowsAI"]
     },
+    {
+      "id": "ai-manager", "name": "Local AI Manager for Microsoft 365", "group": "ai", "icon": "E950", "recommended": true,
+      "summary": "A background service of Microsoft 365 that manages on-device AI models for Office.",
+      "effect": "Office loses the helper that downloads and updates local AI models. Word, Excel and the rest keep working; AI features that run on this PC may stop.",
+      "packages": ["aimgr"], "sources": ["RemoveWindowsAI", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "ai-workloads", "name": "Windows on-device AI workloads", "group": "ai", "icon": "E950", "risk": "careful",
+      "summary": "The packages that hold the AI models Windows runs on a Copilot+ PC (image search, Click to Do, text recognition).",
+      "effect": "On-device AI features that depend on these models stop working, such as Click to Do, semantic search and Live Captions translation. They come back when Windows installs the models again.",
+      "packages": ["WindowsWorkload.*"], "sources": ["RemoveWindowsAI", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "copilot-plus-ai", "name": "Copilot+ PC AI packages", "group": "ai", "icon": "E99A", "risk": "careful",
+      "summary": "The inbox packages behind Copilot+ PC features: voice access, Live Captions, Click to Do, Cocreator and the AI filters of the camera.",
+      "effect": "Those features stop working on a Copilot+ PC. On any other PC there is nothing of these installed. Windows may stage them again with a later update.",
+      "packages": ["MicrosoftWindows.Voiess", "MicrosoftWindows.Speion", "MicrosoftWindows.Livtop", "MicrosoftWindows.InpApp", "MicrosoftWindows.Filons", "MicrosoftWindows.61869720.Voiess", "MicrosoftWindows.61869721.Livtop", "MicrosoftWindows.61869722.Speion", "MicrosoftWindows.61869836.InpApp"], "sources": ["RemoveWindowsAI", "TidyWindow debloat audit"]
+    },
 
     {
       "id": "oem-hp", "name": "HP pre-installed apps", "group": "manufacturer", "topic": "HP", "icon": "E7F8", "risk": "careful",
       "summary": "HP Support Assistant, myHP, Smart, Jump Starts, Privacy Settings and other HP extras.",
       "effect": "HP's support and update tools go, and so does HP Smart, the printer app: keep this item if you print from this PC. Drivers are not part of these apps and stay. HP System Event Utility (the Fn keys), HP Audio Control and OMEN Gaming Hub are kept.",
-      "packages": ["AD2F1837.*"], "except": ["AD2F1837.HPSystemEventUtility", "AD2F1837.HPAudioControl", "AD2F1837.OMENCommandCenter"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
+      "packages": ["AD2F1837.*", "HPInc.*", "HPDevelopmentCompany.*"], "except": ["AD2F1837.HPSystemEventUtility", "AD2F1837.HPAudioControl", "AD2F1837.OMENCommandCenter"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "oem-dell", "name": "Dell pre-installed apps", "group": "manufacturer", "topic": "Dell", "icon": "E7F8", "risk": "careful",
       "summary": "Dell Update, SupportAssist, Digital Delivery, Optimizer and other Dell extras.",
       "effect": "Dell's update and support tools go. Keep them if you want Dell to deliver BIOS and driver updates for you. Dell Digital Delivery (which delivers software bought with the PC), Dell Power Manager and Alienware Command Center are kept.",
-      "packages": ["DellInc.*", "ScreenovateTechnologies.DellMobileConnect*", "STMicroelectronicsMEMS.DellFreeFallDataProtection*"], "except": ["DellInc.DellDigitalDelivery", "DellInc.DellPowerManager", "DellInc.AlienwareCommandCenter"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
+      "packages": ["DellInc.*", "DellComputerCorporation.*", "ScreenovateTechnologies.DellMobileConnect*", "STMicroelectronicsMEMS.DellFreeFallDataProtection*"], "except": ["DellInc.DellDigitalDelivery", "DellInc.DellPowerManager", "DellInc.AlienwareCommandCenter"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "oem-lenovo", "name": "Lenovo pre-installed apps", "group": "manufacturer", "topic": "Lenovo", "icon": "E7F8", "risk": "careful",
-      "summary": "Lenovo Vantage, Smart Experience, Welcome and other Lenovo extras.",
+      "summary": "Lenovo Vantage, Smart Experience, Welcome and other Lenovo extras. Motorola's apps, which Lenovo owns, are included.",
       "effect": "Vantage's hardware settings (battery limit, performance mode) and Lenovo's update tool go. Keep them if you use those. Glance, which uses the camera to notice when you look away, goes too. Lenovo Utility, which shows the on-screen display for the Fn keys, is kept.",
-      "packages": ["E046963F.*", "E0469640.*", "LenovoCompanyLimited.*", "MirametrixInc.GlancebyMirametrix*"], "except": ["E0469640.LenovoUtility"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
+      "packages": ["E046963F.*", "E0469640.*", "LenovoCompanyLimited.*", "LenovoCorporation.*", "Motorola*", "MirametrixInc.GlancebyMirametrix*"], "except": ["E0469640.LenovoUtility"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "oem-asus", "name": "ASUS pre-installed apps", "group": "manufacturer", "topic": "ASUS", "icon": "E7F8", "risk": "careful",
       "summary": "MyASUS and other ASUS extras.",
       "effect": "MyASUS settings such as battery care and fan modes go. Keep it if you use them. Armoury Crate, which controls fans, lighting and performance on ROG and TUF PCs, is kept.",
-      "packages": ["B9ECED6F.*", "AsusTeKCOMPUTERINC.*"], "except": ["B9ECED6F.ArmouryCrate"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
+      "packages": ["B9ECED6F.*", "ASUSTeK*"], "except": ["B9ECED6F.ArmouryCrate"], "sources": ["Win11Debloat Apps.json", "TidyWindow debloat audit"]
     },
     {
       "id": "oem-acer", "name": "Acer pre-installed apps", "group": "manufacturer", "topic": "Acer", "icon": "E7F8", "risk": "careful",
       "summary": "Acer Care Center, Quick Access and other Acer extras.",
       "effect": "Acer's care and update tools go.",
-      "packages": ["AcerIncorporated.*"], "sources": ["Win11Debloat Apps.json"]
+      "packages": ["AcerIncorporated.*", "AcerInc.*"], "sources": ["Win11Debloat Apps.json"]
     },
     {
       "id": "oem-msi", "name": "MSI pre-installed apps", "group": "manufacturer", "topic": "MSI", "icon": "E7F8", "risk": "careful",
       "summary": "MSI Center and its helpers.",
       "effect": "MSI Center's fan, performance and RGB controls go. Keep it if you use them.",
-      "packages": ["9426MICRO-STAR*"], "sources": ["Win11Debloat Apps.json"]
+      "packages": ["9426MICRO-STAR*", "Micro-StarInternational.*"], "sources": ["Win11Debloat Apps.json"]
     },
     {
       "id": "oem-samsung", "name": "Samsung and LG pre-installed apps", "group": "manufacturer", "topic": "Samsung, LG", "icon": "E7F8", "risk": "careful",
@@ -290,10 +386,70 @@
       "packages": ["Microsoft.SurfaceHub"], "sources": ["Win11Debloat Apps.json"]
     },
     {
-      "id": "oem-audio", "name": "Audio enhancer apps", "group": "manufacturer", "topic": "Dolby, Waves, Nahimic", "icon": "E767", "risk": "careful",
-      "summary": "Dolby Access, Waves MaxxAudio and Nahimic companions that PC makers add for equalizers and spatial sound.",
-      "effect": "The equalizer and spatial audio controls go. Sound itself keeps working through the normal Windows driver. Keep these if you use those effects.",
-      "packages": ["DolbyLaboratories.*", "WavesAudio.*", "A-Volute.*"], "sources": ["TidyWindow debloat audit"]
+      "id": "oem-audio", "name": "Audio enhancer apps", "group": "manufacturer", "topic": "Dolby, Waves, Nahimic, DTS", "icon": "E767", "risk": "careful",
+      "summary": "Dolby Access, Waves MaxxAudio, Nahimic, DTS, THX and Dirac companions that PC makers add for equalizers and spatial sound.",
+      "effect": "The equalizer and spatial audio controls go. Sound itself keeps working through the normal Windows driver. Keep these if you use those effects. The Realtek audio console is kept.",
+      "packages": ["DolbyLaboratories.*", "WavesAudio.*", "A-Volute.*", "DTSInc.*", "DTSAudio*", "THXLtd*", "CreativeTechnology*", "ICEpower*", "DiracResearch*"], "sources": ["TidyWindow debloat audit", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "oem-gigabyte", "name": "GIGABYTE pre-installed apps", "group": "manufacturer", "topic": "GIGABYTE", "icon": "E7F8", "risk": "careful",
+      "summary": "GIGABYTE Control Center and other GIGABYTE and AORUS extras.",
+      "effect": "GIGABYTE's fan, lighting and update controls go. Keep this if you use them.",
+      "packages": ["GIGABYTE*", "GIGA-BYTE*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-razer", "name": "Razer pre-installed apps", "group": "manufacturer", "topic": "Razer", "icon": "E7F8", "risk": "careful",
+      "summary": "Razer Synapse and other Razer extras.",
+      "effect": "Lighting, key and mouse settings stored in Razer's app go. Keep this if you use them.",
+      "packages": ["RazerInc.*", "RazerUSA*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-toshiba", "name": "Toshiba and Dynabook pre-installed apps", "group": "manufacturer", "topic": "Toshiba, Dynabook", "icon": "E7F8", "risk": "careful",
+      "summary": "Toshiba and Dynabook service and support apps.",
+      "effect": "The maker's support and update tools go.",
+      "packages": ["ToshibaAmericaInformationSystems.*", "Dynabook*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-fujitsu", "name": "Fujitsu pre-installed apps", "group": "manufacturer", "topic": "Fujitsu", "icon": "E7F8", "risk": "careful",
+      "summary": "Fujitsu service and support apps.",
+      "effect": "The maker's support and update tools go.",
+      "packages": ["FujitsuClientComputing*", "FUJITSULIMITED.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-huawei", "name": "Huawei and Honor pre-installed apps", "group": "manufacturer", "topic": "Huawei, Honor", "icon": "E7F8", "risk": "careful",
+      "summary": "Huawei PC Manager, Honor and other extras that come with their laptops.",
+      "effect": "Features that need the maker's app, such as Multi-Screen Collaboration and Share, go.",
+      "packages": ["HuaweiTechnologies*", "HonorDevice*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-xiaomi", "name": "Xiaomi pre-installed apps", "group": "manufacturer", "topic": "Xiaomi", "icon": "E7F8", "risk": "careful",
+      "summary": "Xiaomi PC Manager and other extras that come with their laptops.",
+      "effect": "Features that need the maker's app, such as sharing with a Xiaomi phone, go.",
+      "packages": ["XiaomiInc.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-sony", "name": "Sony and VAIO pre-installed apps", "group": "manufacturer", "topic": "Sony, VAIO", "icon": "E7F8", "risk": "careful",
+      "summary": "Sony and VAIO support and utility apps.",
+      "effect": "The maker's support and update tools go.",
+      "packages": ["SonyCorporation.*", "VAIOCorporation.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-panasonic", "name": "Panasonic pre-installed apps", "group": "manufacturer", "topic": "Panasonic", "icon": "E7F8", "risk": "careful",
+      "summary": "Panasonic Toughbook utilities.",
+      "effect": "The maker's utilities go. Check what each does before removing it on a Toughbook.",
+      "packages": ["PanasonicCorporation.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-medion", "name": "MEDION pre-installed apps", "group": "manufacturer", "topic": "MEDION", "icon": "E7F8", "risk": "careful",
+      "summary": "MEDION support and utility apps.",
+      "effect": "The maker's support and update tools go.",
+      "packages": ["MEDIONAG.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
+    },
+    {
+      "id": "oem-display-peripherals", "name": "Display and eye-tracking apps", "group": "manufacturer", "topic": "Portrait Displays, Tobii", "icon": "E7F8", "risk": "careful",
+      "summary": "Portrait Displays' Display Manager and Tobii's eye-tracking apps that come with monitors and gaming laptops.",
+      "effect": "Monitor colour profiles managed by these apps and eye-tracking features go. Keep them if you use those.",
+      "packages": ["PortraitDisplays*", "TobiiAB.*"], "sources": ["Winhance WindowsAppDefinitions", "TidyWindow debloat audit"]
     },
 
     {
@@ -307,6 +463,164 @@
       "summary": "The browser built into Windows. Removing it is blocked by default in some regions.",
       "effect": "Edge is removed for every user. It only goes if another browser is installed, and the web components (WebView2) that many apps need are always kept. Windows Update may bring Edge back; TidyWindow tells the updater not to.",
       "sources": ["Win11Debloat Invoke-ForceRemoveEdge.ps1", "WinUtil edgeremoval.ps1"]
+    },
+
+    {
+      "id": "cap-steps-recorder", "name": "Steps Recorder", "group": "components", "kind": "capability", "capability": "App.StepsRecorder", "icon": "E7C8", "recommended": true,
+      "summary": "A recorder that Microsoft is retiring. It captures screenshots of the steps you take, to send to someone helping you.",
+      "effect": "You lose Steps Recorder. Windows can add it back from the Removed tab.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-internet-explorer", "name": "Internet Explorer mode", "group": "components", "kind": "capability", "capability": "Browser.InternetExplorer", "icon": "E774", "recommended": true,
+      "summary": "The Internet Explorer engine that Edge's IE mode and some old programs use. The old browser itself no longer opens.",
+      "effect": "Old company pages that only work in IE mode stop loading in Edge. Nothing else changes.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-math-recognizer", "name": "Math Input Panel", "group": "components", "kind": "capability", "capability": "MathRecognizer", "icon": "E8EF", "recommended": true,
+      "summary": "A panel that turns handwritten maths into text for programs that accept it.",
+      "effect": "You lose handwritten maths input. Nothing else depends on it.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-media-player-legacy", "name": "Windows Media Player Legacy", "group": "components", "kind": "capability", "capability": "Media.WindowsMediaPlayer", "icon": "E8B2", "risk": "careful",
+      "summary": "The classic Windows Media Player from older versions of Windows. The Media Player app of Windows 11 is a different program.",
+      "effect": "Programs and files that expect the classic player (some CD and DVD tools, old codecs and web pages) stop working with it. The new Media Player app is not touched.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-powershell-ise", "name": "PowerShell ISE", "group": "components", "kind": "capability", "capability": "Microsoft.Windows.PowerShell.ISE", "icon": "E756",
+      "summary": "The older script editor for Windows PowerShell. PowerShell itself is not touched.",
+      "effect": "You lose the ISE editor. Scripts keep running, and Windows Terminal or Visual Studio Code can edit them instead.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-wordpad", "name": "WordPad", "group": "components", "kind": "capability", "capability": "Microsoft.Windows.WordPad", "icon": "E70B",
+      "summary": "The simple word processor that Microsoft has retired. Windows 11 24H2 removes it itself.",
+      "effect": "Rich Text (.rtf) files no longer open in WordPad. Word or another editor can open them.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-quick-assist-legacy", "name": "Quick Assist (old capability)", "group": "components", "kind": "capability", "capability": "App.Support.QuickAssist", "icon": "E902", "recommended": true,
+      "summary": "The older copy of Quick Assist that Windows keeps as a capability. The Store app of Quick Assist is a separate item.",
+      "effect": "The old Quick Assist goes. The Store version, if you have it, is not touched.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-fax-scan", "name": "Windows Fax and Scan", "group": "components", "kind": "capability", "capability": "Print.Fax.Scan", "icon": "E749",
+      "summary": "The old fax and scanner program from Windows 7.",
+      "effect": "You lose Windows Fax and Scan. Scanners still work with the Windows Scan app and with the maker's own software.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-print-management", "name": "Print Management console", "group": "components", "kind": "capability", "capability": "Print.Management.Console", "icon": "E749", "risk": "careful",
+      "summary": "The administrator console for managing printers, drivers and print servers (printmanagement.msc).",
+      "effect": "You lose the console. Printing itself and the Printers page in Settings keep working. Keep it if you manage print servers.",
+      "sources": ["Winhance CapabilityDefinitions"]
+    },
+    {
+      "id": "cap-vbscript", "name": "VBScript", "group": "components", "kind": "capability", "capability": "VBSCRIPT", "icon": "E756", "risk": "careful",
+      "summary": "The old Visual Basic scripting language. Microsoft is removing it from Windows.",
+      "effect": "Scripts and installers written in VBScript (.vbs files, some company logon scripts and old setup programs) stop running. Check that you do not rely on any first.",
+      "sources": ["Winhance CapabilityDefinitions", "Microsoft Learn: VBScript deprecation"]
+    },
+    {
+      "id": "cap-extended-wallpapers", "name": "Extended theme wallpapers", "group": "components", "kind": "capability", "capability": "Microsoft.Wallpapers.Extended", "icon": "E91B",
+      "summary": "Extra desktop pictures for Windows themes.",
+      "effect": "The extra theme pictures go. The default wallpapers and your own pictures are not touched.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-hello-face", "name": "Windows Hello Face", "group": "components", "kind": "capability", "capability": "Hello.Face", "icon": "E722", "risk": "careful",
+      "summary": "Face sign-in with an infrared camera.",
+      "effect": "You can no longer sign in to Windows with your face, and the face data Windows Hello holds for it stops working. PIN and fingerprint sign-in are not touched.",
+      "sources": ["Winhance CapabilityDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "cap-openssh-client", "name": "OpenSSH Client", "group": "components", "kind": "capability", "capability": "OpenSSH.Client", "icon": "E756", "risk": "careful",
+      "summary": "The ssh, scp and sftp programs that come with Windows.",
+      "effect": "Commands such as ssh and scp stop working in Terminal, and so do tools that call them (Git over SSH, VS Code Remote). Keep it if you use any of those.",
+      "sources": ["Winhance CapabilityDefinitions"]
+    },
+    {
+      "id": "cap-openssh-server", "name": "OpenSSH Server", "group": "components", "kind": "capability", "capability": "OpenSSH.Server", "icon": "E756", "risk": "careful",
+      "summary": "Lets other computers connect to this PC over SSH.",
+      "effect": "Other computers can no longer connect to this PC over SSH. Nothing else changes.",
+      "sources": ["Winhance CapabilityDefinitions"]
+    },
+    {
+      "id": "cap-notepad-legacy", "name": "Notepad (system copy)", "group": "components", "kind": "capability", "capability": "Microsoft.Windows.Notepad.System", "icon": "E70B", "risk": "careful",
+      "summary": "The system copy of Notepad that Windows keeps as a capability, apart from the Store version.",
+      "effect": "Windows opens the Store version of Notepad only. If you also remove that on the Microsoft tab, text files have no default editor until you pick one.",
+      "sources": ["Winhance CapabilityDefinitions"]
+    },
+    {
+      "id": "cap-paint-legacy", "name": "Paint (system copy)", "group": "components", "kind": "capability", "capability": "Microsoft.Windows.MSPaint", "icon": "E790", "risk": "careful",
+      "summary": "The system copy of Paint that Windows keeps as a capability, apart from the Store version.",
+      "effect": "Windows opens the Store version of Paint only. If you also remove that on the Microsoft tab, \"Edit in Paint\" has nothing to open.",
+      "sources": ["Winhance CapabilityDefinitions"]
+    },
+
+    {
+      "id": "feat-work-folders", "name": "Work Folders client", "group": "components", "kind": "optionalFeature", "feature": "WorkFolders-Client", "detectFiles": ["WorkFolders.exe"], "icon": "E8B7", "recommended": true,
+      "summary": "Syncs files from a company file server to this PC. Only some organisations use it.",
+      "effect": "Files synced from a company Work Folders server stop syncing. Nothing else changes.",
+      "sources": ["Winhance OptionalFeatureDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "feat-msrdc", "name": "Remote Differential Compression", "group": "components", "kind": "optionalFeature", "feature": "MSRDC-Infrastructure", "detectFiles": ["msrdc.dll"], "icon": "E8AF",
+      "summary": "A small library that speeds up copying large files that change a little. Few programs use it today.",
+      "effect": "Programs that call it for file sync fall back to a plain copy. Nothing that most people use depends on it.",
+      "sources": ["Winhance OptionalFeatureDefinitions"]
+    },
+    {
+      "id": "feat-xps-services", "name": "XPS Services and Viewer", "group": "components", "kind": "optionalFeature", "feature": "Printing-XPSServices-Features", "detectFiles": ["xpsrchvw.exe"], "icon": "E749",
+      "summary": "Opens and prints .xps documents, an old document format. The Microsoft XPS Document Writer printer belongs to it.",
+      "effect": "XPS files no longer open, and \"Microsoft XPS Document Writer\" disappears from the printer list. PDF printing is not affected.",
+      "sources": ["Winhance OptionalFeatureDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "feat-internet-printing", "name": "Internet Printing Client", "group": "components", "kind": "optionalFeature", "feature": "Printing-Foundation-InternetPrinting-Client", "detectFiles": ["inetpp.dll"], "icon": "E749", "risk": "careful",
+      "summary": "Lets Windows print to printers shared over a web address (IPP).",
+      "effect": "Printers added by a web address, such as company or shared IPP printers, stop printing. Printers on USB and ordinary Wi-Fi are not touched. Check how your printers connect before removing it.",
+      "sources": ["Winhance OptionalFeatureDefinitions"]
+    },
+    {
+      "id": "feat-fax-services", "name": "Fax services", "group": "components", "kind": "optionalFeature", "feature": "FaxServicesClientPackage", "detectFiles": ["WFS.exe"], "icon": "E749",
+      "summary": "The client that sends and receives faxes through a fax modem.",
+      "effect": "You can no longer send or receive faxes from this PC.",
+      "sources": ["Winhance OptionalFeatureDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "feat-telnet", "name": "Telnet client", "group": "components", "kind": "optionalFeature", "feature": "TelnetClient", "detectFiles": ["telnet.exe"], "icon": "E756",
+      "summary": "An old, unencrypted way to connect to other computers. It is off by default, so it is only here if someone switched it on.",
+      "effect": "The telnet command stops working.",
+      "sources": ["Winhance OptionalFeatureDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "feat-tftp", "name": "TFTP client", "group": "components", "kind": "optionalFeature", "feature": "TFTP", "detectFiles": ["tftp.exe"], "icon": "E756",
+      "summary": "A simple file-transfer tool used to load files onto routers and network devices. Off by default.",
+      "effect": "The tftp command stops working.",
+      "sources": ["Winhance OptionalFeatureDefinitions", "Win-Debloat-Tools"]
+    },
+    {
+      "id": "feat-windows-sandbox", "name": "Windows Sandbox", "group": "components", "kind": "optionalFeature", "feature": "Containers-DisposableClientVM", "detectFiles": ["WindowsSandbox.exe"], "icon": "E7F4", "risk": "careful",
+      "summary": "A throw-away virtual desktop for trying programs safely.",
+      "effect": "Windows Sandbox stops opening, and so do sandbox configuration files. Nothing is kept in a sandbox anyway.",
+      "sources": ["Winhance OptionalFeatureDefinitions"]
+    },
+    {
+      "id": "feat-hyper-v", "name": "Hyper-V", "group": "components", "kind": "optionalFeature", "feature": "Microsoft-Hyper-V-All", "detectFiles": ["vmms.exe"], "icon": "E7F4", "risk": "careful",
+      "summary": "Microsoft's virtual machine platform, with its manager and virtual networking.",
+      "effect": "Virtual machines made with Hyper-V stop starting, and so do tools that rely on it, such as Windows Sandbox and the Android subsystem. The virtual disks stay on disk. Windows needs a restart to finish.",
+      "sources": ["Winhance OptionalFeatureDefinitions"]
+    },
+    {
+      "id": "feat-wsl-legacy", "name": "Windows Subsystem for Linux (feature)", "group": "components", "kind": "optionalFeature", "feature": "Microsoft-Windows-Subsystem-Linux", "detectFiles": ["lxss\\LxssManager.dll"], "icon": "E756", "risk": "careful",
+      "summary": "The Windows feature that older WSL versions are built on.",
+      "effect": "Linux distributions installed in WSL stop starting. Their files stay on disk. Switch it on again from the Removed tab.",
+      "sources": ["Winhance OptionalFeatureDefinitions"]
     }
   ]
 }

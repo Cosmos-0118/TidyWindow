@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace TidyWindow.Next.Core;
 
 public enum DebloatGroup { Microsoft, Promoted, Ai, Manufacturer, Components }
-/// <summary>How an item is removed. Appx is a Store-style app; the others each need their own careful steps.</summary>
-public enum DebloatKind { Appx, Recall, OneDrive, Edge }
+/// <summary>How an item is removed. Appx is a Store-style app; Capability is a Windows Feature on Demand and OptionalFeature a Windows optional feature; the others each need their own careful steps.</summary>
+public enum DebloatKind { Appx, Recall, OneDrive, Edge, Capability, OptionalFeature }
 public enum DebloatRisk { Safe, Careful }
 
 /// <summary>One thing that can be removed, described for a person. Items are data (debloat-catalog.json).</summary>
@@ -36,10 +36,18 @@ public sealed class DebloatItem
     /// <summary>Every id to install to put this item back: <see cref="StoreId"/> then <see cref="StoreIds"/>, without repeats. Empty entries are left out here and reported by <see cref="DebloatGuard.Validate"/>.</summary>
     public IReadOnlyList<string> RestoreIds => (StoreId.Length > 0 ? new[] { StoreId } : []).Concat(StoreIds.Where(x => !string.IsNullOrWhiteSpace(x))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public string[] Sources { get; init; } = [];
+    /// <summary>The Feature on Demand this item removes, by the name Windows lists it under without its version (App.StepsRecorder, Hello.Face). Only for <see cref="DebloatKind.Capability"/>.</summary>
+    public string Capability { get; init; } = "";
+    /// <summary>The DISM name of the Windows optional feature (WorkFolders-Client). Only for <see cref="DebloatKind.OptionalFeature"/>.</summary>
+    public string Feature { get; init; } = "";
+    /// <summary>Files under System32 that exist while the optional feature is switched on, such as WorkFolders.exe. Looking for them takes under a millisecond, where asking DISM takes seconds. Only for <see cref="DebloatKind.OptionalFeature"/>.</summary>
+    public string[] DetectFiles { get; init; } = [];
+    /// <summary>Set only for an app TidyWindow found on this PC that the catalog does not describe (see <see cref="DebloatDiscovery"/>). Never set in debloat-catalog.json.</summary>
+    public bool Dynamic { get; init; }
 }
 
-/// <summary>One installed package, as Windows reports it. <paramref name="InstallLocation"/> is the folder that holds its manifest and logo; empty when unknown.</summary>
-public sealed record AppxFact(string Name, string FullName, string FamilyName, bool NonRemovable, bool Framework, IReadOnlyList<string> Users, string InstallLocation = "");
+/// <summary>One installed package, as Windows reports it. <paramref name="InstallLocation"/> is the folder that holds its manifest and logo; empty when unknown. <paramref name="DisplayName"/> is the name the app shows, when it was cheap to read.</summary>
+public sealed record AppxFact(string Name, string FullName, string FamilyName, bool NonRemovable, bool Framework, IReadOnlyList<string> Users, string InstallLocation = "", string DisplayName = "");
 /// <summary>A package that Windows installs for every new account. <paramref name="InstallLocation"/> is the folder of its manifest; empty when unknown.</summary>
 public sealed record ProvisionedFact(string DisplayName, string PackageName, string InstallLocation = "");
 /// <summary>What the scanner needs to know about OneDrive, Edge and Recall, none of which are ordinary packages.</summary>
@@ -56,6 +64,15 @@ public interface IDebloatSystem
     IReadOnlyList<ProvisionedFact> Provisioned();
     /// <param name="userSid">The account that asked, so what is per account (OneDrive) is looked for in that account's profile rather than in the profile of whoever this process runs as.</param>
     PlaybookFacts Playbooks(string? userSid = null);
+
+    /// <summary>Installed packages whose names match these patterns (see <see cref="DebloatGuard.Matches"/>). A system that can ask Windows for just those does, which is far quicker than listing every package.</summary>
+    IReadOnlyList<AppxFact> PackagesFor(IReadOnlyList<string> patterns) => Packages();
+    /// <summary>The Features on Demand that are installed, by the name Windows lists them under (App.StepsRecorder, Hello.Face.20134).</summary>
+    IReadOnlySet<string> InstalledCapabilities() => new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether the optional feature this item stands for is switched on.</summary>
+    bool IsOptionalFeatureEnabled(DebloatItem item) => false;
+    /// <summary>The names these packages show to a person, by package name. Only the ones that can be read cheaply are returned.</summary>
+    IReadOnlyDictionary<string, string> DisplayNamesFor(IReadOnlyList<string> packageNames) => new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <param name="UserSid">The account that asked. The helper may run as another administrator, so per-account checks need to know whose profile to look at.</param>
@@ -127,8 +144,13 @@ public static partial class DebloatGuard
         "MicrosoftWindows.UndockedDevKit",
         // Office re-stages these itself whenever it runs maintenance, so removing them only makes them reappear
         "Microsoft.Office.ActionsServer", "Microsoft.OfficePushNotificationUtility",
-        // The everyday tools: nobody should lose a calculator, a screenshot tool, an image viewer or a terminal by ticking a box
-        "Microsoft.WindowsCalculator", "Microsoft.WindowsNotepad", "Microsoft.Paint", "Microsoft.ScreenSketch", "Microsoft.Windows.Photos", "Microsoft.WindowsTerminal", "Microsoft.WindowsCamera"
+        // Runtimes and inbox parts other apps and Windows itself load
+        "MicrosoftCorporationII.WinAppRuntime", "Microsoft.DirectXRuntime", "Microsoft.AIFabric.CBS", "Microsoft.Windows.AugLoop.CBS", "Microsoft.XboxGameCallableUI", "Microsoft.Windows.PrintQueueActionCenter",
+        // Media codecs and compatibility layers: photos, videos and older programs stop opening without them
+        "Microsoft.AV1VideoExtension", "Microsoft.AVCEncoderVideoExtension", "Microsoft.HEIFImageExtension", "Microsoft.HEVCVideoExtension", "Microsoft.MPEG2VideoExtension", "Microsoft.RawImageExtension",
+        "Microsoft.VP9VideoExtensions", "Microsoft.WebMediaExtensions", "Microsoft.WebpImageExtension", "Microsoft.ApplicationCompatibilityEnhancements", "Microsoft.LanguageExperiencePack", "MicrosoftWindows.Speech.",
+        // The control panels of graphics, audio and touchpad drivers: without them the hardware loses its settings
+        "AdvancedMicroDevicesInc", "NVIDIACorp", "AppUp.Intel", "IntelCorporation", "RealtekSemiconductorCorp", "SynapticsIncorporated", "ELANMicroelectronics"
     ];
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
@@ -139,6 +161,8 @@ public static partial class DebloatGuard
     private static partial Regex GuidName();
     [GeneratedRegex(@"^[A-Za-z0-9._~-]+$")]
     private static partial Regex Token();
+    [GeneratedRegex(@"^[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$")]
+    private static partial Regex RelativePath();
     [GeneratedRegex(@"^S-1-[0-9]+(-[0-9]+)+$")]
     private static partial Regex Sid();
     [GeneratedRegex(@"^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$")]
@@ -159,6 +183,29 @@ public static partial class DebloatGuard
     /// <summary>True for a package that must never be removed: a runtime, a Windows component, or one named in <see cref="Protected"/>.</summary>
     public static bool IsProtected(string name) =>
         GuidName().IsMatch(name) || Protected.Any(x => name.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A package name or pattern as the catalog spells them: plain characters and at most one * at the end.</summary>
+    public static bool IsPattern(string? text) => text is { Length: > 0 and <= 256 } && Pattern().IsMatch(text);
+
+    /// <summary>A path under System32 that stays under System32: no drive, no leading slash, no dots that climb out, and only plain characters.</summary>
+    public static bool IsSafeRelativePath(string? path) =>
+        path is { Length: > 0 and <= 260 } && RelativePath().IsMatch(path) && !path.Split('\\').Any(x => x is "." or "..");
+
+    /// <summary>
+    /// Whether an installed capability (Hello.Face.20134) is the one an item names (Hello.Face): the same name, or the name followed by the build number Windows adds.
+    /// A longer name that only starts the same way (Hello.Face.Migration.20134) is another capability.
+    /// </summary>
+    public static bool CapabilityMatches(string capability, string installed)
+    {
+        if (capability.Length == 0 || installed.Length == 0) return false;
+        var name = installed.Split('~')[0];
+        if (string.Equals(name, capability, StringComparison.OrdinalIgnoreCase)) return true;
+        return name.StartsWith(capability + ".", StringComparison.OrdinalIgnoreCase) && name[(capability.Length + 1)..].All(char.IsAsciiDigit);
+    }
+
+    /// <summary>True when a catalog item keeps this package on purpose (a maker's hardware controls among its promotional apps), so nothing that finds apps by itself may offer it.</summary>
+    public static bool IsCatalogExcepted(IReadOnlyList<DebloatItem> catalog, string name) =>
+        catalog.Any(item => item.Except.Any(p => Matches(p, name)));
 
     public static bool Matches(string pattern, string name) =>
         pattern.EndsWith('*') ? name.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase) : string.Equals(pattern, name, StringComparison.OrdinalIgnoreCase);
@@ -192,8 +239,19 @@ public static partial class DebloatGuard
             if (!Slug().IsMatch(item.Id)) problems.Add($"{who} needs a lowercase id with dashes.");
             if (!ids.Add(item.Id)) problems.Add($"{who} is listed twice.");
             if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Summary) || string.IsNullOrWhiteSpace(item.Effect)) problems.Add($"{who} needs a name, a summary and an effect.");
+            if (item.Dynamic) problems.Add($"{who} is marked as found on this PC, which the catalog cannot say.");
             if (item.Kind == DebloatKind.Appx && item.Packages.Length == 0) problems.Add($"{who} removes nothing.");
             if (item.Kind != DebloatKind.Appx && (item.Packages.Length > 0 || item.Except.Length > 0)) problems.Add($"{who} is a component and cannot list packages.");
+            if (item.Kind != DebloatKind.Capability && item.Capability.Length > 0) problems.Add($"{who} names a capability but is not one.");
+            if (item.Kind != DebloatKind.OptionalFeature && (item.Feature.Length > 0 || item.DetectFiles.Length > 0)) problems.Add($"{who} names an optional feature but is not one.");
+            if (item.Kind == DebloatKind.Capability && !IsToken(item.Capability)) problems.Add($"{who} needs the name of the capability it removes.");
+            if (item.Kind == DebloatKind.OptionalFeature)
+            {
+                if (!IsToken(item.Feature)) problems.Add($"{who} needs the name of the optional feature it removes.");
+                if (item.DetectFiles.Length == 0) problems.Add($"{who} needs a file that shows whether the feature is on.");
+                foreach (var file in item.DetectFiles)
+                    if (!IsSafeRelativePath(file)) problems.Add($"{who}: “{file}” is not a path inside System32.");
+            }
             if (item.Recommended && item.Risk != DebloatRisk.Safe) problems.Add($"{who} is recommended but not safe.");
             // An id that WinGet would not recognise could never put the item back, and the Store ids now come in two lengths.
             foreach (var id in (item.StoreId.Length > 0 ? new[] { item.StoreId } : []).Concat(item.StoreIds))
@@ -224,27 +282,47 @@ public static class DebloatScan
     public const string OneDriveFoldersLock = "Desktop, Documents or Pictures are backed up to OneDrive. Stop that in OneDrive's settings first, or those folders would be left pointing at nothing.";
     public const string OnlyBrowserLock = "Edge is the only browser installed for everyone on this PC. Install another browser for all users first, or you would have no way to open the web.";
 
+    /// <summary>
+    /// Everything the catalog covers on this PC, then every other package Windows installs for new accounts that nothing in the catalog speaks for (see <see cref="DebloatDiscovery"/>).
+    /// What the catalog needs is read side by side, and only what it needs: no capability list for a catalog without capabilities. The count of items that are not on this PC is the catalog's own.
+    /// </summary>
     public static DebloatScanResult Run(IDebloatSystem system, IReadOnlyList<DebloatItem> catalog)
     {
         var packages = new Lazy<IReadOnlyList<AppxFact>>(system.Packages);
         var provisioned = new Lazy<IReadOnlyList<ProvisionedFact>>(system.Provisioned);
+        var capabilities = new Lazy<IReadOnlySet<string>>(system.InstalledCapabilities);
         var facts = new Lazy<PlaybookFacts>(() => system.Playbooks());
+        var reads = new List<Action>();
+        if (catalog.Any(x => x.Kind == DebloatKind.Appx)) { reads.Add(() => _ = packages.Value); reads.Add(() => _ = provisioned.Value); }
+        if (catalog.Any(x => x.Kind == DebloatKind.Capability)) reads.Add(() => _ = capabilities.Value);
+        if (catalog.Any(x => x.Kind is DebloatKind.Recall or DebloatKind.OneDrive or DebloatKind.Edge)) reads.Add(() => _ = facts.Value);
+        try { Parallel.Invoke(reads.ToArray()); }
+        // The reads fail the way they always did, with the problem itself, not wrapped in a list of problems.
+        catch (AggregateException ex) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.Flatten().InnerExceptions[0]).Throw(); }
+
         var entries = new List<DebloatEntry>();
         foreach (var item in catalog)
-            if (Build(item, packages, provisioned, facts) is { } entry) entries.Add(entry);
-        return new(entries, catalog.Count - entries.Count);
+            if (Build(system, item, packages, provisioned, capabilities, facts) is { } entry) entries.Add(entry);
+        var missing = catalog.Count - entries.Count;
+        entries.AddRange(DebloatDiscovery.Find(system, catalog, packages.Value, provisioned.Value));
+        return new(entries, missing);
     }
 
-    /// <summary>One item as found on this PC. Only what the item needs is read: a component does not list every package, and an app does not look at OneDrive.</summary>
+    /// <summary>One item as found on this PC. Only what the item needs is read: a component does not list every package, and an app asks Windows only for its own packages.</summary>
     public static DebloatEntry? Find(IDebloatSystem system, IReadOnlyList<DebloatItem> catalog, string id, string? userSid = null) =>
         catalog.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is { } item
-            ? Build(item, new Lazy<IReadOnlyList<AppxFact>>(system.Packages), new Lazy<IReadOnlyList<ProvisionedFact>>(system.Provisioned), new Lazy<PlaybookFacts>(() => system.Playbooks(userSid)))
+            ? Build(system, item, new Lazy<IReadOnlyList<AppxFact>>(() => system.PackagesFor(item.Packages)), new Lazy<IReadOnlyList<ProvisionedFact>>(system.Provisioned),
+                new Lazy<IReadOnlySet<string>>(system.InstalledCapabilities), new Lazy<PlaybookFacts>(() => system.Playbooks(userSid)))
             : null;
 
-    private static DebloatEntry? Build(DebloatItem item, Lazy<IReadOnlyList<AppxFact>> packages, Lazy<IReadOnlyList<ProvisionedFact>> provisioned, Lazy<PlaybookFacts> facts)
+    private static DebloatEntry? Build(IDebloatSystem system, DebloatItem item, Lazy<IReadOnlyList<AppxFact>> packages, Lazy<IReadOnlyList<ProvisionedFact>> provisioned, Lazy<IReadOnlySet<string>> capabilities, Lazy<PlaybookFacts> facts)
     {
         switch (item.Kind)
         {
+            case DebloatKind.Capability:
+                return capabilities.Value.Any(x => DebloatGuard.CapabilityMatches(item.Capability, x)) ? new(item, [], [], null) : null;
+            case DebloatKind.OptionalFeature:
+                return system.IsOptionalFeatureEnabled(item) ? new(item, [], [], null) : null;
             case DebloatKind.Appx:
                 var found = packages.Value.Where(x => DebloatGuard.Covers(item, x.Name, x.Framework)).OrderBy(x => DebloatGuard.CatalogOrder(item, x.Name)).ToList();
                 var staged = provisioned.Value.Where(x => DebloatGuard.Covers(item, x.DisplayName, false)).OrderBy(x => DebloatGuard.CatalogOrder(item, x.DisplayName)).ToList();

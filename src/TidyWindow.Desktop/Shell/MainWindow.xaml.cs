@@ -200,7 +200,8 @@ public sealed partial class MainWindow : Window
         // Removing apps needs administrator rights, so the page never removes anything itself: it asks the helper, after the permission prompt.
         // The page reads the PC without them. The helper reads it again for every account and checks the same rules.
         var debloatCatalog = DebloatCatalog.Load();
-        var debloatSystem = new WindowsDebloatSystem(elevated: false);
+        // The page's own list of apps is read in process (tens of milliseconds); PowerShell is only the fallback.
+        var debloatSystem = new WindowsDebloatSystem(elevated: false, readUserPackages: WindowsDebloatPackageReader.Read, readDisplayNames: WindowsDebloatPackageReader.DisplayNames);
         debloatSession = new DebloatSession(name => elevationBroker.Launch(DebloatHost.Command, name));
         var debloatHistory = new DebloatHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Debloat"));
         debloat = new(debloatSystem, debloatCatalog, new DebloatManager(debloatSession, () => debloatSession.OpenAsync(), debloatHistory, new DebloatReinstaller(runner, locator, DebloatProcesses.Stop)), log, toasts);

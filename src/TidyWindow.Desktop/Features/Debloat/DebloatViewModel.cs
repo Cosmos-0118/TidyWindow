@@ -51,6 +51,8 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
             {
                 DebloatKind.Appx => current.AppCount == 1 ? "1 app" : $"{current.AppCount} apps",
                 DebloatKind.Recall => "Windows feature",
+                DebloatKind.Capability => "Feature on Demand",
+                DebloatKind.OptionalFeature => "Optional feature",
                 _ => "Built into Windows"
             };
             return item.Topic.Length > 0 ? $"{item.Topic} · {what}" : what;
@@ -86,9 +88,15 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
             DebloatKind.Recall => "Switched off as a Windows feature, so it can be switched back on.",
             DebloatKind.OneDrive => "With OneDrive's own uninstaller. None of your files are deleted.",
             DebloatKind.Edge => "With Edge's own uninstaller, with the updater told not to install it again. Web components that apps need are kept.",
+            DebloatKind.Capability => "With Windows' own capability tools. Windows may ask for a restart to finish.",
+            DebloatKind.OptionalFeature => "Switched off as a Windows feature, so it can be switched back on. Windows may ask for a restart to finish.",
             _ => ""
         });
-        Add("Can be put back", item.RestoreIds.Count > 0 ? "Yes. It is installed again from the Microsoft Store or WinGet." : item.Kind == DebloatKind.Recall ? "Yes, from the Removed tab." : "Windows may install it again. You can also find it in the Microsoft Store.");
+        if (item.Dynamic) Add("Found on this PC", "TidyWindow has no notes on this app. It was found because Windows installs it for every new account.");
+        Add("Can be put back", item.RestoreIds.Count > 0 ? "Yes. It is installed again from the Microsoft Store or WinGet."
+            : item.Kind == DebloatKind.Recall ? "Yes, from the Removed tab."
+            : item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature ? "Yes, from the Removed tab. Windows adds it back itself, which can need an internet connection."
+            : "Windows may install it again. You can also find it in the Microsoft Store.");
         Add("Packages", string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
         Add("Source", string.Join(", ", item.Sources));
         if (current.Lock is { } rule) Add("Why it is locked", rule);
@@ -179,11 +187,11 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
 
     public string TabNote => tab switch
     {
-        DebloatTab.Microsoft => "Apps Microsoft installs for you. Select what you do not use. Everything here can be put back.",
+        DebloatTab.Microsoft => "Apps Microsoft installs for you. Select what you do not use. Everything here can be put back. Apps that TidyWindow has no notes on are listed as Pre-installed and marked careful.",
         DebloatTab.Promoted => "Games and apps that Windows installs and pins to Start as advertising.",
-        DebloatTab.Ai => "Copilot and Recall. Removing them stops them being offered or switched on again.",
+        DebloatTab.Ai => "Copilot, Recall and the AI helpers of Windows and Microsoft 365. Removing them stops them being offered or switched on again.",
         DebloatTab.Manufacturer => "Extras the PC maker added. Some manage drivers, updates or fan settings, so these ask before they go.",
-        DebloatTab.Components => "Parts of Windows with their own uninstallers. TidyWindow refuses when removing one would leave you stuck.",
+        DebloatTab.Components => "Parts of Windows with their own uninstallers, plus Windows capabilities and optional features. TidyWindow refuses when removing one would leave you stuck. Some need a restart to finish.",
         DebloatTab.Removed => "Everything TidyWindow has removed is kept here, even after you close the app. Putting an item back lets Windows have it again and installs it from the Microsoft Store or WinGet where that is possible.",
         _ => ""
     };
@@ -230,9 +238,10 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         {
             var scan = await Task.Run(() => DebloatScan.Run(system, catalog), lifetime.Token);
             var kept = all.Where(x => x.Selected).Select(x => x.Id).ToHashSet();
-            // Recall stays installed when it is switched off, so what TidyWindow has already switched off is not offered again.
+            // Recall stays installed when it is switched off, and a capability or optional feature that Windows finishes after a restart stays listed until then,
+            // so what TidyWindow has already switched off is not offered again.
             var done = manager.History.All().Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            all = scan.Entries.Where(x => !(x.Item.Kind == DebloatKind.Recall && done.Contains(x.Id))).Select(x => new DebloatRow(x, SelectionChanged) { Selected = kept.Contains(x.Id), IconQuery = IconQueryFor(x) }).ToList();
+            all = scan.Entries.Where(x => !(x.Item.Kind is DebloatKind.Recall or DebloatKind.Capability or DebloatKind.OptionalFeature && done.Contains(x.Id))).Select(x => new DebloatRow(x, SelectionChanged) { Selected = kept.Contains(x.Id), IconQuery = IconQueryFor(x) }).ToList();
             foreach (var row in all)
                 if (row.IconQuery is { } query)
                 {
@@ -295,7 +304,8 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
             return;
         }
         if (mine != removedRefreshes) return;
-        var rows = saved.Select(x => new DebloatRemovedRow(x, catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase)))).ToList();
+        // An app TidyWindow found on this PC is not in the catalog; it is rebuilt from what was saved so that it can still be put back after the app was closed.
+        var rows = saved.Select(x => new DebloatRemovedRow(x, catalog.FirstOrDefault(c => string.Equals(c.Id, x.Id, StringComparison.OrdinalIgnoreCase)) ?? DebloatDiscovery.ForSaved(x))).ToList();
         foreach (var row in rows)
             if (iconQueries.TryGetValue(row.Id, out var query) && icons.TryGet(query, out var cached) && cached is not null) row.SetIcon(cached);
         Removed.Reset(rows);
@@ -354,7 +364,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         working = true; removing = true; stopRequested = false; Progress.Clear(); workText = "Removing…"; workHeading = ""; workCounter = ""; Notify();
         int done = 0, failed = 0, skipped = 0;
         string? firstError = null;
-        var restart = false;
+        var restartFor = new List<string>();
         try
         {
             for (var i = 0; i < rows.Count; i++)
@@ -362,13 +372,21 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
                 if (stopRequested) { skipped = rows.Count - i; break; }
                 var row = rows[i];
                 workHeading = row.Name; workCounter = rows.Count > 1 ? $"{i + 1} of {rows.Count}" : "";
-                workText = row.Entry.Item.Kind switch { DebloatKind.Edge => "This can take a few minutes.", DebloatKind.OneDrive => "Running its uninstaller…", _ => "Removing for every account…" };
+                workText = row.Entry.Item.Kind switch
+                {
+                    DebloatKind.Edge => "This can take a few minutes.",
+                    DebloatKind.OneDrive => "Running its uninstaller…",
+                    DebloatKind.Capability => "Removing the Windows capability. This can take a few minutes.",
+                    DebloatKind.OptionalFeature => "Switching the Windows feature off. This can take a few minutes.",
+                    _ => "Removing for every account…"
+                };
                 Notify();
                 var outcome = await manager.RemoveAsync(row.Entry);
                 if (outcome.Ok)
                 {
                     done++; Progress.Add(row.Name);
-                    restart |= row.Entry.Item.Kind == DebloatKind.Recall;
+                    // Recall always finishes after a restart; a capability or feature only when Windows said so.
+                    if (row.Entry.Item.Kind == DebloatKind.Recall || (row.Entry.Item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature && outcome.Note?.Contains("Restart", StringComparison.OrdinalIgnoreCase) == true)) restartFor.Add(row.Name);
                     log.Write(ActivityLevel.Success, ActivityArea.App, "Removed", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
                 }
                 else
@@ -396,7 +414,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         if (failed >= 0)
         {
             if (skipped > 0) toasts.Show("debloat", ToastKind.Info, "Removal stopped", $"{done:N0} removed, {skipped:N0} left as they were." + (failed > 0 ? $" {failed:N0} could not be removed." : ""), seconds: 12);
-            else if (failed == 0) toasts.Show("debloat", ToastKind.Success, done == 1 ? $"{rows[0].Name} removed" : $"{done:N0} items removed", restart ? "Restart Windows to finish removing Recall." : "You can put them back from the Removed tab.", seconds: 12);
+            else if (failed == 0) toasts.Show("debloat", ToastKind.Success, done == 1 ? $"{rows[0].Name} removed" : $"{done:N0} items removed", restartFor.Count > 0 ? $"Restart Windows to finish removing {string.Join(", ", restartFor)}." : "You can put them back from the Removed tab.", seconds: 12);
             else toasts.Show("debloat", ToastKind.Warning, $"{done:N0} removed, {failed:N0} could not be", ToastCenter.Flat(firstError ?? ""), seconds: 15);
         }
         // One read of the PC settles what is really gone, whatever each step reported.
