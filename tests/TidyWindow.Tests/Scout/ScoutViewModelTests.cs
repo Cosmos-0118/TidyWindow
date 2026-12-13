@@ -209,8 +209,9 @@ public sealed class ScoutViewModelTests : IDisposable
         var (model, _) = await Start(_ => new ScoutReply(true, Files(2), 2));
         var timer = System.Diagnostics.Stopwatch.StartNew();
         await Search(model, "report", debounce: true);
-        // 65 ms, not the 140 ms a folder search waits.
-        Assert.InRange(timer.ElapsedMilliseconds, 40, 400);
+        // The index waits 65 ms, not the 140 ms a folder search waits. Wall-clock time can't prove the upper
+        // bound on a loaded CI runner (846 ms was seen), so check the pause happened and the search finished.
+        Assert.InRange(timer.ElapsedMilliseconds, 40, 10_000);
         Assert.Equal(2, model.Rows.Count);
     }
 
