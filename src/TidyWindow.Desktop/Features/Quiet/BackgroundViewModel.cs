@@ -168,18 +168,6 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     public string ChangesCount => Changes.Count.ToString("N0");
     private string Count(BackgroundGroup group) => scanned ? all.Count(x => x.Entry.Item.Group == group).ToString("N0") : "–";
 
-    /// <summary>One line on how much is active, shown above the list.</summary>
-    public string Summary
-    {
-        get
-        {
-            if (!scanned) return "";
-            var running = all.Count(x => x.Entry.Running);
-            var allowed = all.Count(x => x.Entry.On);
-            return $"{running:N0} running now · {allowed:N0} of {all.Count:N0} allowed · {all.Count - allowed:N0} turned off";
-        }
-    }
-
     public string TabNote => tab switch
     {
         BackgroundTab.Telemetry => "Diagnostic and usage data sent to Microsoft. Nothing you use depends on it, so this is the safest group.",
@@ -266,7 +254,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             checkedAt = $"Checked {DateTime.Now:h:mm tt}";
             ApplyFilter(keepPosition: true);
             RefreshChanges();
-            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText), nameof(Summary) }) Changed(name);
+            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText) }) Changed(name);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background scan finished", $"{all.Count} items on this PC; {all.Count(x => x.Entry.Running)} running.");
             var back = all.Where(x => x.Reverted).ToList();
             if (back.Count > 0)
@@ -304,7 +292,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(TelemetryCount), nameof(AiCount), nameof(OptionalCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
+            nameof(TelemetryCount), nameof(AiCount), nameof(OptionalCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
