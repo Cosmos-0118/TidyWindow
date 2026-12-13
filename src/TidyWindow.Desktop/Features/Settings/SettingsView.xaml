@@ -165,8 +165,8 @@
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
          <ProgressRing Width="14" Height="14" IsActive="True" Visibility="{Binding ElevationStartingVisibility}" VerticalAlignment="Center" AutomationProperties.Name="Waiting for Windows permission" />
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Elevate now" Visibility="{Binding ElevateNowVisibility}" Click="ElevateNowClick" AutomationProperties.Name="Elevate now" />
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Drop now" Visibility="{Binding DropNowVisibility}" Click="DropElevationClick" AutomationProperties.Name="Drop administrator access now" />
+         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Elevate now" Visibility="{Binding ElevateNowVisibility}" Click="ElevateNowClick" ToolTipService.ToolTip="Ask Windows for administrator permission once for the rest of this session." AutomationProperties.Name="Elevate now" />
+         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Drop now" Visibility="{Binding DropNowVisibility}" Click="DropElevationClick" ToolTipService.ToolTip="End administrator access for this session now. Your launch setting stays on." AutomationProperties.Name="Drop administrator access now" />
          <ToggleSwitch x:Name="ElevateAtLaunchToggle" IsOn="{Binding ElevateAtLaunch}" OnContent="" OffContent="" MinWidth="0" Toggled="ElevateAtLaunchToggled" VerticalAlignment="Center" AutomationProperties.Name="Elevate once at launch" />
         </StackPanel>
        </Grid>
