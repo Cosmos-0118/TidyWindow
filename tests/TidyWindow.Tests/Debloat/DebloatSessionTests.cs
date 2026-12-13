@@ -127,10 +127,17 @@ public sealed class DebloatPowerShellSessionTests
         if (!OperatingSystem.IsWindows()) return;
         using var session = new DebloatPowerShellSession();
 
-        var result = session.Run(DebloatScripts.PackagesFor(["Microsoft.WindowsStore"], elevated: false), Plenty);
+        // Which packages exist depends on the machine (a CI runner has no Microsoft Store), so ask for one this machine has.
+        var installed = session.Run("Appx\\Get-AppxPackage | Select-Object -First 1 -ExpandProperty Name", Plenty);
+        Assert.Equal(0, installed.ExitCode);
+        var name = installed.Output.Trim();
+
+        var result = session.Run(DebloatScripts.PackagesFor([name.Length > 0 ? name : "Microsoft.WindowsStore"], elevated: false), Plenty);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Microsoft.WindowsStore", result.Output);
+        // With no package at all the module still ran and answered with an empty list.
+        if (name.Length > 0) Assert.Contains(name, result.Output);
+        else Assert.Equal("[]", result.Output.Trim());
     }
 
     [Fact]
