@@ -73,6 +73,8 @@ public partial class App : Application
                 main.Uncloak();
             }
             Program.Splash?.Dismiss();
+            // After the window is on screen and the splash is leaving, so the Windows permission prompt (when the person chose to be asked once at launch) never appears over a half-drawn window.
+            if (window is MainWindow opened) opened.BeginStartupElevationIfEnabled();
         }
     }
 

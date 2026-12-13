@@ -67,6 +67,8 @@ public sealed partial class MainWindow : Window
     private InterruptedOperation? previousRun;
     private Page page;
     private readonly AppearanceSettings appearanceSettings = new(AppearanceSettings.DefaultPath);
+    private readonly ElevationSettings elevationSettings = new(ElevationSettings.DefaultPath);
+    private readonly ElevationBrokerSession elevationBroker;
     private readonly ThemeChooser themes = new();
     private ThemePreference preference = ThemePreference.Default;
     private AppTheme activeTheme = ThemeCatalog.DefaultDark;
@@ -80,8 +82,12 @@ public sealed partial class MainWindow : Window
         toasts = new(Post, log);
         // Chocolatey and elevated WinGet operations, and the repair of those managers, run in the administrator helper: hidden, with their output shown here, able to be stopped, and asking
         // for permission once for a whole queue. The helper is started on first use, not now.
-        packageSession = PackageSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
-        var runner = new ElevatedPackageRunner(new ProcessRunner(), packageSession); var locator = new ExecutableLocator();
+        // Every administrator helper below is started through one broker session. Off by default, it just asks Windows for that tool, as before; when the person chose to be asked once at launch,
+        // it starts them from a single approved administrator process (see BeginStartupElevationIfEnabled), and nothing asks again. The window itself never runs elevated.
+        var cleanHostPath = Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe");
+        elevationBroker = ElevationBrokerSession.ForHelper(cleanHostPath);
+        packageSession = new PackageSession(name => elevationBroker.Launch(PackageHost.Command, name));
+        var runner = new ElevatedPackageRunner(new ProcessRunner(), packageSession, () => elevationBroker.IsOpen); var locator = new ExecutableLocator();
         // Store apps are read in process (no PowerShell), once for the Store update check and once for the Installed page's own first layer, which also checks each program against WinGet's catalog on disk.
         // What is slow to learn and does not change until the file or package does (a Store app's name, a program file's version details, where an installer put its files, the Store's and the vendors' answers) is
         // remembered between runs in one folder, so a second start asks for almost none of it again.
@@ -99,7 +105,7 @@ public sealed partial class MainWindow : Window
         // An uninstall that fails uses the same repair engine, so the helper is shared.
         var installSystem = new WindowsInstallSystem();
         var repairHistory = new RepairHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "RepairBackups"));
-        repairSession = RepairSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        repairSession = new RepairSession(name => elevationBroker.Launch(RepairHost.Command, name));
         var repairService = new RepairService(installSystem, RegistryRepair.User, repairSession, repairSession.OpenAsync, repairSession.Close, repairHistory, new WindowsInstallerOps(), repairSession, new WingetFetcher(), FileShortcutEditor.User(), repairSession, FileFolderEditor.User(), repairSession);
         var uninstallHost = new WindowsUninstallHost();
         var uninstallRecovery = new UninstallRecovery(installSystem, uninstallHost, runner, repairService) { AllowDownload = true };
@@ -119,7 +125,7 @@ public sealed partial class MainWindow : Window
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner,
             () => WingetDownloaderSettings.EnsureFastDownloader(), () => WingetDownloaderSettings.ReadMode());
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
-        fixSession = FixSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        fixSession = new FixSession(name => elevationBroker.Launch(FixHost.Command, name));
         var fixStore = new FixRunStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Fixes"));
         var fixCatalog = FixCatalog.Load();
         var fixService = new FixService(fixCatalog, new FixStepExecutor(), fixSession, FixService.IsAdministrator, () => fixSession.OpenAsync(), fixStore, helperOpen: () => fixSession.IsOpen, log: log);
@@ -137,20 +143,20 @@ public sealed partial class MainWindow : Window
         // The terminal look is optional and only touches files in the person's own profile; installing its apps goes through the same queue as everything else.
         terminal = new(new TerminalSetup(TerminalPaths.ForCurrentUser()), runner, operationQueue, log, toasts,
             () => model.Managers.Any(x => x.Definition.Kind == ManagerKind.Winget && x.Status?.Health == ManagerHealth.Ready), ConfirmAsync,
-            FontSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe")));
+            new FontSession((pipe, op) => elevationBroker.Launch(FontHost.Command, pipe, op)));
         installations = new(management, model, log, operationQueue, snapshot: new InstalledSnapshot(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "installed-apps.json")));
         var scoutHost = Path.Combine(AppContext.BaseDirectory, "ScoutHost", "TidyWindow.SearchHost.exe");
         // Two long-running helpers: quick exact searches, and a separate one for slower near-match searches that can be stopped without disturbing typing.
         scout = new(new ScoutService(runner, scoutHost, worker: new PersistentScoutWorker(scoutHost), fuzzyWorker: new PersistentScoutWorker(scoutHost, killOnCancel: true)), log, Post);
         var undo = new CleanupQuarantine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Undo"));
-        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, SystemCleanLauncher.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe")), log, Post, toasts);
+        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts);
         _ = Task.Run(undo.Purge);
         var pathAnalyzer = new PathAnalyzer(Environment.ExpandEnvironmentVariables, Directory.Exists);
         var pathBackups = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "PathBackups");
         var registry = new RegistryPathStore();
         var pathDoctor = new PathDoctor(registry, new PathBackup(pathBackups), pathAnalyzer, EnvironmentBroadcast.Notify);
         // Windows-wide edits go through a helper that only runs after the person approves the Windows permission prompt.
-        machinePathSession = MachinePathSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        machinePathSession = new MachinePathSession(name => elevationBroker.Launch(MachinePathHost.Command, name));
         var machineDoctor = new PathDoctor(new ElevatedPathStore(registry, machinePathSession), new PathBackup(Path.Combine(pathBackups, "machine")), pathAnalyzer, EnvironmentBroadcast.Notify, PathScope.Machine);
         pathFinder = new PathFinder(Environment.ExpandEnvironmentVariables, SafeFolders, SafeFiles);
         paths = new(pathDoctor, machineDoctor, machinePathSession, new CommandResolver(File.Exists, IsStoreAlias, CommandResolver.DefaultExtensions()), new PathSetup(Environment.ExpandEnvironmentVariables, Directory.Exists, File.Exists, SafeSubdirectories), log, Post, toasts, ChooseFolderAsync, OpenAliasSettings);
@@ -165,7 +171,7 @@ public sealed partial class MainWindow : Window
         repair = new(installSystem, repairService, repairHistory, log, toasts, chooseFolder: PickFolderAsync);
         // Turning off a machine-wide item (a service, or something for every user) goes through a helper that only runs after the permission prompt.
         var startupSystem = new WindowsStartupSystem();
-        startupSession = StartupSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        startupSession = new StartupSession(name => elevationBroker.Launch(StartupHost.Command, name));
         var startupHistory = new StartupHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup"));
         // Adding something that needs administrator rights goes to the helper straight away instead of waiting for Windows to refuse it here.
         static bool IsAdministrator() { using var identity = System.Security.Principal.WindowsIdentity.GetCurrent(); return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
@@ -179,19 +185,19 @@ public sealed partial class MainWindow : Window
         // The same goes for the services, scheduled tasks and Windows settings behind Quiet Windows.
         var quietSystem = new WindowsBackgroundSystem();
         var quietCatalog = BackgroundCatalog.Load();
-        quietSession = BackgroundSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        quietSession = new BackgroundSession(name => elevationBroker.Launch(BackgroundHost.Command, name));
         var quietHistory = new BackgroundHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Background"));
         quiet = new(quietSystem, quietCatalog, new BackgroundManager(new LocalBackgroundChanger(quietSystem, new WindowsBackgroundWriter(), quietCatalog), quietSession, () => quietSession.OpenAsync(), quietHistory), log, toasts);
         // Tune changes your own settings directly; settings for every user go through the same kind of helper, after the permission prompt.
         var tuneSystem = new WindowsTuneSystem();
         var tuneCatalog = TuneCatalog.Load();
-        tuneSession = TuneSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        tuneSession = new TuneSession(name => elevationBroker.Launch(TuneHost.Command, name));
         var tuneHistory = new TuneHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Tune"));
         // Removing apps needs administrator rights, so the page never removes anything itself: it asks the helper, after the permission prompt.
         // The page reads the PC without them. The helper reads it again for every account and checks the same rules.
         var debloatCatalog = DebloatCatalog.Load();
         var debloatSystem = new WindowsDebloatSystem(elevated: false);
-        debloatSession = DebloatSession.Elevated(Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe"));
+        debloatSession = new DebloatSession(name => elevationBroker.Launch(DebloatHost.Command, name));
         var debloatHistory = new DebloatHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Debloat"));
         debloat = new(debloatSystem, debloatCatalog, new DebloatManager(debloatSession, () => debloatSession.OpenAsync(), debloatHistory, new DebloatReinstaller(runner, locator, DebloatProcesses.Stop)), log, toasts);
         var labStore = new LabStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Lab"));
@@ -209,7 +215,7 @@ public sealed partial class MainWindow : Window
         CrashesNav.DataContext = crashes;
         logs = new(log, Post);
         // The update asks before closing the app for anything that changes the PC, not only for the queue, and lets go of idle administrator helpers just before Setup starts.
-        settings = new(log, toasts, HasActiveWorkForUpdate, Post, beforeInstallLaunch: CloseIdleHelpers);
+        settings = new(log, toasts, HasActiveWorkForUpdate, Post, beforeInstallLaunch: CloseIdleHelpers, elevationSettings: elevationSettings, elevationBroker: elevationBroker, dropIdleHelpers: CloseIdleHelpers);
         // Problems a page cannot show in its own empty space arrive as a toast, with the full text kept in Logs.
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Errors) && model.Errors.Length > 0) ReportProblem("search-errors", "Search needs attention", model.Errors); };
         installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", "Some apps or updates could not be checked", installations.Errors); };
@@ -1827,11 +1833,45 @@ public sealed partial class MainWindow : Window
     private void CloseIdleHelpers()
     {
         if (released) return;
-        foreach (var close in new Func<bool>[] { startupSession.CloseIfIdle, repairSession.CloseIfIdle, quietSession.CloseIfIdle, tuneSession.CloseIfIdle, debloatSession.CloseIfIdle, machinePathSession.CloseIfIdle, fixSession.CloseIfIdle, packageSession.CloseIfIdle })
+        foreach (var close in new Func<bool>[] { startupSession.CloseIfIdle, repairSession.CloseIfIdle, quietSession.CloseIfIdle, tuneSession.CloseIfIdle, debloatSession.CloseIfIdle, machinePathSession.CloseIfIdle, fixSession.CloseIfIdle, packageSession.CloseIfIdle, CloseBroker })
         {
             try { close(); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "An administrator helper could not be closed before the update", ex.Message); }
         }
+    }
+
+    /// <summary>
+    /// Lets go of the administrator session started at launch (the broker). Helpers it already started are not ended with it: each leaves by itself, and the idle ones were closed above.
+    /// Setup replaces the broker's program file too, so it must not be left running.
+    /// </summary>
+    private bool CloseBroker()
+    {
+        elevationBroker.Close();
+        return true;
+    }
+
+    /// <summary>
+    /// When the person chose, in Settings, to be asked for administrator permission once at launch: asks now, in the background, so neither the first screen nor the first refresh waits for the Windows prompt.
+    /// A "no", or a helper that will not start, only means each tool asks for itself as it always did.
+    /// </summary>
+    internal void BeginStartupElevationIfEnabled()
+    {
+        if (ShuttingDown || !elevationSettings.Load().ElevateAtLaunch) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await elevationBroker.OpenAsync().ConfigureAwait(false);
+                if (released) return;
+                switch (elevationBroker.State)
+                {
+                    case ElevationBrokerState.Active: log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator session started at launch"); break;
+                    case ElevationBrokerState.Declined: log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator prompt at launch was declined", "TidyWindow will ask Windows for permission only when a tool needs it."); break;
+                    case ElevationBrokerState.Failed: log.Write(ActivityLevel.Warning, ActivityArea.App, "Administrator session could not start at launch", elevationBroker.LastError); break;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Administrator session could not start at launch", ex.Message); }
+        });
     }
 
     /// <summary>
@@ -1883,7 +1923,7 @@ public sealed partial class MainWindow : Window
         released = true;
         // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
         Program.UnregisterInstanceKey();
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

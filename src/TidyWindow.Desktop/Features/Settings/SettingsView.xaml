@@ -130,10 +130,49 @@
    <RowDefinition Height="*" />
   </Grid.RowDefinitions>
 
-  <local:PageHeader Title="Settings" InfoSummary="WinGet downloads, release notes and project info." />
+  <local:PageHeader Title="Settings" InfoSummary="Administrator access, WinGet downloads, release notes and project info." />
 
   <ScrollViewer Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
    <StackPanel Spacing="24" Margin="0,0,0,24">
+
+    <!-- Administrator access: off by default. Turning it on shows a warning first (see ElevationWarningDialog); when active, the whole row glows cleanly instead of adding an extra bar. -->
+    <StackPanel Spacing="8">
+     <TextBlock Text="Administrator access" Style="{StaticResource GroupLabel}" Margin="2,0,0,0" />
+     <Border Style="{StaticResource SettingsCard}" local:CardClip.Enabled="True">
+      <Grid>
+       <local:LatestRowGlow Tone="Good" Visibility="{Binding ElevationActiveVisibility}" IsHitTestVisible="False" />
+       <Grid Padding="18,14" ColumnSpacing="14">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="Auto" />
+         <ColumnDefinition Width="*" />
+         <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+         <Grid>
+          <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ElevationDefaultIconVisibility}"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Shield" /></Viewbox>
+          <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ElevationActiveVisibility}"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="ShieldCheck" /></Viewbox>
+         </Grid>
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+         <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Elevate once at launch" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+          <Grid Background="Transparent" Padding="2" VerticalAlignment="Center" ToolTipService.ToolTip="Useful on standard accounts where each UAC prompt requires an admin password. Only TidyWindow&#x2019;s helper stays elevated; the window remains on your normal account." AutomationProperties.Name="About Elevate once at launch">
+           <Viewbox Width="13" Height="13"><Path Style="{StaticResource GlyphDim}" local:FixIcon.Kind="Info" /></Viewbox>
+          </Grid>
+         </StackPanel>
+         <TextBlock Text="{Binding ElevationSubtitle}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+         <TextBlock Text="{Binding ElevationNote}" Visibility="{Binding ElevationNoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+         <ProgressRing Width="14" Height="14" IsActive="True" Visibility="{Binding ElevationStartingVisibility}" VerticalAlignment="Center" AutomationProperties.Name="Waiting for Windows permission" />
+         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Elevate now" Visibility="{Binding ElevateNowVisibility}" Click="ElevateNowClick" AutomationProperties.Name="Elevate now" />
+         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" Content="Drop now" Visibility="{Binding DropNowVisibility}" Click="DropElevationClick" AutomationProperties.Name="Drop administrator access now" />
+         <ToggleSwitch x:Name="ElevateAtLaunchToggle" IsOn="{Binding ElevateAtLaunch}" OnContent="" OffContent="" MinWidth="0" Toggled="ElevateAtLaunchToggled" VerticalAlignment="Center" AutomationProperties.Name="Elevate once at launch" />
+        </StackPanel>
+       </Grid>
+      </Grid>
+     </Border>
+    </StackPanel>
 
     <!-- WinGet downloads: its own setting file decides how it downloads; this switch is the only place a person changes it. -->
     <StackPanel Spacing="8">
