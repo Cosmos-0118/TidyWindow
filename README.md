@@ -139,7 +139,7 @@ Each release also carries `SHA256SUMS.txt` and a build attestation that records 
         <li><b>Tune</b>: a focused set of registry settings; inspect values and restore saved originals.</li>
         <li><b>Quiet</b>: turn reviewed background items off and back on, including telemetry, Recall and optional services.</li>
         <li><b>Startup</b>: choose what opens with Windows and restore an entry to its original state.</li>
-        <li><b>Debloat</b>: remove default, promoted and manufacturer apps, Recall, OneDrive and Edge for every account, then put them back from the Removed tab.</li>
+        <li><b>Debloat</b>: remove default, promoted and manufacturer apps, Recall, OneDrive, Edge, Windows capabilities and optional features for every account, then put them back from the Removed tab.</li>
       </ul>
     </td>
   </tr>
@@ -214,7 +214,7 @@ Each release also carries `SHA256SUMS.txt` and a build attestation that records 
 | **Startup** | Choose what opens with Windows and restore an entry to its original state. |
 | **Quiet** | Turn reviewed Windows background items off and on, including telemetry, Recall and optional services. |
 | **Tune** | Apply a focused set of registry settings, inspect values and restore saved originals. |
-| **Debloat** | Remove Windows default apps, promoted apps, manufacturer software, Recall, OneDrive and Edge for every account, then restore them from the Removed tab. |
+| **Debloat** | Remove Windows default apps, promoted apps, manufacturer software, Recall, OneDrive, Edge, Windows capabilities and optional features for every account (and apps it finds on its own), then restore them from the Removed tab. |
 | **Fixes** | Run standard Windows repairs; inspect the commands first and follow live output. |
 | **Unstick** | One-press restarts for File Explorer, Start, search, the clipboard, notifications and more, plus hardware restarts that ask for administrator permission once. |
 | **Lab** | Compare a 15-second performance check with the previous one, switch power plans or temporarily change one app's priority. |
@@ -326,7 +326,7 @@ The research notes explain what each tool changes, the evidence behind it and wh
 | [Installer repair](docs/repair-research.md) · [Validation](docs/repair-validation.md) | Recovery strategy, backups and the checks behind Repair. |
 | [Quiet](docs/quiet-research.md) | Background services, tasks and policies, with exclusions and dependency checks. |
 | [Tune](docs/tune-research.md) | Registry settings, their effects and the tweaks left out for lack of evidence. |
-| [Debloat](docs/debloat-research.md) | How apps are removed for every account, the protected list, OneDrive and Edge checks, and put back. |
+| [Debloat](docs/debloat-research.md) | How apps, capabilities and optional features are removed for every account, the protected list, apps found on the PC, OneDrive and Edge checks, and put back. |
 | [Fixes](docs/fixes-research.md) | Standard Windows repair commands, scope and limitations. |
 | [Unstick](docs/unstick-research.md) | The instant restarts and why each is safe, what was left out, and what was checked on a real PC. |
 | [Crashes](docs/crashes-research.md) | Where Windows keeps crash records, what is left out, how a scan stays cheap, and the search syntax. |

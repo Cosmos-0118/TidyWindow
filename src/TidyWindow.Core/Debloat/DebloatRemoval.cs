@@ -35,7 +35,8 @@ public interface IAppxOps
 /// Removes an app so that it stays removed. A plain Remove-AppxPackage leaves the app installed for new accounts, fails on apps Windows marks as locked,
 /// and lets the next update bring it back. This does all of it, in an order that Windows accepts, and undoes what it added if the app would not go.
 /// </summary>
-public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOps ops)
+/// <param name="stopProcesses">Ends the programs of a package (its full name, its folder) before it is removed: a running program holds its files open, which makes Windows refuse the removal, and a running WidgetBoard.exe installs Widgets back. Null does nothing; the helper passes <see cref="DebloatProcesses.StopForPackage"/>.</param>
+public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOps ops, Action<string, string>? stopProcesses = null)
 {
     /// <summary>The account Windows itself uses. A locked package also needs its end-of-life mark here.</summary>
     public const string SystemSid = "S-1-5-18";
@@ -76,6 +77,7 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
                 store.DeleteInbox(package.FullName);
                 foreach (var sid in package.Users.Append(SystemSid).Distinct(StringComparer.OrdinalIgnoreCase))
                     if (store.CreateEndOfLife(sid, package.FullName)) madeEndOfLife.Add((sid, package.FullName));
+                stopProcesses?.Invoke(package.FullName, package.InstallLocation);
                 if (ops.RemovePackage(package.FullName, package.Users) is { } failed) errors.Add(failed);
             }
 
@@ -152,7 +154,7 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
     {
         var item = entry.Item;
         var families = entry.Packages.Select(x => x.FamilyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var listed = system.Packages().Where(x => families.Contains(x.FamilyName)).ToList();
+        var listed = system.PackagesFor(item.Packages).Where(x => families.Contains(x.FamilyName)).ToList();
         var left = listed.Where(x => x.Users.Count > 0).Select(x => x.FamilyName).ToList();
         left.AddRange(system.Provisioned().Where(x => DebloatGuard.Covers(item, x.DisplayName, false) && entry.Provisioned.Any(p => string.Equals(p.PackageName, x.PackageName, StringComparison.OrdinalIgnoreCase))).Select(x => x.DisplayName));
         var kept = listed.Where(x => x.Users.Count == 0 && x.InstallLocation.Length > 0 && Directory.Exists(x.InstallLocation)).Select(x => x.InstallLocation).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -174,12 +176,19 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
     }
 }
 
-/// <summary>The steps for OneDrive, Edge and Recall. Each says whether it worked, and may add a note (a restart that is still needed).</summary>
+/// <summary>The steps for OneDrive, Edge, Recall, Windows capabilities and optional features. Each says whether it worked, and may add a note (a restart that is still needed).</summary>
 public interface IDebloatPlaybooks
 {
     /// <param name="userSid">The account that asked. The steps run as whoever approved the permission prompt, so anything per account is looked for in that account's profile instead.</param>
     DebloatOutcome Remove(DebloatKind kind, string? userSid);
     DebloatOutcome Restore(DebloatKind kind);
+
+    /// <summary>Removes the installed Feature on Demand that <paramref name="capability"/> names. The outcome's families are the full names that were removed, kept so that exactly those can be added again.</summary>
+    DebloatOutcome RemoveCapability(string capability) => new(false, "Windows capabilities are not supported here.");
+    /// <param name="savedNames">The full names the removal reported. Without them the capability is looked up by its name.</param>
+    DebloatOutcome RestoreCapability(string capability, IReadOnlyList<string> savedNames) => new(false, "Windows capabilities are not supported here.");
+    DebloatOutcome RemoveOptionalFeature(string feature) => new(false, "Windows optional features are not supported here.");
+    DebloatOutcome RestoreOptionalFeature(string feature) => new(false, "Windows optional features are not supported here.");
 }
 
 /// <summary>
@@ -190,11 +199,40 @@ public sealed class LocalDebloatChanger(IDebloatSystem system, AppxRemover appx,
 {
     public DebloatOutcome Change(DebloatRequest request)
     {
-        var item = catalog.FirstOrDefault(x => string.Equals(x.Id, request.Id, StringComparison.OrdinalIgnoreCase));
-        if (item is null) return new(false, "That item is not in the catalog.");
         // The account id only ever decides whose profile is looked at, and a profile is only ever found through Windows' own list of them.
         var userSid = DebloatCleanup.IsAccountSid(request.UserSid) ? request.UserSid : null;
+        // An app found on this PC is not in the catalog, so nothing the app says about it is believed: it is judged again here.
+        if (DebloatDiscovery.TryParsePackageName(request.Id, out var discovered)) return request.Restore ? RestoreDiscovered(discovered, request) : RemoveDiscovered(discovered);
+        if (request.Id.StartsWith(DebloatDiscovery.Prefix, StringComparison.OrdinalIgnoreCase)) return new(false, "That app was not understood.");
+        var item = catalog.FirstOrDefault(x => string.Equals(x.Id, request.Id, StringComparison.OrdinalIgnoreCase));
+        if (item is null) return new(false, "That item is not in the catalog.");
         return request.Restore ? Restore(item, request) : Remove(item, userSid);
+    }
+
+    /// <summary>Why an app found on this PC may not be touched, or null when it may be. The same rules that decided it could be offered.</summary>
+    private string? Refuse(string name)
+    {
+        if (DebloatGuard.IsProtected(name)) return $"{name} is something Windows needs and was not touched.";
+        if (DebloatGuard.IsCatalogExcepted(catalog, name)) return $"{name} is kept on purpose and was not touched.";
+        if (catalog.Any(x => DebloatGuard.Covers(x, name, false))) return $"{name} belongs to an item of its own and was not touched.";
+        return null;
+    }
+
+    private DebloatOutcome RemoveDiscovered(string name)
+    {
+        if (Refuse(name) is { } refused) return new(false, refused);
+        // Only an app Windows stages for new accounts is ever removed this way, as read from the PC just now. An app somebody installed themselves is not.
+        var staged = system.Provisioned().Where(x => string.Equals(x.DisplayName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var installed = system.PackagesFor([name]).Where(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (staged.Count == 0) return installed.Count > 0 ? new(false, $"{name} was not set up by Windows for new accounts, so it was not touched.") : new(true, null, "It was already gone.");
+        if (installed.Any(x => x.Framework)) return new(false, $"{name} is a shared component other apps use and was not removed.");
+        return appx.Remove(new DebloatEntry(DebloatDiscovery.Synthesize(name), installed, staged, null));
+    }
+
+    private DebloatOutcome RestoreDiscovered(string name, DebloatRequest request)
+    {
+        if (Refuse(name) is { } refused) return new(false, refused);
+        return appx.Allow(DebloatDiscovery.Synthesize(name), request.Families ?? []);
     }
 
     private DebloatOutcome Remove(DebloatItem item, string? userSid)
@@ -205,19 +243,44 @@ public sealed class LocalDebloatChanger(IDebloatSystem system, AppxRemover appx,
         if (item.Kind == DebloatKind.Appx) return appx.Remove(entry);
 
         DebloatOutcome outcome;
-        try { outcome = playbooks.Remove(item.Kind, userSid); }
+        try
+        {
+            outcome = item.Kind switch
+            {
+                DebloatKind.Capability => playbooks.RemoveCapability(item.Capability),
+                DebloatKind.OptionalFeature => playbooks.RemoveOptionalFeature(item.Feature),
+                _ => playbooks.Remove(item.Kind, userSid)
+            };
+        }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { outcome = new(false, ex.Message); }
         // Recall is a Windows feature that stays installed when it is switched off, so it cannot be told apart by looking again; the others can.
+        // A capability or optional feature that Windows finishes after a restart is still there until then, which is not a failure.
         var after = DebloatScan.Find(system, catalog, item.Id, userSid);
-        if (item.Kind != DebloatKind.Recall && after is not null) return new(false, outcome.Error ?? $"{item.Name} is still on this PC.");
+        var pendingRestart = outcome.Ok && outcome.Note is { Length: > 0 } && item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature;
+        if (item.Kind != DebloatKind.Recall && after is not null && !pendingRestart) return new(false, outcome.Error ?? $"{item.Name} is still on this PC.");
         if (!outcome.Ok) return outcome;
-        return new(true, null, outcome.Note, []);
+        // What a capability removal reports is the exact names to add again; for the others there is nothing to remember.
+        return new(true, null, outcome.Note, item.Kind == DebloatKind.Capability ? outcome.Families ?? [] : []);
     }
 
     private DebloatOutcome Restore(DebloatItem item, DebloatRequest request)
     {
         if (item.Kind == DebloatKind.Appx) return appx.Allow(item, request.Families ?? []);
-        try { return playbooks.Restore(item.Kind); }
+        try
+        {
+            switch (item.Kind)
+            {
+                case DebloatKind.Capability:
+                    // The names came back from the app, so each is checked to be this capability and nothing else before it reaches DISM.
+                    var saved = request.Families ?? [];
+                    if (saved.Any(x => !DebloatGuard.IsToken(x) || !DebloatGuard.CapabilityMatches(item.Capability, x))) return new(false, "That capability does not belong to this item.");
+                    return playbooks.RestoreCapability(item.Capability, saved);
+                case DebloatKind.OptionalFeature:
+                    return playbooks.RestoreOptionalFeature(item.Feature);
+                default:
+                    return playbooks.Restore(item.Kind);
+            }
+        }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { return new(false, ex.Message); }
     }
 }

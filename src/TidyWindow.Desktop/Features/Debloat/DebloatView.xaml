@@ -67,7 +67,7 @@
      <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="PC maker apps" ToolTipService.ToolTip="Extras added by HP, Dell, Lenovo, ASUS and others">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="PC maker" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows components" ToolTipService.ToolTip="OneDrive and Edge">
+     <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows components" ToolTipService.ToolTip="OneDrive, Edge, Windows capabilities and optional features">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Components" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Removed" ToolTipService.ToolTip="Everything TidyWindow has removed, ready to put back">

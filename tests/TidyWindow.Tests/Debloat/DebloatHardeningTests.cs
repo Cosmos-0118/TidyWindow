@@ -29,7 +29,12 @@ public sealed class DebloatProcessHardeningTests
         ["remove", DebloatScripts.RemovePackage("Acme.Tool_1.0.0.0_x64__abc", ["S-1-5-21-1-2-3-1001"])],
         ["provisioned", DebloatScripts.RemoveProvisioned("Acme.Tool_1.0.0.0_neutral_~_abc")],
         ["tasks", DebloatScripts.ListOneDriveTasks],
-        ["unregister", DebloatScripts.UnregisterTasks(["OneDrive Reporting Task"])]
+        ["unregister", DebloatScripts.UnregisterTasks(["OneDrive Reporting Task"])],
+        ["packages by name for everyone", DebloatScripts.PackagesFor(["AD2F1837.*", "Microsoft.BingNews"], true)],
+        ["packages by name for this account", DebloatScripts.PackagesFor(["Microsoft.BingNews"], false)],
+        ["remove capability", DebloatScripts.RemoveCapability("Hello.Face")],
+        ["add capability back", DebloatScripts.AddCapability("Hello.Face", ["Hello.Face.20134~~~~0.0.1.0"])],
+        ["find capability to add back", DebloatScripts.AddCapability("App.StepsRecorder", [])]
     ];
 
     [Theory]
@@ -47,7 +52,16 @@ public sealed class DebloatProcessHardeningTests
     {
         Assert.Contains(@"Appx\Get-AppxPackage", DebloatScripts.Packages(true));
         Assert.Contains(@"Appx\Remove-AppxPackage", DebloatScripts.RemovePackage("Acme.Tool_1.0.0.0_x64__abc", []));
-        Assert.Contains(@"Microsoft.PowerShell.Management\Stop-Process", DebloatScripts.RemovePackage("Acme.Tool_1.0.0.0_x64__abc", []));
+        // The package's programs are ended from C# before this runs, so no script lists every process any more, and the per-account check asks for its package by name.
+        var remove = DebloatScripts.RemovePackage("Acme.Tool_1.0.0.0_x64__abc", ["S-1-5-21-1-2-3-1001"]);
+        Assert.DoesNotContain("Get-Process", remove);
+        Assert.DoesNotContain("Stop-Process", remove);
+        Assert.Contains(@"Appx\Get-AppxPackage -AllUsers -Name 'Acme.Tool'", remove);
+        Assert.Contains(@"Appx\Get-AppxPackage", DebloatScripts.PackagesFor(["Acme.Tool"], false));
+        Assert.Contains(@"Dism\Get-WindowsCapability", DebloatScripts.RemoveCapability("Hello.Face"));
+        Assert.Contains(@"Dism\Remove-WindowsCapability", DebloatScripts.RemoveCapability("Hello.Face"));
+        Assert.Contains(@"Dism\Add-WindowsCapability", DebloatScripts.AddCapability("Hello.Face", []));
+        Assert.Contains(@"Microsoft.PowerShell.Utility\ConvertTo-Json", DebloatScripts.RemoveCapability("Hello.Face"));
         Assert.Contains(@"Dism\Remove-AppxProvisionedPackage", DebloatScripts.RemoveProvisioned("Acme.Tool_1.0.0.0_neutral_~_abc"));
         Assert.Contains(@"ScheduledTasks\Get-ScheduledTask", DebloatScripts.ListOneDriveTasks);
         Assert.Contains(@"ScheduledTasks\Unregister-ScheduledTask", DebloatScripts.UnregisterTasks(["OneDrive Reporting Task"]));
@@ -275,15 +289,15 @@ public sealed class DebloatCatalogHardeningTests
     public async Task AnItemWithNothingToInstallItFromIsAllowedBackButNotCalledBack()
     {
         var history = new DebloatHistory(Path.Combine(Path.GetTempPath(), "tidywindow-debloat-" + Guid.NewGuid().ToString("N")));
-        history.Add(new("dev-home", "Dev Home", DateTimeOffset.Now, ["Microsoft.Windows.DevHome_8wekyb3d8bbwe"]));
+        history.Add(new("cortana-wallet", "Cortana and Microsoft Wallet", DateTimeOffset.Now, ["Microsoft.549981C3F5F10_8wekyb3d8bbwe"]));
         var manager = new DebloatManager(new Changer(_ => new(true)), () => Task.CompletedTask, history, new DebloatReinstaller(new Runner([]), new Locator()));
 
-        var outcome = await manager.RestoreAsync(Catalog.Single(x => x.Id == "dev-home"));
+        var outcome = await manager.RestoreAsync(Catalog.Single(x => x.Id == "cortana-wallet"));
 
         Assert.True(outcome.Ok);
         Assert.True(outcome.AllowedOnly);
         Assert.Contains("not installed", outcome.Note);
-        Assert.Equal(outcome.Note, history.Get("dev-home")!.Note);
+        Assert.Equal(outcome.Note, history.Get("cortana-wallet")!.Note);
     }
 
     [Fact]

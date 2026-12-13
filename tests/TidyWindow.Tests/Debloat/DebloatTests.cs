@@ -26,7 +26,24 @@ internal sealed class FakeDebloatPc : IDebloatSystem, IAppxStore, IAppxOps
     /// <summary>The account each playbook check was asked about.</summary>
     public List<string?> AskedFor = [];
 
-    public IReadOnlyList<AppxFact> Packages() => Installed.ToList();
+    /// <summary>The capabilities that are installed, as Windows lists them (Hello.Face.20134), and the optional features that are on.</summary>
+    public HashSet<string> Capabilities = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> Features = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The names that packages show, as the page's package manager would read them.</summary>
+    public Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>How often every package was listed, and the patterns each targeted question asked for.</summary>
+    public int FullListings;
+    public List<string> Asked = [];
+
+    public IReadOnlyList<AppxFact> Packages() { FullListings++; return Installed.ToList(); }
+    public IReadOnlyList<AppxFact> PackagesFor(IReadOnlyList<string> patterns)
+    {
+        Asked.Add(string.Join(",", patterns));
+        return Installed.Where(x => patterns.Any(p => DebloatGuard.Matches(p, x.Name))).ToList();
+    }
+    public IReadOnlySet<string> InstalledCapabilities() => Capabilities.ToHashSet(StringComparer.OrdinalIgnoreCase);
+    public bool IsOptionalFeatureEnabled(DebloatItem item) => Features.Contains(item.Feature);
+    public IReadOnlyDictionary<string, string> DisplayNamesFor(IReadOnlyList<string> packageNames) => Names.Where(x => packageNames.Contains(x.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(x => x.Key, x => x.Value);
     public IReadOnlyList<ProvisionedFact> Provisioned() => Staged.ToList();
     public PlaybookFacts Playbooks(string? userSid = null) { AskedFor.Add(userSid); return Facts; }
 
@@ -88,13 +105,6 @@ public sealed class DebloatGuardTests
     [InlineData("1527c705-839a-4832-9118-54d4Bd6a0c89")]
     [InlineData("Microsoft.Xbox.TCUI")]
     [InlineData("Microsoft.GamingServices")]
-    [InlineData("Microsoft.WindowsCalculator")]
-    [InlineData("Microsoft.WindowsNotepad")]
-    [InlineData("Microsoft.Paint")]
-    [InlineData("Microsoft.ScreenSketch")]
-    [InlineData("Microsoft.Windows.Photos")]
-    [InlineData("Microsoft.WindowsTerminal")]
-    [InlineData("Microsoft.WindowsCamera")]
     public void WhatWindowsNeedsIsNeverRemoved(string name) => Assert.True(DebloatGuard.IsProtected(name));
 
     [Theory]
@@ -120,13 +130,6 @@ public sealed class DebloatGuardTests
     [InlineData("Microsoft.XboxIdentityProvider")]
     [InlineData("Microsoft.Xbox.TCUI")]
     [InlineData("Microsoft.GamingServices")]
-    [InlineData("Microsoft.WindowsCalculator")]
-    [InlineData("Microsoft.WindowsNotepad")]
-    [InlineData("Microsoft.Paint")]
-    [InlineData("Microsoft.ScreenSketch")]
-    [InlineData("Microsoft.Windows.Photos")]
-    [InlineData("Microsoft.WindowsTerminal")]
-    [InlineData("Microsoft.WindowsCamera")]
     [InlineData("Microsoft.WindowsStore")]
     public void NoItemInTheCatalogEverCoversThem(string name) =>
         Assert.DoesNotContain(DebloatCatalog.Load(), item => DebloatGuard.Covers(item, name, false) || item.Packages.Any(p => DebloatGuard.Matches(p, name)));
@@ -178,6 +181,23 @@ public sealed class DebloatGuardTests
     [InlineData("oem-audio", "DolbyLaboratories.DolbyAccess")]
     [InlineData("oem-audio", "WavesAudio.MaxxAudioPro")]
     [InlineData("oem-audio", "A-Volute.NahimicCompanion")]
+    [InlineData("calculator", "Microsoft.WindowsCalculator")]
+    [InlineData("photos", "Microsoft.OneDrive.Photos")]
+    [InlineData("legacy-windows-apps", "Microsoft.WindowsPhone")]
+    [InlineData("ai-manager", "aimgr")]
+    [InlineData("ai-workloads", "WindowsWorkload.TextRecognition")]
+    [InlineData("copilot-plus-ai", "MicrosoftWindows.Voiess")]
+    [InlineData("copilot-app", "MicrosoftWindows.Client.CoPilot")]
+    [InlineData("xbox-app", "Microsoft.XboxInsider")]
+    [InlineData("candy-crush", "828B5831.HiddenCityMysteryofShadows")]
+    [InlineData("candy-crush", "WildTangentGames.Solitaire")]
+    [InlineData("streaming-social", "Netflix.Netflix")]
+    [InlineData("preinstalled-trials", "NortonSecurity.Antivirus")]
+    [InlineData("promoted-media-tools", "Fitbit.FitbitCoach")]
+    [InlineData("oem-hp", "HPInc.HPPrinterControl")]
+    [InlineData("oem-razer", "RazerInc.RazerSynapse")]
+    [InlineData("oem-gigabyte", "GIGABYTE.ControlCenter")]
+    [InlineData("oem-display-peripherals", "TobiiAB.TobiiExperience")]
     public void TheNewCatalogItemsCoverTheirPackages(string id, string package)
     {
         var item = DebloatCatalog.Load().Single(x => x.Id == id);
@@ -1254,8 +1274,14 @@ public sealed class DebloatLiveTests
     {
         if (!OperatingSystem.IsWindows()) return;
         var catalog = DebloatCatalog.Load();
-        var result = DebloatScan.Run(new WindowsDebloatSystem(elevated: false), catalog);
-        Assert.Equal(catalog.Count, result.Entries.Count + result.NotOnThisPc);
-        foreach (var entry in result.Entries) Console.WriteLine($"{entry.Id,-20} apps={entry.AppCount} packages={entry.Packages.Count} lock={entry.Lock}");
+        var system = new WindowsDebloatSystem(elevated: false);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var result = DebloatScan.Run(system, catalog);
+        timer.Stop();
+        // What the catalog does not cover is found by itself, so the catalog's own items and the found ones are counted apart.
+        var curated = result.Entries.Where(x => !x.Item.Dynamic).ToList();
+        Assert.Equal(catalog.Count, curated.Count + result.NotOnThisPc);
+        Console.WriteLine($"Scan took {timer.ElapsedMilliseconds} ms: {curated.Count} of {catalog.Count} catalog items on this PC, {result.Entries.Count - curated.Count} found by themselves.");
+        foreach (var entry in result.Entries) Console.WriteLine($"{entry.Id,-44} kind={entry.Item.Kind,-14} apps={entry.AppCount} packages={entry.Packages.Count} staged={entry.Provisioned.Count} lock={entry.Lock}");
     }
 }
