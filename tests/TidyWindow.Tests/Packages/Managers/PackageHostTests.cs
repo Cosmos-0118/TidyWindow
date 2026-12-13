@@ -722,11 +722,13 @@ public sealed class PackageHostTests : IDisposable
     private static PackagePlan Sleeper(string pidFile, TimeSpan? timeout = null) =>
         new(ElevatedProgram.WindowsPowerShell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", PowerShellSleep(pidFile)], timeout ?? TimeSpan.FromMinutes(5));
 
-    private static async Task<int> WaitForPidAsync(string pidFile)
+    /// <summary>Waits for the child to write its id. A cold Windows PowerShell on a busy CI runner can take far longer than 20 s, so the wait is generous; but if the run itself ends first, its real error is surfaced instead of a bare timeout.</summary>
+    private static async Task<int> WaitForPidAsync(string pidFile, Task? running = null)
     {
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 600; i++)
         {
             try { if (int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) return id; } catch (IOException) { }
+            if (running is { IsCompleted: true }) { await running; throw new InvalidOperationException("The command ended before the child wrote its process id."); }
             await Task.Delay(100);
         }
         throw new TimeoutException("The child never wrote its process id.");
@@ -752,7 +754,7 @@ public sealed class PackageHostTests : IDisposable
         await session.OpenAsync();
         using var stop = new CancellationTokenSource();
         var running = session.RunAsync(Spec(Install), stop.Token);
-        var child = await WaitForPidAsync(pidFile);
+        var child = await WaitForPidAsync(pidFile, running);
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
         await AssertGoneAsync(child);
@@ -763,7 +765,7 @@ public sealed class PackageHostTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
         var pidFile = Path.Combine(folder, "pid.txt");
-        using var session = Real(Sleeper(pidFile, TimeSpan.FromSeconds(3)));
+        using var session = Real(Sleeper(pidFile, TimeSpan.FromSeconds(15)));
         await session.OpenAsync();
         var running = session.RunAsync(Spec(Install));
         await Assert.ThrowsAsync<TimeoutException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
