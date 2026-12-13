@@ -159,10 +159,10 @@
       "scope": "user",
       "topic": "Right-click menu",
       "summary": "Right-clicking shows the full menu straight away, instead of Windows 11's short one with “Show more options”.",
-      "effect": "You get the older, longer menu. The newer short menu is gone until you turn this off.",
+      "effect": "You get the older, longer menu. The newer short menu is gone until you turn this off. Recent Windows 11 updates added a second entry for the short menu, and this turns off both.",
       "minBuild": 22000,
       "takes": "explorer",
-      "sources": ["WinUtil", "Win11Debloat"],
+      "sources": ["WinUtil", "Win11Debloat", "Winhance"],
       "targets": [
         {
           "key": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
@@ -170,6 +170,13 @@
           "kind": "string",
           "value": "",
           "removeKey": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+        },
+        {
+          "key": "Software\\Classes\\CLSID\\{51668040-5e31-4023-bbe3-149163bd80f1}\\InprocServer32",
+          "name": "",
+          "kind": "string",
+          "value": "",
+          "removeKey": "Software\\Classes\\CLSID\\{51668040-5e31-4023-bbe3-149163bd80f1}"
         }
       ]
     },
@@ -191,19 +198,22 @@
     },
     {
       "id": "sticky-keys-prompt",
-      "name": "No Sticky Keys pop-ups",
+      "name": "No Sticky Keys or accessibility pop-ups",
       "group": "comfort",
       "scope": "user",
       "topic": "Accessibility shortcuts",
       "icon": "E765",
-      "summary": "Pressing Shift five times, or holding Shift or Num Lock, no longer opens the Sticky Keys, Filter Keys or Toggle Keys prompt in the middle of a game or a document.",
-      "effect": "The shortcuts that start these accessibility features stop working. The features themselves can still be turned on in Settings.",
+      "summary": "Pressing Shift five times, holding Shift or Num Lock, or pressing the Mouse Keys, High Contrast or Narrator shortcuts by accident no longer opens a prompt or changes how the screen and keyboard behave in the middle of a game or a document.",
+      "effect": "The shortcuts that start Sticky Keys, Filter Keys, Toggle Keys, Mouse Keys, High Contrast and Narrator stop working. The features themselves can still be turned on in Settings > Accessibility.",
       "takes": "signOut",
-      "sources": ["WinUtil", "Win11Debloat"],
+      "sources": ["WinUtil", "Win11Debloat", "Winhance", "AtlasOS"],
       "targets": [
         { "key": "Control Panel\\Accessibility\\StickyKeys", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "510" },
         { "key": "Control Panel\\Accessibility\\ToggleKeys", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "62" },
-        { "key": "Control Panel\\Accessibility\\Keyboard Response", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "126" }
+        { "key": "Control Panel\\Accessibility\\Keyboard Response", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "126" },
+        { "key": "Control Panel\\Accessibility\\MouseKeys", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "62" },
+        { "key": "Control Panel\\Accessibility\\HighContrast", "name": "Flags", "kind": "string", "rule": "clearBits", "value": "4", "normal": "126" },
+        { "key": "Software\\Microsoft\\Narrator\\NoRoam", "name": "WinEnterLaunchEnabled", "value": "0", "normal": "1" }
       ]
     },
     {
@@ -453,7 +463,7 @@
       "topic": "Microsoft Edge",
       "icon": "E774",
       "risk": "careful",
-      "summary": "Edge skips its welcome screen, stops showing the MSN feed on new tabs, shopping and coupon pop-ups and recommendations, and stops asking to be your default browser.",
+      "summary": "Edge skips its welcome screen, stops showing the MSN feed and sponsored shortcuts on new tabs, shopping and coupon pop-ups, recommendations and Microsoft Rewards prompts, and stops asking to be your default browser.",
       "effect": "Edge also says “managed by your organization”, which is how it shows any policy. New tabs show the plain search page. Applies the next time Edge starts.",
       "sources": ["Microsoft Learn: HideFirstRunExperience", "Microsoft Learn: NewTabPageContentEnabled", "Microsoft Learn: Edge policy reference"],
       "targets": [
@@ -463,7 +473,9 @@
         { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "ShowRecommendationsEnabled", "value": "0" },
         { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "SpotlightExperiencesAndRecommendationsEnabled", "value": "0" },
         { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "DefaultBrowserSettingEnabled", "value": "0" },
-        { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "DefaultBrowserSettingsCampaignEnabled", "value": "0" }
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "DefaultBrowserSettingsCampaignEnabled", "value": "0" },
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "NewTabPageHideDefaultTopSites", "value": "1" },
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "ShowMicrosoftRewards", "value": "0" }
       ]
     },
     {
@@ -597,6 +609,659 @@
       "sources": ["Microsoft Learn: Display highly detailed status messages"],
       "targets": [
         { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "VerboseStatus", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "mouse-hover-faster",
+      "name": "Tooltips and previews appear sooner",
+      "group": "speed",
+      "scope": "user",
+      "topic": "Menus and windows",
+      "summary": "Tooltips, taskbar previews and other hover effects show after 50 milliseconds instead of waiting 400, so the PC feels quicker to respond to the pointer.",
+      "effect": "Tooltips can flash up when the pointer only passes over something. Windows reads this when you sign in, so sign out and back in to see it.",
+      "takes": "signOut",
+      "sources": ["Microsoft Learn: SPI_SETMOUSEHOVERTIME", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Control Panel\\Mouse", "name": "MouseHoverTime", "kind": "string", "rule": "atMost", "value": "50", "normal": "400" }
+      ]
+    },
+    {
+      "id": "no-transparency-effects",
+      "name": "No window transparency blur",
+      "group": "speed",
+      "scope": "user",
+      "topic": "Visual effects",
+      "summary": "Start, the taskbar, Settings and other Windows surfaces use solid colors instead of blurred see-through backgrounds. This is the Transparency effects switch in Settings > Personalization > Colors.",
+      "effect": "The look is a little flatter. It saves the graphics chip some work, which is only noticeable on older or low-power PCs.",
+      "sources": ["Windows Settings (Personalization > Colors)", "Win11Debloat", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "keep-thumbnail-cache",
+      "name": "Keep image and video thumbnails cached",
+      "group": "speed",
+      "scope": "machine",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "Windows's automatic disk cleanup stops deleting the saved picture and video previews, so a folder of photos shows its thumbnails at once instead of building them again.",
+      "effect": "The thumbnail cache stays and grows slowly, usually by a few hundred megabytes. You can still clear it yourself from Disk Cleanup. This covers both the 64-bit and the 32-bit entry.",
+      "sources": ["Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches\\Thumbnail Cache", "name": "Autorun", "value": "0", "normal": "3" },
+        { "key": "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VolumeCaches\\Thumbnail Cache", "name": "Autorun", "value": "0", "normal": "3" }
+      ]
+    },
+    {
+      "id": "explorer-prelaunch-off",
+      "name": "No File Explorer preloading in the background",
+      "group": "speed",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "File Explorer stops keeping a hidden copy of itself running so that the next window opens faster. This is the matching switch in File Explorer's Folder Options.",
+      "effect": "The first File Explorer window can take a moment longer to open, and one idle explorer.exe less sits in memory. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds.",
+      "minBuild": 26300,
+      "alsoOn": [{ "build": 26100, "revision": 9445 }, { "build": 26200, "revision": 9445 }],
+      "takes": "explorer",
+      "sources": ["File Explorer Folder Options", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShouldPrelaunchFileExplorer", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "power-throttling-off",
+      "name": "No CPU power throttling on background apps",
+      "group": "speed",
+      "scope": "machine",
+      "topic": "Processor",
+      "summary": "Windows stops slowing down apps that run in the background to save power, so a long export, compile or render keeps its full speed while you work in another window.",
+      "effect": "On a laptop the battery drains faster and the PC runs warmer and louder under load, so this suits desktops and PCs that stay plugged in. Applies after a restart.",
+      "risk": "careful",
+      "takes": "restart",
+      "sources": ["Microsoft Learn (Power.admx: PowerThrottlingTurnOff)", "Winhance"],
+      "targets": [
+        { "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "fth-off",
+      "name": "No Fault Tolerant Heap slowdown",
+      "group": "speed",
+      "scope": "machine",
+      "topic": "Games and apps",
+      "icon": "EA18",
+      "summary": "Windows stops switching on its Fault Tolerant Heap, which slows down an app for good after it has crashed a few times, so a game or program that crashed once does not stay slower.",
+      "effect": "Fault Tolerant Heap is a workaround for unstable older apps. With it off, an app that relied on that workaround can crash again instead of running slowly, so leave it on if you depend on old software. Applies after a restart.",
+      "risk": "careful",
+      "takes": "restart",
+      "sources": ["Microsoft Learn: Fault Tolerant Heap", "AtlasOS"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\FTH", "name": "Enabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-wpbt-bloatware",
+      "name": "Block firmware boot programs (WPBT)",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Hardware",
+      "summary": "Windows stops running programs that a laptop or motherboard maker places in the firmware (WPBT) at every start, which is how some PCs bring back their own utilities and ads after you remove them.",
+      "effect": "This value is documented by the community more than by Microsoft. Leave it off if an enterprise anti-theft or vendor recovery agent relies on WPBT, because it will stop running. Applies after a restart.",
+      "risk": "careful",
+      "takes": "restart",
+      "sources": ["WinUtil", "Win11Debloat", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager", "name": "DisableWpbtExecution", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-driver-coinstallers",
+      "name": "No vendor helper software with device drivers",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Hardware",
+      "summary": "Installing a device driver no longer pulls in the maker's extra helper software through a co-installer. Only the driver itself is installed.",
+      "effect": "A few older specialized devices, such as some audio interfaces, need their own installer run by hand to get their control panel. Drivers that are already installed keep their helpers.",
+      "risk": "careful",
+      "sources": ["Microsoft Learn: Device Co-installers", "WinUtil", "Win11Debloat", "Winhance"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Installer", "name": "DisableCoInstallers", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-edge-desktop-shortcut",
+      "name": "No Edge desktop shortcut after updates",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Microsoft Edge",
+      "icon": "E774",
+      "summary": "Edge stops putting a new shortcut on the desktop every time it updates.",
+      "effect": "Shortcuts already on the desktop stay, and Edge stays in Start and on the taskbar. Applies at the next Edge update.",
+      "sources": ["Microsoft Learn: EdgeUpdate CreateDesktopShortcutDefault", "WinUtil", "Sophia Script"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\EdgeUpdate", "name": "CreateDesktopShortcutDefault", "value": "0" }
+      ]
+    },
+    {
+      "id": "no-search-store-suggestions",
+      "name": "No Microsoft Store suggestions in Search",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Start and Search",
+      "summary": "Start and taskbar search stop suggesting Microsoft Store apps and games next to your results. This is the Store suggestions switch in Settings > Privacy & security > Search.",
+      "effect": "Search still finds your installed apps, files and settings. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds.",
+      "minBuild": 26300,
+      "alsoOn": [{ "build": 26100, "revision": 9445 }, { "build": 26200, "revision": 9445 }],
+      "takes": "explorer",
+      "sources": ["Windows Settings (Privacy & security > Search)", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsStoreSuggestionsEnabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-search-history",
+      "name": "No local Search history",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Start and Search",
+      "summary": "Search stops remembering what you searched for on this PC and stops suggesting those searches back to you. This is the search history switch in Settings > Privacy & security > Search permissions.",
+      "effect": "Recent searches are no longer suggested. History that is already stored stays until you clear it from the same Settings page.",
+      "sources": ["Windows Settings (Privacy & security > Search permissions)", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsDeviceSearchHistoryEnabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-phone-link-start",
+      "name": "No Phone Link sidebar in Start",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Start menu",
+      "summary": "Start no longer shows the Phone Link panel beside the app list. This is the phone switch in Settings > Personalization > Start.",
+      "effect": "Phone Link is not removed and still works from the app list. Only the panel in Start goes away.",
+      "minBuild": 22621,
+      "takes": "explorer",
+      "sources": ["Windows Settings (Personalization > Start)", "Win11Debloat"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Start\\Companions\\Microsoft.YourPhone_8wekyb3d8bbwe", "name": "IsEnabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-share-app-suggestions",
+      "name": "No suggested apps in the Share window",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Sharing",
+      "summary": "The Windows Share window stops listing apps you do not have as places to send a file to.",
+      "effect": "Share still lists the apps you have installed and nearby devices. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds.",
+      "minBuild": 26300,
+      "alsoOn": [{ "build": 26100, "revision": 9445 }, { "build": 26200, "revision": 9445 }],
+      "sources": ["Win11Debloat", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CDP", "name": "EnablePromotionalAppsForShare", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-explorer-cloud-files",
+      "name": "No Office.com cloud files in File Explorer",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "File Explorer stops listing your recent Microsoft 365 documents from the web alongside your own files in Home and Quick access. This is the Show files from Office.com option in Folder Options.",
+      "effect": "Files on this PC and in your OneDrive folder still show as before. Only the web-only documents from your account leave the list.",
+      "minBuild": 22000,
+      "sources": ["File Explorer Folder Options", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "ShowCloudFilesInQuickAccess", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-clipboard-cloud-sync",
+      "name": "Clipboard stays on this PC",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Privacy",
+      "summary": "Windows stops syncing what you copy to your other devices through your Microsoft account.",
+      "effect": "Clipboard history (Win+V) keeps working on this PC, and only the sync between devices is blocked. Settings shows the sync option as managed by your organization. Not supported on Windows Home.",
+      "needsPro": true,
+      "sources": ["Microsoft Learn: AllowCrossDeviceClipboard policy", "AtlasOS"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "AllowCrossDeviceClipboard", "value": "0" }
+      ]
+    },
+    {
+      "id": "no-feedback-prompts",
+      "name": "Windows never asks for feedback",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Privacy",
+      "summary": "Windows stops interrupting you with pop-ups that ask how it is doing. This is “Feedback frequency: Never” in Settings > Privacy & security > Diagnostics & feedback, which works on Windows Home and Pro and shows no managed banner.",
+      "effect": "Nothing you would miss. You can still send feedback yourself from the Feedback Hub.",
+      "sources": ["Windows Settings (Diagnostics & feedback)", "WinUtil", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Siuf\\Rules", "name": "NumberOfSIUFInPeriod", "value": "0" }
+      ]
+    },
+    {
+      "id": "no-app-archiving",
+      "name": "No automatic archiving of Store apps",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Windows Store",
+      "summary": "Windows stops shrinking Microsoft Store apps you have not opened for a while to free up space, and the app stays fully installed.",
+      "effect": "Apps keep their full size, so storage use can be a little higher. Settings shows the option as managed by your organization. Not supported on Windows Home.",
+      "needsPro": true,
+      "sources": ["Microsoft Learn: AllowAutomaticAppArchiving policy", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Appx", "name": "AllowAutomaticAppArchiving", "value": "0" }
+      ]
+    },
+    {
+      "id": "no-wu-driver-overwrites",
+      "name": "No automatic driver updates from Windows Update",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Hardware",
+      "summary": "Windows Update stops installing hardware driver updates together with its monthly updates, so a driver you chose is not replaced by another version.",
+      "effect": "Security and Windows updates continue as normal. You install graphics, chipset and other driver updates yourself from the maker, so a driver fix will not arrive on its own. Windows Update shows as managed by your organization. Not supported on Windows Home.",
+      "risk": "careful",
+      "needsPro": true,
+      "sources": ["Microsoft Learn: ExcludeWUDriversInQualityUpdate policy", "Win11Debloat", "Winhance"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ExcludeWUDriversInQualityUpdate", "value": "1" }
+      ]
+    },
+    {
+      "id": "no-early-feature-rollouts",
+      "name": "Wait for regular updates instead of early rollouts",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Windows Update",
+      "summary": "Windows waits for the standard monthly release instead of installing new features as soon as they are available. This is the “Get the latest updates as soon as they're available” switch in Settings > Windows Update.",
+      "effect": "New features reach this PC a little later. Security updates are not delayed.",
+      "sources": ["Windows Settings (Windows Update)", "Win11Debloat", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "name": "IsContinuousInnovationOptedIn", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-auto-restart-signon",
+      "name": "Do not auto-sign in after update restarts",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Sign-in",
+      "summary": "After Windows restarts to finish an update, it no longer signs you in on its own to complete setup, and waits at the sign-in screen for you.",
+      "effect": "Apps that were open do not come back until you sign in. This suits a shared or unattended PC, but anything that relied on that automatic sign-in waits for you. Applies after a restart. Not supported on Windows Home.",
+      "needsPro": true,
+      "takes": "restart",
+      "sources": ["Microsoft Learn: Automatic Restart Sign-On (ARSO)", "AtlasOS"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "DisableAutomaticRestartSignOn", "value": "1" }
+      ]
+    },
+    {
+      "id": "no-remote-assistance",
+      "name": "No Remote Assistance connections",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Privacy",
+      "summary": "Nobody can connect to this PC with Windows Remote Assistance. This is the “Allow Remote Assistance connections to this computer” box in System Properties > Remote.",
+      "effect": "Remote Assistance invitations stop working. Quick Assist and Remote Desktop are separate features and are not changed.",
+      "sources": ["Windows System Properties (Remote)", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowToGetHelp", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-lockscreen-notifications",
+      "name": "No notifications on the lock screen",
+      "group": "cleaner",
+      "scope": "user",
+      "topic": "Lock screen",
+      "summary": "Notifications stop appearing on the lock screen, so nobody walking past a locked PC can read your messages.",
+      "effect": "Notifications still arrive and wait in the notification center once you sign in.",
+      "sources": ["Windows Settings (System > Notifications)", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "name": "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK", "value": "0", "normal": "1" },
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "LockScreenToastEnabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-ask-copilot-context-menu",
+      "name": "No “Ask Copilot” in the right-click menu",
+      "group": "cleaner",
+      "scope": "machine",
+      "topic": "Right-click menu",
+      "summary": "The right-click menu stops offering “Ask Copilot” on files.",
+      "effect": "The Copilot app is not removed. This applies to every user of this PC and shows after File Explorer restarts.",
+      "minBuild": 22621,
+      "takes": "explorer",
+      "sources": ["Win11Debloat", "Winhance"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "name": "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", "kind": "string", "value": "" }
+      ]
+    },
+    {
+      "id": "show-hidden-files",
+      "name": "Show hidden files and folders",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "File Explorer shows hidden files and folders, such as AppData, in a lighter shade. This is the “Show hidden files, folders, and drives” option in Folder Options.",
+      "effect": "Folders show more items, and it is easier to delete something Windows needs. Protected operating system files stay hidden.",
+      "takes": "explorer",
+      "sources": ["File Explorer Folder Options", "WinUtil", "Win11Debloat", "Sophia Script"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Hidden", "value": "1", "normal": "2" }
+      ]
+    },
+    {
+      "id": "always-show-scrollbars",
+      "name": "Scrollbars stay visible",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Menus and windows",
+      "summary": "Scrollbars stay on screen instead of shrinking to a thin line until you move the pointer over them. This is the “Always show scroll bars” switch in Settings > Accessibility > Visual effects.",
+      "effect": "Windows and apps use a little more room for the bar. A few apps draw their own scrollbars and ignore the setting.",
+      "sources": ["Windows Settings (Accessibility > Visual effects)", "WinUtil", "Winhance"],
+      "targets": [
+        { "key": "Control Panel\\Accessibility", "name": "DynamicScrollbars", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-audio-ducking",
+      "name": "Calls do not lower your other audio",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Sound",
+      "icon": "E767",
+      "summary": "Windows stops turning down music and other sounds when it notices a call or meeting. This is the “Do nothing” choice on the Communications tab of the classic Sound settings.",
+      "effect": "You hear a call and your music at the same volume, so lower the music yourself when you need to.",
+      "sources": ["Windows Sound settings (Communications)", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Multimedia\\Audio", "name": "UserDuckingPreference", "value": "3", "normal": "1" }
+      ]
+    },
+    {
+      "id": "keep-default-printer",
+      "name": "Windows stops changing your default printer",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Printing",
+      "icon": "E749",
+      "summary": "Your default printer stays the one you chose, instead of Windows switching it to whichever printer you used last. This turns off “Let Windows manage my default printer” in Settings > Bluetooth & devices > Printers & scanners.",
+      "effect": "When you want another default printer you pick it yourself, in Settings or in the print window.",
+      "sources": ["Windows Settings (Printers & scanners)", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows", "name": "LegacyDefaultPrinterMode", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-autoplay",
+      "name": "No AutoPlay pop-ups for USB drives and media",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Hardware",
+      "summary": "Plugging in a USB drive, memory card or disc no longer opens an AutoPlay prompt. This is the “Use AutoPlay for all media and devices” switch in Settings > Bluetooth & devices > AutoPlay.",
+      "effect": "Drives still show up in File Explorer, and you open what you want yourself.",
+      "sources": ["Windows Settings (Bluetooth & devices > AutoPlay)", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", "name": "DisableAutoplay", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-lock-screen",
+      "name": "Skip the lock screen cover",
+      "group": "comfort",
+      "scope": "machine",
+      "topic": "Lock screen",
+      "summary": "Windows goes straight to the sign-in box and skips the lock screen picture you first have to dismiss.",
+      "effect": "The lock screen picture, clock and notifications are not shown before sign-in. Win+L still locks the PC and then shows the sign-in box. Applies after a restart. Not supported on Windows Home.",
+      "needsPro": true,
+      "takes": "restart",
+      "sources": ["Microsoft Learn: CPL_Personalization_NoLockScreen policy", "WinUtil", "Win11Debloat", "AtlasOS"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization", "name": "NoLockScreen", "value": "1" }
+      ]
+    },
+    {
+      "id": "clear-sign-in-background",
+      "name": "Crisp sign-in background without blur",
+      "group": "comfort",
+      "scope": "machine",
+      "topic": "Lock screen",
+      "summary": "The sign-in screen shows its picture sharp, instead of blurred behind the sign-in box.",
+      "effect": "Nothing else on the sign-in screen changes. Applies after a restart. Not supported on Windows Home.",
+      "needsPro": true,
+      "takes": "restart",
+      "sources": ["Microsoft Learn: DisableAcrylicBackgroundOnLogon policy", "WinUtil", "Winaero"],
+      "targets": [
+        { "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "DisableAcrylicBackgroundOnLogon", "value": "1" }
+      ]
+    },
+    {
+      "id": "hide-explorer-home",
+      "name": "No Home in File Explorer",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "The Home entry at the top of File Explorer's sidebar is gone. Windows gives no switch for this.",
+      "effect": "Your recent and pinned files are no longer one click away in the sidebar. File Explorer still opens to Home unless you also turn on “File Explorer opens to This PC”.",
+      "minBuild": 22621,
+      "takes": "explorer",
+      "sources": ["WinUtil", "Win11Debloat", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", "name": "System.IsPinnedToNameSpaceTree", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "hide-explorer-onedrive",
+      "name": "No OneDrive in File Explorer sidebar",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "The OneDrive entry in File Explorer's left sidebar is gone. Windows gives no switch for this.",
+      "effect": "OneDrive keeps syncing, and its folder stays in your user folder.",
+      "takes": "explorer",
+      "sources": ["Win11Debloat", "Windows Eleven Forum"],
+      "targets": [
+        { "key": "Software\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}", "name": "System.IsPinnedToNameSpaceTree", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "explorer-full-path",
+      "name": "Show full folder path in File Explorer title bar",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "File Explorer uses the full folder path, such as C:\\Users\\you\\Documents, as the window's title instead of only the folder name. This is the “Display the full path in the title bar” option in Folder Options.",
+      "effect": "Windows 11's tabs keep showing the short folder name. The full path is what Alt+Tab and taskbar previews show for the window.",
+      "sources": ["File Explorer Folder Options", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState", "name": "FullPath", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "explorer-separate-process",
+      "name": "Isolate File Explorer windows",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "Each File Explorer window runs on its own, so one that hangs does not freeze the desktop, the taskbar and your other windows with it. This is the “Launch folder windows in a separate process” option in Folder Options.",
+      "effect": "Each window uses a little more memory. Windows you open from now on are affected.",
+      "sources": ["File Explorer Folder Options", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "SeparateProcess", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "explorer-merge-conflicts",
+      "name": "Warn before merging folders with the same name",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "File Explorer asks first when you drop one folder onto another with the same name, instead of quietly merging their contents. This is the “Hide folder merge conflicts” option in Folder Options, switched off.",
+      "effect": "One more click when you merge folders on purpose.",
+      "sources": ["File Explorer Folder Options", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "HideMergeConflicts", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "full-context-over-15-files",
+      "name": "Keep right-click actions when selecting 16+ files",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Right-click menu",
+      "summary": "With more than 15 files selected, the right-click menu keeps actions such as Open and Print, which Windows normally drops once a selection passes 15.",
+      "effect": "Choosing Open on a large selection can start that many windows at once. The limit is now 100 files instead of 15.",
+      "takes": "explorer",
+      "sources": ["Microsoft Learn: MultipleInvokePromptMinimum", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "MultipleInvokePromptMinimum", "value": "100", "normal": "15" }
+      ]
+    },
+    {
+      "id": "drive-letters-first",
+      "name": "Show drive letters before drive names",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "Drives in This PC and the sidebar read “(C:) Windows” instead of “Windows (C:)”, so the letters line up on the left.",
+      "effect": "Nothing else changes. Network drives and removable drives follow the same order.",
+      "takes": "explorer",
+      "sources": ["Win11Debloat", "Winaero", "Windows Eleven Forum"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "ShowDriveLettersFirst", "value": "4", "normal": "0" }
+      ]
+    },
+    {
+      "id": "taskbar-clock-seconds",
+      "name": "Show seconds in the taskbar clock",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Taskbar",
+      "summary": "The clock in the taskbar shows seconds. This is the “Show seconds in system tray clock” switch in Settings > Personalization > Taskbar.",
+      "effect": "The clock updates every second, which uses a very small amount of extra power.",
+      "minBuild": 22621,
+      "sources": ["Windows Settings (Personalization > Taskbar)", "Sophia Script", "Winhance"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowSecondsInSystemClock", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "taskbar-battery-percent",
+      "name": "Show battery percentage on the taskbar",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Taskbar",
+      "summary": "The taskbar shows the battery percentage next to the battery icon. It applies to laptops and tablets with a battery; on a desktop nothing changes.",
+      "effect": "The battery icon takes a little more room in the taskbar. Windows 11 24H2 has this setting from build 26100.7019 on.",
+      "minBuild": 26100,
+      "minRevision": 7019,
+      "sources": ["Windows Settings (System > Power & battery)", "WinUtil", "Windows Eleven Forum"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "IsBatteryPercentageEnabled", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-startup-sound",
+      "name": "No Windows startup chime",
+      "group": "comfort",
+      "scope": "machine",
+      "topic": "Sound",
+      "icon": "E767",
+      "summary": "Windows stops playing its chime when the PC starts. This is the “Play Windows Startup sound” switch in the Sound settings.",
+      "effect": "Other Windows sounds are not affected. Applies after a restart.",
+      "takes": "restart",
+      "sources": ["Windows Sound settings", "Winhance", "Winaero"],
+      "targets": [
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation", "name": "DisableStartupSound", "value": "1", "normal": "0" },
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\EditionOverrides", "name": "UserSetting_DisableStartupSound", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "no-language-switch-hotkeys",
+      "name": "Stop Alt+Shift and Ctrl+Shift switching keyboards",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Keyboard",
+      "icon": "E765",
+      "summary": "Pressing Alt+Shift or Ctrl+Shift no longer switches the keyboard layout or language, so a game or editor that uses those keys does not suddenly type the wrong letters.",
+      "effect": "Win+Space and the language menu in the taskbar keep working. Leave this off if you change keyboards with Alt+Shift. Applies after you sign out and back in.",
+      "takes": "signOut",
+      "sources": ["Windows Advanced keyboard settings", "AtlasOS"],
+      "targets": [
+        { "key": "Keyboard Layout\\Toggle", "name": "Hotkey", "kind": "string", "value": "3", "normal": "1" },
+        { "key": "Keyboard Layout\\Toggle", "name": "Language Hotkey", "kind": "string", "value": "3", "normal": "1" },
+        { "key": "Keyboard Layout\\Toggle", "name": "Layout Hotkey", "kind": "string", "value": "3", "normal": "2" }
+      ]
+    },
+    {
+      "id": "no-dynamic-lighting",
+      "name": "Windows stops controlling RGB device lighting",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Hardware",
+      "summary": "Windows stops taking over the lighting of your keyboard, mouse and other RGB devices. This is the Dynamic Lighting switch in Settings > Personalization.",
+      "effect": "Lighting goes back to what the device or its maker's app sets. Only PCs with devices that support Dynamic Lighting notice anything.",
+      "minBuild": 22621,
+      "sources": ["Windows Settings (Personalization > Dynamic Lighting)", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Lighting", "name": "AmbientLightingEnabled", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "no-usb-error-notifications",
+      "name": "No false-alarm USB connection warnings",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "Hardware",
+      "summary": "Windows stops showing pop-ups about USB connection problems, such as a device that could run faster in another port. This is the “Notify me if there are issues connecting USB devices” switch in Settings > Bluetooth & devices > USB.",
+      "effect": "Devices connect as before. A real fault, such as a worn cable, is harder to spot without the pop-up.",
+      "sources": ["Windows Settings (Bluetooth & devices > USB)", "Winhance", "AtlasOS"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Shell\\USB", "name": "NotifyOnUsbErrors", "value": "0", "normal": "1" }
+      ]
+    },
+    {
+      "id": "utc-hardware-clock",
+      "name": "Hardware clock uses UTC for dual-boot",
+      "group": "comfort",
+      "scope": "machine",
+      "topic": "Clock",
+      "summary": "Windows reads the PC's hardware clock as UTC, the way Linux and macOS do, so the time is not off by your time-zone difference after you switch between systems.",
+      "effect": "Only for PCs that dual-boot with Linux or macOS. Leave this off on a Windows-only PC, where the clock would be wrong by your time-zone difference until it resyncs. Applies after a restart.",
+      "risk": "careful",
+      "takes": "restart",
+      "sources": ["WinUtil", "Microsoft Q&A", "ArchWiki: System time"],
+      "targets": [
+        { "key": "SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation", "name": "RealTimeIsUniversal", "value": "1", "normal": "0" }
+      ]
+    },
+    {
+      "id": "confirm-recycle-delete",
+      "name": "Ask before sending files to the Recycle Bin",
+      "group": "comfort",
+      "scope": "user",
+      "topic": "File Explorer",
+      "icon": "E8B7",
+      "summary": "Pressing Delete asks “Are you sure you want to move this file to the Recycle Bin?” before anything is moved.",
+      "effect": "One more click per delete. Files still go to the Recycle Bin and can be restored.",
+      "takes": "explorer",
+      "sources": ["Microsoft Learn (WindowsExplorer.admx: ConfirmFileDelete)", "Sophia Script"],
+      "targets": [
+        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "ConfirmFileDelete", "value": "1" }
       ]
     }
   ]
