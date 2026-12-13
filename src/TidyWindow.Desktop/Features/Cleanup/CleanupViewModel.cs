@@ -25,7 +25,7 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     private MeasuredItem? exact;
     private bool measuring, declined, allowed, expanded;
     private List<CleanupTreeNode>? treeRoots;
-    public CleanupFinding Finding { get; } = finding;
+    public CleanupFinding Finding { get; private set; } = finding;
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) { NotifyTone(); changed(this); } } }
     public string Name => Finding.Rule.Name;
     public string Detail => Finding.Rule.Detail;
@@ -115,6 +115,15 @@ public sealed class CleanupRow(CleanupFinding finding, Action<CleanupRow> change
     public Visibility SafeVisibility => Finding.Rule.Level == CleanupLevel.Recommended ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoableVisibility => Finding.Rule.Quarantine ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AppOpenVisibility => Finding.AppRunning ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>An app that uses these files was opened or closed since the scan. Only the mark changes: nothing is scanned again.</summary>
+    public void UpdateAppRunning(bool running)
+    {
+        if (Finding.AppRunning == running) return;
+        Finding = Finding with { AppRunning = running };
+        Changed(nameof(AppOpenVisibility));
+        Changed(nameof(Facts));
+    }
     public string AutomationName => $"{Name}, {SizeText}";
     private bool first, last;
     /// <summary>The last row of a group card drops its bottom divider.</summary>
@@ -197,10 +206,58 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private string status = "Scan to see what can be cleaned";
 
     public ObservableCollection<CleanupGroup> Groups { get; } = [];
-    public CleanupViewModel(IReadOnlyList<CleanupRule> rules, CleanupScanner scanner, CleanupCleaner cleaner, CleanupQuarantine quarantine, SystemCleanLauncher system, ActivityLog log, Action<Action> post, ToastCenter toasts)
+    public CleanupViewModel(IReadOnlyList<CleanupRule> rules, CleanupScanner scanner, CleanupCleaner cleaner, CleanupQuarantine quarantine, SystemCleanLauncher system, ActivityLog log, Action<Action> post, ToastCenter toasts,
+        IProcessMonitor? processMonitor = null)
     {
         this.rules = rules; this.scanner = scanner; this.cleaner = cleaner; this.quarantine = quarantine; this.system = system; this.log = log; this.post = post; this.toasts = toasts;
+        this.processMonitor = processMonitor;
         AdminPrompts.Changed += PromptHintsChanged;
+    }
+
+    // ---- Apps opening and closing, live ----
+
+    private readonly IProcessMonitor? processMonitor;
+    private IDisposable? processSubscription;
+    private bool pageActive;
+
+    /// <summary>The page is shown or hidden. While it is shown and has results to show, an app that opens or closes updates the "App open" mark of the rows it concerns.</summary>
+    public void SetPageActive(bool active)
+    {
+        if (pageActive == active) return;
+        pageActive = active;
+        UpdateFollowing();
+    }
+
+    // Followed only while the page shows its results and nothing is scanning or cleaning, since those replace the rows.
+    private void UpdateFollowing()
+    {
+        var wanted = processMonitor is not null && pageActive && scanned && !Busy && !lifetime.IsCancellationRequested;
+        if (wanted == (processSubscription is not null)) return;
+        if (!wanted)
+        {
+            processSubscription?.Dispose();
+            processSubscription = null;
+            processMonitor?.WatchPids(this, []);
+            return;
+        }
+        processSubscription = processMonitor!.Subscribe(snapshot => post(() => { if (pageActive && !Busy) RefreshAppRunning(snapshot); }));
+        // What happened while the page was away, read off the interface thread so opening the page never waits on a cold process cache.
+        _ = Task.Run(ProcessSnapshot.Capture).ContinueWith(
+            task => { if (task.IsCompletedSuccessfully) post(() => { if (pageActive && !Busy && !lifetime.IsCancellationRequested) RefreshAppRunning(task.Result); }); },
+            TaskScheduler.Default);
+    }
+
+    /// <summary>Sets the "App open" mark of every row from the processes that run now, and asks the monitor to say the moment one of those apps closes.</summary>
+    internal void RefreshAppRunning(ProcessSnapshot snapshot)
+    {
+        var watch = new HashSet<int>();
+        foreach (var row in Groups.SelectMany(x => x.Rows))
+        {
+            var running = row.Finding.Files > 0 && row.Finding.Rule.Processes.Any(snapshot.Names.Contains);
+            row.UpdateAppRunning(running);
+            if (running) foreach (var pid in snapshot.PidsOf(row.Finding.Rule.Processes)) watch.Add(pid);
+        }
+        processMonitor?.WatchPids(this, watch.Take(64).ToList());
     }
 
     // The note about Windows asking for permission is left out while the administrator session is running, and comes back when it stops.
@@ -279,6 +336,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     {
         foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanStop), nameof(CanScanOrStop), nameof(CanClean), nameof(CanEstimate), nameof(EstimateLabel), nameof(ScanLabel), nameof(CleanLabel), nameof(ScanOverlay), nameof(EmptyVisibility), nameof(CleaningVisibility) }) Changed(name);
         NotifyStatus();
+        UpdateFollowing();
     }
 
     private void NotifyStatus()
@@ -726,6 +784,8 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     public void Dispose()
     {
         AdminPrompts.Changed -= PromptHintsChanged;
+        processSubscription?.Dispose();
+        processSubscription = null;
         lifetime.Cancel();
         work?.Cancel(); work?.Dispose(); work = null;
         estimateWork?.Cancel(); estimateWork?.Dispose(); estimateWork = null;

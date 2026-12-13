@@ -238,7 +238,7 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
 }
 
 public sealed class StartupViewModel(IStartupSystem system, StartupService service, ActivityLog log, ToastCenter toasts, IconService? iconService = null,
-    IStartupAppCatalog? appCatalog = null, Func<IReadOnlyList<string>, Task<string?>>? pickFile = null, Func<Task<string?>>? pickFolder = null) : ObservableState, IDisposable
+    IStartupAppCatalog? appCatalog = null, Func<IReadOnlyList<string>, Task<string?>>? pickFile = null, Func<Task<string?>>? pickFolder = null, IProcessMonitor? processMonitor = null) : ObservableState, IDisposable
 {
     /// <summary>Stands in where the installed apps cannot be listed: the other ways to add an item still work.</summary>
     private sealed class NoApps : IStartupAppCatalog
@@ -260,6 +260,9 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private readonly Dictionary<string, CancellationTokenSource> verifying = new(StringComparer.OrdinalIgnoreCase);
     private StartupLiveWatcher? watcher;
     private bool pageActive, liveDirty, liveRunning;
+    // While the page shows, what is running is followed live: processes by the shared monitor, services by Windows' own change notifications.
+    private IDisposable? processSubscription;
+    private ServiceStatusWatcher? serviceWatcher;
     private readonly HashSet<string> pausedShown = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, (StartupLockRule Rule, StartupLockStatus Status)> locks = new Dictionary<string, (StartupLockRule, StartupLockStatus)>();
 
@@ -741,7 +744,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         if (pageActive == active) return;
         pageActive = active;
         if (!active) { StopWatching(); return; }
-        if (scanned) { StartWatching(); _ = RefreshLiveAsync(); }
+        if (scanned) { StartWatching(); _ = RefreshRunningStatesAsync(null); _ = RefreshLiveAsync(); }
     }
 
     private void StartWatching()
@@ -754,6 +757,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             live.Changed += LiveChanged;
             live.Watch(StartupWatchPlan.ForPage(all.Select(x => x.Entry), Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup)), Locks?.StatusFile);
             watcher = live;
+            StartFollowingProcesses();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -763,11 +767,75 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
 
     private void StopWatching()
     {
+        StopFollowingProcesses();
         var live = watcher;
         watcher = null;
         if (live is null) return;
         live.Changed -= LiveChanged;
         live.Dispose();
+    }
+
+    // ---- What is running, live ----
+
+    private void StartFollowingProcesses()
+    {
+        StopFollowingProcesses();
+        if (processMonitor is null) return;
+        processSubscription = processMonitor.Subscribe(snapshot => ui?.TryEnqueue(() => { if (pageActive && !lifetime.IsCancellationRequested) _ = RefreshRunningStatesAsync(snapshot); }));
+        var services = all.Where(x => x.Entry.Kind == StartupKind.Service).Select(x => x.Entry.Key).ToList();
+        if (services.Count == 0) return;
+        var follower = new ServiceStatusWatcher(services, watchDatabase: false);
+        follower.Changed += ServicesChanged;
+        serviceWatcher = follower;
+    }
+
+    private void StopFollowingProcesses()
+    {
+        processSubscription?.Dispose();
+        processSubscription = null;
+        processMonitor?.WatchPids(this, []);
+        var follower = serviceWatcher;
+        serviceWatcher = null;
+        if (follower is null) return;
+        follower.Changed -= ServicesChanged;
+        follower.Dispose();
+    }
+
+    private void ServicesChanged() => ui?.TryEnqueue(() => { if (pageActive && !lifetime.IsCancellationRequested) _ = RefreshRunningStatesAsync(null); });
+
+    /// <summary>
+    /// Brings only the "running" mark of every row up to date, from what is running now (the snapshot the monitor just took, or a fresh read when a service changed or the page
+    /// just came into view). The read runs off the interface thread so SCM and a cold cache never hold up drawing; the list is touched only if a row's answer really changed, and
+    /// keeps its scroll position.
+    /// </summary>
+    public async Task RefreshRunningStatesAsync(ProcessSnapshot? snapshot)
+    {
+        if (!scanned || lifetime.IsCancellationRequested) return;
+        var entries = all.Select(x => x.Entry).ToList();
+        ProcessSnapshot? resolved;
+        Dictionary<string, bool> now;
+        try
+        {
+            (resolved, now) = await Task.Run(() =>
+            {
+                var snap = snapshot ?? (processMonitor is not null ? ProcessSnapshot.Capture() : null);
+                return (snap, StartupRunning.Evaluate(system, entries, snap));
+            }, lifetime.Token);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception) { return; }
+        if (!scanned || lifetime.IsCancellationRequested) return;
+        var changed = false;
+        foreach (var row in all)
+        {
+            if (!now.TryGetValue(row.Id, out var running) || row.Entry.Running == running) continue;
+            row.Update(row.Entry with { Running = running });
+            changed = true;
+        }
+        if (changed) ApplyFilter(keepPosition: true);
+        // An app that closes is noticed the instant it does, not at the next look.
+        if (resolved is not null && processMonitor is not null && pageActive)
+            processMonitor.WatchPids(this, all.Where(x => x.Entry.Running).SelectMany(x => StartupRunning.Pids(system, x.Entry, resolved)).Distinct().Take(64).ToList());
     }
 
     // Raised on a thread-pool thread once a burst of changes has settled; the list is only touched on the interface thread.

@@ -108,6 +108,12 @@ public interface IStartupSystem
     void Warm(IReadOnlyCollection<string> paths) { }
     /// <summary>Whether a process is running from exactly this file.</summary>
     bool IsRunning(string exePath) => RunningImages().Contains(exePath);
+    /// <summary>The Windows services that are running or starting, by service name. A service has no program of its own to look for when it lives inside a shared host.</summary>
+    ISet<string> RunningServices() => new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The Store packages (by family name) that have an app running: Windows' own brokers and hosts do not count for the app they serve.</summary>
+    ISet<string> RunningPackageFamilies() => new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    bool IsServiceRunning(string serviceName) => RunningServices().Contains(serviceName);
+    bool IsPackageRunning(string packageFamily) => RunningPackageFamilies().Contains(packageFamily);
     /// <summary>The id (SID) of the account this process runs as, or "" when it is not known. A task made for one person names them.</summary>
     string CurrentUserId => "";
     /// <summary>Whether a folder exists. The default asks <see cref="Describe"/>, which treats a folder as something that exists.</summary>

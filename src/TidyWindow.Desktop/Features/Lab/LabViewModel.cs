@@ -143,7 +143,7 @@ public sealed class AppRow(AppProcess app) : ObservableState
     private ProcessPriorityClass? priority = app.Priority;
     private bool changed;
 
-    public AppProcess App { get; } = app;
+    public AppProcess App { get; private set; } = app;
     public string Name => App.Name;
     public string Title => App.Title.Length > 70 ? App.Title[..70] + "…" : App.Title;
     public string Memory => $"{App.MemoryMegabytes:N0} MB";
@@ -159,6 +159,15 @@ public sealed class AppRow(AppProcess app) : ObservableState
     {
         priority = now; changed = isChanged;
         foreach (var name in new[] { nameof(CanChange), nameof(IsEase), nameof(IsNormal), nameof(IsBoost), nameof(ChangedVisibility) }) Changed(name);
+    }
+
+    /// <summary>The same app seen again: its window title and memory may have moved on, so the row shows the latest of both.</summary>
+    public void Update(AppProcess latest, ProcessPriorityClass? now, bool isChanged)
+    {
+        var shownChanged = latest.Title != App.Title || latest.MemoryMegabytes != App.MemoryMegabytes;
+        App = latest;
+        if (shownChanged) { Changed(nameof(Title)); Changed(nameof(Memory)); }
+        Update(now, isChanged);
     }
 }
 
@@ -189,9 +198,14 @@ public sealed class LabViewModel : ObservableState, IDisposable
     private string contextNow = "", headline = "", nudge = "";
     private bool hasBaseline, sameSettings;
 
-    public LabViewModel(PowerMode power, LabStore store, ProcessBoost boost, ITuneSystem system, ActivityLog log, ToastCenter toasts, Action openTune, bool hasBattery)
+    private readonly IProcessMonitor? processMonitor;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    private IDisposable? appsSubscription;
+    private bool pageActive, refreshingApps, appsDirty;
+
+    public LabViewModel(PowerMode power, LabStore store, ProcessBoost boost, ITuneSystem system, ActivityLog log, ToastCenter toasts, Action openTune, bool hasBattery, IProcessMonitor? processMonitor = null)
     {
-        this.power = power; this.store = store; this.boost = boost; this.system = system; this.log = log; this.toasts = toasts; this.openTune = openTune; this.hasBattery = hasBattery;
+        this.power = power; this.store = store; this.boost = boost; this.system = system; this.log = log; this.toasts = toasts; this.openTune = openTune; this.hasBattery = hasBattery; this.processMonitor = processMonitor;
         Chips.Reset(ProbeKinds.All.Select(x => new ProbeChip(x)).ToList());
     }
 
@@ -213,7 +227,35 @@ public sealed class LabViewModel : ObservableState, IDisposable
         {
             if (!Set(ref tab, value)) return;
             foreach (var name in new[] { nameof(RunningScreenVisibility), nameof(CheckScrollVisibility), nameof(TweaksTabVisibility), nameof(AppsTabVisibility), nameof(HistoryTabVisibility), nameof(TabTitle), nameof(TabNote) }) Changed(name);
+            UpdateAppsFollowing();
         }
+    }
+
+    // ---- The Apps list, live ----
+
+    /// <summary>The page is shown or hidden. While it is shown on its Apps tab, an app opening, closing or changing its window title updates the list by itself.</summary>
+    public void SetPageActive(bool active)
+    {
+        if (pageActive == active) return;
+        pageActive = active;
+        UpdateAppsFollowing();
+    }
+
+    // Followed only while the Apps tab is in front of the person, the page has read the PC, and no check is running (a check wants the PC quiet).
+    private void UpdateAppsFollowing()
+    {
+        var wanted = processMonitor is not null && pageActive && tab == LabTab.Apps && loaded && !running && !disposed;
+        if (wanted == (appsSubscription is not null)) return;
+        if (!wanted)
+        {
+            appsSubscription?.Dispose();
+            appsSubscription = null;
+            return;
+        }
+        // Window-aware: opening a second window of an app, or a page changing its title, matters to this list even though no process came or went.
+        appsSubscription = processMonitor!.Subscribe(snapshot => ui?.TryEnqueue(() => { if (appsSubscription is not null) _ = RefreshAppsAsync(); }), windowAware: true);
+        // What changed while the page was away, or while another tab was showing.
+        _ = RefreshAppsAsync();
     }
 
     /// <summary>While a check runs, the Check tab is nothing but the pixel screen.</summary>
@@ -236,7 +278,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     // ---- Check ----
 
-    public bool Running { get => running; private set { if (Set(ref running, value)) { foreach (var name in new[] { nameof(CanRun), nameof(RunText), nameof(RunningVisibility), nameof(RunningScreenVisibility), nameof(CheckScrollVisibility), nameof(IdleVisibility), nameof(NoResultVisibility), nameof(ResultVisibility), nameof(NudgeVisibility), nameof(AlertsVisibility) }) Changed(name); } } }
+    public bool Running { get => running; private set { if (Set(ref running, value)) { foreach (var name in new[] { nameof(CanRun), nameof(RunText), nameof(RunningVisibility), nameof(RunningScreenVisibility), nameof(CheckScrollVisibility), nameof(IdleVisibility), nameof(NoResultVisibility), nameof(ResultVisibility), nameof(NudgeVisibility), nameof(AlertsVisibility) }) Changed(name); UpdateAppsFollowing(); } } }
     public bool CanRun => !running;
     public string RunText => Metrics.Count > 0 ? "Run again" : "Run check";
     public Visibility RunningVisibility => running ? Visibility.Visible : Visibility.Collapsed;
@@ -359,6 +401,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
             ShowRuns(read.Runs);
             ShowApps(read.Apps);
             loaded = true;
+            UpdateAppsFollowing();
         }
         // Anything at all: this runs unobserved when the page opens, so an unexpected failure must show on the page instead of leaving it empty.
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -594,9 +637,22 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     public async Task RefreshAppsAsync()
     {
-        var apps = await Task.Run(boost.List);
-        ShowApps(apps);
-        AppsChanged();
+        // One read at a time: a change that arrives while one is under way asks for one more right after it, so the list ends up current and reads never pile up.
+        if (refreshingApps) { appsDirty = true; return; }
+        refreshingApps = true;
+        try
+        {
+            do
+            {
+                appsDirty = false;
+                var apps = await Task.Run(boost.List);
+                if (disposed) return;
+                ShowApps(apps);
+                AppsChanged();
+            }
+            while (appsDirty && !disposed);
+        }
+        finally { refreshingApps = false; }
     }
 
     private void AppsChanged()
@@ -622,12 +678,21 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     private void ShowApps(IReadOnlyList<AppProcess> apps)
     {
-        var rows = apps.Select(a => { var row = new AppRow(a); row.Update(a.Priority, boost.IsChanged(a)); return row; }).ToList();
+        var known = new Dictionary<(int, long), AppRow>();
+        foreach (var row in Apps) known[(row.App.Id, row.App.StartTicks)] = row;
+        var rows = apps.Select(a =>
+        {
+            // An app that was already listed keeps its row, which takes the latest title and memory, so a refresh moves nothing the person is looking at.
+            if (known.TryGetValue((a.Id, a.StartTicks), out var same)) { same.Update(a, a.Priority, boost.IsChanged(a)); return same; }
+            var row = new AppRow(a);
+            row.Update(a.Priority, boost.IsChanged(a));
+            return row;
+        }).ToList();
         // A refresh of the running apps, not a new list: keep the person's place in it.
         Apps.Sync(rows, x => (x.App.Id, x.App.StartTicks));
     }
 
     private bool disposed;
 
-    public void Dispose() { disposed = true; checking?.Cancel(); }
+    public void Dispose() { disposed = true; appsSubscription?.Dispose(); appsSubscription = null; checking?.Cancel(); }
 }

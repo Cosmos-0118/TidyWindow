@@ -1090,46 +1090,19 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
         return null;
     }
 
-    public ISet<string> RunningImages()
-    {
-        var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses())
-            using (process)
-                if (ImageOf(process) is { } image) images.Add(image);
-        return images;
-    }
+    // Every file that is running, in canonical spelling. Windows' own process list names the file of nearly every process, including the services and protected programs this user cannot open.
+    public ISet<string> RunningImages() => new HashSet<string>(ProcessSnapshot.Capture().CanonicalPaths, StringComparer.OrdinalIgnoreCase);
 
-    // Asks only for the processes with the program's name, then confirms the exact file, instead of reading every process on the PC.
-    public bool IsRunning(string exePath)
-    {
-        var name = Path.GetFileNameWithoutExtension(exePath);
-        if (string.IsNullOrEmpty(name)) return false;
-        Process[] candidates;
-        try { candidates = Process.GetProcessesByName(name); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return false; }
-        var running = false;
-        foreach (var process in candidates)
-            using (process)
-                running |= string.Equals(ImageOf(process), exePath, StringComparison.OrdinalIgnoreCase);
-        return running;
-    }
+    // Looks only into the processes with the program's name, then confirms the exact file, instead of reading every process on the PC.
+    public bool IsRunning(string exePath) => ProcessSnapshot.IsPathRunning(exePath);
 
-    private static string? ImageOf(Process process)
-    {
-        try
-        {
-            var handle = OpenProcess(0x1000, false, process.Id);
-            if (handle == IntPtr.Zero) return null;
-            try
-            {
-                var buffer = new StringBuilder(1024);
-                var size = buffer.Capacity;
-                return QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString() : null;
-            }
-            finally { CloseHandle(handle); }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return null; }
-    }
+    public ISet<string> RunningServices() => new HashSet<string>(ServiceStatusSnapshot.Read().Keys, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsServiceRunning(string serviceName) => ServiceStatusSnapshot.Read().ContainsKey(serviceName);
+
+    public ISet<string> RunningPackageFamilies() => new HashSet<string>(ProcessSnapshot.Capture().ActivePackageFamilies, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsPackageRunning(string packageFamily) => ProcessSnapshot.Capture().ActivePackageFamilies.Contains(packageFamily);
 
     // ---- Authenticode: is the file signed, does the signature check out, and who signed it? ----
 
@@ -1351,16 +1324,6 @@ public sealed partial class WindowsStartupSystem : IStartupSystem
     [DllImport("wintrust.dll", ExactSpelling = true)]
     private static extern int WinVerifyTrust(IntPtr window, [MarshalAs(UnmanagedType.LPStruct)] Guid action, IntPtr data);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref int size);
-
-    [DllImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr handle);
 }
 
 /// <summary>The only writes the startup manager makes: Explorer's on/off record, a task's Enabled flag, a service's start type, and a Store app's startup state.</summary>

@@ -41,14 +41,19 @@ public sealed class WindowsUnstickSystem : IUnstickSystem
 
     public bool Running(IReadOnlyList<string> programs)
     {
+        // Every process object that was opened is let go of, including the ones after the first match.
+        var found = false;
         foreach (var name in programs)
             foreach (var process in InSession(name))
             {
+                found = true;
                 process.Dispose();
-                return true;
             }
-        return false;
+        return found;
     }
+
+    /// <summary>Everything running in this session, from one system call (the old way took a snapshot of the whole PC for every program asked about).</summary>
+    public ISet<string>? RunningInSession() => ProcessSnapshot.CaptureNamesInSession(Session);
 
     public bool HasProgram(string file) => File.Exists(Path.Combine(Environment.SystemDirectory, file));
 

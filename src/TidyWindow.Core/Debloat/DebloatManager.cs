@@ -17,19 +17,18 @@ public static class DebloatProcesses
 
     public static void Stop(IReadOnlyList<string> names)
     {
-        foreach (var name in names.Where(DebloatGuard.IsToken))
+        var wanted = names.Where(DebloatGuard.IsToken).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (wanted.Count == 0) return;
+        // One look at the process list finds every program to stop in this session, instead of one look per name.
+        foreach (var entry in NtProcessSnapshotter.Capture())
         {
-            Process[] running;
-            try { running = Process.GetProcessesByName(name); }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or PlatformNotSupportedException) { continue; }
-            foreach (var process in running)
+            if (entry.SessionId != Session || !wanted.Contains(entry.Name)) continue;
+            try
             {
-                using (process)
-                {
-                    try { if (process.SessionId == Session) process.Kill(); }
-                    catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
-                }
+                using var process = Process.GetProcessById(entry.Pid);
+                process.Kill();
             }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or ArgumentException) { }
         }
     }
 }

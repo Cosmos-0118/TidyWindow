@@ -184,6 +184,36 @@ public static class BackgroundScan
         return catalog.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is { } item && Evaluate(system, item) is { Present: true } entry ? entry : null;
     }
 
+    /// <summary>
+    /// The same entries with only what is running brought up to date: the services from the Service Control Manager, and the tasks that are present. Nothing else is read
+    /// again, so this is cheap enough to run every time a service or a program starts or stops.
+    /// </summary>
+    public static IReadOnlyList<BackgroundEntry> RefreshRunning(IBackgroundSystem system, IReadOnlyList<BackgroundEntry> entries)
+    {
+        system.RefreshRunning();
+        return [.. entries.Select(entry => WithRunning(system, entry))];
+    }
+
+    private static BackgroundEntry WithRunning(IBackgroundSystem system, BackgroundEntry entry)
+    {
+        var changed = false;
+        var targets = new List<BackgroundTargetState>(entry.Targets.Count);
+        foreach (var state in entry.Targets)
+        {
+            var next = state;
+            if (state.Present)
+            {
+                if (state.Target.Kind == BackgroundTargetKind.Service && system.Service(state.Target.Name) is { } service)
+                    next = state with { Running = service.Running, ProcessId = service.Running ? service.ProcessId : 0 };
+                else if (state.Target.Kind == BackgroundTargetKind.Task && system.Task(state.Target.Name) is { } task)
+                    next = state with { Running = task.Running };
+            }
+            changed |= next != state;
+            targets.Add(next);
+        }
+        return !changed ? entry : entry with { Running = targets.Any(x => x.Present && x.Running), Targets = targets };
+    }
+
     private static BackgroundEntry Evaluate(IBackgroundSystem system, BackgroundItem item)
     {
         // A feature this Windows does not have is "not on this PC", even though its policy value could be written.

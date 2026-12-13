@@ -148,6 +148,8 @@ public interface IUnstickSystem
     /// <summary>Closes programs with these names that belong to this user's session. <paramref name="commandLine"/> narrows it to ones started with that text.</summary>
     EndResult End(IReadOnlyList<string> programs, string? commandLine = null);
     bool Running(IReadOnlyList<string> programs);
+    /// <summary>The names (without .exe) of every program running in this session, from one look, or null when the system can only answer for one program at a time.</summary>
+    ISet<string>? RunningInSession() => null;
     /// <summary>Starts a program from the Windows folder. False when it could not start.</summary>
     bool Start(string file);
     bool HasProgram(string file);
@@ -180,6 +182,13 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
 
     /// <summary>True when something this action closes is running now. Always false for an action that closes nothing.</summary>
     public bool IsActive(UnstickAction action) => action.Targets.Count > 0 && system.Running(action.Targets);
+
+    /// <summary>Whether each action is active, from one look at what is running when the system can give it, instead of one look per action.</summary>
+    public IReadOnlyList<bool> ActiveStates(IReadOnlyList<UnstickAction> actions)
+    {
+        if (system.RunningInSession() is not { } running) return [.. actions.Select(IsActive)];
+        return [.. actions.Select(x => x.Targets.Count > 0 && x.Targets.Any(t => running.Contains(ProcessSnapshot.ProgramName(t))))];
+    }
 
     /// <summary>
     /// Runs the action. The result's Detail lists, in order, each thing done to Windows (what was closed, started or asked for, and how it
