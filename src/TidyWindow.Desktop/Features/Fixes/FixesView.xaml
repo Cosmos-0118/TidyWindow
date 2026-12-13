@@ -131,25 +131,29 @@
         <TextBlock Text="{Binding BusyStatusText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
        </StackPanel>
       </StackPanel>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-       <TextBlock Visibility="{Binding GroupVisibility}" Text="{Binding GroupText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="Tab this fix belongs to" />
-       <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful — has a trade-off; asks before running" AutomationProperties.Name="Careful fix">
+      <!-- Fixed cue slots (group name, then 16px cues, the options button and the restart dot) so nothing shifts when a neighbour appears. -->
+      <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="44" /><ColumnDefinition Width="8" />
+       </Grid.ColumnDefinitions>
+       <TextBlock Grid.Column="0" Visibility="{Binding GroupVisibility}" Text="{Binding GroupText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" ToolTipService.ToolTip="Tab this fix belongs to" />
+       <Grid Grid.Column="1" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful — has a trade-off; asks before running" AutomationProperties.Name="Careful fix">
         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
        </Grid>
-       <Grid Visibility="{Binding RestartVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
+       <Grid Grid.Column="2" Visibility="{Binding RestartVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
        </Grid>
-       <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Requires administrator permission" AutomationProperties.Name="Requires administrator permission">
+       <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Requires administrator permission" AutomationProperties.Name="Requires administrator permission">
         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
        </Grid>
-       <Button Visibility="{Binding HasOptionsVisibility}" Click="OptionsClick" Padding="6,4" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding OptionsName}" ToolTipService.ToolTip="{Binding OptionsTip}">
+       <Button Grid.Column="4" Visibility="{Binding HasOptionsVisibility}" Click="OptionsClick" Padding="6,4" Background="Transparent" BorderThickness="0" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding OptionsName}" ToolTipService.ToolTip="{Binding OptionsTip}">
         <StackPanel Orientation="Horizontal" Spacing="5">
          <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sliders" /></Viewbox>
          <TextBlock Text="{Binding OptionsCountShort}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
         </StackPanel>
        </Button>
-       <Grid Visibility="{Binding RestartNowVisibility}" Width="7" ToolTipService.ToolTip="Restart needed to finish the last run"><Ellipse Style="{StaticResource StateDot}" Fill="{ThemeResource WarnBrush}" /></Grid>
-      </StackPanel>
+       <Grid Grid.Column="5" Visibility="{Binding RestartNowVisibility}" Width="7" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTipService.ToolTip="Restart needed to finish the last run"><Ellipse Style="{StaticResource StateDot}" Fill="{ThemeResource WarnBrush}" /></Grid>
+      </Grid>
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
        <Button Click="CommandsClick" Style="{StaticResource FixIconButton}" AutomationProperties.Name="{Binding CommandsName}" ToolTipService.ToolTip="View commands">
         <Viewbox Style="{StaticResource ActionBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Terminal" /></Viewbox>

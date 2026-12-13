@@ -21,9 +21,10 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
     {
         var entry = BackgroundScan.Find(system, catalog, request.Id);
         if (entry is null) return new(false, "That item is not on this PC.");
+        if (request.Targets is { Count: > 0 } choices) return ChangeTargets(entry, request, choices);
         if (!request.Enable && !entry.On) return new(true);
         // Already on everywhere: nothing to write, and a copy kept for it says nothing useful any more.
-        if (request.Enable && entry.FullyOn) { Forget(request.Id); return new(true); }
+        if (request.Enable && entry.FullyOn) { Forget(request.Id); return new(true, FullyOn: true); }
         if (!request.Enable && !entry.CanChange) return new(false, entry.Lock);
         var before = Capture(entry);
         List<BackgroundSaved>? previous = null;
@@ -58,7 +59,82 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
             return new(false, "Windows did not accept the change.");
         }
         if (request.Enable) Forget(request.Id);
-        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes), before);
+        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes.Distinct(StringComparer.Ordinal)), before, after!.FullyOn);
+    }
+
+    private BackgroundOutcome ChangeTargets(BackgroundEntry entry, BackgroundRequest request, IReadOnlyList<BackgroundTargetChoice> choices)
+    {
+        var resolved = new List<(BackgroundTargetState State, bool Enable)>();
+        var seen = new HashSet<BackgroundTarget>();
+        foreach (var choice in choices)
+        {
+            var state = entry.Targets.FirstOrDefault(x => x.Present && x.Target.Kind == choice.Kind && string.Equals(x.Target.Name, choice.Name, StringComparison.OrdinalIgnoreCase));
+            if (state is null) return new(false, $"“{choice.Name}” is not on this PC.");
+            if (!seen.Add(state.Target)) return new(false, $"“{choice.Name}” was listed more than once.");
+            if (state.On != choice.Enable) resolved.Add((state, choice.Enable));
+        }
+        if (resolved.Count == 0)
+        {
+            if (entry.FullyOn) Forget(request.Id);
+            return new(true, FullyOn: entry.FullyOn);
+        }
+
+        // Preserve catalog order so dependent services listed before their dependencies (such as McmSvc before WwanSvc) stop cleanly first.
+        var ordered = entry.Targets.Where(x => x.Present)
+            .Select(state => resolved.FirstOrDefault(r => r.State.Target == state.Target))
+            .Where(x => x.State is not null)
+            .ToList();
+        var turningOff = ordered.Where(x => !x.Enable).Select(x => x.State).ToList();
+        var turningOn = ordered.Where(x => x.Enable).Select(x => x.State).ToList();
+
+        var turningOffServices = turningOff.Where(x => x.Target.Kind == BackgroundTargetKind.Service).Select(x => x.Target.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var turningOnServices = turningOn.Where(x => x.Target.Kind == BackgroundTargetKind.Service).Select(x => x.Target.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var offAfter = entry.Targets
+            .Where(s => s.Present && s.Target.Kind == BackgroundTargetKind.Service && (!s.On || turningOffServices.Contains(s.Target.Name)) && !turningOnServices.Contains(s.Target.Name))
+            .Select(s => s.Target.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var state in turningOff)
+        {
+            if (state.Lock is not null) return new(false, state.Lock);
+            if (state.Target.Kind == BackgroundTargetKind.Service && BackgroundScan.ServiceTurnOffLock(system, state.Target, offAfter) is { } depLock)
+                return new(false, depLock);
+        }
+
+        var before = Capture(entry);
+        List<BackgroundSaved>? previous = null;
+        if (turningOff.Count > 0 && !Keep(request.Id, before, out var problem, out previous)) return new(false, problem);
+        var saved = turningOn.Count == 0 ? null : vault is null ? request.Saved : vault.Load<List<BackgroundSaved>>(request.Id);
+        var notes = new List<string>();
+        var touched = new List<BackgroundTarget>();
+        try
+        {
+            foreach (var state in turningOff) { touched.Add(state.Target); TurnOffTarget(state, notes); }
+            foreach (var state in turningOn) { touched.Add(state.Target); TurnOnTarget(state, saved, notes, explicitEnable: true); }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            UndoTargets(entry, before, touched);
+            if (turningOff.Count > 0) Unkeep(request.Id, previous);
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Security.SecurityException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            UndoTargets(entry, before, touched);
+            if (turningOff.Count > 0) Unkeep(request.Id, previous);
+            return new(false, ex.Message);
+        }
+
+        var after = BackgroundScan.Find(system, catalog, request.Id);
+        var took = after is not null && ordered.All(c => after.Targets.First(s => s.Target == c.State.Target).On == c.Enable);
+        if (!took)
+        {
+            UndoTargets(entry, before, touched);
+            if (turningOff.Count > 0) Unkeep(request.Id, previous);
+            return new(false, "Windows did not accept the change.");
+        }
+        if (after!.FullyOn) Forget(request.Id);
+        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes.Distinct(StringComparer.Ordinal)), before, after.FullyOn);
     }
 
     /// <summary>Keeps the copy the item will be turned back on from. A target found already off keeps what an earlier copy saved for it when it was still on.</summary>
@@ -123,23 +199,26 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
     private void TurnOff(BackgroundEntry entry, List<string> notes)
     {
         foreach (var state in entry.Targets.Where(x => x.Present && x.On))
+            TurnOffTarget(state, notes);
+    }
+
+    private void TurnOffTarget(BackgroundTargetState state, List<string> notes)
+    {
+        var target = state.Target;
+        switch (target.Kind)
         {
-            var target = state.Target;
-            switch (target.Kind)
-            {
-                case BackgroundTargetKind.Service:
-                    // "Manual" keeps a service available for the things that ask for it; "disabled" is only for services nothing should start.
-                    writer.SetServiceStart(target.Name, target.Off == "manual" ? 3 : 4, false);
-                    if (state.Running && !writer.StopService(target.Name)) notes.Add($"{target.Name} is still running; it stops the next time you restart Windows.");
-                    break;
-                case BackgroundTargetKind.Task:
-                    writer.SetTask(target.Name, false);
-                    break;
-                default:
-                    writer.SetPolicy(target.Key, target.Name, target.Block);
-                    notes.Add("Windows applies this the next time you sign in or restart.");
-                    break;
-            }
+            case BackgroundTargetKind.Service:
+                // "Manual" keeps a service available for the things that ask for it; "disabled" is only for services nothing should start.
+                writer.SetServiceStart(target.Name, target.Off == "manual" ? 3 : 4, false);
+                if (state.Running && !writer.StopService(target.Name)) notes.Add($"{target.Name} is still running; it stops the next time you restart Windows.");
+                break;
+            case BackgroundTargetKind.Task:
+                writer.SetTask(target.Name, false);
+                break;
+            default:
+                writer.SetPolicy(target.Key, target.Name, target.Block);
+                notes.Add(target.Key.Equals(@"SOFTWARE\Policies\Microsoft\Edge", StringComparison.OrdinalIgnoreCase) ? "Edge applies this the next time it starts." : "Windows applies this the next time you sign in or restart.");
+                break;
         }
     }
 
@@ -147,36 +226,57 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
     private void TurnOn(BackgroundEntry entry, IReadOnlyList<BackgroundSaved>? saved, List<string> notes, List<BackgroundTarget> done)
     {
         foreach (var state in entry.Targets.Where(x => x.Present && !x.On))
+            if (TurnOnTarget(state, saved, notes, explicitEnable: false)) done.Add(state.Target);
+    }
+
+    private bool TurnOnTarget(BackgroundTargetState state, IReadOnlyList<BackgroundSaved>? saved, List<string> notes, bool explicitEnable)
+    {
+        var target = state.Target;
+        var was = saved?.FirstOrDefault(x => x.Kind == target.Kind && string.Equals(x.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+        // Something that was already off before TidyWindow touched it stays off during a whole-item restore, unless the person explicitly asked to turn it on.
+        if (!explicitEnable && was is { WasOn: false }) return false;
+        switch (target.Kind)
         {
-            var target = state.Target;
-            var was = saved?.FirstOrDefault(x => x.Kind == target.Kind && string.Equals(x.Name, target.Name, StringComparison.OrdinalIgnoreCase));
-            // Something that was already off before TidyWindow touched it stays off.
-            if (was is { WasOn: false }) continue;
-            switch (target.Kind)
-            {
-                case BackgroundTargetKind.Service:
-                    // Only a start type this page itself sets; anything else in a copy falls back to how Windows ships the service.
-                    var start = was is { Start: 2 or 3 } ? was.Start : target.DefaultStart;
-                    var delayed = was?.Delayed ?? target.DefaultDelayed;
-                    writer.SetServiceStart(target.Name, start, start == 2 && delayed);
-                    if (start == 2 && !state.Running) { try { writer.StartService(target.Name); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { notes.Add($"{target.Name} starts the next time you restart Windows."); } }
-                    break;
-                case BackgroundTargetKind.Task:
-                    writer.SetTask(target.Name, true);
-                    break;
-                default:
-                    // A copy may only bring back a value Windows documents for the setting; anything else is treated as "was not set".
-                    writer.SetPolicy(target.Key, target.Name, was?.Value is { } value && target.Values.Contains(value) ? value : null);
-                    break;
-            }
-            done.Add(target);
+            case BackgroundTargetKind.Service:
+                // Only a start type this page itself sets; anything else in a copy falls back to how Windows ships the service.
+                var start = was is { Start: 2 or 3 } ? was.Start : target.DefaultStart;
+                var delayed = was is { Start: 2 or 3 } ? was.Delayed : target.DefaultDelayed;
+                writer.SetServiceStart(target.Name, start, start == 2 && delayed);
+                if (start == 2 && !state.Running) { try { writer.StartService(target.Name); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { notes.Add($"{target.Name} starts the next time you restart Windows."); } }
+                break;
+            case BackgroundTargetKind.Task:
+                writer.SetTask(target.Name, true);
+                break;
+            default:
+                // A copy may only bring back a value Windows documents for the setting; anything else is treated as "was not set".
+                writer.SetPolicy(target.Key, target.Name, was?.Value is { } value && target.Values.Contains(value) && value != target.Block ? value : null);
+                break;
         }
+        return true;
     }
 
     /// <summary>Puts every target back the way it was, ignoring anything that will not go.</summary>
     private void Undo(BackgroundEntry entry, IReadOnlyList<BackgroundSaved> before)
     {
         try { TurnOn(BackgroundScan.Find(system, catalog, entry.Id) ?? entry, before, [], []); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+    }
+
+    /// <summary>Puts only the targets touched by a partial change back to their pre-change state, whether they were originally on or off.</summary>
+    private void UndoTargets(BackgroundEntry entry, IReadOnlyList<BackgroundSaved> before, IReadOnlyCollection<BackgroundTarget> touched)
+    {
+        try
+        {
+            var current = BackgroundScan.Find(system, catalog, entry.Id) ?? entry;
+            foreach (var target in touched)
+            {
+                var state = current.Targets.FirstOrDefault(x => x.Present && x.Target == target);
+                var was = before.FirstOrDefault(x => x.Kind == target.Kind && string.Equals(x.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+                if (state is null || was is null || state.On == was.WasOn) continue;
+                if (was.WasOn) TurnOnTarget(state, before, [], explicitEnable: true);
+                else TurnOffTarget(state, []);
+            }
+        }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
     }
 }
@@ -251,25 +351,44 @@ public sealed class BackgroundManager(IBackgroundChanger user, IBackgroundChange
     {
         if (!entry.CanChange) return new(false, entry.Lock ?? "That item cannot be changed.");
         var request = new BackgroundRequest(entry.Id, enable, enable ? history.Get(entry.Id)?.Saved : null);
-        BackgroundOutcome outcome;
-        try { outcome = await Task.Run(() => user.Change(request)).ConfigureAwait(false); }
-        catch (UnauthorizedAccessException)
-        {
-            await unlock().ConfigureAwait(false);
-            try { outcome = await Task.Run(() => machine.Change(request)).ConfigureAwait(false); }
-            catch (IOException)
-            {
-                // The helper leaves by itself after five idle minutes, and the app only finds out when it next uses it. Ask again, once.
-                await unlock().ConfigureAwait(false);
-                outcome = await Task.Run(() => machine.Change(request)).ConfigureAwait(false);
-            }
-        }
+        var outcome = await ExecuteAsync(request).ConfigureAwait(false);
         if (outcome.Ok)
         {
             if (enable) history.Remove(entry.Id);
             else if (outcome.Before is { Count: > 0 } before) history.Add(new(entry.Id, entry.Item.Name, now(), before));
         }
         return outcome;
+    }
+
+    /// <summary>Changes specific targets of an item in one pass (from the customize popup).</summary>
+    /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
+    public async Task<BackgroundOutcome> SetTargetsAsync(BackgroundEntry entry, IReadOnlyList<BackgroundTargetChoice> choices)
+    {
+        if (choices.Count == 0) return new(true, FullyOn: entry.FullyOn);
+        var request = new BackgroundRequest(entry.Id, choices.All(x => x.Enable), history.Get(entry.Id)?.Saved, choices);
+        var outcome = await ExecuteAsync(request).ConfigureAwait(false);
+        if (outcome.Ok)
+        {
+            if (outcome.FullyOn) history.Remove(entry.Id);
+            else if (choices.Any(x => !x.Enable) && outcome.Before is { Count: > 0 } before) history.Add(new(entry.Id, entry.Item.Name, now(), before));
+        }
+        return outcome;
+    }
+
+    private async Task<BackgroundOutcome> ExecuteAsync(BackgroundRequest request)
+    {
+        try { return await Task.Run(() => user.Change(request)).ConfigureAwait(false); }
+        catch (UnauthorizedAccessException)
+        {
+            await unlock().ConfigureAwait(false);
+            try { return await Task.Run(() => machine.Change(request)).ConfigureAwait(false); }
+            catch (IOException)
+            {
+                // The helper leaves by itself after five idle minutes, and the app only finds out when it next uses it. Ask again, once.
+                await unlock().ConfigureAwait(false);
+                return await Task.Run(() => machine.Change(request)).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

@@ -28,12 +28,16 @@
         <TextBlock Text="Something changed this back after you turned it on." Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
-       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Grid Visibility="{Binding PartlyVisibility}" Background="Transparent" ToolTipService.ToolTip="Partly on: some of its settings are on and some are not. Turn it on to set all of them." AutomationProperties.Name="Partly on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
-        <Grid Visibility="{Binding TakesVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
-        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: this has a trade-off. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="Admin: changing this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </StackPanel>
+       <!-- Fixed 16px cue slots so each icon keeps its own vertical rail whether or not its neighbours show. -->
+       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
+        <Grid Grid.Column="0" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Partly on: some of its settings are on and some are not. Turn it on to set all of them." AutomationProperties.Name="Partly on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
+        <Grid Grid.Column="1" Visibility="{Binding TakesVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
+        <Grid Grid.Column="2" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful: this has a trade-off. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: changing this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+       </Grid>
 
        <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />

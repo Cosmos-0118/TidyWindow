@@ -104,8 +104,11 @@ public interface IBackgroundWriter
 /// <summary>How one target looked before it was changed, so it can be put back exactly.</summary>
 public sealed record BackgroundSaved(BackgroundTargetKind Kind, string Name, bool WasOn, int Start = 0, bool Delayed = false, int? Value = null);
 
-public sealed record BackgroundRequest(string Id, bool Enable, IReadOnlyList<BackgroundSaved>? Saved = null);
-public sealed record BackgroundOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<BackgroundSaved>? Before = null);
+/// <summary>An explicit on/off choice for one target of an item, from the customize popup.</summary>
+public sealed record BackgroundTargetChoice(BackgroundTargetKind Kind, string Name, bool Enable);
+
+public sealed record BackgroundRequest(string Id, bool Enable, IReadOnlyList<BackgroundSaved>? Saved = null, IReadOnlyList<BackgroundTargetChoice>? Targets = null);
+public sealed record BackgroundOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<BackgroundSaved>? Before = null, bool FullyOn = false);
 
 /// <summary>Applies one change and checks it took. Implemented on this PC and, with administrator rights, by the helper.</summary>
 public interface IBackgroundChanger

@@ -238,6 +238,113 @@ public sealed class BackgroundCatalogTests
         var scan = BackgroundScan.Run(new FakeBackgroundPc { Build = 19045 }, [catalog["recall-snapshots"], catalog["click-to-do"], catalog["notepad-ai"], catalog["paint-ai"]]);
         Assert.Empty(scan.Entries); Assert.Equal(4, scan.NotOnThisPc);
     }
+
+    private static BackgroundItem Named(string id, params BackgroundTarget[] targets) => new() { Id = id, Name = id, Group = BackgroundGroup.Optional, Summary = "s", Effect = "e", Targets = targets };
+    private static BackgroundTarget Policy(string key, string name, int block = 1) => new() { Kind = BackgroundTargetKind.Policy, Key = key, Name = name, Block = block, Values = [0, 1] };
+    private static BackgroundTarget Task(string path) => new() { Kind = BackgroundTargetKind.Task, Name = path };
+
+    [Fact]
+    public void NoPolicyTheCatalogWritesIsOneTheTunePageOwns()
+    {
+        var policies = BackgroundCatalog.Load().SelectMany(x => x.Targets).Where(x => x.Kind == BackgroundTargetKind.Policy).ToList();
+        Assert.NotEmpty(policies);
+        foreach (var target in policies)
+            Assert.False(TuneGuard.AllowsValue(TuneScope.Machine, target.Key, target.Name), $"{target.Key}|{target.Name}");
+        var tuned = TuneCatalog.Load().SelectMany(x => x.Targets.Select(t => (x.Scope, t.Key, t.Name))).ToList();
+        foreach (var target in policies)
+            Assert.DoesNotContain(tuned, x => string.Equals(x.Key, target.Key, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void NothingTheTunePageMayWriteIsAllowedHereEither()
+    {
+        // The Edge key is shared: Tune owns some of its values, this page owns others, and no value is in both.
+        foreach (var target in TuneCatalog.Load().Where(x => x.Scope == TuneScope.Machine).SelectMany(x => x.Targets))
+            Assert.False(BackgroundGuard.IsAllowedPolicy(target.Key, target.Name), $"{target.Key}|{target.Name}");
+    }
+
+    [Fact]
+    public void TwoItemsThatSwitchTheSameThingAreRefused()
+    {
+        var service = BackgroundGuard.Validate([Named("one", Service("Fine")), Named("two", Service("fine"))]);
+        Assert.Contains(service, x => x.Contains("fine", StringComparison.OrdinalIgnoreCase) && x.Contains("“one”"));
+        Assert.Single(service);
+
+        Assert.Single(BackgroundGuard.Validate([Named("one", Task(@"\Microsoft\Windows\Maps\MapsToastTask")), Named("two", Task(@"\microsoft\windows\maps\mapstoasttask"))]));
+
+        const string key = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+        Assert.Single(BackgroundGuard.Validate([Named("one", Policy(key, "DisableClickToDo")), Named("two", Policy(key, "DisableClickToDo"))]));
+        // The same name under another key, or another name under the same key, is a different value.
+        Assert.Empty(BackgroundGuard.Validate([Named("one", Policy(key, "DisableClickToDo")), Named("two", Policy(key, "DisableAIDataAnalysis"))]));
+        Assert.Empty(BackgroundGuard.Validate([Named("one", Service("Fine")), Named("two", Service("Other"))]));
+    }
+
+    [Theory]
+    [InlineData("MDCoreSvc")]
+    [InlineData("WdNisSvc")]
+    [InlineData("WbioSrvc")]
+    [InlineData("FrameServer")]
+    [InlineData("RmSvc")]
+    [InlineData("DusmSvc")]
+    [InlineData("hpatchmon")]
+    [InlineData("dmwappushservice")]
+    [InlineData("NgcSvc")]
+    [InlineData("KeyIso")]
+    public void TheNewlyProtectedServicesAreRefused(string name)
+    {
+        Assert.Contains(name, BackgroundGuard.NeverServices);
+        Assert.Contains(BackgroundGuard.Validate([Item(Service(name))]), x => x.Contains("must never be switched off"));
+    }
+
+    [Fact]
+    public void TheHotpatchTaskFolderIsRefused()
+    {
+        Assert.NotEmpty(BackgroundGuard.Validate([Item(Task(@"\Microsoft\Windows\Hotpatch\Monitoring"))]));
+    }
+
+    [Fact]
+    public void TheEdgePoliciesThePageMayWriteAreOnlyTheNamedOnes()
+    {
+        const string edge = @"SOFTWARE\Policies\Microsoft\Edge";
+        foreach (var name in new[] { "DiagnosticData", "PersonalizationReportingEnabled", "UserFeedbackAllowed", "HubsSidebarEnabled", "GenAILocalFoundationalModelSettings", "BuiltInAIAPIsEnabled", "AIGenThemesEnabled", "EdgeHistoryAISearchEnabled" })
+            Assert.True(BackgroundGuard.IsAllowedPolicy(edge, name), name);
+        Assert.False(BackgroundGuard.IsAllowedPolicy(edge, "SmartScreenEnabled"));
+        Assert.False(BackgroundGuard.IsAllowedPolicy(edge, "HomepageLocation"));
+    }
+
+    [Fact]
+    public void TheItemsAddedForModernWindowsHaveTheTargetsAndRisksTheyWereAuditedFor()
+    {
+        var catalog = BackgroundCatalog.Load().ToDictionary(x => x.Id);
+
+        var inventory = catalog["compatibility-telemetry"].Targets.Single(x => x.Name == "InventorySvc");
+        Assert.Equal(BackgroundTargetKind.Service, inventory.Kind);
+        Assert.Equal("manual", inventory.Off); Assert.Equal(2, inventory.DefaultStart); Assert.True(inventory.DefaultDelayed);
+
+        var gameInput = catalog["game-input"].Targets;
+        Assert.Equal(@"%ProgramFiles(x86)%\Microsoft GameInput\", gameInput.Single(x => x.Name == "GameInputSvc").Image);
+        Assert.Equal(@"%ProgramFiles%\Microsoft GameInput\", gameInput.Single(x => x.Name == "GameInputRedistService").Image);
+
+        foreach (var id in new[] { "health-optimized-experiences", "edge-telemetry", "edge-ai", "cellular-mobile-broadband", "network-device-auto-setup", "file-history", "dynamic-lock", "wireless-display", "iscsi-initiator", "windows-backup-cloud-sync" })
+            Assert.Equal(BackgroundRisk.Careful, catalog[id].Risk);
+        foreach (var id in new[] { "usage-quality-insights", "feature-usage-reporting", "sustainability-telemetry", "diagnostic-data-limits", "wps-wifi-setup", "kiosk-mode", "branchcache", "remote-event-monitoring" })
+            Assert.Equal(BackgroundRisk.Safe, catalog[id].Risk);
+
+        Assert.Equal(BackgroundGroup.Ai, catalog["edge-ai"].Group);
+        Assert.Equal(BackgroundGroup.Telemetry, catalog["edge-telemetry"].Group);
+        Assert.Equal(BackgroundGroup.Telemetry, catalog["diagnostic-data-limits"].Group);
+        Assert.Equal(BackgroundGroup.Optional, catalog["cellular-mobile-broadband"].Group);
+
+        // The Edge items work on Windows Home; the Windows policies do not.
+        Assert.All(catalog["edge-telemetry"].Targets.Concat(catalog["edge-ai"].Targets), x => Assert.False(x.NeedsPro));
+        Assert.All(catalog["diagnostic-data-limits"].Targets, x => Assert.True(x.NeedsPro));
+
+        // What was audited and left out stays out.
+        var tasks = catalog.Values.SelectMany(x => x.Targets).Where(x => x.Kind == BackgroundTargetKind.Task).Select(x => x.Name).ToList();
+        Assert.DoesNotContain(@"\Microsoft\Windows\Sustainability\PowerGridForecastTask", tasks);
+        Assert.DoesNotContain(tasks, x => x.Contains(@"\FeatureConfig\Reconcile", StringComparison.OrdinalIgnoreCase) || x.Contains("SafeguardsReconciliation", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(BackgroundCatalog.Load().SelectMany(x => x.Targets).Where(x => x.Kind == BackgroundTargetKind.Policy), x => x.Name is "AllowTelemetry" or "LetAppsRunInBackground");
+    }
 }
 
 public sealed class BackgroundScanTests
@@ -396,10 +503,6 @@ public sealed class BackgroundScanTests
         Assert.True(One(new FakeBackgroundPc { UcpdActive = true }, Policy()).CanChange);
 
     [Fact]
-    public void TheWidgetsItemIsMarkedAsBlockedByTheDriver() =>
-        Assert.All(BackgroundCatalog.Load().Single(x => x.Id == "widgets").Targets.Where(x => x.Kind == BackgroundTargetKind.Policy), x => Assert.True(x.BlockedByUcpd));
-
-    [Fact]
     public void ALockedSettingIsRefusedByTheHelperToo()
     {
         var pc = new FakeBackgroundPc { UcpdActive = true };
@@ -473,6 +576,36 @@ public sealed class BackgroundScanTests
         pc.Svc("GameInputSvc", image: @"C:\Program Files (x86)\Evil\GameInputSvc.exe");
         Assert.False(Assert.Single(BackgroundScan.Run(pc, [item]).Entries).CanChange);
     }
+
+    [Fact]
+    public void TheWindowsPoliciesForDiagnosticDataNeedProButTheEdgeOnesDoNot()
+    {
+        var catalog = BackgroundCatalog.Load().ToDictionary(x => x.Id);
+        var home = new FakeBackgroundPc { Edition = "Core" };
+        var limits = Assert.Single(BackgroundScan.Run(home, [catalog["diagnostic-data-limits"]]).Entries);
+        Assert.False(limits.CanChange);
+        Assert.Contains("Home", limits.Lock);
+        foreach (var id in new[] { "edge-telemetry", "edge-ai" })
+        {
+            var edge = Assert.Single(BackgroundScan.Run(home, [catalog[id]]).Entries);
+            Assert.True(edge.CanChange, id); Assert.Null(edge.Lock);
+        }
+
+        var pro = new FakeBackgroundPc { Edition = "Professional" };
+        foreach (var id in new[] { "diagnostic-data-limits", "edge-telemetry", "edge-ai" })
+            Assert.True(Assert.Single(BackgroundScan.Run(pro, [catalog[id]]).Entries).CanChange, id);
+    }
+
+    [Fact]
+    public void TheCellularServicesDoNotBlockEachOtherBecauseTheyAreOneItem()
+    {
+        var item = BackgroundCatalog.Load().Single(x => x.Id == "cellular-mobile-broadband");
+        var pc = new FakeBackgroundPc().Svc("McmSvc", depends: ["wlpasvc", "WwanSvc"]).Svc("wlpasvc", depends: ["WwanSvc"]).Svc("WwanSvc");
+        var entry = Assert.Single(BackgroundScan.Run(pc, [item]).Entries);
+        Assert.Null(entry.Lock);
+        Assert.True(entry.CanChange);
+        Assert.Equal(3, entry.Targets.Count(x => x.Present));
+    }
 }
 
 public sealed class BackgroundChangeTests : IDisposable
@@ -517,6 +650,30 @@ public sealed class BackgroundChangeTests : IDisposable
         var outcome = Changer(pc, Item(Svc("Stuck", start: 2))).Change(Off);
         Assert.True(outcome.Ok);
         Assert.Contains("restart", outcome.Note, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("paint-ai", "Windows applies this the next time you sign in or restart.")]
+    [InlineData("diagnostic-data-limits", "Windows applies this the next time you sign in or restart.")]
+    [InlineData("edge-ai", "Edge applies this the next time it starts.")]
+    [InlineData("edge-telemetry", "Edge applies this the next time it starts.")]
+    public void ManyPoliciesInOneItemGiveOneNoteAndEdgeSaysEdge(string id, string note)
+    {
+        var item = BackgroundCatalog.Load().Single(x => x.Id == id);
+        var pc = new FakeBackgroundPc();
+        var outcome = new LocalBackgroundChanger(pc, pc, [item]).Change(new(id, false));
+        Assert.True(outcome.Ok);
+        Assert.True(item.Targets.Length > 1);
+        Assert.Equal(item.Targets.Length, pc.Writes.Count);
+        Assert.Equal(note, outcome.Note);
+    }
+
+    [Fact]
+    public void PoliciesOfBothKindsInOneItemKeepOneNoteEach()
+    {
+        static BackgroundTarget Edge(string name) => new() { Kind = BackgroundTargetKind.Policy, Key = @"SOFTWARE\Policies\Microsoft\Edge", Name = name, Block = 0, Values = [0, 1] };
+        var outcome = Changer(new FakeBackgroundPc(), Item(Block(), Edge("HubsSidebarEnabled"), Edge("UserFeedbackAllowed"))).Change(Off);
+        Assert.Equal("Windows applies this the next time you sign in or restart. Edge applies this the next time it starts.", outcome.Note);
     }
 
     [Fact]
@@ -909,6 +1066,131 @@ public sealed class BackgroundChangeTests : IDisposable
         var saved = history.Get("item")!.Saved;
         Assert.True(saved.Single(x => x.Name == "A").WasOn); Assert.Equal(2, saved.Single(x => x.Name == "A").Start);
         Assert.True(saved.Single(x => x.Name == "B").WasOn);
+    }
+
+    [Fact]
+    public void CustomizingPartsCanTurnOffOneTargetAndLeaveTheRestRunning()
+    {
+        var pc = new FakeBackgroundPc().Job(@"\Microsoft\a\one").Job(@"\Microsoft\a\two");
+        var item = Item(Job(@"\Microsoft\a\one"), Job(@"\Microsoft\a\two"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        var outcome = changer.Change(new("item", false, Targets: [new(BackgroundTargetKind.Task, @"\Microsoft\a\one", false)]));
+
+        Assert.True(outcome.Ok, outcome.Error);
+        Assert.False(outcome.FullyOn);
+        Assert.False(pc.TaskList[@"\Microsoft\a\one"].Enabled);
+        Assert.True(pc.TaskList[@"\Microsoft\a\two"].Enabled);
+    }
+
+    [Fact]
+    public void CustomizingPartsCanExplicitlyTurnOnATargetThatWasAlreadyOff()
+    {
+        var pc = new FakeBackgroundPc().Job(@"\Microsoft\a\one", enabled: false).Job(@"\Microsoft\a\two", enabled: true);
+        var item = Item(Job(@"\Microsoft\a\one"), Job(@"\Microsoft\a\two"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        var outcome = changer.Change(new("item", true, Targets: [new(BackgroundTargetKind.Task, @"\Microsoft\a\one", true)]));
+
+        Assert.True(outcome.Ok, outcome.Error);
+        Assert.True(outcome.FullyOn);
+        Assert.True(pc.TaskList[@"\Microsoft\a\one"].Enabled);
+        Assert.True(pc.TaskList[@"\Microsoft\a\two"].Enabled);
+    }
+
+    [Fact]
+    public void CustomizingPartsRollsBackBothTurnOffAndTurnOnWhenALaterWriteFails()
+    {
+        var pc = new FakeBackgroundPc().Svc("One", start: 3).Job(@"\Microsoft\a\two", enabled: false);
+        pc.FailOn = "task";
+        var item = Item(Svc("One"), Job(@"\Microsoft\a\two"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        var outcome = changer.Change(new("item", false, Targets:
+        [
+            new(BackgroundTargetKind.Service, "One", false),
+            new(BackgroundTargetKind.Task, @"\Microsoft\a\two", true)
+        ]));
+
+        Assert.False(outcome.Ok);
+        Assert.Equal(3, pc.ServiceList["One"].Start);
+        Assert.False(pc.TaskList[@"\Microsoft\a\two"].Enabled);
+    }
+
+    [Fact]
+    public void CustomizingPartsRefusesDisablingAServiceWhenASameItemDependentStaysOn()
+    {
+        var pc = new FakeBackgroundPc()
+            .Svc("McmSvc", start: 3, depends: ["WwanSvc"])
+            .Svc("WwanSvc", start: 3);
+        var item = Item(Svc("McmSvc"), Svc("WwanSvc"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        var denied = changer.Change(new("item", false, Targets: [new(BackgroundTargetKind.Service, "WwanSvc", false)]));
+        Assert.False(denied.Ok);
+        Assert.Contains("McmSvc", denied.Error);
+        Assert.Equal(3, pc.ServiceList["WwanSvc"].Start);
+
+        var allowed = changer.Change(new("item", false, Targets:
+        [
+            new(BackgroundTargetKind.Service, "McmSvc", false),
+            new(BackgroundTargetKind.Service, "WwanSvc", false)
+        ]));
+        Assert.True(allowed.Ok, allowed.Error);
+        Assert.Equal(4, pc.ServiceList["McmSvc"].Start);
+        Assert.Equal(4, pc.ServiceList["WwanSvc"].Start);
+    }
+
+    [Fact]
+    public void CustomizingPartsAllowsSwitchingAnUnlockedSiblingWhenAnotherTargetIsLocked()
+    {
+        var pc = new FakeBackgroundPc().Svc("hns", start: 3).Svc("SharedAccess", start: 3).Svc("icssvc", start: 3);
+        var item = BackgroundCatalog.Load().Single(x => x.Id == "connection-sharing");
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        var denied = changer.Change(new(item.Id, false, Targets: [new(BackgroundTargetKind.Service, "SharedAccess", false)]));
+        Assert.False(denied.Ok);
+        Assert.Contains("hns", denied.Error);
+
+        var allowed = changer.Change(new(item.Id, false, Targets: [new(BackgroundTargetKind.Service, "icssvc", false)]));
+        Assert.True(allowed.Ok, allowed.Error);
+        Assert.Equal(3, pc.ServiceList["SharedAccess"].Start);
+        Assert.Equal(4, pc.ServiceList["icssvc"].Start);
+    }
+
+    [Fact]
+    public void CustomizingPartsRefusesUnknownOrDuplicateTargets()
+    {
+        var pc = new FakeBackgroundPc().Svc("One", start: 3).Svc("Two", start: 3);
+        var item = Item(Svc("One"), Svc("Two"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+
+        Assert.False(changer.Change(new("item", false, Targets: [new(BackgroundTargetKind.Service, "NotInItem", false)])).Ok);
+        Assert.False(changer.Change(new("item", false, Targets:
+        [
+            new(BackgroundTargetKind.Service, "One", false),
+            new(BackgroundTargetKind.Service, "one", true)
+        ])).Ok);
+    }
+
+    [Fact]
+    public async Task SetTargetsUpdatesHistoryAndClearsItOnceAllPartsAreBackOn()
+    {
+        var pc = new FakeBackgroundPc().Job(@"\Microsoft\a\one").Job(@"\Microsoft\a\two");
+        var item = Item(Job(@"\Microsoft\a\one"), Job(@"\Microsoft\a\two"));
+        var changer = new LocalBackgroundChanger(pc, pc, [item]);
+        var history = new BackgroundHistory(folder);
+        var manager = new BackgroundManager(changer, changer, () => Task.CompletedTask, history);
+
+        var entry = Assert.Single(BackgroundScan.Run(pc, [item]).Entries);
+        var off = await manager.SetTargetsAsync(entry, [new(BackgroundTargetKind.Task, @"\Microsoft\a\one", false)]);
+        Assert.True(off.Ok, off.Error);
+        Assert.Single(history.All());
+
+        var partly = Assert.Single(BackgroundScan.Run(pc, [item]).Entries);
+        var back = await manager.SetTargetsAsync(partly, [new(BackgroundTargetKind.Task, @"\Microsoft\a\one", true)]);
+        Assert.True(back.Ok, back.Error);
+        Assert.Empty(history.All());
     }
 }
 

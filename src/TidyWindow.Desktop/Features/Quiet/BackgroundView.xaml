@@ -5,6 +5,10 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
+   <Style x:Key="GhostIcon" TargetType="Button">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="CornerRadius" Value="6" />
+   </Style>
 
    <!-- One row for each thing Windows runs in the background. The line says what it is and has the switch; the small print opens underneath. -->
    <DataTemplate x:Key="BackgroundRowTemplate">
@@ -28,17 +32,28 @@
         <TextBlock Text="Windows turned this back on after you turned it off." Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
-       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <local:RunningBolt Visibility="{Binding RunningVisibility}" />
-        <Grid Visibility="{Binding WakeVisibility}" Background="Transparent" ToolTipService.ToolTip="Can wake PC: a scheduled task here can wake this PC from sleep to run" AutomationProperties.Name="Can wake PC"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sun" /></Viewbox></Grid>
-        <Grid Visibility="{Binding PartlyVisibility}" Background="Transparent" ToolTipService.ToolTip="Partly off: some parts of this are off and some are still allowed. Turn it off to switch off all of it." AutomationProperties.Name="Partly off"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
-        <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" ToolTipService.ToolTip="Careful: turning this off can affect a feature. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Background="Transparent" ToolTipService.ToolTip="Admin: changing this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </StackPanel>
+       <!-- Fixed 16px cue slots, rarest on the left and the always-present shield on the right, so every icon sits on the same vertical rail down the page. A collapsed child still leaves its slot. -->
+       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
+        <Grid Grid.Column="0" Visibility="{Binding WakeVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Can wake PC: a scheduled task here can wake this PC from sleep to run" AutomationProperties.Name="Can wake PC"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sun" /></Viewbox></Grid>
+        <Grid Grid.Column="1" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Partly off: some parts of this are off and some are still allowed. Turn off the switch for the rest, or click the wrench to choose individual parts." AutomationProperties.Name="Partly off"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
+        <local:RunningBolt Grid.Column="2" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" />
+        <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful: turning this off can affect a feature. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Grid.Column="4" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: changing this asks for administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+       </Grid>
 
-       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
-        <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" ToolTipService.ToolTip="Other things rely on this, so it cannot be turned off here" />
+       <!-- Fixed action slots: the wrench always owns 30px and the switch (or lock) 44px, so the switches stay on one vertical line whether or not a row has parts to choose. -->
+       <Grid Grid.Column="3" ColumnSpacing="8" VerticalAlignment="Center">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="44" /></Grid.ColumnDefinitions>
+        <Button Grid.Column="0" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTipService.ToolTip="Choose individual services, tasks or settings" AutomationProperties.Name="{Binding CustomizeName}">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
+        </Button>
+        <Grid Grid.Column="1" Width="44" VerticalAlignment="Center">
+         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
+         <Grid Visibility="{Binding LockVisibility}" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" ToolTipService.ToolTip="Other things rely on this, so it cannot be turned off here" AutomationProperties.Name="Locked"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
+        </Grid>
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
@@ -118,7 +133,6 @@
        </Button>
       </Grid>
      </Border>
-     <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" TextWrapping="NoWrap" />
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BackgroundRowTemplate}" AutomationProperties.Name="Background items"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>

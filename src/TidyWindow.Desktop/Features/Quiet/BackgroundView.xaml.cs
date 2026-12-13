@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
@@ -73,5 +74,124 @@ public sealed partial class BackgroundView : UserControl
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) { toggle.IsOn = row.Enabled; return; }
         }
         if (!await model.SetAsync(row, wanted)) toggle.IsOn = row.Enabled;
+    }
+
+    // Power-user popup: lets the person toggle individual services, tasks or policy settings inside a multi-part item in one batch.
+    private async void CustomizeClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model || (sender as FrameworkElement)?.DataContext is not BackgroundRow row) return;
+        var present = row.Entry.Targets.Where(x => x.Present).ToList();
+        if (present.Count < 2) return;
+
+        var theme = ThemeEngine.Effective;
+        var mono = Application.Current.Resources.TryGetValue("MonoFont", out var font) ? font as FontFamily : null;
+        var muted = BrushCache.Of(theme.TextMuted);
+        var line = BrushCache.Of(theme.Border);
+        var warn = BrushCache.Of(theme.Warn);
+        var warnSoft = BrushCache.Of(theme.WarnSoft);
+        var surface = BrushCache.Of(theme.Panel);
+
+        var root = new StackPanel { Spacing = 12, MinWidth = 440 };
+        root.Children.Add(new TextBlock { Text = row.Entry.Item.Summary, Foreground = muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
+
+        if (row.Entry.Item.Risk == BackgroundRisk.Careful)
+        {
+            var banner = new Border { Background = warnSoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8) };
+            banner.Child = new TextBlock { Text = row.Entry.Item.Effect, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            root.Children.Add(banner);
+        }
+
+        var controls = new List<(BackgroundTargetState State, ToggleSwitch Toggle)>();
+        var listPanel = new StackPanel();
+        var errorText = new TextBlock { Foreground = warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = row.Name,
+            PrimaryButtonText = "Apply",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = false,
+            RequestedTheme = ActualTheme
+        };
+        DialogChrome.Fit(dialog, 580, 640);
+
+        List<BackgroundTargetChoice> Pending() =>
+            controls.Where(x => x.Toggle.IsOn != x.State.On)
+                .Select(x => new BackgroundTargetChoice(x.State.Target.Kind, x.State.Target.Name, x.Toggle.IsOn))
+                .ToList();
+
+        void RefreshDialogState()
+        {
+            var pending = Pending();
+            var problem = pending.Count > 0 ? model.ValidateTargetChoices(row, pending) : null;
+            errorText.Text = problem ?? "";
+            errorText.Visibility = problem is not null ? Visibility.Visible : Visibility.Collapsed;
+            dialog.IsPrimaryButtonEnabled = pending.Count > 0 && problem is null;
+            dialog.PrimaryButtonText = pending.Count > 0 ? $"Apply ({pending.Count})" : "Apply";
+        }
+
+        var headerBar = new Grid { ColumnSpacing = 8 };
+        headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerBar.Children.Add(new TextBlock { Text = $"{present.Count} parts on this PC", FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center });
+
+        var enableAll = new HyperlinkButton { Content = "Enable all", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+        enableAll.Click += (_, _) => { foreach (var item in controls) if (item.Toggle.IsEnabled) item.Toggle.IsOn = true; RefreshDialogState(); };
+        Grid.SetColumn(enableAll, 1);
+        headerBar.Children.Add(enableAll);
+
+        var disableAll = new HyperlinkButton { Content = "Disable all", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+        disableAll.Click += (_, _) => { foreach (var item in controls) if (item.Toggle.IsEnabled) item.Toggle.IsOn = false; RefreshDialogState(); };
+        Grid.SetColumn(disableAll, 2);
+        headerBar.Children.Add(disableAll);
+        root.Children.Add(headerBar);
+
+        for (var i = 0; i < present.Count; i++)
+        {
+            var state = present[i];
+            var locked = state.On && state.Lock is not null;
+            var grid = new Grid { ColumnSpacing = 12, Padding = new Thickness(12, 10, 12, 10) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            var kind = state.Target.Kind switch { BackgroundTargetKind.Service => "Service", BackgroundTargetKind.Task => "Task", _ => "Setting" };
+            var status = locked ? state.Lock!
+                : state.Running ? (state.ProcessId > 0 ? $"Running (PID {state.ProcessId})" : "Running")
+                : state.On ? "Allowed"
+                : state.Target.Kind == BackgroundTargetKind.Policy ? "Blocked by policy" : "Turned off";
+
+            info.Children.Add(new TextBlock { Text = state.Target.Name, FontFamily = mono, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            info.Children.Add(new TextBlock { Text = $"{kind} · {status}", Foreground = muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+            grid.Children.Add(info);
+
+            var toggle = new ToggleSwitch { IsOn = state.On, IsEnabled = !locked, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, -8, 0) };
+            ToolTipService.SetToolTip(toggle, locked ? state.Lock : $"Allow {state.Target.Name}");
+            toggle.Toggled += (_, _) => RefreshDialogState();
+            Grid.SetColumn(toggle, 1);
+            grid.Children.Add(toggle);
+            controls.Add((state, toggle));
+
+            listPanel.Children.Add(new Border
+            {
+                BorderBrush = line,
+                BorderThickness = i == 0 ? new Thickness(0) : new Thickness(0, 1, 0, 0),
+                Child = grid
+            });
+        }
+
+        var card = new Border { Background = surface, BorderBrush = line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = listPanel };
+        root.Children.Add(new ScrollViewer { Content = card, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        root.Children.Add(errorText);
+        dialog.Content = root;
+
+        if (await dialog.ShowGatedAsync() == ContentDialogResult.Primary)
+        {
+            var pending = Pending();
+            if (pending.Count > 0) await model.SetTargetsAsync(row, pending);
+        }
     }
 }
