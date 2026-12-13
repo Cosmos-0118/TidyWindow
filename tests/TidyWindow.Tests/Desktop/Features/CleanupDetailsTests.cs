@@ -37,6 +37,20 @@ public sealed class CleanupDetailsTests
     }
 
     [Fact]
+    public void NoPermissionPromptIsPromisedWhileTheAdministratorSessionIsRunning()
+    {
+        var rule = new CleanupRule { Id = "x", Group = "Windows", Name = "X", Detail = "d" };
+        try
+        {
+            AdminPrompts.Use(() => false);
+            Assert.Contains(CleanupDetails.Facts(Found(rule, needsAdmin: true)), x => x.Text.Contains("asks for permission"));
+            AdminPrompts.Use(() => true);
+            Assert.DoesNotContain(CleanupDetails.Facts(Found(rule, needsAdmin: true)), x => x.Text.Contains("asks", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { AdminPrompts.Use(() => false); }
+    }
+
+    [Fact]
     public void EveryCatalogItemHasAShortRowTextAndKnownIcons()
     {
         foreach (var rule in CleanupCatalog.Load())

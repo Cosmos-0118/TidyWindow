@@ -339,7 +339,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         if (rows.Count > 1) lines.AddRange(rows.Select(x => "• " + x.Name));
         foreach (var careful in rows.Where(x => x.Entry.Item.Risk == DebloatRisk.Careful))
             lines.Add($"{careful.Name}: {careful.Entry.Item.Effect}");
-        lines.Add("Windows will ask for administrator permission once. You can put each item back from the Removed tab.");
+        lines.Add(AdminPrompts.WillAsk ? "Windows will ask for administrator permission once. You can put each item back from the Removed tab." : "You can put each item back from the Removed tab.");
         return string.Join("\n\n", lines);
     }
 

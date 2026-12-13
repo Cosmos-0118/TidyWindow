@@ -122,11 +122,11 @@
       <TextBlock Text="When to run" Style="{StaticResource FieldLabel}" />
       <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding TriggerIndex, Mode=TwoWay}" AutomationProperties.Name="When to run">
        <ComboBoxItem Content="When I sign in" />
-       <ComboBoxItem Content="When anyone signs in  ·  asks for permission" />
+       <ComboBoxItem Content="When anyone signs in  ·  needs administrator" />
        <ComboBoxItem Content="Next time I sign in only" />
-       <ComboBoxItem Content="Next time anyone signs in only  ·  asks for permission" />
+       <ComboBoxItem Content="Next time anyone signs in only  ·  needs administrator" />
        <ComboBoxItem Content="When I unlock this PC" />
-       <ComboBoxItem Content="When this PC starts, before sign-in  ·  asks for permission" />
+       <ComboBoxItem Content="When this PC starts, before sign-in  ·  needs administrator" />
       </ComboBox>
      </StackPanel>
      <StackPanel Grid.Column="1" Spacing="6">
@@ -150,7 +150,7 @@
 
     <StackPanel Orientation="Horizontal" Spacing="8">
      <CheckBox IsChecked="{Binding RunElevated, Mode=TwoWay}" IsEnabled="{Binding ElevatedEnabled}" MinWidth="0" Content="Run as administrator (no permission prompt at sign-in)" AutomationProperties.Name="Run as administrator" />
-     <Grid Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: adding this asks for administrator permission once" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+     <Grid Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: adding this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
     </StackPanel>
 
     <Expander Header="More options" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -206,7 +206,7 @@
        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource Muted}" FontSize="12" />
        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding AdminVisibility}">
         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
-        <TextBlock Text="Adding this asks for administrator permission." FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        <TextBlock Text="Adding this needs administrator permission." FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
        </StackPanel>
       </StackPanel>
       <TextBlock Text="{Binding Error}" Visibility="{Binding ErrorVisibility}" Foreground="{ThemeResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

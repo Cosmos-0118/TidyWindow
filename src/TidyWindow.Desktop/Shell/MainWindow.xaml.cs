@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         // it starts them from a single approved administrator process (see BeginStartupElevationIfEnabled), and nothing asks again. The window itself never runs elevated.
         var cleanHostPath = Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.CleanHost.exe");
         elevationBroker = ElevationBrokerSession.ForHelper(cleanHostPath);
+        AdminPrompts.Follow(elevationBroker);
         packageSession = new PackageSession(name => elevationBroker.Launch(PackageHost.Command, name));
         var runner = new ElevatedPackageRunner(new ProcessRunner(), packageSession, () => elevationBroker.IsOpen); var locator = new ExecutableLocator();
         // Store apps are read in process (no PowerShell), once for the Store update check and once for the Installed page's own first layer, which also checks each program against WinGet's catalog on disk.
@@ -1165,7 +1166,7 @@ public sealed partial class MainWindow : Window
         if (!model.CanQueue) return;
         var manager = model.Managers.FirstOrDefault(x => x.Status?.Health == ManagerHealth.Ready && x.Definition.Kind is ManagerKind.Winget or ManagerKind.Chocolatey);
         if (manager is null) { ShowPage(Page.Overview); return; }
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Enable instant search?", Content = "This installs Everything, a local filename index, using your package manager. Its Windows service enables fast NTFS indexing. Windows may ask for administrator permission. Folder search remains available without it.", PrimaryButtonText = "Queue installation", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Enable instant search?", Content = "This installs Everything, a local filename index, using your package manager. Its Windows service enables fast NTFS indexing. " + (AdminPrompts.WillAsk ? "Windows may ask for administrator permission. " : "") + "Folder search remains available without it.", PrimaryButtonText = "Queue installation", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
         var kind = manager.Definition.Kind;
         model.QueueInstall(new(new(kind, kind == ManagerKind.Winget ? "voidtools.Everything" : "everything", "Everything", "", kind == ManagerKind.Winget ? "winget" : "chocolatey")));
@@ -1443,7 +1444,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {row.Name}?",
-            Content = new TextBlock { Text = $"This removes {row.Name}{(row.Package.Companions is { Count: > 0 } companions ? $" (including {string.Join(", ", companions)})" : "")} using {row.Package.ManagerName}{(row.Package.Global ? " for all users" : "")}. Save your work and close the app first.\n\nThe app’s uninstaller may ask for administrator permission. Personal settings are handled by the uninstaller; Scoop’s persistent data is kept.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+            Content = new TextBlock { Text = $"This removes {row.Name}{(row.Package.Companions is { Count: > 0 } companions ? $" (including {string.Join(", ", companions)})" : "")} using {row.Package.ManagerName}{(row.Package.Global ? " for all users" : "")}. Save your work and close the app first.\n\n{(AdminPrompts.WillAsk ? "The app’s uninstaller may ask for administrator permission. " : "")}Personal settings are handled by the uninstaller; Scoop’s persistent data is kept.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
             PrimaryButtonText = "Uninstall", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
         if (row.Package.HasCopies)
@@ -1552,7 +1553,7 @@ public sealed partial class MainWindow : Window
         var lines = chosen.Take(12).Select(x => $"• {x.Name} · {x.SourceName}").ToList();
         if (chosen.Count > 12) lines.Add($"… and {chosen.Count - 12} more");
         content.Children.Add(new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = "They are installed one after another, each with the latest version from its source, and the package’s license agreements are accepted. An installer may open or ask for administrator permission. Follow the progress on the Queue page.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        content.Children.Add(new TextBlock { Text = "They are installed one after another, each with the latest version from its source, and the package’s license agreements are accepted. " + (AdminPrompts.WillAsk ? "An installer may open or ask for administrator permission. " : "") + "Follow the progress on the Queue page.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = chosen.Count == 1 ? $"Install {chosen[0].Name}?" : $"Install {chosen.Count} apps?", Content = content, PrimaryButtonText = chosen.Count == 1 ? "Install package" : "Install apps", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) model.InstallSelected();
     }, "queueing the installs");
@@ -1620,7 +1621,7 @@ public sealed partial class MainWindow : Window
         var content = new StackPanel { Spacing = 14, MaxWidth = 480 };
         content.Children.Add(new TextBlock { Text = $"{row.Id}\n{row.Source} · available version {row.Version}", TextWrapping = TextWrapping.Wrap });
         content.Children.Add(new TextBlock { Text = PackageService.DisplayInstallCommand(row.Package), FontFamily = new FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        content.Children.Add(new TextBlock { Text = "This installs the latest version from this source and accepts the package’s license agreements. The package manager may open an installer or request administrator permission.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        content.Children.Add(new TextBlock { Text = "This installs the latest version from this source and accepts the package’s license agreements." + (AdminPrompts.WillAsk ? " The package manager may open an installer or request administrator permission." : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         if (row.Package.Manager == ManagerKind.Chocolatey)
             content.Children.Add(new TextBlock { Text = "Chocolatey will open in a separate administrator window. TidyWindow itself stays unelevated.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Install {row.Name}?", Content = content, PrimaryButtonText = "Install package", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };

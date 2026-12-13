@@ -68,7 +68,7 @@ public sealed class FixRow : ObservableState
     public string RestartTip => Item.Restart == FixRestart.Always ? "Needs a restart to finish" : "May ask for a restart when finished";
     public string PermissionText => Item.Scope == FixScope.Machine ? "Admin required" : "No admin needed";
     public string PermissionNote => Item.Scope == FixScope.Machine
-        ? "Asks for administrator permission once when it starts."
+        ? (AdminPrompts.WillAsk ? "Asks for administrator permission once when it starts." : "Runs with administrator rights.")
         : "Runs as your user account, without administrator permission.";
     public string DurationText => Item.Duration;
     public Visibility DurationVisibility => Item.Duration.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -400,7 +400,7 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         if (row.Busy) return false;
         queue.Enqueue([PackageOperation.ForFix(row.Item, row.SelectedOptions)]);
         toasts.Show("fix-" + row.Id, ToastKind.Info, $"{row.Name} added to the queue",
-            row.Item.Scope == FixScope.Machine ? "It will ask for administrator permission when it starts." : "It starts as soon as nothing else is running.", "Watch output", () => { openQueue(); return Task.CompletedTask; }, 8);
+            row.Item.Scope == FixScope.Machine ? (AdminPrompts.WillAsk ? "It will ask for administrator permission when it starts." : "It starts as soon as nothing else is running.") : "It starts as soon as nothing else is running.", "Watch output", () => { openQueue(); return Task.CompletedTask; }, 8);
         Refresh();
         return true;
     }

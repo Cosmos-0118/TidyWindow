@@ -357,7 +357,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
     public string Error { get => error; private set { Set(ref error, value); Changed(nameof(ErrorVisibility)); } }
     public Visibility ErrorVisibility => error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AdminVisibility => needsAdministrator ? Visibility.Visible : Visibility.Collapsed;
-    public string AddText => adding ? "Adding…" : needsAdministrator ? "Add to startup (asks permission)" : "Add to startup";
+    public string AddText => adding ? "Adding…" : needsAdministrator && AdminPrompts.WillAsk ? "Add to startup (asks permission)" : "Add to startup";
     public bool Adding => adding;
     public Visibility AddingVisibility => adding ? Visibility.Visible : Visibility.Collapsed;
     public bool CanAdd => ok && !adding;
