@@ -113,7 +113,7 @@ The nine rows after "Long file paths" were added in the second round and the thi
 | Windows stops controlling RGB device lighting | User, Windows 11 22H2+ | `Software\Microsoft\Lighting\AmbientLightingEnabled = 0` | Devices keep their own lighting | Windows Settings, Winhance, AtlasOS |
 | No false-alarm USB connection warnings | User | `Shell\USB\NotifyOnUsbErrors = 0` | No pop-ups about USB connection problems | Windows Settings, Winhance, AtlasOS |
 | Hardware clock uses UTC for dual-boot | Machine, Careful | `TimeZoneInformation\RealTimeIsUniversal = 1` | Correct time on a Linux or macOS dual-boot. Careful: wrong by hours on a Windows-only PC | WinUtil, Microsoft Q&A, ArchWiki |
-| Ask before sending files to the Recycle Bin | User | `Policies\Explorer\ConfirmFileDelete = 1` | A confirmation on every delete. Files still go to the Recycle Bin | Microsoft Learn (WindowsExplorer.admx), Sophia Script |
+| Ask before sending files to the Recycle Bin | Machine | `SOFTWARE\...\Policies\Explorer\ConfirmFileDelete = 1` (`HKCU\...\Policies` is read-only to non-elevated users) | A confirmation on every delete for every user. Files still go to the Recycle Bin | Microsoft Learn (WindowsExplorer.admx), Windows Eleven Forum, Sophia Script |
 
 ## Deliberately left out
 

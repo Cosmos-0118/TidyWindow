@@ -1253,15 +1253,15 @@
       "id": "confirm-recycle-delete",
       "name": "Ask before sending files to the Recycle Bin",
       "group": "comfort",
-      "scope": "user",
+      "scope": "machine",
       "topic": "File Explorer",
       "icon": "E8B7",
       "summary": "Pressing Delete asks “Are you sure you want to move this file to the Recycle Bin?” before anything is moved.",
-      "effect": "One more click per delete. Files still go to the Recycle Bin and can be restored.",
+      "effect": "One more click per delete. Files still go to the Recycle Bin and can be restored. Applies to every user of this PC.",
       "takes": "explorer",
-      "sources": ["Microsoft Learn (WindowsExplorer.admx: ConfirmFileDelete)", "Sophia Script"],
+      "sources": ["Microsoft Learn (WindowsExplorer.admx: ConfirmFileDelete)", "Windows Eleven Forum", "Sophia Script"],
       "targets": [
-        { "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "ConfirmFileDelete", "value": "1" }
+        { "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "ConfirmFileDelete", "value": "1" }
       ]
     }
   ]

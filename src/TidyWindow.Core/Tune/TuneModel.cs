@@ -243,7 +243,7 @@ public static partial class TuneGuard
         new(TuneScope.User, @"Software\Microsoft\Lighting", ["AmbientLightingEnabled"]),
         new(TuneScope.User, @"Software\Microsoft\Shell\USB", ["NotifyOnUsbErrors"]),
         new(TuneScope.Machine, @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation", ["RealTimeIsUniversal"]),
-        new(TuneScope.User, CurrentVersion + @"\Policies\Explorer", ["ConfirmFileDelete"])
+        new(TuneScope.Machine, MachineVersion + @"\Policies\Explorer", ["ConfirmFileDelete"])
     ];
 
     // Keys that may be removed whole, because this page created them.
@@ -274,6 +274,7 @@ public static partial class TuneGuard
             foreach (var target in item.Targets)
             {
                 var where = $"{who}: {target.Key}\\{(target.Name.Length > 0 ? target.Name : "(Default)")}";
+                if (item.Scope == TuneScope.User && target.Key.Split('\\').Contains("Policies", StringComparer.OrdinalIgnoreCase)) problems.Add($"{where} is under a Policies key, which Windows locks against non-elevated user writes.");
                 if (!AllowsValue(item.Scope, target.Key, target.Name)) problems.Add($"{where} is not a value this page may write to.");
                 if (!places.Add($"{item.Scope}|{target.Key}|{target.Name}")) problems.Add($"{where} is changed by two items.");
                 if (target.Kind == TuneKind.Other) problems.Add($"{where} must be a number or text.");

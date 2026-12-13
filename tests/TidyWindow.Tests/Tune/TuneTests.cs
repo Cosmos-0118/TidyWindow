@@ -464,6 +464,24 @@ public sealed class TuneCatalogTests
         Assert.False(TuneGuard.AllowsValue(TuneScope.Machine, @"SOFTWARE\Policies\Microsoft\Edge", "WebWidgetAllowed"));
     }
 
+    [Fact]
+    public void UserScopeItemsNeverTargetReadOnlyPolicyKeysAndRecycleDeleteUsesMachineScope()
+    {
+        foreach (var item in TuneCatalog.Load().Where(x => x.Scope == TuneScope.User))
+            foreach (var target in item.Targets)
+                Assert.DoesNotContain("Policies", target.Key.Split('\\'), StringComparer.OrdinalIgnoreCase);
+
+        var recycle = Shipped("confirm-recycle-delete");
+        Assert.Equal(TuneScope.Machine, recycle.Scope);
+        var t = Assert.Single(recycle.Targets);
+        Assert.Equal(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", t.Key);
+        Assert.Equal("ConfirmFileDelete", t.Name);
+        Assert.Equal("1", t.Value);
+        Assert.False(TuneGuard.AllowsValue(TuneScope.User, @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "ConfirmFileDelete"));
+        Assert.Contains(TuneGuard.Validate([Item(TuneScope.User, Target(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "ConfirmFileDelete", "1", TuneKind.Dword, null))]),
+            x => x.Contains("Policies", StringComparison.OrdinalIgnoreCase));
+    }
+
     private const string Minimal = """{"items":[{"id":"x","name":"X","group":"comfort","scope":"user","summary":"s","effect":"e","targets":[{"key":"Control Panel\\Mouse","name":"MouseSpeed","kind":"string","value":"0","normal":"1"}]}]}""";
 
     [Fact]
