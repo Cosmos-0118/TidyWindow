@@ -8,13 +8,24 @@ using Windows.UI;
 
 namespace TidyWindow.Next.Desktop;
 
+public enum RowGlowTone { Accent, Good, Warn }
+
 /// <summary>
-/// Ambient full-row highlight for the latest release in Settings: a subtle left accent bar and ambient wash paired with a slow,
+/// Ambient full-row highlight for featured cards and rows in Settings: a subtle left accent bar and ambient wash paired with a slow,
 /// GPU-composited light sheen and 1px top hairline gleam that glides across the row and rests calmly between passes.
 /// Respects Windows animation and High Contrast settings, and stops cleanly when hidden or unloaded.
 /// </summary>
 public sealed class LatestRowGlow : UserControl
 {
+    public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(
+        nameof(Tone), typeof(RowGlowTone), typeof(LatestRowGlow), new PropertyMetadata(RowGlowTone.Accent, OnToneChanged));
+
+    public RowGlowTone Tone
+    {
+        get => (RowGlowTone)GetValue(ToneProperty);
+        set => SetValue(ToneProperty, value);
+    }
+
     private static readonly TimeSpan Cycle = TimeSpan.FromMilliseconds(3900);
 
     private readonly Grid root = new() { IsHitTestVisible = false };
@@ -102,13 +113,22 @@ public sealed class LatestRowGlow : UserControl
         if (Math.Abs(e.NewSize.Width - animatedWidth) > 24) SyncAnimation();
     }
 
+    private static void OnToneChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is LatestRowGlow glow && glow.IsLoaded) glow.Paint();
+    }
+
     private void OnThemeChanged(AppTheme _)
     {
         Paint();
         SyncAnimation();
     }
 
-    private void OnVisibilityChanged(DependencyObject sender, DependencyProperty dp) => SyncAnimation();
+    private void OnVisibilityChanged(DependencyObject sender, DependencyProperty dp)
+    {
+        UpdateClip();
+        SyncAnimation();
+    }
 
     private void UpdateClip()
     {
@@ -119,11 +139,15 @@ public sealed class LatestRowGlow : UserControl
     private void Paint()
     {
         var theme = ThemeEngine.Effective;
-        var accent = ThemeEngine.ToColor(theme.Accent);
+        var accent = ThemeEngine.ToColor(Tone switch
+        {
+            RowGlowTone.Good => theme.Good,
+            RowGlowTone.Warn => theme.Warn,
+            _ => theme.Accent
+        });
         var light = theme.IsLight;
 
         edgeBar.Background = new SolidColorBrush(accent);
-
         if (SystemUi.HighContrast)
         {
             ambientWash.Background = null;

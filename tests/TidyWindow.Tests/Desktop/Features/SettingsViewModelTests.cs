@@ -81,6 +81,237 @@ public sealed class SettingsViewModelTests : IDisposable
         return model;
     }
 
+    // ---- administrator access ----
+
+    private sealed class Elevation
+    {
+        public SettingsViewModel Model = null!;
+        public ElevationBrokerSession Broker = null!;
+        public ElevationSettings Settings = null!;
+        public int Dropped;
+    }
+
+    /// <summary>
+    /// A model wired to a real broker session whose broker runs in this process over the real pipe. <paramref name="startBroker"/> stands in for the Windows permission prompt:
+    /// by default the person approves it, and a test can throw <see cref="OperationCanceledException"/> to decline.
+    /// </summary>
+    private Elevation ElevationModel(Func<string[], Task>? startBroker = null, string? settingsPath = null)
+    {
+        var http = new HttpClient(new GitHub()) { Timeout = Timeout.InfiniteTimeSpan };
+        owned.Add(http);
+        var log = new ActivityLog();
+        var toasts = new ToastCenter(action => action(), log);
+        owned.Add(toasts);
+        var broker = new ElevationBrokerSession((command, arguments) =>
+            command == ElevationBrokerHost.Command
+                ? (startBroker ?? (args => ElevationBrokerHost.RunAsync([ElevationBrokerHost.Command, .. args], (_, _) => (false, "not in this test", null))))(arguments)
+                : Task.CompletedTask,
+            TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        var settings = new ElevationSettings(settingsPath ?? Path.Combine(folder, "elevation.json"));
+        var result = new Elevation { Broker = broker, Settings = settings };
+        result.Model = new SettingsViewModel(log, toasts, () => false, action => action(), new AppUpdateService(http, new Version(5, 0, 0), () => true, folder),
+            elevationSettings: settings, elevationBroker: broker, dropIdleHelpers: () => Interlocked.Increment(ref result.Dropped));
+        owned.Add(result.Model);
+        owned.Add(broker);
+        return result;
+    }
+
+    [Fact]
+    public void ElevatingAtLaunchIsOffByDefaultAndShowsNothing()
+    {
+        var e = ElevationModel();
+
+        Assert.False(e.Model.ElevateAtLaunch);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationStatusVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevateNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.DropNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationNoteVisibility);
+        Assert.Equal("", e.Model.ElevationStatusText);
+        Assert.False(e.Settings.Load().ElevateAtLaunch);
+    }
+
+    [Fact]
+    public void ASavedChoiceIsShownWhenSettingsOpens()
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "saved-elevation.json");
+        new ElevationSettings(path).Save(new(true));
+
+        var e = ElevationModel(settingsPath: path);
+
+        Assert.True(e.Model.ElevateAtLaunch);
+        // On, but nothing is running yet: the page says so and offers to start it.
+        Assert.Equal(Visibility.Visible, e.Model.ElevationStatusVisibility);
+        Assert.Equal(Visibility.Visible, e.Model.ElevateNowVisibility);
+        Assert.Equal("Not active. Will ask next time TidyWindow opens.", e.Model.ElevationStatusText);
+    }
+
+    [Fact]
+    public async Task TurningItOnSavesTheChoiceAndStartsTheSessionAtOnce()
+    {
+        var e = ElevationModel();
+
+        Assert.True(await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step));
+
+        Assert.True(e.Model.ElevateAtLaunch);
+        Assert.True(e.Settings.Load().ElevateAtLaunch);
+        Assert.Equal(ElevationBrokerState.Active, e.Broker.State);
+        Assert.StartsWith("Active for this session", e.Model.ElevationStatusText);
+        Assert.Equal(Visibility.Visible, e.Model.ElevationActiveVisibility);
+        Assert.Equal(Visibility.Visible, e.Model.DropNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevateNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationWarnVisibility);
+    }
+
+    [Fact]
+    public async Task TurningItOffSavesTheChoiceEndsTheSessionAndLetsGoOfIdleHelpers()
+    {
+        var e = ElevationModel();
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+        var changed = new List<string?>();
+        ((INotifyPropertyChanged)e.Model).PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        e.Model.DisableElevateAtLaunch();
+
+        Assert.False(e.Model.ElevateAtLaunch);
+        Assert.False(e.Settings.Load().ElevateAtLaunch);
+        Assert.Equal(ElevationBrokerState.Inactive, e.Broker.State);
+        Assert.False(e.Broker.IsOpen);
+        Assert.Equal(1, e.Dropped);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationStatusVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.DropNowVisibility);
+        Assert.Contains(nameof(SettingsViewModel.ElevateAtLaunch), changed);
+        Assert.Contains(nameof(SettingsViewModel.ElevationStatusText), changed);
+    }
+
+    [Fact]
+    public async Task ADeclinedPromptLeavesTheChoiceOnAndOffersToTryAgain()
+    {
+        var e = ElevationModel(_ => throw new OperationCanceledException("Administrator permission was declined."));
+
+        Assert.True(await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step));
+
+        Assert.True(e.Model.ElevateAtLaunch);
+        Assert.Equal(ElevationBrokerState.Declined, e.Broker.State);
+        Assert.Equal("Not active. The Windows prompt was declined.", e.Model.ElevationStatusText);
+        Assert.Equal(Visibility.Visible, e.Model.ElevationStatusVisibility);
+        Assert.Equal(Visibility.Visible, e.Model.ElevateNowVisibility);
+        Assert.Equal(Visibility.Visible, e.Model.ElevationWarnVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.DropNowVisibility);
+        // Declining is the person's answer, not a problem to report.
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationNoteVisibility);
+    }
+
+    [Fact]
+    public async Task APromptThatCouldNotStartShowsWhy()
+    {
+        var e = ElevationModel(_ => throw new IOException("The administrator helper is missing from this installation."));
+
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+
+        Assert.Equal("Could not start the administrator helper.", e.Model.ElevationStatusText);
+        Assert.Equal(Visibility.Visible, e.Model.ElevationNoteVisibility);
+        Assert.Contains("missing from this installation", e.Model.ElevationNote);
+        Assert.Equal(Visibility.Visible, e.Model.ElevateNowVisibility);
+    }
+
+    [Fact]
+    public async Task TurningItOffAfterAFailedStartClearsTheErrorAndHidesStatus()
+    {
+        var e = ElevationModel(_ => throw new IOException("The administrator helper is missing from this installation."));
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+        Assert.Equal(ElevationBrokerState.Failed, e.Broker.State);
+
+        e.Model.DisableElevateAtLaunch();
+
+        Assert.False(e.Model.ElevateAtLaunch);
+        Assert.Equal(ElevationBrokerState.Inactive, e.Broker.State);
+        Assert.Equal("", e.Model.ElevationNote);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationNoteVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevationStatusVisibility);
+    }
+
+    [Fact]
+    public async Task ElevatingNowAfterADeclineCanSucceed()
+    {
+        var asked = 0;
+        var e = ElevationModel(arguments => ++asked == 1
+            ? throw new OperationCanceledException()
+            : ElevationBrokerHost.RunAsync([ElevationBrokerHost.Command, .. arguments], (_, _) => (false, "no", null)));
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+        Assert.Equal(ElevationBrokerState.Declined, e.Broker.State);
+
+        await e.Model.ElevateNowAsync().WaitAsync(Step);
+
+        Assert.Equal(ElevationBrokerState.Active, e.Broker.State);
+        Assert.Equal(Visibility.Visible, e.Model.DropNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.ElevateNowVisibility);
+    }
+
+    [Fact]
+    public async Task DroppingTheSessionKeepsTheChoiceForNextTime()
+    {
+        var e = ElevationModel();
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+
+        e.Model.DropElevationNow();
+
+        Assert.Equal(ElevationBrokerState.Inactive, e.Broker.State);
+        Assert.Equal(1, e.Dropped);
+        Assert.True(e.Model.ElevateAtLaunch);
+        Assert.True(e.Settings.Load().ElevateAtLaunch);
+        Assert.Equal(Visibility.Visible, e.Model.ElevateNowVisibility);
+        Assert.Equal(Visibility.Collapsed, e.Model.DropNowVisibility);
+        Assert.Equal("Not active. Will ask next time TidyWindow opens.", e.Model.ElevationStatusText);
+    }
+
+    [Fact]
+    public async Task AChoiceThatCannotBeSavedStaysOffAndSaysSo()
+    {
+        // The folder that should hold the file is a file.
+        Directory.CreateDirectory(folder);
+        var blocker = Path.Combine(folder, "blocker");
+        File.WriteAllText(blocker, "x");
+        var e = ElevationModel(settingsPath: Path.Combine(blocker, "elevation.json"));
+
+        Assert.False(await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step));
+
+        Assert.False(e.Model.ElevateAtLaunch);
+        Assert.Equal(ElevationBrokerState.Inactive, e.Broker.State);
+        Assert.Equal(Visibility.Visible, e.Model.ElevationNoteVisibility);
+        Assert.Contains("could not be saved", e.Model.ElevationNote);
+    }
+
+    [Fact]
+    public async Task TheStatusFollowsTheSessionWhenItEndsByItself()
+    {
+        var e = ElevationModel();
+        await e.Model.EnableElevateAtLaunchAsync().WaitAsync(Step);
+        Assert.Equal(Visibility.Visible, e.Model.DropNowVisibility);
+
+        // Closed from outside the page (an update closing idle helpers): the page catches up on its own.
+        e.Broker.Close();
+
+        Assert.Equal(Visibility.Collapsed, e.Model.DropNowVisibility);
+        Assert.Equal(Visibility.Visible, e.Model.ElevateNowVisibility);
+    }
+
+    [Fact]
+    public async Task AModelWithoutASessionCannotBeTurnedOn()
+    {
+        var http = new HttpClient(new GitHub()) { Timeout = Timeout.InfiniteTimeSpan };
+        owned.Add(http);
+        var log = new ActivityLog();
+        var toasts = new ToastCenter(action => action(), log);
+        owned.Add(toasts);
+        var model = new SettingsViewModel(log, toasts, () => false, action => action(), new AppUpdateService(http, new Version(5, 0, 0), () => true, folder));
+        owned.Add(model);
+
+        Assert.False(model.ElevateAtLaunch);
+        Assert.False(await model.EnableElevateAtLaunchAsync());
+        Assert.False(model.ElevateAtLaunch);
+    }
+
     [Theory]
     [InlineData(WingetDownloaderMode.Default, true)]
     [InlineData(WingetDownloaderMode.WinInet, true)]
@@ -571,6 +802,16 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal("ChevronDown", model.ReleasesChevronIcon);
     }
 
+    [Fact]
+    public async Task TheCurrentReleaseStillGetsTheLatestHighlightWhenUpToDate()
+    {
+        var model = Model(releases: Release("v5.0.0", SetupAsset("5.0.0", 6)));
+        await model.CheckAsync();
+
+        var row = Assert.Single(model.Releases);
+        Assert.Equal(Visibility.Visible, row.CurrentVisibility);
+        Assert.Equal(Visibility.Visible, row.LatestVisibility);
+    }
     [Fact]
     public async Task TheSettingsUpdateLinkChecksUntilThereIsAnUpdateToView()
     {

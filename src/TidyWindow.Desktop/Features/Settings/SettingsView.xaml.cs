@@ -53,6 +53,43 @@ public sealed partial class SettingsView : UserControl
         if (sender is ToggleSwitch toggle) Model?.SetFastWingetDownloads(toggle.IsOn);
     }
 
+    // Set while the code itself moves the switch (back to Off after a "no"), so that move is not taken for the person's.
+    private bool suppressElevateToggle;
+
+    private async void ElevateAtLaunchToggled(object sender, RoutedEventArgs e)
+    {
+        if (suppressElevateToggle || sender is not ToggleSwitch toggle || Model is not { } model) return;
+        var wanted = toggle.IsOn;
+        if (wanted == model.ElevateAtLaunch) return;
+        if (!wanted)
+        {
+            // Turning protection back on needs no warning.
+            model.DisableElevateAtLaunch();
+            return;
+        }
+        var dialog = new ElevationWarningDialog();
+        dialog.Prepare(XamlRoot);
+        await dialog.ShowGatedAsync();
+        if (!dialog.Confirmed)
+        {
+            SetToggle(toggle, false);
+            return;
+        }
+        await model.EnableElevateAtLaunchAsync();
+        // Saving can fail, which leaves it off.
+        if (!model.ElevateAtLaunch) SetToggle(toggle, false);
+    }
+
+    private void SetToggle(ToggleSwitch toggle, bool on)
+    {
+        suppressElevateToggle = true;
+        try { toggle.IsOn = on; }
+        finally { suppressElevateToggle = false; }
+    }
+
+    private void ElevateNowClick(object sender, RoutedEventArgs e) => _ = Model?.ElevateNowAsync();
+
+    private void DropElevationClick(object sender, RoutedEventArgs e) => Model?.DropElevationNow();
     private void ReleaseToggled(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ReleaseNoteRow row }) row.Toggle();

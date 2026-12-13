@@ -78,7 +78,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
         // A fix-backed action runs reviewed commands from the Fixes catalog; they are shown whole, so nothing runs that the page did not say.
         if (fix is not null)
             list.Add(new("Commands", string.Join("\n", FixPlan.Build(fix, FixPlan.DefaultOptions(fix)).Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")), true));
-        list.Add(new("Needs", Admin ? "Administrator permission. Windows asks the first time; the helper then stays open until you close TidyWindow, so the next one does not ask again." : "Nothing special. It runs as you and never asks for administrator permission.", false));
+        list.Add(new("Needs", Admin ? "Administrator permission. Once granted, the helper stays open until you close TidyWindow." : "Nothing special. It runs as you and never asks for administrator permission.", false));
         if (lastDetail.Length > 0) list.Add(new("Last run", $"{took}\n{lastDetail}", true));
         return list;
     }
@@ -131,7 +131,7 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         UnstickGroup.Desktop => "When the taskbar, Start, search or the screen itself misbehaves.",
         UnstickGroup.Input => "When keys, copy and paste, screenshots, notifications or sign-in prompts get stuck.",
         UnstickGroup.Network => "Quick kicks for DNS and the Linux subsystem.",
-        _ => "These restart a Windows service, so Windows asks for administrator permission the first time. They still run at once, outside the queue."
+        _ => "These restart a Windows service, which needs administrator permission. They still run at once, outside the queue."
     };
 
     /// <summary>The open tab's heading and description, for the page's (i) note.</summary>
@@ -171,7 +171,7 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         foreach (var name in new[] { nameof(DesktopCount), nameof(InputCount), nameof(NetworkCount), nameof(HardwareCount), nameof(EmptyVisibility), nameof(TabTitle), nameof(TabNote) }) Changed(name);
     }
 
-    public string FooterNote => "These run the moment you press them and finish in a few seconds. Nothing is queued, deleted or reset. Only the Hardware tab asks for administrator permission, once. Every press is written to Logs: what it was about to do, each thing it did to Windows, and how it came out. For slower repairs such as rebuilding the icon cache or the search index, use Fixes.";
+    public string FooterNote => "These run the moment you press them and finish in a few seconds. Nothing is queued, deleted or reset. Only the Hardware tab needs administrator permission. Every press is written to Logs: what it was about to do, each thing it did to Windows, and how it came out. For slower repairs such as rebuilding the icon cache or the search index, use Fixes.";
 
     /// <summary>Looks at which of the programs are running now. Cheap enough to do each time the page opens.</summary>
     public async Task LoadAsync()

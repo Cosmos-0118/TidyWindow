@@ -518,13 +518,14 @@ public sealed class PackageSession(Func<string, Task> launch, TimeSpan? replyTim
 /// fields (an app's own installer, Scoop for all users) is not something the helper runs, so it keeps its separate administrator window. If the helper cannot be started the
 /// command falls back to that window too; declining the Windows permission prompt reports a failure, as it does there.
 /// </summary>
-public sealed class ElevatedPackageRunner(ICommandRunner inner, PackageSession session) : ICommandRunner
+/// <param name="isBrokerActive">True while the person's administrator session is open, when no Windows prompt is coming and the notice says so.</param>
+public sealed class ElevatedPackageRunner(ICommandRunner inner, PackageSession session, Func<bool>? isBrokerActive = null) : ICommandRunner
 {
     public async Task<CommandResult> RunAsync(CommandSpec command, CancellationToken cancellationToken = default)
     {
         if (!command.Elevate || command.Package is null && command.Recovery is null) return await inner.RunAsync(command, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!session.IsOpen) Report(command, new("Approve the Windows administrator prompt. Output will appear here.", CommandOutputKind.Notice));
+        if (!session.IsOpen) Report(command, new(isBrokerActive?.Invoke() == true ? "Starting the administrator helper. Output will appear here." : "Approve the Windows administrator prompt. Output will appear here.", CommandOutputKind.Notice));
         try { await session.OpenAsync(cancellationToken).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

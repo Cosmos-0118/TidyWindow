@@ -53,7 +53,7 @@ public sealed partial class PathDoctorView : UserControl
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
                 Title = "Remove this folder for everyone?",
-                Content = new TextBlock { Text = $"{row.Folder}\n\nThis changes the Windows-wide list of folders, which every account on this PC uses. Windows asks for permission, and you can undo it afterwards.", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                Content = new TextBlock { Text = $"{row.Folder}\n\nThis changes the Windows-wide list of folders, which every account on this PC uses.{(AdminPrompts.WillAsk ? " Windows asks for permission, and you can undo it afterwards." : " You can undo it afterwards.")}", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
                 PrimaryButtonText = "Remove", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;

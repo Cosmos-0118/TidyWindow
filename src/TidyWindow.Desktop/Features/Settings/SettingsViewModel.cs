@@ -87,13 +87,26 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private readonly Func<bool, bool> writeDownloader;
     private bool? fastWinget;
     private string fastWingetNote = "";
+    private readonly ElevationSettings? elevationSettings;
+    private readonly ElevationBrokerSession? elevationBroker;
+    private readonly Action? dropIdleHelpers;
+    private bool elevateAtLaunch;
+    private string elevationSaveNote = "";
 
     /// <param name="queueHasWork">Whether anything that changes the PC is running, which the installer closing the app would cut short.</param>
     /// <param name="beforeInstallLaunch">Runs on a background thread just before Setup is started, so the app can let go of what Setup is going to replace (idle administrator helpers).</param>
     /// <param name="launchInstaller">Starts Setup. <see cref="AppUpdateService.LaunchInstaller"/> unless a test supplies its own.</param>
+    /// <param name="elevationSettings">Where the "elevate once at launch" choice is kept. Without it the choice is off and cannot be changed.</param>
+    /// <param name="elevationBroker">The administrator session the choice controls.</param>
+    /// <param name="dropIdleHelpers">Lets go of the tools' administrator helpers that are not in use, so turning the session off takes effect now.</param>
     public SettingsViewModel(ActivityLog log, ToastCenter toasts, Func<bool> queueHasWork, Action<Action> post, AppUpdateService? updates = null, Action? beforeInstallLaunch = null, Action<string>? launchInstaller = null,
-        Func<WingetDownloaderMode>? readDownloader = null, Func<bool, bool>? writeDownloader = null)
+        Func<WingetDownloaderMode>? readDownloader = null, Func<bool, bool>? writeDownloader = null, ElevationSettings? elevationSettings = null, ElevationBrokerSession? elevationBroker = null, Action? dropIdleHelpers = null)
     {
+        this.elevationSettings = elevationSettings;
+        this.elevationBroker = elevationBroker;
+        this.dropIdleHelpers = dropIdleHelpers;
+        elevateAtLaunch = elevationSettings?.Load().ElevateAtLaunch ?? false;
+        if (elevationBroker is not null) elevationBroker.StateChanged += BrokerChanged;
         this.readDownloader = readDownloader ?? (() => WingetDownloaderSettings.ReadMode());
         this.writeDownloader = writeDownloader ?? (useWinInet => WingetDownloaderSettings.SetDownloader(useWinInet));
         this.beforeInstallLaunch = beforeInstallLaunch;
@@ -134,6 +147,125 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     {
         try { return readDownloader() != WingetDownloaderMode.DeliveryOptimization; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return true; }
+    }
+    // ---- administrator access: one Windows prompt for the whole session ----
+
+    /// <summary>Whether TidyWindow asks Windows for administrator permission once, when it opens. Off until the person turns it on.</summary>
+    public bool ElevateAtLaunch => elevateAtLaunch;
+    private ElevationBrokerState BrokerState => elevationBroker?.State ?? ElevationBrokerState.Inactive;
+    private bool BrokerOpen => elevationBroker?.IsOpen ?? false;
+    public string ElevationNote => elevationSaveNote.Length > 0 ? elevationSaveNote : elevationBroker?.LastError ?? "";
+    public Visibility ElevationNoteVisibility => Show(ElevationNote.Length > 0);
+    public Visibility ElevationStatusVisibility => Show(elevateAtLaunch || BrokerOpen || BrokerState == ElevationBrokerState.Starting || ElevationNote.Length > 0);
+    public string ElevationStatusText => BrokerState switch
+    {
+        ElevationBrokerState.Active => "Active for this session. Tools won’t ask for permission again.",
+        ElevationBrokerState.Starting => "Waiting for Windows permission…",
+        ElevationBrokerState.Declined => "Not active. The Windows prompt was declined.",
+        ElevationBrokerState.Failed => "Could not start the administrator helper.",
+        _ => elevateAtLaunch ? "Not active. Will ask next time TidyWindow opens." : ""
+    };
+    public string ElevationSubtitle => ElevationStatusText.Length > 0
+        ? ElevationStatusText
+        : "Approve Windows’ administrator prompt once instead of once per tool. Off by default.";
+    public Visibility ElevationActiveVisibility => Show(BrokerState == ElevationBrokerState.Active);
+    public Visibility ElevationDefaultIconVisibility => Show(BrokerState != ElevationBrokerState.Active);
+    public Visibility ElevationWarnVisibility => Show(BrokerState is ElevationBrokerState.Declined or ElevationBrokerState.Failed);
+    public Visibility ElevationStartingVisibility => Show(BrokerState == ElevationBrokerState.Starting);
+    public Visibility ElevationMutedVisibility => Show(BrokerState == ElevationBrokerState.Inactive);
+    public Visibility ElevateNowVisibility => Show(elevateAtLaunch && BrokerState is ElevationBrokerState.Inactive or ElevationBrokerState.Declined or ElevationBrokerState.Failed);
+    public Visibility DropNowVisibility => Show(BrokerState == ElevationBrokerState.Active);
+
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Remembers the choice and starts the administrator session now, so the one Windows prompt comes straight away. False when the choice could not be saved, which leaves it off.</summary>
+    public async Task<bool> EnableElevateAtLaunchAsync()
+    {
+        if (disposed || elevationSettings is null) return false;
+        try { elevationSettings.Save(new ElevationPreference(true)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            elevateAtLaunch = false;
+            elevationSaveNote = "The setting could not be saved, so it stays off. " + ex.Message;
+            NotifyElevation();
+            return false;
+        }
+        elevateAtLaunch = true;
+        elevationSaveNote = "";
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator session at launch turned on", "TidyWindow asks Windows for administrator permission once, when it opens.");
+        NotifyElevation();
+        await ElevateNowAsync().ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Forgets the choice and lets go of the administrator session and the idle helpers now. Turning protection back on needs no warning.</summary>
+    public void DisableElevateAtLaunch()
+    {
+        if (disposed) return;
+        try
+        {
+            elevationSettings?.Save(new ElevationPreference(false));
+            elevationSaveNote = "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            elevationSaveNote = "The setting could not be saved, so TidyWindow may still ask at the next launch. " + ex.Message;
+        }
+        elevateAtLaunch = false;
+        CloseElevation();
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator session at launch turned off", "Each tool asks Windows for permission when it needs it.");
+        NotifyElevation();
+    }
+
+    /// <summary>Starts the administrator session now (the one Windows prompt) when the choice is on but nothing is running.</summary>
+    public async Task ElevateNowAsync()
+    {
+        if (disposed || elevationBroker is null) return;
+        // Asking for permission waits for the person, so it never runs on the interface thread.
+        var opened = await Task.Run(() => elevationBroker.OpenAsync()).ConfigureAwait(false);
+        if (disposed) return;
+        if (opened) log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator session started", "Tools no longer ask for permission until TidyWindow is closed.");
+        else if (elevationBroker.State == ElevationBrokerState.Declined) log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator prompt was declined", "TidyWindow will ask Windows for permission only when a tool needs it.");
+        else if (elevationBroker.State == ElevationBrokerState.Failed) log.Write(ActivityLevel.Warning, ActivityArea.App, "Administrator session could not start", elevationBroker.LastError);
+        post(NotifyElevation);
+    }
+
+    /// <summary>Ends this session's administrator access now. The choice stays on, so the next launch asks again.</summary>
+    public void DropElevationNow()
+    {
+        if (disposed) return;
+        CloseElevation();
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Administrator session ended", "Each tool asks Windows for permission when it needs it, until the next launch.");
+        NotifyElevation();
+    }
+
+    private void CloseElevation()
+    {
+        elevationBroker?.Close();
+        try { dropIdleHelpers?.Invoke(); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { }
+    }
+
+    private void BrokerChanged()
+    {
+        if (!disposed) post(NotifyElevation);
+    }
+
+    private void NotifyElevation()
+    {
+        if (disposed) return;
+        Changed(nameof(ElevateAtLaunch));
+        Changed(nameof(ElevationNote));
+        Changed(nameof(ElevationNoteVisibility));
+        Changed(nameof(ElevationStatusVisibility));
+        Changed(nameof(ElevationStatusText));
+        Changed(nameof(ElevationSubtitle));
+        Changed(nameof(ElevationActiveVisibility));
+        Changed(nameof(ElevationDefaultIconVisibility));
+        Changed(nameof(ElevationWarnVisibility));
+        Changed(nameof(ElevationStartingVisibility));
+        Changed(nameof(ElevationMutedVisibility));
+        Changed(nameof(ElevateNowVisibility));
+        Changed(nameof(DropNowVisibility));
     }
     public bool ReleasesOpen => releasesOpen;
     public bool QueueBusy => queueHasWork();
@@ -369,6 +501,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     {
         if (disposed) return;
         disposed = true;
+        if (elevationBroker is not null) elevationBroker.StateChanged -= BrokerChanged;
         lifetime.Cancel();
         download?.Cancel();
     }
@@ -497,11 +630,10 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         {
             var current = release.Version == next.CurrentVersion;
             var expanded = hadRows && open.Contains(release.TagName);
-            return new ReleaseNoteRow(release, current, release.TagName == latest && !current, expanded);
+            return new ReleaseNoteRow(release, current, release.TagName == latest, expanded);
         }));
         Notify();
     }
-
     private void FailCheck(Exception ex)
     {
         if (disposed) return;

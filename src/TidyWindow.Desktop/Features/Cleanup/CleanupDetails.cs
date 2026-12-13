@@ -27,9 +27,9 @@ public static class CleanupDetails
         if (rule.Quarantine)
             facts.Add(new("Cleanup", "Undoable", "Files are held for 14 days, so you can put them back from this page.", CleanupTone.Muted));
         if (rule.IsSystemAction)
-            facts.Add(new("Shield", "Done by Windows", "Windows' own tools do this clean. Ticking it asks for administrator permission.", CleanupTone.Muted));
+            facts.Add(new("Shield", "Done by Windows", AdminPrompts.WillAsk ? "Windows' own tools do this clean. Ticking it asks for administrator permission." : "Windows' own tools do this clean.", CleanupTone.Muted));
         else if (finding.NeedsAdmin)
-            facts.Add(new("Shield", "Needs administrator permission", "Some of these files belong to Windows. Ticking it asks for permission, then it is measured.", CleanupTone.Muted));
+            facts.Add(new("Shield", "Needs administrator permission", AdminPrompts.WillAsk ? "Some of these files belong to Windows. Ticking it asks for permission, then it is measured." : "Some of these files belong to Windows. Ticking it measures them.", CleanupTone.Muted));
         if (rule.MinAgeDays > 0)
             facts.Add(new("Clock", "Recent files are kept", $"Anything changed in the last {Days(rule.MinAgeDays)} is left alone.", CleanupTone.Muted));
         if (rule.Masks is { Length: > 0 } masks)
