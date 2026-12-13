@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace TidyWindow.Next.Core;
 
@@ -38,44 +39,116 @@ public static class BoostGuard
     };
 }
 
-/// <summary>The real thing, reading running apps through Windows.</summary>
+/// <summary>
+/// The real thing, reading running apps through Windows. The apps are found from the windows themselves in one pass over the window list (the way the taskbar knows them), joined
+/// with the one-call process list, instead of asking every process for its main window: that is several times faster, leaves out the windows Windows keeps hidden (a suspended
+/// Store app's frame, shell panels that are "cloaked"), shows a Store app under its own process instead of its frame host, and does not need to open any process, so apps run as
+/// administrator are listed too (with <see cref="AppProcess.Priority"/> null, since this user may not change them).
+/// </summary>
 public sealed class LiveProcesses : IProcessSource
 {
+    private const int WindowOwner = 4, ExStyleIndex = -20, CloakedAttribute = 14;
+    private const uint ToolWindow = 0x80, AppWindow = 0x40000;
+
+    private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
+
+    /// <summary>The number <see cref="AppProcess.StartTicks"/> holds for a process that started at this Windows file time: what <see cref="Process.StartTime"/> would give.</summary>
+    public static long TicksOf(long createTime)
+    {
+        try { return createTime > 0 ? DateTime.FromFileTime(createTime).Ticks : 0; }
+        catch (ArgumentOutOfRangeException) { return 0; }
+    }
+
     public IReadOnlyList<AppProcess> Windowed()
     {
-        var session = Process.GetCurrentProcess().SessionId;
+        if (!OperatingSystem.IsWindows()) return [];
+        var entries = NtProcessSnapshotter.Capture();
+        var byId = new Dictionary<int, ProcessEntry>(entries.Count);
+        foreach (var entry in entries) byId[entry.Pid] = entry;
+        var session = byId.TryGetValue(Environment.ProcessId, out var self) ? self.SessionId : -1;
+        var seen = new HashSet<int>();
         var list = new List<AppProcess>();
-        foreach (var process in Process.GetProcesses())
+
+        bool Visit(IntPtr window, IntPtr _)
         {
             try
             {
-                if (process.SessionId != session || process.MainWindowHandle == IntPtr.Zero || process.Id == Environment.ProcessId) continue;
-                var title = process.MainWindowTitle;
-                if (string.IsNullOrWhiteSpace(title)) continue;
-                list.Add(new(process.Id, process.ProcessName, title, process.StartTime.Ticks, TryPriority(process), process.WorkingSet64 / (1024 * 1024)));
+                if (!IsWindowVisible(window) || GetWindow(window, WindowOwner) != IntPtr.Zero) return true;
+                var style = (uint)GetWindowLongW(window, ExStyleIndex);
+                if ((style & ToolWindow) != 0 && (style & AppWindow) == 0) return true;
+                if (DwmGetWindowAttribute(window, CloakedAttribute, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+                var length = GetWindowTextLengthW(window);
+                if (length <= 0) return true;
+                var text = new System.Text.StringBuilder(length + 1);
+                GetWindowTextW(window, text, text.Capacity);
+                var title = text.ToString();
+                if (string.IsNullOrWhiteSpace(title)) return true;
+                GetWindowThreadProcessId(window, out var pid);
+                var id = (int)pid;
+                if (byId.TryGetValue(id, out var owner) && string.Equals(owner.Name, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) id = AppBehindFrame(window, id);
+                if (id == Environment.ProcessId || !byId.TryGetValue(id, out var entry) || entry.SessionId != session || entry.Name.Length == 0 || !seen.Add(id)) return true;
+                list.Add(new(id, entry.Name, title, TicksOf(entry.CreateTime), TryPriority(id), entry.WorkingSetBytes / (1024 * 1024)));
             }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { /* It closed, or Windows does not allow reading it. */ }
-            finally { process.Dispose(); }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { /* The window closed while it was being read. */ }
+            return true;
         }
+
+        EnumWindows(Visit, IntPtr.Zero);
         return list;
+    }
+
+    // A Store app's window sits in a frame owned by ApplicationFrameHost; the app itself is the process of the CoreWindow inside that frame.
+    private static int AppBehindFrame(IntPtr frame, int hostId)
+    {
+        var found = hostId;
+        var name = new System.Text.StringBuilder(64);
+        EnumChildWindows(frame, (child, _) =>
+        {
+            name.Clear();
+            if (GetClassNameW(child, name, name.Capacity) > 0 && name.ToString() == "Windows.UI.Core.CoreWindow")
+            {
+                GetWindowThreadProcessId(child, out var pid);
+                if ((int)pid != hostId) { found = (int)pid; return false; }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
     }
 
     public ProcessPriorityClass? Priority(int id, long startTicks)
     {
+        if (!StillTheSameApp(id, startTicks)) return null;
         try
         {
             using var process = Process.GetProcessById(id);
-            return process.StartTime.Ticks == startTicks ? TryPriority(process) : null;
+            return TryPriority(process);
         }
         catch (Exception ex) when (ex is ArgumentException or Win32Exception or InvalidOperationException or NotSupportedException) { return null; }
     }
 
     public void SetPriority(int id, long startTicks, ProcessPriorityClass priority)
     {
-        using var process = Process.GetProcessById(id);
         // The number can be reused by another program once this one closes, so the start time has to match too.
-        if (process.StartTime.Ticks != startTicks) throw new InvalidOperationException("That app has closed.");
+        if (!StillTheSameApp(id, startTicks)) throw new InvalidOperationException("That app has closed.");
+        using var process = Process.GetProcessById(id);
         process.PriorityClass = priority;
+    }
+
+    // The start time is read from the same process list the apps were listed from, so it matches the one they carry whether or not this user may open the process.
+    private static bool StillTheSameApp(int id, long startTicks)
+    {
+        foreach (var entry in NtProcessSnapshotter.Capture()) if (entry.Pid == id) return TicksOf(entry.CreateTime) == startTicks;
+        return false;
+    }
+
+    private static ProcessPriorityClass? TryPriority(int id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            return TryPriority(process);
+        }
+        catch (Exception ex) when (ex is ArgumentException or Win32Exception or InvalidOperationException or NotSupportedException) { return null; }
     }
 
     private static ProcessPriorityClass? TryPriority(Process process)
@@ -83,6 +156,39 @@ public sealed class LiveProcesses : IProcessSource
         try { return process.PriorityClass; }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { return null; }
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLongW(IntPtr window, int index);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowTextLengthW(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int max);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder text, int max);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 }
 
 /// <summary>

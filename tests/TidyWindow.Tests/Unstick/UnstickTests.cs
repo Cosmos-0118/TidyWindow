@@ -29,7 +29,12 @@ internal sealed class FakeUnstickSystem : IUnstickSystem
         return new(ended, denied);
     }
 
-    public bool Running(IReadOnlyList<string> programs) => programs.Any(Running_.Contains);
+    public int RunningCalls;
+    public bool Running(IReadOnlyList<string> programs) { RunningCalls++; return programs.Any(Running_.Contains); }
+    /// <summary>When set, the whole session can be read in one look, as the real PC can.</summary>
+    public HashSet<string>? Session { get; set; }
+    public int SessionReads;
+    public ISet<string>? RunningInSession() { SessionReads++; return Session; }
     public bool Start(string file) { Calls.Add("start " + file); Running_.Add(Path.GetFileNameWithoutExtension(file)); return true; }
     public bool HasProgram(string file) => file != "wsl.exe" || WslInstalled;
     public Task RestartExplorerAsync() { Calls.Add("explorer"); return Task.CompletedTask; }

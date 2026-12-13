@@ -34,6 +34,9 @@ public sealed partial class MainWindow : Window
     private readonly StartupLockService startupLocks;
     private readonly MachinePathSession machinePathSession;
     private readonly EndSessionHook endSession;
+    // One watch over the process list for every page that shows what is running, fed instantly by the shell hook (windows opening and closing) while any page follows it.
+    private readonly LiveProcessMonitor processMonitor = new();
+    private ShellWindowHook? shellWindowHook;
     private readonly BackgroundViewModel quiet;
     private readonly BackgroundSession quietSession;
     private readonly TuneViewModel tune;
@@ -150,7 +153,7 @@ public sealed partial class MainWindow : Window
         // Two long-running helpers: quick exact searches, and a separate one for slower near-match searches that can be stopped without disturbing typing.
         scout = new(new ScoutService(runner, scoutHost, worker: new PersistentScoutWorker(scoutHost), fuzzyWorker: new PersistentScoutWorker(scoutHost, killOnCancel: true)), log, Post);
         var undo = new CleanupQuarantine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Undo"));
-        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts);
+        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts, processMonitor);
         _ = Task.Run(undo.Purge);
         var pathAnalyzer = new PathAnalyzer(Environment.ExpandEnvironmentVariables, Directory.Exists);
         var pathBackups = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "PathBackups");
@@ -182,13 +185,13 @@ public sealed partial class MainWindow : Window
             ProtectedStartupLockStore.ForThisPc(), startupSession, () => startupSession.OpenAsync(), new WindowsStartupTaskScheduler(), new WindowsGuardSignal(startupSystem.CurrentUserId),
             Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.Guard.exe"));
         startup = new(startupSystem, new StartupService(new LocalStartupChanger(startupSystem, startupWriter, isAdministrator: IsAdministrator), startupSession, () => startupSession.OpenAsync(), startupHistory, locks: startupLocks), log, toasts,
-            appCatalog: new WindowsStartupAppCatalog(startupSystem), pickFile: PickFileAsync, pickFolder: PickFolderAsync);
+            appCatalog: new WindowsStartupAppCatalog(startupSystem), pickFile: PickFileAsync, pickFolder: PickFolderAsync, processMonitor: processMonitor);
         // The same goes for the services, scheduled tasks and Windows settings behind Quiet Windows.
         var quietSystem = new WindowsBackgroundSystem();
         var quietCatalog = BackgroundCatalog.Load();
         quietSession = new BackgroundSession(name => elevationBroker.Launch(BackgroundHost.Command, name));
         var quietHistory = new BackgroundHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Background"));
-        quiet = new(quietSystem, quietCatalog, new BackgroundManager(new LocalBackgroundChanger(quietSystem, new WindowsBackgroundWriter(), quietCatalog), quietSession, () => quietSession.OpenAsync(), quietHistory), log, toasts);
+        quiet = new(quietSystem, quietCatalog, new BackgroundManager(new LocalBackgroundChanger(quietSystem, new WindowsBackgroundWriter(), quietCatalog), quietSession, () => quietSession.OpenAsync(), quietHistory), log, toasts, processMonitor: processMonitor);
         // Tune changes your own settings directly; settings for every user go through the same kind of helper, after the permission prompt.
         var tuneSystem = new WindowsTuneSystem();
         var tuneCatalog = TuneCatalog.Load();
@@ -202,14 +205,14 @@ public sealed partial class MainWindow : Window
         var debloatHistory = new DebloatHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Debloat"));
         debloat = new(debloatSystem, debloatCatalog, new DebloatManager(debloatSession, () => debloatSession.OpenAsync(), debloatHistory, new DebloatReinstaller(runner, locator, DebloatProcesses.Stop)), log, toasts);
         var labStore = new LabStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Lab"));
-        lab = new(new PowerMode(new PowerCfgProcess(), labStore), labStore, new ProcessBoost(new LiveProcesses()), tuneSystem, log, toasts, OpenTune, PowerSource.HasBattery());
+        lab = new(new PowerMode(new PowerCfgProcess(), labStore), labStore, new ProcessBoost(new LiveProcesses()), tuneSystem, log, toasts, OpenTune, PowerSource.HasBattery(), processMonitor);
         tune = new(tuneSystem, tuneCatalog, new TuneManager(new LocalTuneChanger(tuneSystem, new WindowsTuneWriter(), tuneCatalog), tuneSession, () => tuneSession.OpenAsync(), tuneHistory), log, toasts, ExplorerShell.RestartAsync);
         // Crash records are read from Windows' own event log when the page opens or is refreshed, and a short while after launch to show whether anything is new. Nothing watches the log.
         crashes = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Crashes"), new WindowsEventSource(), log, toasts);
         // Health only reads from the hardware's own drivers, so there is nothing to elevate. It reads everything when the person asks; its few live numbers are measured on a timer
-        // that UpdateHealthLiveState runs only while System info is in front of the person, so nothing runs in the background.
+        // that UpdateLiveWatchers runs only while System info is in front of the person, so nothing runs in the background.
         health = new(new WindowsBatteryReader(), PowerSource.HasBattery(), log);
-        unstick = new(new UnstickRunner(new WindowsUnstickSystem(), (run, progress, token) => fixService.RunAsync(run, progress, token)), log, toasts);
+        unstick = new(new UnstickRunner(new WindowsUnstickSystem(), (run, progress, token) => fixService.RunAsync(run, progress, token)), log, toasts, processMonitor: processMonitor);
         // The feature pages are built the first time they are opened (Realize), so launch only pays for the page that is showing.
         // Debloat removes apps behind the package managers' backs, so the Installed list is read again the next time it is opened.
         debloat.AppsChanged += () => installations.NeedsRefresh = true;
@@ -281,6 +284,9 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         // Windows ending the session, and an installer's Restart Manager asking the app to close, are answered here without a dialog: see EndSession.
         endSession = new EndSessionHook(hwnd, RefuseEndSession, EndSession);
+        // Windows' shell says when a window opens, closes or changes its title; the monitor then looks at the processes at once. The hook listens only while a page follows what is running.
+        shellWindowHook = new ShellWindowHook(hwnd, titleChanged => processMonitor.NotifyWindowActivity(titleChanged));
+        processMonitor.RunningChanged += _ => DispatcherQueue?.TryEnqueue(UpdateShellHook);
         AppWindow.Changed += OnAppWindowChanged;
         VisibilityChanged += (_, _) => RefreshWindowState();
         // A toast waits while the window is not in use, so it cannot come and go unseen; and the stack never grows taller than the window.
@@ -660,9 +666,8 @@ public sealed partial class MainWindow : Window
     {
         if (pageShown && next == page) { if (next == Page.Install) SearchBox.Focus(FocusState.Programmatic); return; }
         page = next; pageShown = true;
-        // The Startup page watches the places startup items live in, but only while it is the page on screen.
-        startup.SetPageActive(next == Page.Startup);
-        UpdateHealthLiveState();
+        // The pages that follow what changes on the PC (and System info) do it only while they are the page on screen and the window is shown.
+        UpdateLiveWatchers();
         if (next == Page.Scout) scoutStatusTimer.Start(); else scoutStatusTimer.Stop();
         // Cheap work first, so the sidebar answers the click before anything else happens.
         UpdateNavSelection();
@@ -964,7 +969,7 @@ public sealed partial class MainWindow : Window
         // The first time Health opens it reads this PC; after that it shows what was read until Refresh, with its live numbers kept current while the tab is showing.
         healthTabActive = tab == "Health";
         if (tab == "Health") { health.ShowDevices(); Run(health.EnsureLoadedAsync, "reading this PC's details"); }
-        UpdateHealthLiveState();
+        UpdateLiveWatchers();
         if (tab == "Terminal" && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
     }
 
@@ -1631,15 +1636,26 @@ public sealed partial class MainWindow : Window
         : operation.Kind switch { PackageOperationKind.Install => "being installed", PackageOperationKind.Update => "being updated", _ => "being uninstalled" };
 
     /// <summary>
-    /// System info measures live only while it can be seen: Overview is the page, its System info tab is the tab, the window is shown and not minimized, and the window is
-    /// not closing. Anything else stops the timer at once, so nothing runs in the background. Always called on the UI thread.
+    /// Everything that follows the PC live runs only while it can be seen: System info needs Overview with its System info tab; Startup, Quiet, Cleanup, Unstick and Lab each need to be
+    /// the page on screen. All of them need the window shown and not minimized, and not closing. Anything else stops at once, so nothing runs in the background. Always called on the UI thread.
     /// </summary>
-    private void UpdateHealthLiveState()
+    private void UpdateLiveWatchers()
     {
-        // The first tab can be checked while the window is still being built, before the page's view model exists.
-        if (health is null) return;
-        health.SetLiveUpdatesEnabled(page == Page.Overview && healthTabActive && !windowMinimized && !finishingForClose && !closeConfirmed);
+        // The first tab can be checked while the window is still being built, before the pages' view models exist.
+        if (health is null || unstick is null) return;
+        var visible = !windowMinimized && !finishingForClose && !closeConfirmed;
+        health.SetLiveUpdatesEnabled(page == Page.Overview && healthTabActive && visible);
+        startup.SetPageActive(visible && page == Page.Startup);
+        quiet.SetPageActive(visible && page == Page.Quiet);
+        cleanup.SetPageActive(visible && page == Page.Cleanup);
+        unstick.SetPageActive(visible && page == Page.Unstick);
+        lab.SetPageActive(visible && page == Page.Lab);
+        processMonitor.SetVisible(visible);
+        UpdateShellHook();
     }
+
+    // Windows' window events are wanted exactly while the monitor is looking.
+    private void UpdateShellHook() => shellWindowHook?.SetActive(processMonitor.IsRunning);
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
@@ -1651,7 +1667,7 @@ public sealed partial class MainWindow : Window
         var minimized = !AppWindow.IsVisible || (AppWindow.Presenter as OverlappedPresenter)?.State == OverlappedPresenterState.Minimized;
         if (minimized == windowMinimized) return;
         windowMinimized = minimized;
-        UpdateHealthLiveState();
+        UpdateLiveWatchers();
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -1665,7 +1681,7 @@ public sealed partial class MainWindow : Window
             // Nothing to warn about, but the window still does not just vanish: programs started for searches and checks are ended and waited for first, out of sight.
             args.Cancel = true;
             finishingForClose = true;
-            UpdateHealthLiveState();
+            UpdateLiveWatchers();
             Run(CloseQuietlyAsync, "closing TidyWindow");
             return;
         }
@@ -1740,7 +1756,7 @@ public sealed partial class MainWindow : Window
     private async Task FinishThenCloseAsync()
     {
         finishingForClose = true;
-        UpdateHealthLiveState();
+        UpdateLiveWatchers();
         try
         {
             Task idle;
@@ -1797,6 +1813,7 @@ public sealed partial class MainWindow : Window
         try { await ReleaseAndDrainAsync(); }
         finally { finishingForClose = false; }
         closeConfirmed = true;
+        UpdateLiveWatchers();
         Close();
     }
 
@@ -1924,7 +1941,7 @@ public sealed partial class MainWindow : Window
         released = true;
         // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
         Program.UnregisterInstanceKey();
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); shellWindowHook?.Dispose(); processMonitor.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

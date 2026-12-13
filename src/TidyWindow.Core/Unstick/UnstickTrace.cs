@@ -62,6 +62,8 @@ internal sealed class TracedSystem(IUnstickSystem inner, UnstickTrace trace) : I
         return running;
     }
 
+    public ISet<string>? RunningInSession() => inner.RunningInSession();
+
     public bool Start(string file)
     {
         var started = inner.Start(file);

@@ -25,6 +25,8 @@ internal sealed class FakeBackgroundPc : IBackgroundSystem, IBackgroundWriter
     public HashSet<string> WillNotStop = new(StringComparer.OrdinalIgnoreCase);
 
     public void Refresh() { }
+    public int RunningRefreshes;
+    public void RefreshRunning() => RunningRefreshes++;
     public ServiceFact? Service(string name) => ServiceList.GetValueOrDefault(name);
     public IReadOnlyList<ServiceFact> Dependents(string name) => ServiceList.Values.Where(x => x.Start != 4 && x.DependsOn.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
     public TaskFact? Task(string path) => TaskList.GetValueOrDefault(path);

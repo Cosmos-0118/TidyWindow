@@ -139,9 +139,14 @@ public sealed class BackgroundChangeRow(BackgroundChange change, string glyph, I
     public string AutomationName => $"Turn {Name} back on";
 }
 
-public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<BackgroundItem> catalog, BackgroundManager manager, ActivityLog log, ToastCenter toasts, IconService? iconService = null) : ObservableState, IDisposable
+public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<BackgroundItem> catalog, BackgroundManager manager, ActivityLog log, ToastCenter toasts, IconService? iconService = null, IProcessMonitor? processMonitor = null) : ObservableState, IDisposable
 {
     private readonly CancellationTokenSource lifetime = new();
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    // While the page shows, the services behind it are followed by Windows' own change notifications; scheduled tasks, which have none, by the shared process monitor.
+    private ServiceStatusWatcher? serviceWatcher;
+    private IDisposable? processSubscription;
+    private bool pageActive, runningDirty, refreshingRunning;
     private readonly IconService icons = iconService ?? IconService.Shared;
     private bool scanning, scanned, working, listening;
     private string query = "", checkedAt = "";
@@ -231,6 +236,104 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     {
         foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanRestore), nameof(CanTurnOffAgain), nameof(CanTurnOffSafe), nameof(ScanLabel), nameof(ScanOverlay), nameof(EmptyVisibility) }) Changed(name);
         foreach (var row in all) row.PageBusyChanged();
+        // What was seen while a change was being made is looked at now.
+        if (!Busy && runningDirty && pageActive) { runningDirty = false; _ = RefreshRunningAsync(); }
+    }
+
+    // ---- What is running, live ----
+
+    /// <summary>The page is shown or hidden. Only while it is shown is anything followed, and the marks catch up with whatever changed while it was away.</summary>
+    public void SetPageActive(bool active)
+    {
+        if (pageActive == active) return;
+        pageActive = active;
+        if (!active) { StopFollowing(); return; }
+        if (!scanned) return;
+        StartFollowing();
+        _ = RefreshRunningAsync();
+    }
+
+    private void StartFollowing()
+    {
+        StopFollowing();
+        if (processMonitor is null || !pageActive || lifetime.IsCancellationRequested) return;
+        var present = all.SelectMany(x => x.Entry.Targets).Where(x => x.Present).ToList();
+        var services = present.Where(x => x.Target.Kind == BackgroundTargetKind.Service).Select(x => x.Target.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (services.Count > 0)
+        {
+            var watcher = new ServiceStatusWatcher(services, watchDatabase: false);
+            watcher.Changed += RunningChanged;
+            serviceWatcher = watcher;
+        }
+        if (present.Any(x => x.Target.Kind == BackgroundTargetKind.Task)) processSubscription = processMonitor.Subscribe(snapshot => RunningChanged());
+    }
+
+    private void StopFollowing()
+    {
+        processSubscription?.Dispose();
+        processSubscription = null;
+        var watcher = serviceWatcher;
+        serviceWatcher = null;
+        if (watcher is null) return;
+        watcher.Changed -= RunningChanged;
+        watcher.Dispose();
+    }
+
+    // Raised on a thread-pool thread; the list is only touched on the interface thread.
+    private void RunningChanged() => ui?.TryEnqueue(() => { if (pageActive && !lifetime.IsCancellationRequested) _ = RefreshRunningAsync(); });
+
+    /// <summary>
+    /// Reads again only which services and tasks are running, and puts that on the rows that have it. The service keys in the registry are not read again, and the list is
+    /// only re-sorted if some row's answer really changed, so it keeps its scroll position.
+    /// </summary>
+    public async Task RefreshRunningAsync()
+    {
+        if (!scanned || !pageActive || lifetime.IsCancellationRequested) return;
+        if (Busy || refreshingRunning) { runningDirty = true; return; }
+        refreshingRunning = true;
+        try
+        {
+            var rows = all;
+            var entries = rows.Select(x => x.Entry).ToList();
+            var fresh = await Task.Run(() => BackgroundScan.RefreshRunning(system, entries), lifetime.Token);
+            // A scan that finished meanwhile replaced the rows; what was read belongs to the old ones.
+            if (!ReferenceEquals(rows, all) || fresh.Count != rows.Count) return;
+            var changed = false;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var merged = WithRunning(rows[i].Entry, fresh[i]);
+                if (ReferenceEquals(merged, rows[i].Entry)) continue;
+                changed |= merged.Running != rows[i].Entry.Running;
+                rows[i].Update(merged);
+            }
+            if (changed) ApplyFilter(keepPosition: true);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Running state could not be read", ex.Message);
+        }
+        finally
+        {
+            refreshingRunning = false;
+            if (runningDirty && !Busy && pageActive) { runningDirty = false; _ = RefreshRunningAsync(); }
+        }
+    }
+
+    // Only the running marks of the fresh read are taken; the rest of the row (on or off, locks) stays as the page last knew it, so a change made meanwhile is not undone.
+    private static BackgroundEntry WithRunning(BackgroundEntry current, BackgroundEntry fresh)
+    {
+        if (current.Targets.Count != fresh.Targets.Count) return current;
+        var changed = false;
+        var targets = new List<BackgroundTargetState>(current.Targets.Count);
+        for (var i = 0; i < current.Targets.Count; i++)
+        {
+            var state = current.Targets[i];
+            var next = state.Present ? state with { Running = fresh.Targets[i].Running, ProcessId = fresh.Targets[i].ProcessId } : state;
+            changed |= next != state;
+            targets.Add(next);
+        }
+        return !changed ? current : current with { Running = targets.Any(x => x.Present && x.Running), Targets = targets };
     }
 
     public async Task ScanAsync()
@@ -254,6 +357,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             checkedAt = $"Checked {DateTime.Now:h:mm tt}";
             ApplyFilter(keepPosition: true);
             RefreshChanges();
+            if (pageActive) StartFollowing();
             foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText) }) Changed(name);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background scan finished", $"{all.Count} items on this PC; {all.Count(x => x.Entry.Running)} running.");
             var back = all.Where(x => x.Reverted).ToList();
@@ -576,5 +680,5 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         await ScanAsync();
     }
 
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; lifetime.Cancel(); }
+    public void Dispose() { IconService.DarkChanged -= ReloadIcons; StopFollowing(); lifetime.Cancel(); }
 }

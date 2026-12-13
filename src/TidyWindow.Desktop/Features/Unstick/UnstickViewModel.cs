@@ -104,9 +104,14 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
     private IReadOnlyList<UnstickRow> matches = [];
     private IReadOnlyList<UnstickSection> shown = [];
 
-    public UnstickViewModel(UnstickRunner runner, ActivityLog log, ToastCenter toasts, IReadOnlyList<FixItem>? catalog = null)
+    private readonly IProcessMonitor? processMonitor;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    private IDisposable? processSubscription;
+    private bool pageActive;
+
+    public UnstickViewModel(UnstickRunner runner, ActivityLog log, ToastCenter toasts, IReadOnlyList<FixItem>? catalog = null, IProcessMonitor? processMonitor = null)
     {
-        this.runner = runner; this.log = log; this.toasts = toasts;
+        this.runner = runner; this.log = log; this.toasts = toasts; this.processMonitor = processMonitor;
         catalog ??= FixCatalog.Load();
         rows = UnstickCatalog.All.Where(runner.Available)
             .Select(x => new UnstickRow(x, x.Targets.Count > 0, x.FixId is null ? null : catalog.FirstOrDefault(f => f.Id.Equals(x.FixId, StringComparison.OrdinalIgnoreCase)))).ToList();
@@ -177,8 +182,42 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
     public async Task LoadAsync()
     {
         if (lifetime.IsCancellationRequested) return;
-        var states = await Task.Run(() => rows.Where(x => x.Action.Targets.Count > 0).Select(x => (Row: x, Active: runner.IsActive(x.Action))).ToList()).ConfigureAwait(true);
-        foreach (var (row, active) in states) row.SetActive(active);
+        var targets = rows.Where(x => x.Action.Targets.Count > 0).ToList();
+        // One look at what is running answers every row, instead of one look per row.
+        var states = await Task.Run(() => runner.ActiveStates([.. targets.Select(x => x.Action)])).ConfigureAwait(true);
+        for (var i = 0; i < targets.Count; i++) targets[i].SetActive(states[i]);
+    }
+
+    /// <summary>The page is shown or hidden. While it is shown, a program that starts or stops updates its "Running now" / "Not running" hint by itself.</summary>
+    public void SetPageActive(bool active)
+    {
+        if (pageActive == active) return;
+        pageActive = active;
+        processSubscription?.Dispose();
+        processSubscription = null;
+        if (!active)
+        {
+            processMonitor?.WatchPids(this, []);
+            return;
+        }
+        if (processMonitor is null || lifetime.IsCancellationRequested) return;
+        processSubscription = processMonitor.Subscribe(snapshot => ui?.TryEnqueue(() => { if (pageActive && !lifetime.IsCancellationRequested) ApplySnapshot(snapshot); }));
+        _ = LoadAsync();
+    }
+
+    /// <summary>Sets every hint from a look at what runs in this session, and asks the monitor to say the moment one of the running programs closes.</summary>
+    internal void ApplySnapshot(ProcessSnapshot snapshot)
+    {
+        var session = snapshot.Processes.FirstOrDefault(x => x.Pid == Environment.ProcessId)?.SessionId ?? -1;
+        var names = snapshot.NamesInSession(session);
+        var watch = new HashSet<int>();
+        foreach (var row in rows.Where(x => x.Action.Targets.Count > 0))
+        {
+            var active = row.Action.Targets.Any(x => names.Contains(ProcessSnapshot.ProgramName(x)));
+            row.SetActive(active);
+            if (active) foreach (var pid in snapshot.Processes.Where(p => p.SessionId == session && row.Action.Targets.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).Select(p => p.Pid)) watch.Add(pid);
+        }
+        processMonitor?.WatchPids(this, watch.Take(64).ToList());
     }
 
     public async Task RunAsync(UnstickRow row)
@@ -216,5 +255,10 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
     }
 
     // Neither is disposed: a cancelled token source and a semaphore nobody takes a wait handle from hold no OS resources, and an admin action still running on shutdown must be able to Release() in its finally.
-    public void Dispose() => lifetime.Cancel();
+    public void Dispose()
+    {
+        processSubscription?.Dispose();
+        processSubscription = null;
+        lifetime.Cancel();
+    }
 }

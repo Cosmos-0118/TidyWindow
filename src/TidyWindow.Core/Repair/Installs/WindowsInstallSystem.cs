@@ -444,7 +444,7 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     public IReadOnlyList<string> OrphanProgramFolders()
     {
         // While Visual Studio is being installed or changed, its folder is full and not yet registered.
-        if (InstallerBusy() || new[] { "vs_installer", "vs_installershell", "setup", "vs_setup_bootstrapper", "devenv" }.Any(x => Process.GetProcessesByName(x).Length > 0)) return [];
+        if (InstallerBusy() || ProcessSnapshot.CaptureNames() is var running && new[] { "vs_installer", "vs_installershell", "setup", "vs_setup_bootstrapper", "devenv" }.Any(running.Contains)) return [];
         return OrphanStudioFolders(Environment.GetEnvironmentVariable, ConfiguredPackageCaches());
     }
 
@@ -674,19 +674,13 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     public IReadOnlyList<RunningInstaller> Installers()
     {
         var found = new List<RunningInstaller>();
-        foreach (var process in Process.GetProcessesByName("msiexec"))
+        // One look at the process list; the start time comes from it too, so no process has to be opened.
+        foreach (var entry in NtProcessSnapshotter.Capture())
         {
-            using (process)
-            {
-                try
-                {
-                    if (process.SessionId == 0) continue;
-                    DateTimeOffset? started = null;
-                    try { started = process.StartTime; } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-                    found.Add(new(process.Id, "Windows Installer (msiexec)", started));
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            }
+            if (!string.Equals(entry.Name, "msiexec", StringComparison.OrdinalIgnoreCase) || entry.SessionId == 0) continue;
+            DateTimeOffset? started = null;
+            try { if (entry.CreateTime > 0) started = new DateTimeOffset(DateTime.FromFileTime(entry.CreateTime)); } catch (ArgumentOutOfRangeException) { }
+            found.Add(new(entry.Pid, "Windows Installer (msiexec)", started));
         }
         return found;
     }

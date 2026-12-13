@@ -67,6 +67,10 @@ internal sealed class FakeStartupPc : IStartupSystem, IStartupWriter
     public bool FileExists(string path) => Files.TryGetValue(path, out var facts) && facts.Exists;
     public string? FindOnPath(string name) => Files.Keys.FirstOrDefault(x => x.EndsWith("\\" + name, StringComparison.OrdinalIgnoreCase));
     public ISet<string> RunningImages() { RunningReads++; return Running; }
+    /// <summary>The services and Store packages that are running; a service is told apart by name, and a Store app by its package, not by the program a launcher names.</summary>
+    public HashSet<string> ServicesUp = new(StringComparer.OrdinalIgnoreCase), FamiliesUp = new(StringComparer.OrdinalIgnoreCase);
+    public ISet<string> RunningServices() => ServicesUp;
+    public ISet<string> RunningPackageFamilies() => FamiliesUp;
     public Dictionary<string, List<string>> Subfolder = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyList<string> Subfolders(string folder) => Subfolder.GetValueOrDefault(folder) ?? [];
     public Dictionary<string, byte[]> FolderBytes = new(StringComparer.OrdinalIgnoreCase);

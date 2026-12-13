@@ -79,6 +79,8 @@ public interface IBackgroundSystem
     string Expand(string text);
     /// <summary>Reads the service list again. Called once at the start of every scan.</summary>
     void Refresh();
+    /// <summary>Reads again only which services are running, which is far cheaper than <see cref="Refresh"/>. A system that cannot tell the difference just reads everything again.</summary>
+    void RefreshRunning() => Refresh();
     ServiceFact? Service(string name);
     /// <summary>Other services that need this one and are not switched off.</summary>
     IReadOnlyList<ServiceFact> Dependents(string name);

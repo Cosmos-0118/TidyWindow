@@ -221,7 +221,8 @@ public static partial class StartupScan
 
     /// <summary>Everything a full scan reads from the PC. The sources do not depend on each other, so they are read side by side.</summary>
     private sealed record Snapshot(IReadOnlyList<RunValue> Runs, IReadOnlyList<FolderItem> Folder, (IReadOnlyList<ScheduledStartup> Tasks, int WindowsOwned) Tasks,
-        IReadOnlyList<ServiceFacts> Services, IReadOnlyList<StoreStartup> Store, IReadOnlyList<WindowsSetting> Settings, ISet<string> Running);
+        IReadOnlyList<ServiceFacts> Services, IReadOnlyList<StoreStartup> Store, IReadOnlyList<WindowsSetting> Settings, ISet<string> Running,
+        ISet<string> RunningServices, ISet<string> RunningFamilies);
 
     private static Snapshot Collect(IStartupSystem system)
     {
@@ -231,7 +232,7 @@ public static partial class StartupScan
         IReadOnlyList<ServiceFacts> services = [];
         IReadOnlyList<StoreStartup> store = [];
         IReadOnlyList<WindowsSetting> settings = [];
-        ISet<string> running = new HashSet<string>();
+        ISet<string> running = new HashSet<string>(), runningServices = new HashSet<string>(), runningFamilies = new HashSet<string>();
         try
         {
             Parallel.Invoke(
@@ -241,14 +242,16 @@ public static partial class StartupScan
                 () => services = system.Services(),
                 () => store = system.StoreTasks(),
                 () => settings = system.WindowsSettings(),
-                () => running = system.RunningImages());
+                () => running = system.RunningImages(),
+                () => runningServices = system.RunningServices(),
+                () => runningFamilies = system.RunningPackageFamilies());
         }
         catch (AggregateException ex) when (ex.Flatten().InnerExceptions.Count > 0)
         {
             // The reader that failed is the story; the wrapper around it only says the reads were side by side.
             ExceptionDispatchInfo.Capture(ex.Flatten().InnerExceptions[0]).Throw();
         }
-        return new(runs, folder, tasks, services, store, settings, running);
+        return new(runs, folder, tasks, services, store, settings, running, runningServices, runningFamilies);
     }
 
     /// <summary>
@@ -267,8 +270,10 @@ public static partial class StartupScan
         // A full scan reads every source side by side; one item reads only the place it lives in, one section at a time, so what it touches stays exactly that.
         var all = only is null ? Collect(system) : null;
 
-        // The whole list of running programs is read once for a full scan; for one item it is enough to ask about that program.
+        // What is running is read once for a full scan; for one item it is enough to ask about that item's own program, service or package.
         bool IsRunning(string exe) => all is not null ? all.Running.Contains(exe) : system.IsRunning(exe);
+        bool ServiceRunning(string name) => all is not null ? all.RunningServices.Contains(name) : system.IsServiceRunning(name);
+        bool PackageRunning(string family) => all is not null ? all.RunningFamilies.Contains(family) : system.IsPackageRunning(family);
 
         // Explorer's on/off records are read once per key for a full scan. Reading one item always asks Windows, so the answer is never an old one.
         var snapshots = new Dictionary<(StartupScope, string), IReadOnlyDictionary<string, byte[]>?>();
@@ -321,7 +326,7 @@ public static partial class StartupScan
             var (publisher, from) = finder.Find(name, exe, file, publisherHint, hintIsPackage: kind == StartupKind.StoreApp, skipInstalledLookup: kind == StartupKind.WindowsSetting);
             var (risk, reason) = StartupGuard.Judge(kind, name, exe, command, publisher, file.Trust, missing, system.Places, service, dependents, policy, bootAsSystem, packaged: from == PublisherSource.Package);
             var about = description.Length > 0 ? description : file.Description;
-            var isRunning = !bare && exe.Length > 0 && IsRunning(exe);
+            var isRunning = StartupRunning.Is(system, kind, exe, key, IsRunning, ServiceRunning, PackageRunning);
             return new(id, kind, scope, name, publisher, about, command, exe, location, source, key, enabled, risk, reason, file.Trust, isRunning, missing, start, delayed, from, service?.Triggered ?? false, folderPath);
         }
 

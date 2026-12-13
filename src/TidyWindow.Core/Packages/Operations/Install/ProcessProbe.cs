@@ -12,13 +12,7 @@ namespace TidyWindow.Next.Core;
 internal static class ProcessProbe
 {
     private const uint QueryLimited = 0x1000, Terminate = 0x0001;
-    private const int InsufficientBuffer = 122, SystemProcessIdInformation = 88;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct UnicodeString { public ushort Length, MaximumLength; public IntPtr Buffer; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ProcessIdInformation { public IntPtr ProcessId; public UnicodeString ImageName; }
+    private const int InsufficientBuffer = 122;
 
     /// <summary>The program's file, and the Store package it runs under (null when it is not packaged). Each is null when Windows does not say.</summary>
     public static (string? Path, string? Package) Where(int processId)
@@ -46,49 +40,10 @@ internal static class ProcessProbe
     /// A program's file as Windows' own process list knows it. Unlike opening the process it needs no access to the process, so it also works for the programs a standard account cannot
     /// open at all (most of what runs as SYSTEM, such as a service's helper programs). Null when Windows does not say.
     /// </summary>
-    public static string? FileOf(int processId)
-    {
-        var capacity = 1024;
-        var size = Marshal.SizeOf<ProcessIdInformation>();
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            var block = Marshal.AllocHGlobal(size + capacity);
-            try
-            {
-                var request = new ProcessIdInformation { ProcessId = (IntPtr)processId, ImageName = new() { Length = 0, MaximumLength = (ushort)capacity, Buffer = block + size } };
-                Marshal.StructureToPtr(request, block, false);
-                var status = NtQuerySystemInformation(SystemProcessIdInformation, block, size, out _);
-                var reply = Marshal.PtrToStructure<ProcessIdInformation>(block);
-                if (status == 0) return reply.ImageName.Length == 0 ? null : ToDosPath(Marshal.PtrToStringUni(reply.ImageName.Buffer, reply.ImageName.Length / 2));
-                // The name did not fit: Windows says how much room it needs.
-                if (status != unchecked((int)0xC0000004) || reply.ImageName.MaximumLength <= capacity) return null;
-                capacity = reply.ImageName.MaximumLength;
-            }
-            finally { Marshal.FreeHGlobal(block); }
-        }
-        return null;
-    }
+    public static string? FileOf(int processId) => NtProcessInfo.FileOf(processId);
 
-    private static readonly Lazy<Dictionary<string, string>> Devices = new(() =>
-    {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var buffer = new StringBuilder(1024);
-        for (var letter = 'A'; letter <= 'Z'; letter++)
-        {
-            var drive = letter + ":";
-            if (QueryDosDevice(drive, buffer, buffer.Capacity) > 0) map[buffer.ToString().Split('\0')[0]] = drive;
-        }
-        return map;
-    });
-
-    /// <summary>Turns <c>\Device\HarddiskVolume3\Folder\App.exe</c> into <c>C:\Folder\App.exe</c>.</summary>
-    internal static string? ToDosPath(string? ntPath)
-    {
-        if (ntPath is null || !ntPath.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)) return ntPath;
-        var split = ntPath.IndexOf('\\', 8);
-        if (split < 0) return null;
-        return Devices.Value.TryGetValue(ntPath[..split], out var drive) ? drive + ntPath[split..] : null;
-    }
+    /// <summary>Turns <c>\Device\HarddiskVolume3\Folder\App.exe</c> into <c>C:\Folder\App.exe</c>. A drive mounted after the app started is found too.</summary>
+    internal static string? ToDosPath(string? ntPath) => NtProcessInfo.ToDosPath(ntPath);
 
     /// <summary>
     /// Whether this process may end the program: Windows allows it only for programs of the same user and rights. A program in session 0 (a service) is never counted, even when
@@ -112,12 +67,6 @@ internal static class ProcessProbe
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder? name);
-
-    [DllImport("ntdll.dll")]
-    private static extern int NtQuerySystemInformation(int informationClass, IntPtr information, int length, out int returnLength);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern int QueryDosDevice(string deviceName, StringBuilder target, int max);
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

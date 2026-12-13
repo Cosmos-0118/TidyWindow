@@ -529,27 +529,29 @@ public sealed class WindowsUninstallHost : IUninstallHost
     {
         var found = new List<Found>();
         var prefixes = roots.Select(x => x + "\\").ToList();
-        foreach (var process in Process.GetProcesses())
+        // One look at the whole process list, whose files and packages are remembered from earlier looks; a process object is made only for a program that is really in the way.
+        foreach (var record in ProcessSnapshot.Capture().Processes)
         {
-            var keep = false;
+            if (record.Pid == Environment.ProcessId || record.Pid <= 4) continue;
+            var path = record.Path;
+            Process? process = null;
             try
             {
-                if (process.Id == Environment.ProcessId) continue;
-                var (path, package) = ProcessProbe.Where(process.Id);
                 if (path is null)
                 {
-                    try { path = process.MainModule?.FileName; }
-                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
+                    try { process = Process.GetProcessById(record.Pid); path = process.MainModule?.FileName; }
+                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or ArgumentException) { }
                 }
                 var inFolder = path is not null && prefixes.Any(x => path.StartsWith(x, StringComparison.OrdinalIgnoreCase));
-                var inPackage = package is not null && packages.Contains(package, StringComparer.OrdinalIgnoreCase);
+                var inPackage = record.PackageFullName is not null && packages.Contains(record.PackageFullName, StringComparer.OrdinalIgnoreCase);
                 if (!inFolder && !inPackage) continue;
-                var name = path is not null ? Path.GetFileName(path) : process.ProcessName + ".exe";
-                found.Add(new(process, name, ProcessProbe.CanEnd(process.Id)));
-                keep = true;
+                process ??= Process.GetProcessById(record.Pid);
+                var name = path is not null ? Path.GetFileName(path) : record.Name + ".exe";
+                found.Add(new(process, name, ProcessProbe.CanEnd(record.Pid)));
+                process = null;
             }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
-            finally { if (!keep) process.Dispose(); }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or ArgumentException) { /* It ended while being looked at. */ }
+            finally { process?.Dispose(); }
         }
         return found;
     }
