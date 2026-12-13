@@ -35,14 +35,17 @@ public static partial class BackgroundGuard
         "Winmgmt", "Schedule", "ProfSvc", "UserManager", "gpsvc", "Themes", "SENS", "BrokerInfrastructure", "CoreMessaging", "TimeBrokerSvc", "StorSvc", "camsvc",
         "Audiosrv", "AudioEndpointBuilder", "Dhcp", "Dnscache", "NlaSvc", "nsi", "netprofm", "LanmanWorkstation", "LanmanServer", "WlanSvc", "Wcmsvc", "W32Time",
         "TokenBroker", "WebClient", "WSearch", "DoSvc", "Spooler", "PlugPlay", "Power", "LSM", "SamSs", "lsass", "CDPUserSvc", "WpnUserService", "cbdhsvc",
-        "edgeupdate", "edgeupdatem", "MicrosoftEdgeElevationService", "ClickToRunSvc", "OneDrive Updater Service"
+        "edgeupdate", "edgeupdatem", "MicrosoftEdgeElevationService", "ClickToRunSvc", "OneDrive Updater Service",
+        "MDCoreSvc", "WdNisSvc", "NgcSvc", "NgcCtnrSvc", "WbioSrvc", "FrameServer", "FrameServerMonitor", "RmSvc", "DusmSvc", "NcbService", "dmwappushservice", "hpatchmon",
+        "SystemEventsBroker", "CoreMessagingRegistrar", "DispBrokerDesktopSvc", "TextInputManagementService", "DeviceAssociationService", "DeviceInstall", "VaultSvc", "KeyIso", "LicenseManager"
     };
 
     private static readonly string[] NeverTaskFolders =
     [
         @"\Microsoft\Windows\Windows Defender\", @"\Microsoft\Windows\WindowsUpdate\", @"\Microsoft\Windows\UpdateOrchestrator\", @"\Microsoft\Windows\WaaSMedic\",
         @"\Microsoft\Windows\Servicing\", @"\Microsoft\Windows\Defrag\", @"\Microsoft\Windows\TaskScheduler\", @"\Microsoft\Windows\Registry\", @"\Microsoft\Windows\Time Synchronization\",
-        @"\Microsoft\Windows\Windows Filtering Platform\", @"\Microsoft\Windows\AppxDeploymentClient\", @"\Microsoft\Windows\Maintenance\", @"\Microsoft\Windows\SoftwareProtectionPlatform\"
+        @"\Microsoft\Windows\Windows Filtering Platform\", @"\Microsoft\Windows\AppxDeploymentClient\", @"\Microsoft\Windows\Maintenance\", @"\Microsoft\Windows\SoftwareProtectionPlatform\",
+        @"\Microsoft\Windows\Hotpatch\"
     ];
 
     // Single tasks that live in a folder that is otherwise refused. Each is named in full, so the rest of its folder stays off limits.
@@ -61,7 +64,10 @@ public static partial class BackgroundGuard
         [@"SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9"] = ["ACSettingIndex", "DCSettingIndex"],
         [@"SOFTWARE\Policies\Microsoft\FindMyDevice"] = ["AllowFindMyDevice"],
         [@"SOFTWARE\Policies\WindowsNotepad"] = ["DisableAIFeatures"],
-        [@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint"] = ["DisableCocreator", "DisableGenerativeFill", "DisableImageCreator"]
+        [@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint"] = ["DisableCocreator", "DisableGenerativeFill", "DisableImageCreator"],
+        [@"SOFTWARE\Policies\Microsoft\Windows\DataCollection"] = ["DoNotShowFeedbackNotifications", "AllowDeviceNameInTelemetry", "LimitDiagnosticLogCollection", "LimitDumpCollection"],
+        [@"SOFTWARE\Policies\Microsoft\Windows\AppCompat"] = ["AITEnable"],
+        [@"SOFTWARE\Policies\Microsoft\Edge"] = ["DiagnosticData", "PersonalizationReportingEnabled", "UserFeedbackAllowed", "HubsSidebarEnabled", "GenAILocalFoundationalModelSettings", "BuiltInAIAPIsEnabled", "AIGenThemesEnabled", "EdgeHistoryAISearchEnabled"]
     };
 
     /// <summary>True when this page may write this policy value. Used when the catalog loads and again when the value is written.</summary>
@@ -85,6 +91,7 @@ public static partial class BackgroundGuard
     {
         var problems = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenTargets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
             var who = $"“{item.Id}”";
@@ -95,6 +102,12 @@ public static partial class BackgroundGuard
             if (item.MinBuild < 0) problems.Add($"{who} has a negative build number.");
             foreach (var target in item.Targets)
             {
+                var targetKey = target.Kind == BackgroundTargetKind.Policy ? $"{target.Kind}|{target.Key}|{target.Name}" : $"{target.Kind}|{target.Name}";
+                if (seenTargets.TryGetValue(targetKey, out var owner))
+                {
+                    if (owner != item.Id) problems.Add($"{who}: {target.Name} is already switched by “{owner}”.");
+                }
+                else seenTargets[targetKey] = item.Id;
                 switch (target.Kind)
                 {
                     case BackgroundTargetKind.Service:
@@ -196,15 +209,19 @@ public static class BackgroundScan
         string? rule = null;
         if ((service.Type & 0xC0) != 0) rule = "A per-user service, which is left alone.";
         else if (!BackgroundGuard.IsInWindows(image, system.WindowsFolder) && !BackgroundGuard.IsInFolder(image, target.Image.Length > 0 ? system.Expand(target.Image) : "")) rule = "This was not installed by Windows, so it is left alone. Turn it off from the Startup page.";
-        else if (on)
-        {
-            var needs = system.Dependents(target.Name).Where(x => !sameItem.Contains(x.Name) && (target.Off == "disabled" || x.Running)).ToList();
-            // Some things rely on a service without declaring it, so the catalog names them; one that is on this PC and allowed to run locks the item.
-            var quiet = target.AlsoNeededBy.Select(system.Service).FirstOrDefault(x => x is not null && x.Start != 4 && !sameItem.Contains(x.Name));
-            if (needs.Count > 0) rule = $"{Name(needs[0])} relies on it, so turning it off could stop that from working.";
-            else if (quiet is not null) rule = $"{Name(quiet)} relies on it, so turning it off could stop that from working.";
-        }
+        else if (on) rule = ServiceTurnOffLock(system, target, sameItem);
         return new(target, true, on, service.Running, rule, service.Running ? service.ProcessId : 0);
+    }
+
+    /// <summary>Why turning <paramref name="target"/> off would break another service, ignoring services in <paramref name="offTogether"/> that are also off.</summary>
+    public static string? ServiceTurnOffLock(IBackgroundSystem system, BackgroundTarget target, IReadOnlySet<string> offTogether)
+    {
+        var needs = system.Dependents(target.Name).Where(x => !offTogether.Contains(x.Name) && (target.Off == "disabled" || x.Running)).ToList();
+        // Some things rely on a service without declaring it, so the catalog names them; one that is on this PC and allowed to run locks the item.
+        var quiet = target.AlsoNeededBy.Select(system.Service).FirstOrDefault(x => x is not null && x.Start != 4 && !offTogether.Contains(x.Name));
+        if (needs.Count > 0) return $"{Name(needs[0])} relies on it, so turning it off could stop that from working.";
+        if (quiet is not null) return $"{Name(quiet)} relies on it, so turning it off could stop that from working.";
+        return null;
     }
 
     private static string Name(ServiceFact service) => service.DisplayName.Length > 0 && !service.DisplayName.StartsWith('@') ? service.DisplayName : service.Name;

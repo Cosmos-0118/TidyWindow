@@ -20,9 +20,13 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.On; set { } }
     public bool CanToggle => current.CanChange && !busy && pageBusy?.Invoke() != true;
-    public bool Busy { get => busy; set { if (Set(ref busy, value)) Changed(nameof(CanToggle)); } }
+    public int PresentTargetCount => current.Targets.Count(x => x.Present);
+    public Visibility CustomizeVisibility => PresentTargetCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanCustomize => PresentTargetCount > 1 && !busy && pageBusy?.Invoke() != true;
+    public string CustomizeName => $"Customize parts of {Name}";
+    public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanCustomize)); } } }
     /// <summary>The page started or finished a change; the switch follows.</summary>
-    public void PageBusyChanged() => Changed(nameof(CanToggle));
+    public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanCustomize)); }
     // Items that are off stay in the list, but step back so the ones still active are easy to spot.
     public double Dim => current.On ? 1 : 0.7;
 
@@ -115,7 +119,7 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         current = updated; facts = null;
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Sub), nameof(RunningVisibility), nameof(WakeVisibility), nameof(CanToggle), nameof(Dim), nameof(Facts), nameof(Note), nameof(NoteVisibility),
+            nameof(Enabled), nameof(Entry), nameof(Sub), nameof(RunningVisibility), nameof(WakeVisibility), nameof(CanToggle), nameof(CanCustomize), nameof(CustomizeVisibility), nameof(Dim), nameof(Facts), nameof(Note), nameof(NoteVisibility),
             nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility)
         }) Changed(name);
     }
@@ -414,6 +418,94 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             row.Busy = false; working = false;
             RefreshChanges(); Notify();
             // A rescan is not needed for one switch; the filtered lists only need the new order, and the person keeps their place in them.
+            ApplyFilter(keepPosition: true);
+        }
+        return changed;
+    }
+
+    /// <summary>Checks whether a custom set of per-target choices violates any lock or service dependency, before asking for administrator permission.</summary>
+    public string? ValidateTargetChoices(BackgroundRow row, IReadOnlyList<BackgroundTargetChoice> choices)
+    {
+        var turningOff = new List<BackgroundTargetState>();
+        var turningOffServices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var turningOnServices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var choice in choices)
+        {
+            var state = row.Entry.Targets.FirstOrDefault(x => x.Present && x.Target.Kind == choice.Kind && string.Equals(x.Target.Name, choice.Name, StringComparison.OrdinalIgnoreCase));
+            if (state is null || state.On == choice.Enable) continue;
+            if (!choice.Enable)
+            {
+                turningOff.Add(state);
+                if (state.Target.Kind == BackgroundTargetKind.Service) turningOffServices.Add(state.Target.Name);
+            }
+            else if (state.Target.Kind == BackgroundTargetKind.Service) turningOnServices.Add(state.Target.Name);
+        }
+        if (turningOff.Count == 0) return null;
+        var offAfter = row.Entry.Targets
+            .Where(s => s.Present && s.Target.Kind == BackgroundTargetKind.Service && (!s.On || turningOffServices.Contains(s.Target.Name)) && !turningOnServices.Contains(s.Target.Name))
+            .Select(s => s.Target.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var state in turningOff)
+        {
+            if (state.Lock is not null) return state.Lock;
+            if (state.Target.Kind == BackgroundTargetKind.Service && BackgroundScan.ServiceTurnOffLock(system, state.Target, offAfter) is { } depLock)
+                return depLock;
+        }
+        return null;
+    }
+
+    /// <summary>Applies per-target on/off choices from the customize popup in one pass.</summary>
+    public async Task<bool> SetTargetsAsync(BackgroundRow row, IReadOnlyList<BackgroundTargetChoice> choices)
+    {
+        if (Busy || choices.Count == 0) return false;
+        working = true; row.Busy = true; Notify();
+        var changed = false;
+        try
+        {
+            var outcome = await manager.SetTargetsAsync(row.Entry, choices);
+            if (outcome.Ok)
+            {
+                changed = true;
+                if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } after) row.Update(after);
+                row.Reverted = false;
+                var off = choices.Count(x => !x.Enable);
+                var on = choices.Count(x => x.Enable);
+                var summary = (on, off) switch
+                {
+                    (> 0, 0) => on == 1 ? "1 part turned on." : $"{on} parts turned on.",
+                    (0, > 0) => off == 1 ? "1 part turned off." : $"{off} parts turned off.",
+                    _ => $"{on} turned on, {off} turned off."
+                };
+                var detail = outcome.Note is { Length: > 0 } note ? $"{summary} {note}" : summary;
+                toasts.Show("background", ToastKind.Success, $"{row.Name} updated", detail);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Background item parts updated", $"{row.Name}: {detail}");
+            }
+            else
+            {
+                toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item parts could not be changed", $"{row.Name}: {outcome.Error}");
+                if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            toasts.Show("background", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            log.Write(ActivityLevel.Info, ActivityArea.App, "Background change stopped", "Administrator permission was declined.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.ToString());
+        }
+        finally
+        {
+            row.Busy = false; working = false;
+            RefreshChanges(); Notify();
             ApplyFilter(keepPosition: true);
         }
         return changed;

@@ -61,13 +61,21 @@
       "group": "telemetry",
       "topic": "Diagnostic data",
       "icon": "E774",
-      "summary": "Scans the programs installed on this PC and reports compatibility information to Microsoft.",
-      "effect": "Windows stops scanning your programs for compatibility data. Updates still install; Microsoft just gets less warning about apps that may not suit a new version, so a feature update may be offered to this PC later than to others.",
+      "summary": "Scans the programs installed on this PC and reports compatibility information to Microsoft, using the Inventory and Compatibility Appraisal service and a few scheduled tasks.",
+      "effect": "Windows stops scanning your programs for compatibility data: the appraisal service is set to start only when asked, and its scheduled tasks are turned off. Updates still install; Microsoft just gets less warning about apps that may not suit a new version, so a feature update may be offered to this PC later than to others.",
       "processes": [
         "CompatTelRunner.exe",
-        "Microsoft Compatibility Telemetry"
+        "Microsoft Compatibility Telemetry",
+        "Inventory and Compatibility Appraisal service"
       ],
       "targets": [
+        {
+          "kind": "service",
+          "name": "InventorySvc",
+          "off": "manual",
+          "defaultStart": 2,
+          "defaultDelayed": true
+        },
         {
           "kind": "task",
           "name": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser"
@@ -159,6 +167,14 @@
         {
           "kind": "task",
           "name": "\\Microsoft\\Windows\\Application Experience\\MareBackup"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\AppListBackup\\Backup"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\AppListBackup\\BackupNonMaintenance"
         }
       ],
       "risk": "safe"
@@ -172,7 +188,8 @@
       "summary": "Collects Office usage and error data for Microsoft's telemetry dashboard, mostly used by IT teams.",
       "effect": "Office stops gathering that data. Office itself works the same.",
       "processes": [
-        "msoia.exe"
+        "msoia.exe",
+        "operfmon.exe"
       ],
       "targets": [
         {
@@ -190,6 +207,10 @@
         {
           "kind": "task",
           "name": "\\Microsoft\\Office\\OfficeTelemetryAgentLogOn2016"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Office\\Office Performance Monitor"
         }
       ],
       "risk": "safe"
@@ -336,6 +357,14 @@
           "name": "lfsvc",
           "off": "disabled",
           "defaultStart": 3
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Location\\Notifications"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Location\\WindowsActionDialog"
         }
       ]
     },
@@ -474,6 +503,22 @@
           "name": "SysMain",
           "off": "disabled",
           "defaultStart": 2
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Sysmain\\ResPriStaticDbSync"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Sysmain\\WsSwapAssessmentTask"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Sysmain\\HybridDriveCachePrepopulate"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Sysmain\\HybridDriveCacheRebalance"
         }
       ]
     },
@@ -896,6 +941,218 @@
       "risk": "safe"
     },
     {
+      "id": "usage-quality-insights",
+      "name": "Usage and quality insights",
+      "group": "telemetry",
+      "topic": "Diagnostic data",
+      "icon": "E774",
+      "summary": "Produces summary facts about usage and quality of experience on this PC for automated self-healing and optional workflows such as personalized offers.",
+      "effect": "Windows stops collecting these usage insights. Your apps and normal Windows updates are not affected.",
+      "processes": [
+        "Microsoft Usage and Quality Insights"
+      ],
+      "targets": [
+        {
+          "kind": "service",
+          "name": "wuqisvc",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "health-optimized-experiences",
+      "name": "Health and optimized experiences",
+      "group": "telemetry",
+      "topic": "Diagnostics",
+      "icon": "E7BA",
+      "summary": "Monitors local stability and performance traces to help decide gradual Windows feature rollouts and power optimizations such as Adaptive Energy Saver.",
+      "effect": "Stops it from running at startup while keeping it available when Windows asks for it. Gradual feature rollouts and Adaptive Energy Saver may wait or not adjust automatically.",
+      "processes": [
+        "Windows Health and Optimized Experiences"
+      ],
+      "targets": [
+        {
+          "kind": "service",
+          "name": "whesvc",
+          "off": "manual",
+          "defaultStart": 2,
+          "defaultDelayed": true
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\PerformanceTrace\\ShowFeedbackToast"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\PerformanceTrace\\WhesvcToast"
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "feature-usage-reporting",
+      "name": "Feature usage reporting",
+      "group": "telemetry",
+      "topic": "Usage statistics",
+      "icon": "E774",
+      "summary": "Saves and periodically logs reports on how rolled-out Windows features are used.",
+      "effect": "Feature-usage reports stop being logged. Windows features and updates themselves continue working as before.",
+      "targets": [
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataFlushing"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataReceiver"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataReporting"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\BootstrapUsageDataReporting"
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "sustainability-telemetry",
+      "name": "Power and sustainability telemetry",
+      "group": "telemetry",
+      "topic": "Diagnostic data",
+      "icon": "E774",
+      "summary": "Periodically checks this PC for high-energy-use conditions and logs sustainability telemetry events.",
+      "effect": "Those background diagnostic checks stop running. Sleep, power plans and battery settings are not affected.",
+      "targets": [
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Sustainability\\SustainabilityTelemetry"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Power Efficiency Diagnostics\\AnalyzeSystem"
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "diagnostic-data-limits",
+      "name": "Diagnostic data limits",
+      "group": "telemetry",
+      "topic": "Diagnostic data",
+      "icon": "E774",
+      "summary": "Uses Windows policies to stop feedback prompts, leave this PC's name out of diagnostic data, block extra diagnostic logs, limit crash dumps to small triage dumps, and turn off Application Impact Telemetry.",
+      "effect": "Microsoft receives less identifying and diagnostic detail, and Diagnostics & feedback in Settings shows as managed by your organization.",
+      "targets": [
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DoNotShowFeedbackNotifications",
+          "block": 1,
+          "values": [
+            0,
+            1
+          ],
+          "needsPro": true
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "AllowDeviceNameInTelemetry",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ],
+          "needsPro": true
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDiagnosticLogCollection",
+          "block": 1,
+          "values": [
+            0,
+            1
+          ],
+          "needsPro": true
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDumpCollection",
+          "block": 1,
+          "values": [
+            0,
+            1
+          ],
+          "needsPro": true
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "AITEnable",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ],
+          "needsPro": true
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "edge-telemetry",
+      "name": "Microsoft Edge diagnostic data",
+      "group": "telemetry",
+      "topic": "Microsoft Edge",
+      "icon": "E774",
+      "summary": "Stops Microsoft Edge from sending browser diagnostic data, using your browsing history to personalize ads and news, and showing feedback tools.",
+      "effect": "Edge hides its Send Feedback option and shows “managed by your organization”, which is how Edge shows any policy. Applies the next time Edge starts.",
+      "processes": [
+        "msedge.exe"
+      ],
+      "targets": [
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "DiagnosticData",
+          "block": 0,
+          "values": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PersonalizationReportingEnabled",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "UserFeedbackAllowed",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "risk": "careful"
+    },
+    {
       "id": "notepad-ai",
       "name": "Notepad AI",
       "group": "ai",
@@ -947,6 +1204,71 @@
         }
       ],
       "risk": "safe"
+    },
+    {
+      "id": "edge-ai",
+      "name": "Microsoft Edge AI and Copilot",
+      "group": "ai",
+      "topic": "Microsoft Edge",
+      "icon": "E7B3",
+      "summary": "Turns off the Edge Sidebar (Copilot pane), stops Edge from downloading on-device AI models, disables built-in browser AI APIs, turns off AI theme generation, and switches history search back to exact matching.",
+      "effect": "The whole Edge Sidebar is hidden (not only Copilot), any local Edge AI model files are removed, and Edge shows “managed by your organization”. Applies the next time Edge starts.",
+      "processes": [
+        "msedge.exe"
+      ],
+      "targets": [
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "HubsSidebarEnabled",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "GenAILocalFoundationalModelSettings",
+          "block": 1,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BuiltInAIAPIsEnabled",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AIGenThemesEnabled",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "kind": "policy",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "EdgeHistoryAISearchEnabled",
+          "block": 0,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "risk": "careful"
     },
     {
       "id": "delivery-optimization-sharing",
@@ -1150,8 +1472,261 @@
           "off": "disabled",
           "defaultStart": 3,
           "image": "%ProgramFiles(x86)%\\Microsoft GameInput\\"
+        },
+        {
+          "kind": "service",
+          "name": "GameInputRedistService",
+          "off": "disabled",
+          "defaultStart": 3,
+          "image": "%ProgramFiles%\\Microsoft GameInput\\"
         }
       ]
+    },
+    {
+      "id": "cellular-mobile-broadband",
+      "name": "Cellular and mobile broadband",
+      "group": "optional",
+      "topic": "Network",
+      "icon": "E701",
+      "summary": "Supports built-in SIM/eSIM cellular modems, mobile data profiles, cellular network time, and SMS routing.",
+      "effect": "Cellular data, eSIM profiles and mobile broadband stop working until you turn this back on. Wi-Fi and Ethernet are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "McmSvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "service",
+          "name": "wlpasvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "service",
+          "name": "WwanSvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "service",
+          "name": "autotimesvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "service",
+          "name": "SmsRouter",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\WwanSvc\\NotificationTask"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\WwanSvc\\OobeDiscovery"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\Management\\Provisioning\\Cellular"
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "network-device-auto-setup",
+      "name": "Automatic network device setup",
+      "group": "optional",
+      "topic": "Network",
+      "icon": "E839",
+      "summary": "Automatically finds and installs network-connected printers, scanners and smart devices when you join a network.",
+      "effect": "Windows stops adding network devices on its own. Devices already installed keep working, and you can still add new ones manually in Settings.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "NcdAutoSetup",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "file-history",
+      "name": "File History backup",
+      "group": "optional",
+      "topic": "Backup",
+      "icon": "E81C",
+      "summary": "The older Windows File History feature that periodically copies your folders to an external or network drive.",
+      "effect": "File History stops running automatic backups. Files already backed up are kept, and other backup tools are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "fhsvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\FileHistory\\File History (maintenance mode)"
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "dynamic-lock",
+      "name": "Dynamic Lock",
+      "group": "optional",
+      "topic": "Lock screen",
+      "icon": "E72E",
+      "summary": "Uses paired Bluetooth and proximity signals to lock this PC automatically when you step away.",
+      "effect": "Dynamic Lock stops locking your PC when your phone leaves Bluetooth range. Normal screen lock, PIN, password and Windows Hello are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "NaturalAuthentication",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "wireless-display",
+      "name": "Wireless display (Miracast)",
+      "group": "optional",
+      "topic": "Display",
+      "icon": "E7F4",
+      "summary": "Manages Miracast wireless screen casting and Wi-Fi Direct docking connections.",
+      "effect": "Wireless display casting (Miracast) and Wi-Fi Direct docking stop working until you turn this back on. Normal Wi-Fi, Bluetooth and wired monitors are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "WFDSConMgrSvc",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "wps-wifi-setup",
+      "name": "Push-button Wi-Fi setup (WPS)",
+      "group": "optional",
+      "topic": "Network",
+      "icon": "E701",
+      "summary": "Supports older push-button WPS router setup (Windows Connect Now).",
+      "effect": "Push-button WPS pairing stops working. Connecting to Wi-Fi normally with a password is not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "wcncsvc",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "kiosk-mode",
+      "name": "Kiosk mode (Assigned Access)",
+      "group": "optional",
+      "topic": "Work and school",
+      "icon": "E719",
+      "summary": "Supports single-app kiosk accounts used on public terminals and display PCs.",
+      "effect": "Nothing changes on a normal personal PC.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "AssignedAccessManagerSvc",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "branchcache",
+      "name": "BranchCache",
+      "group": "optional",
+      "topic": "Work and school",
+      "icon": "E753",
+      "summary": "Caches corporate network files from other PCs on the same office subnet to save WAN bandwidth.",
+      "effect": "Nothing changes on a home PC. Only corporate networks configured for BranchCache use it.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "PeerDistSvc",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "iscsi-initiator",
+      "name": "iSCSI network storage",
+      "group": "optional",
+      "topic": "Storage",
+      "icon": "EDA2",
+      "summary": "Connects this PC to remote iSCSI storage targets such as enterprise SANs or NAS iSCSI drives.",
+      "effect": "Remote iSCSI drives cannot connect until you turn this back on. Local drives, USB drives and normal SMB network folders are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "MSiSCSI",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "careful"
+    },
+    {
+      "id": "remote-event-monitoring",
+      "name": "Remote event forwarding and SNMP traps",
+      "group": "optional",
+      "topic": "Remote access",
+      "icon": "E968",
+      "summary": "Receives Event Logs forwarded from other computers and SNMP trap alerts from network gear.",
+      "effect": "This PC stops accepting forwarded remote logs and SNMP trap messages. Local Event Viewer and normal networking are not affected.",
+      "targets": [
+        {
+          "kind": "service",
+          "name": "Wecsvc",
+          "off": "disabled",
+          "defaultStart": 3
+        },
+        {
+          "kind": "service",
+          "name": "SNMPTrap",
+          "off": "disabled",
+          "defaultStart": 3
+        }
+      ],
+      "risk": "safe"
+    },
+    {
+      "id": "windows-backup-cloud-sync",
+      "name": "Windows Backup cloud sync",
+      "group": "optional",
+      "topic": "Backup",
+      "icon": "E753",
+      "summary": "Backs up and restores Windows settings with your Microsoft account in the background.",
+      "effect": "Windows stops syncing settings backups with the cloud in the background. Your local files and OneDrive file sync are not affected.",
+      "targets": [
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\CloudRestore\\Backup"
+        },
+        {
+          "kind": "task",
+          "name": "\\Microsoft\\Windows\\CloudRestore\\Restore"
+        }
+      ],
+      "risk": "careful"
     }
   ]
 }
