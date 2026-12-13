@@ -171,7 +171,9 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public string QuarantineTabTitle => allQuarantine.Count > 0 ? $"Quarantine ({allQuarantine.Count:N0})" : "Quarantine";
     public string UndoTabTitle => allHistory.Count > 0 ? $"Undo ({allHistory.Count:N0})" : "Undo";
 
-    public bool ScanOverlay => scanning && Groups.Count == 0 && allPrograms.Count == 0;
+    /// <summary>The scan animation covers a tab only while that tab has nothing to show. A list that is already there stays on screen, greyed out, until the new scan replaces it.</summary>
+    public bool ProblemsScanOverlay => scanning && (Groups.Count == 0 || OnlyWaitingOnWindows);
+    public bool ProgramsScanOverlay => scanning && allPrograms.Count == 0;
 
     // While a repair or undo runs: the page is blurred and says which item, what is happening now, and what already finished.
     private string progressHeading = "", progressCounter = "", progressText = "Getting started…";
@@ -232,7 +234,8 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public string ProgramCount => allPrograms.Count == 1 ? "1 program" : $"{allPrograms.Count:N0} programs";
     public Visibility IdleVisibility => !scanned && !scanning ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The only thing found is that Windows wants a restart, and there is no repair result above it. The page centres that, instead of one row at the top of an empty screen.</summary>
-    public bool WaitingHero => scanned && !scanning && Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
+    public bool WaitingHero => scanned && OnlyWaitingOnWindows;
+    private bool OnlyWaitingOnWindows => Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
     public Visibility WaitingVisibility => WaitingHero ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FindingsVisibility => WaitingHero ? Visibility.Collapsed : Visibility.Visible;
     private RepairRow? FirstWaiting => Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Finding.Kind == RepairKind.PendingRestart);
@@ -249,7 +252,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ScanOverlay), nameof(FixOverlay), nameof(CancelLabel), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(WaitingTitle), nameof(WaitingDetail), nameof(WaitingEvidence), nameof(WaitingEvidenceVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ProblemsScanOverlay), nameof(ProgramsScanOverlay), nameof(FixOverlay), nameof(CancelLabel), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(WaitingTitle), nameof(WaitingDetail), nameof(WaitingEvidence), nameof(WaitingEvidenceVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
     }
 
     private IEnumerable<RepairRow> SelectedRows() => Groups.SelectMany(x => x.Rows).Where(x => x.IsSelected && x.Finding.CanFix);
@@ -265,7 +268,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public async Task ScanAsync()
     {
         if (Busy || lifetime.IsCancellationRequested) return;
-        scanning = true; Groups.Clear(); selectedCount = 0;
+        scanning = true;
         Notify(); RowChanged();
         try
         {
@@ -289,6 +292,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
 
     private void Show(RepairScan scan)
     {
+        Groups.Clear();
         foreach (var finding in scan.Findings.OrderBy(x => x.Level).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase))
         {
             var title = GroupOrder[finding.Kind switch
