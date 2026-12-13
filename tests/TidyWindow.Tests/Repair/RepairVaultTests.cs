@@ -87,9 +87,12 @@ public sealed class RepairVaultTests : IDisposable
         Assert.Equal("O:BAG:SYD:(A;CI;KR;;;BU)", restored.Sddl);
         Assert.Equal("Ghost", Assert.Single(restored.Values).Text);
         Assert.Empty(restored.Children);
-        // Once put back, the copy is gone: a second put-back has nothing to write.
+        // A put-back leaves the copy where it is, so an undo that failed on a later item can put this one back again; once the app says the undo is whole, it is gone and there is nothing left to write.
+        session.Restore(copy);
+        Assert.Equal(2, editor.Restored.Count);
+        session.ForgetCopies([copy.Token!]);
         Assert.Throws<IOException>(() => session.Restore(copy));
-        Assert.Single(editor.Restored);
+        Assert.Equal(2, editor.Restored.Count);
     }
 
     [Fact]

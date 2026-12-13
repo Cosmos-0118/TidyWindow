@@ -85,8 +85,36 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
 
     public int ProductState(string code) => MsiQueryProductState(code);
 
+    // The package code Windows Installer registered is checked too: a saved copy that is another build of the same program (or an installer copied over it) is as useless to a repair as an empty one.
     public bool SavedCopyDamaged(MsiProduct product) =>
-        !string.IsNullOrWhiteSpace(product.LocalPackage) && FileExists(product.LocalPackage) && PackageHealth.InstallerDamaged(product.LocalPackage, product.Code);
+        !string.IsNullOrWhiteSpace(product.LocalPackage) && FileExists(product.LocalPackage) && PackageHealth.InstallerDamaged(product.LocalPackage, product.Code, new WindowsInstallerOps().RegisteredPackageCode(product));
+
+    public bool UninstallerDamaged(string path)
+    {
+        try
+        {
+            // A link (such as an app execution alias, an empty file by design) is never judged by its bytes.
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
+            var extension = Path.GetExtension(path);
+            if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                // The smallest program Windows runs is bigger than this; "MZ" starts every one.
+                return stream.Length < 64 || stream.ReadByte() != 0x4D || stream.ReadByte() != 0x5A;
+            }
+            return extension.Equals(".msi", StringComparison.OrdinalIgnoreCase) && PackageHealth.BadShape(path);
+        }
+        // A file that cannot be read right now (in use, no permission, gone) is not called damaged: calling a working program broken is worse than missing a broken one.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
+    }
+
+    public bool InnoDataDamaged(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true, Length: < 64 }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
+    }
+
+    public bool InstallerServiceDisabled() => WindowsInstallerOps.ServiceStart() is 4;
 
     public bool RefusesWithoutVisualStudio(MsiProduct product) =>
         !string.IsNullOrWhiteSpace(product.LocalPackage) && FileExists(product.LocalPackage) && PackageHealth.RefusesWithoutVisualStudio(product.LocalPackage);
@@ -345,6 +373,7 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
                     if (damaged && !PackageHealth.PatchDamaged(file, InstallRepair.Unpack(patch))) continue;
 
                     var keys = new List<string>(); var programs = new List<string>();
+                    var transforms = new List<ValueRef>(); var lists = new List<ValueRef>();
                     using (var products = Registry.LocalMachine.OpenSubKey($@"{data}\Products"))
                         foreach (var product in products?.GetSubKeyNames() ?? [])
                         {
@@ -353,6 +382,12 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
                             keys.Add($@"HKLM\{data}\Products\{product}\Patches\{patch}");
                             using var properties = products.OpenSubKey($@"{product}\InstallProperties");
                             programs.Add(properties?.GetValue("DisplayName") as string is { Length: > 0 } display ? display : InstallRepair.Unpack(product));
+                            // The product's own lists of its updates, and the update's transform, which Windows Installer reads from these when it repairs or removes the program.
+                            PatchRegistrations($@"HKLM\{data}\Products\{product}\Patches", patch, "AllPatches", transforms: null, lists);
+                            var homes = sid == MachineSid
+                                ? new[] { $@"HKLM\SOFTWARE\Classes\Installer\Products\{product}\Patches" }
+                                : [$@"HKCU\SOFTWARE\Microsoft\Installer\Products\{product}\Patches", $@"HKCU\SOFTWARE\Classes\Installer\Products\{product}\Patches", $@"HKLM\{Installer}\Managed\{sid}\Installer\Products\{product}\Patches"];
+                            foreach (var home in homes) PatchRegistrations(home, patch, "Patches", transforms, lists);
                         }
                     // A patch nothing wears is not what stops a program, so it is left alone.
                     if (keys.Count == 0) continue;
@@ -361,12 +396,28 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
                         ? new[] { $@"HKLM\SOFTWARE\Classes\Installer\Patches\{patch}" }
                         : [$@"HKCU\SOFTWARE\Microsoft\Installer\Patches\{patch}", $@"HKCU\SOFTWARE\Classes\Installer\Patches\{patch}", $@"HKLM\{Installer}\Managed\{sid}\Installer\Patches\{patch}"];
                     keys.AddRange(shared.Where(KeyExists));
-                    found.Add(new(patch, file, programs, keys, damaged));
+                    found.Add(new(patch, file, programs, keys, damaged, transforms.Count > 0 ? transforms : null, lists.Count > 0 ? lists : null));
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         }
         return found;
+    }
+
+    /// <summary>
+    /// What one product's key records about an update besides its own subkey: the list value (<paramref name="list"/>) that names the update among others, and (when <paramref name="transforms"/> is given)
+    /// the value named by the update's packed code that holds its transform. Only what is actually there is listed.
+    /// </summary>
+    private static void PatchRegistrations(string key, string patch, string list, List<ValueRef>? transforms, List<ValueRef> lists)
+    {
+        try
+        {
+            using var opened = (key.StartsWith("HKCU\\", StringComparison.Ordinal) ? Registry.CurrentUser : Registry.LocalMachine).OpenSubKey(key[(key.IndexOf('\\') + 1)..]);
+            if (opened is null) return;
+            if (opened.GetValue(list) is string[] entries && entries.Any(x => string.Equals(x, patch, StringComparison.OrdinalIgnoreCase))) lists.Add(new(key, list));
+            if (transforms is not null && opened.GetValueKind(patch) == RegistryValueKind.String) transforms.Add(new(key, patch));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
     }
 
     private static bool KeyExists(string path)
@@ -662,12 +713,12 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     {
         try
         {
-            if (!Mutex.TryOpenExisting(@"Global\_MSIExecute", out var mutex)) return false;
-            mutex.Dispose();
-            return true;
+            if (Mutex.TryOpenExisting(@"Global\_MSIExecute", out var mutex)) { mutex.Dispose(); return true; }
         }
         catch (UnauthorizedAccessException) { return true; }
-        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or IOException) { return false; }
+        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or IOException) { }
+        // A bundle or Windows Update installing several packages lets go of the mutex between them; the transaction file it keeps open (or has just written) shows it is not done.
+        return WindowsInstallerOps.InstallTransactionActive();
     }
 
     /// <summary>Installers started in the signed-in user's session. The copy in session 0 is the Windows Installer service, which is never listed.</summary>

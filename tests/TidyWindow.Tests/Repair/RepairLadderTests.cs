@@ -77,6 +77,11 @@ public sealed class FakePc : IInstallSystem
     public bool ServiceStuck;
     public List<int> Ended = [];
 
+    public bool ServiceDisabled, EndWorks = true;
+    public HashSet<string> BadUninstallers = new(StringComparer.OrdinalIgnoreCase), BadInnoData = new(StringComparer.OrdinalIgnoreCase);
+    public bool InstallerServiceDisabled() => ServiceDisabled;
+    public bool UninstallerDamaged(string path) => BadUninstallers.Contains(path);
+    public bool InnoDataDamaged(string path) => BadInnoData.Contains(path);
     public Func<IReadOnlyList<UninstallEntry>>? Live;
     public IReadOnlyList<UninstallEntry> Entries() => Live?.Invoke() ?? Programs;
     public IReadOnlyList<MsiProduct> Products() => Msi;
@@ -99,7 +104,7 @@ public sealed class FakePc : IInstallSystem
     public bool InstallerBusy() => false;
     public IReadOnlyList<RunningInstaller> Installers() => [];
     public IReadOnlyList<string> PendingRestart() => [];
-    public bool EndProcess(int id) { Ended.Add(id); return true; }
+    public bool EndProcess(int id) { Ended.Add(id); return EndWorks; }
     public IReadOnlyList<MsiProduct> Ghosts() => GhostList;
     public IReadOnlyList<ValueRef> DanglingLinks() => Links;
     public bool InstallerServiceStuck() => ServiceStuck;
@@ -179,12 +184,27 @@ public sealed class FakeOps : IInstallerOps
     public string Output = "Log: fake.log";
     public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) { Reinstalled.Add(msiPath); OnReinstall?.Invoke(); return new(Exits.Count > 0 ? Exits.Dequeue() : ExitCode, Outputs.Count > 0 ? Outputs.Dequeue() : Output); }
     public bool StopInstallerService() { ServiceStopped = true; return StopWorks; }
+    // What the helper-only operations do: each records the call, and answers as the test sets it. A restore of a saved installer is refused unless a test lets it through.
+    public bool EnableWorks = true, ServiceEnabled, HelperEndWorks = true;
+    public List<int> HelperEnded = [];
+    public List<string> MsiRestores = [], Forgotten = [];
+    public int MsiExit = 87;
+    public Action? OnRestoreMsi;
+    public bool EnableInstallerService() { ServiceEnabled = true; return EnableWorks; }
+    public bool EndInstallerProcess(int id) { HelperEnded.Add(id); return HelperEndWorks; }
+    public RunResult RestoreMsiCopy(string msiPath, MsiProduct product, string targetPath)
+    {
+        MsiRestores.Add($"{msiPath} -> {targetPath}");
+        if (MsiExit == 0) OnRestoreMsi?.Invoke();
+        return new(MsiExit, MsiExit == 0 ? "" : "refused");
+    }
+    public void ForgetCopies(IReadOnlyList<string> tokens) => Forgotten.AddRange(tokens);
 }
 
 /// <summary>Wraps an editor so a test can make one step fail, as a locked key or a vanished helper would.</summary>
 public sealed class FlakyEditor(IKeyEditor inner) : IKeyEditor
 {
-    public Func<string, bool> FailDelete = _ => false, FailRestore = _ => false, FailFootprint = _ => false;
+    public Func<string, bool> FailDelete = _ => false, FailRestore = _ => false, FailFootprint = _ => false, FailMultiString = _ => false;
     public Exception Failure = new IOException("Windows said no.");
     public int Deletes;
     public bool IsAllowed(string path) => inner.IsAllowed(path);
@@ -193,6 +213,9 @@ public sealed class FlakyEditor(IKeyEditor inner) : IKeyEditor
     public KeyBackup? Delete(string path) { Deletes++; if (FailDelete(path)) throw Failure; return inner.Delete(path); }
     public KeyBackup? DeleteValue(string path, string name) { if (FailDelete(path)) throw Failure; return inner.DeleteValue(path, name); }
     public KeyBackup? SetText(string path, string name, string value) => inner.SetText(path, name, value);
+    public bool IsValueAllowed(string path, string name) => inner.IsValueAllowed(path, name);
+    public bool CanRestore(KeyBackup backup) => inner.CanRestore(backup);
+    public KeyBackup? RemoveMultiStringItem(string path, string name, string item) { if (FailMultiString(path)) throw Failure; return inner.RemoveMultiStringItem(path, name, item); }
     public void Restore(KeyBackup backup) { if (FailRestore(backup.Path)) throw Failure; inner.Restore(backup); }
     public FootprintPlan Footprint(FootprintRequest request) => inner.Footprint(request);
 }

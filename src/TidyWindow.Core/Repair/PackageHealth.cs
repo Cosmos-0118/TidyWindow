@@ -18,8 +18,11 @@ internal static partial class PackageHealth
     // ERROR_OPEN_FAILED, ERROR_INSTALL_PACKAGE_OPEN_FAILED, ERROR_INSTALL_PACKAGE_INVALID: Windows Installer's own words for "this is not an installer file".
     private static bool NotAPackage(uint error) => error is 110 or 1619 or 1620;
 
-    /// <summary>An .msi that is empty, cut short, not an installer file, or the installer of another product than <paramref name="productCode"/>.</summary>
-    public static bool InstallerDamaged(string path, string productCode)
+    /// <summary>
+    /// An .msi that is empty, cut short, not an installer file, or the installer of another product than <paramref name="productCode"/>.
+    /// With <paramref name="expectedPackageCode"/> it is also damaged when it carries a different build's package code than the one Windows Installer registered (a replaced or overwritten saved copy).
+    /// </summary>
+    public static bool InstallerDamaged(string path, string productCode, string? expectedPackageCode = null)
     {
         if (BadShape(path)) return true;
         var opened = MsiOpenDatabase(path, IntPtr.Zero, out var database);
@@ -27,9 +30,20 @@ internal static partial class PackageHealth
         try
         {
             var code = Property(database, "ProductCode");
-            return code is null || !string.Equals(code, productCode, StringComparison.OrdinalIgnoreCase);
+            if (code is null || !string.Equals(code, productCode, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.IsNullOrWhiteSpace(expectedPackageCode)) return false;
+            // A package that does not say its own code is not called another build's.
+            return PackageCode(database) is { } found && !string.Equals(found, expectedPackageCode.Trim(), StringComparison.OrdinalIgnoreCase);
         }
         finally { MsiCloseHandle(database); }
+    }
+
+    /// <summary>The package code ({GUID}) in an open .msi database's summary information, or null when it holds none.</summary>
+    private static string? PackageCode(IntPtr database)
+    {
+        if (MsiGetSummaryInformation(database, null, 0, out var summary) != 0) return null;
+        try { return SummaryText(summary, out _) is { } text && LeadingGuid().Match(text.Trim()) is { Success: true } match ? match.Value.ToUpperInvariant() : null; }
+        finally { MsiCloseHandle(summary); }
     }
 
     /// <summary>An .msp that is empty, cut short, not an installer file, or (when a code is given) a different update than the one Windows Installer registered.</summary>
@@ -57,8 +71,7 @@ internal static partial class PackageHealth
                 while (MsiViewFetch(view, out var record) == 0)
                     try
                     {
-                        var text = new StringBuilder(2048); uint length = 2048;
-                        if (MsiRecordGetString(record, 1, text, ref length) == 0 && text.ToString().Contains("Visual Studio Installer", StringComparison.OrdinalIgnoreCase)) return true;
+                        if (RecordString(record, 1, 2048) is { } text && text.Contains("Visual Studio Installer", StringComparison.OrdinalIgnoreCase)) return true;
                     }
                     finally { MsiCloseHandle(record); }
                 return false;
@@ -78,16 +91,29 @@ internal static partial class PackageHealth
         if (error != 0) return null;
         try
         {
-            var text = new StringBuilder(128); uint length = 128; uint type = 0; int number = 0; long time = 0;
-            error = MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length);
-            if (error != 0) return null;
-            return Guid().Match(text.ToString()) is { Success: true } match ? match.Value.ToUpperInvariant() : null;
+            var text = SummaryText(summary, out error);
+            if (text is null) return null;
+            // A patch that supersedes others lists its own code first and the codes it replaces after it, with no separator Windows Installer promises; only the first is this update's.
+            return LeadingGuid().Match(text.Trim()) is { Success: true } match ? match.Value.ToUpperInvariant() : null;
         }
         finally { MsiCloseHandle(summary); }
     }
 
+    /// <summary>The revision number property of a summary stream (the patch code of an .msp, the package code of an .msi). A long value, such as a cumulative update's list of codes, is asked for again with room for it.</summary>
+    private static string? SummaryText(IntPtr summary, out uint error)
+    {
+        var text = new StringBuilder(128); uint length = 128; uint type = 0; int number = 0; long time = 0;
+        error = MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length);
+        if (error == MoreData)
+        {
+            text = new StringBuilder((int)length + 1); length++;
+            error = MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length);
+        }
+        return error == 0 ? text.ToString() : null;
+    }
+
     /// <summary>Empty, too small to be a compound file, or not starting like one. An unreadable file is not "bad shape".</summary>
-    private static bool BadShape(string path)
+    internal static bool BadShape(string path)
     {
         try
         {
@@ -105,18 +131,26 @@ internal static partial class PackageHealth
         try
         {
             if (MsiViewExecute(view, IntPtr.Zero) != 0 || MsiViewFetch(view, out var record) != 0) return null;
-            try
-            {
-                var value = new StringBuilder(256); uint length = 256;
-                return MsiRecordGetString(record, 1, value, ref length) == 0 ? value.ToString() : null;
-            }
+            try { return RecordString(record, 1, 256); }
             finally { MsiCloseHandle(record); }
         }
         finally { MsiCloseHandle(view); }
     }
 
-    [GeneratedRegex(@"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}")]
-    private static partial Regex Guid();
+    /// <summary>A string field of a record, asked for again with room for it when it is longer than the first buffer (error 234).</summary>
+    private static string? RecordString(IntPtr record, uint field, int size)
+    {
+        var value = new StringBuilder(size); var length = (uint)size;
+        var result = MsiRecordGetString(record, field, value, ref length);
+        if (result == MoreData) { value = new StringBuilder((int)length + 1); length++; result = MsiRecordGetString(record, field, value, ref length); }
+        return result == 0 ? value.ToString() : null;
+    }
+
+    private const uint MoreData = 234;
+
+    /// <summary>A braced GUID at the very start of the text: the first of the codes a summary lists.</summary>
+    [GeneratedRegex(@"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}")]
+    private static partial Regex LeadingGuid();
 
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     private static extern uint MsiOpenDatabase(string path, IntPtr persist, out IntPtr database);

@@ -85,6 +85,7 @@ public static partial class InstallRepair
         if (name == "msiexec")
             return MsiCode().Match(command) is { Success: true } code && system.ProductState(code.Groups[1].Value.ToUpperInvariant()) == Unknown
                 ? "Windows Installer no longer has the program this shortcut works on." : null;
+        if (ScriptRuntimes.Contains(name)) return RuntimeScript(system, arguments);
         if (!Hosts.Contains(name)) return null;
 
         // "cmd /K path C:\Program Files\Rust\bin;%PATH%" opens a prompt set up for a toolchain; the folder it puts first is the program.
@@ -99,6 +100,37 @@ public static partial class InstallRepair
         if (launched.Any(x => Exists(system, x) || IsUri(x) || !system.DriveAvailable(system.Expand(x)))) return null;
         return $"What it runs, {system.Expand(launched[0].Trim().Trim('"'))}, is gone.";
     }
+
+    private static readonly string[] ScriptRuntimes = ["python", "pythonw", "py", "java", "javaw", "node"];
+    private static readonly string[] ScriptFiles = [".py", ".pyw", ".jar", ".js", ".mjs", ".cjs", ".ts"];
+
+    /// <summary>
+    /// A shortcut to python, java or node always has its program; what it is handed is what counts. Only a script or archive named by a full path is judged, and only when the command is not
+    /// an inline one (<c>-c</c>, <c>-e</c>, <c>-m</c>), which has no file to lose.
+    /// </summary>
+    private static string? RuntimeScript(IInstallSystem system, string arguments)
+    {
+        var tokens = ArgumentToken().Matches(arguments).Select(x => x.Groups[1].Success ? x.Groups[1].Value : x.Groups[2].Value).ToList();
+        if (tokens.Any(x => x is "-c" or "-e" or "-m" or "--module" or "--eval")) return null;
+        if (RootedFiles(arguments, ScriptFiles).FirstOrDefault() is not { } script) return null;
+        var path = system.Expand(script);
+        // A script on a drive that is not plugged in is not gone, only out of reach.
+        return system.DriveAvailable(path) && !Reachable(system, path) ? $"What it runs, {path}, is gone." : null;
+    }
+
+    /// <summary>The files an argument list names by a full path (quoted, or without spaces; a drive or an environment variable first) that end in one of the extensions.</summary>
+    internal static IEnumerable<string> RootedFiles(string arguments, string[] extensions)
+    {
+        foreach (Match match in ArgumentToken().Matches(arguments))
+        {
+            var token = (match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value).Trim();
+            var rooted = (token.Length > 2 && char.IsAsciiLetter(token[0]) && token[1] == ':' && token[2] is '\\' or '/') || token.StartsWith('%');
+            if (rooted && extensions.Contains(Path.GetExtension(token), StringComparer.OrdinalIgnoreCase)) yield return token;
+        }
+    }
+
+    [GeneratedRegex(@"""([^""]*)""|(\S+)")]
+    private static partial Regex ArgumentToken();
 
     [GeneratedRegex(@"(?:^|[\s&""])path\s+([A-Za-z]:\\[^;&|""]+)", RegexOptions.IgnoreCase)]
     private static partial Regex PathFolder();

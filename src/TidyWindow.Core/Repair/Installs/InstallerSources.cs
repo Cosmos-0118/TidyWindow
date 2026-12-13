@@ -31,7 +31,7 @@ public sealed partial class WingetFetcher : IInstallerFetcher
 {
     public WingetMatch? Match(string name, string version, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version)) return null;
+        if (string.IsNullOrWhiteSpace(name)) return null;
         var result = Run(TimeSpan.FromSeconds(60), cancellationToken, "list", "--name", name, "--exact", "--source", "winget", "--accept-source-agreements", "--disable-interactivity");
         // WinGet fills the Id column only for a program it has matched to a package, and its Version column is the version it worked out
         // for the installed program (Python's entry says 3.13.16150.0, WinGet says 3.13.16), which is the one its package list uses.
@@ -39,7 +39,8 @@ public sealed partial class WingetFetcher : IInstallerFetcher
         foreach (var row in result.ExitCode == 0 ? PackageOutputParser.Parse(ManagerKind.Winget, result.Output, 20) : [])
             if (PackageOutputParser.IsSafeId(row.Id) && PackageOutputParser.IsSafeId(row.Version) && string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase))
                 return new(row.Id, row.Name, row.Version);
-        return Search(name, version, cancellationToken);
+        // The search needs the installed version to tell the package's versions apart; a program that lists none can only be matched by the list above.
+        return string.IsNullOrWhiteSpace(version) ? null : Search(name, version, cancellationToken);
     }
 
     /// <summary>
@@ -72,18 +73,36 @@ public sealed partial class WingetFetcher : IInstallerFetcher
     /// <summary>Whether two version texts are the same version: trailing ".0" parts do not count, so 6.7.0.0 is 6.7.</summary>
     internal static bool SameVersion(string left, string right) => PackageOutputParser.SameVersion(left, right);
 
-    /// <summary>The name without its "(64-bit)", then with the last version part dropped one at a time, and then the last word.</summary>
+    /// <summary>
+    /// The name without its version when it carries an architecture ("Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.38.33135" is a package named "... Redistributable (x64)"),
+    /// then the name without its "(64-bit)", then with the last version part dropped one at a time, and then the last word. A dash or colon left at the end by a dropped version goes too.
+    /// </summary>
     internal static IEnumerable<string> Queries(string name)
     {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (ArchitectureTag().IsMatch(name))
+        {
+            var unversioned = Tidy(string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(x => !WholeVersion().IsMatch(x))));
+            if (unversioned.Length > 0 && seen.Add(unversioned)) yield return unversioned;
+        }
         var words = ParenthesisPart().Replace(name, "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         while (words.Count > 0)
         {
-            yield return string.Join(' ', words);
+            var query = Tidy(string.Join(' ', words));
+            if (query.Length > 0 && seen.Add(query)) yield return query;
             var last = words[^1];
             if (VersionToken().IsMatch(last) && last.LastIndexOf('.') is > 0 and var dot) words[^1] = last[..dot];
             else words.RemoveAt(words.Count - 1);
         }
     }
+
+    private static string Tidy(string text) => text.Trim().TrimEnd('-', '–', ':', ',', ' ');
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\((?:x64|x86|arm64|arm)\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ArchitectureTag();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^v?\d+(?:\.\d+)+$")]
+    private static partial System.Text.RegularExpressions.Regex WholeVersion();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\d+(?:\.\d+)+")]
     private static partial System.Text.RegularExpressions.Regex VersionToken();

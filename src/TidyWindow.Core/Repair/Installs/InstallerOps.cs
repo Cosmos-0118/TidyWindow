@@ -15,7 +15,8 @@ public sealed record RunResult(int ExitCode, string Output);
 public interface IElevatedOps
 {
     /// <summary>
-    /// Repairs one product from its own installer file with <c>msiexec /fvomus</c> (<c>/fomus</c> when the file is the program's own saved copy), which puts a lost saved copy back.
+    /// Repairs one product from its own installer file with <c>msiexec /fvemus</c> (<c>/femus</c> when the file is the program's own saved copy), which puts a lost saved copy back
+    /// and also replaces a file that was damaged without its version changing (<c>o</c> would skip it, answering 0 without restoring it).
     /// Refuses a file that is not that product's; with administrator rights, also one that is neither signed by the program's publisher nor in a place only administrators can write to.
     /// Cancelling ends Windows Installer and answers 1602; the marker it may leave behind is the caller's to check.
     /// </summary>
@@ -35,6 +36,17 @@ public interface IElevatedOps
     /// With <paramref name="requireSignature"/> the copy also has to have a valid digital signature; a file the person chose themselves does not. Never replaces a usable file.
     /// </summary>
     RunResult RestorePatchCopy(string mspPath, string patchCode, string targetPath);
+    /// <summary>
+    /// Puts a program's saved installer back where Windows Installer registered it (an <c>.msi</c> directly in C:\Windows\Installer, its <c>LocalPackage</c>), from a copy that is the very build it registered:
+    /// the way FixMissingMSI restores it, for when <c>msiexec</c> cannot finish a repair. Never replaces a usable file. With administrator rights the place comes from Windows Installer's own record, and a file from a folder anyone could write to needs the publisher's signature.
+    /// </summary>
+    RunResult RestoreMsiCopy(string msiPath, MsiProduct product, string targetPath) => new(87, "Not supported.");
+    /// <summary>Sets the Windows Installer service back to start on demand when something disabled it (every install then fails with error 1719). Nothing else is ever changed. True once it is no longer disabled.</summary>
+    bool EnableInstallerService() => false;
+    /// <summary>Ends one stuck Windows Installer process (<c>msiexec</c> in a signed-in user's session) that an ordinary account cannot end, such as one started with administrator rights. Any other process is refused.</summary>
+    bool EndInstallerProcess(int id) => false;
+    /// <summary>Lets the helper delete its own copies, by token, once an undo that used them has finished completely. A copy stays usable until then, so a failed undo can be tried again.</summary>
+    void ForgetCopies(IReadOnlyList<string> tokens) { }
 }
 
 /// <summary>Finding and checking the installer file a broken program needs. Reading only; nothing here changes the PC.</summary>
@@ -64,10 +76,17 @@ public interface IInstallerOps : IElevatedOps
 /// <param name="elevated">Running with administrator rights: an installer file is then run only from a copy in a folder only administrators can write to, and only when it is trusted.</param>
 [SupportedOSPlatform("windows")]
 /// <param name="patchRecord">What Windows Installer records about an update that lost its file, by patch code. Windows Installer's own records unless a test supplies its own.</param>
-public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IReadOnlyList<string>? cacheRoots = null, bool elevated = false, Func<string, (string File, string Publisher)?>? patchRecord = null) : IInstallerOps
+/// <param name="savedRecord">The saved installer (<c>LocalPackage</c>) Windows Installer records for a product. Windows Installer's own records unless a test supplies its own.</param>
+/// <param name="packageCode">The package code Windows Installer registered for a product. Windows Installer's own records unless a test supplies its own.</param>
+/// <param name="installerFolder">Where Windows Installer keeps the saved installer of each program: C:\Windows\Installer unless a test supplies its own.</param>
+public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IReadOnlyList<string>? cacheRoots = null, bool elevated = false, Func<string, (string File, string Publisher)?>? patchRecord = null, Func<MsiProduct, string?>? savedRecord = null,
+    Func<MsiProduct, string?>? packageCode = null, string? installerFolder = null) : IInstallerOps
 {
     private readonly IReadOnlyList<string> cacheRoots = cacheRoots ?? DefaultCacheRoots();
     private readonly Func<string, (string File, string Publisher)?> patchRecords = patchRecord ?? ReadPatchRecord;
+    private readonly Func<MsiProduct, string?> savedRecords = savedRecord ?? ReadSavedRecord;
+    private readonly Func<MsiProduct, string?>? packageCodes = packageCode;
+    private readonly string installerFolder = installerFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer");
 
     /// <summary>The Windows-wide Package Cache and this account's own.</summary>
     public static IReadOnlyList<string> DefaultCacheRoots() =>
@@ -213,6 +232,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
 
     public string? RegisteredPackageCode(MsiProduct product)
     {
+        if (packageCodes is not null) return packageCodes(product);
         var (hive, path) = ProductKey(product, InstallRepair.Pack(product.Code));
         try
         {
@@ -260,8 +280,9 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
     }
 
     /// <summary>
-    /// Whether repairing from source should use <c>e</c> (equal or older) rather than <c>o</c> (older only): products with .NET GAC assemblies (<c>MsiAssembly</c>)
+    /// Whether the package is one that cannot be repaired with <c>o</c> (older only) at all: products with .NET GAC assemblies (<c>MsiAssembly</c>)
     /// or an authored <c>REINSTALLMODE</c> containing <c>e</c>/<c>a</c> (such as IIS 10.0 Express) skip <c>AssemblyCopy</c> under <c>o</c> while still unpublishing the assembly.
+    /// A repair now always uses <c>e</c>, which those packages need and every other one is fine with; this says which packages <c>o</c> would have broken.
     /// </summary>
     internal static bool NeedsEqualReinstall(string path)
     {
@@ -284,11 +305,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
             if (MsiViewExecute(view, IntPtr.Zero) != 0) return values;
             while (MsiViewFetch(view, out var record) == 0)
             {
-                try
-                {
-                    var value = new StringBuilder(256); uint length = 256;
-                    if (MsiRecordGetString(record, 1, value, ref length) == 0) values.Add(value.ToString());
-                }
+                try { if (RecordString(record, 1, 256) is { } value) values.Add(value); }
                 finally { MsiCloseHandle(record); }
             }
         }
@@ -309,7 +326,10 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
                 try
                 {
                     var text = new StringBuilder(64); uint length = 64; uint type = 0; int number = 0; long time = 0;
-                    if (MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length) == 0) package = text.ToString();
+                    var read = MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length);
+                    // A longer value (a package code followed by more text) is asked for again with room for it.
+                    if (read == MoreData) { text = new StringBuilder((int)length + 1); length++; read = MsiSummaryInfoGetProperty(summary, 9, ref type, ref number, ref time, text, ref length); }
+                    if (read == 0) package = text.ToString();
                 }
                 finally { MsiCloseHandle(summary); }
             }
@@ -324,14 +344,21 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         try
         {
             if (MsiViewExecute(view, IntPtr.Zero) != 0 || MsiViewFetch(view, out var record) != 0) return null;
-            try
-            {
-                var value = new StringBuilder(256); uint length = 256;
-                return MsiRecordGetString(record, 1, value, ref length) == 0 ? value.ToString() : null;
-            }
+            try { return RecordString(record, 1, 256); }
             finally { MsiCloseHandle(record); }
         }
         finally { MsiCloseHandle(view); }
+    }
+
+    private const uint MoreData = 234;
+
+    /// <summary>A string field of a record, asked for again with room for it when it is longer than the first buffer (error 234).</summary>
+    private static string? RecordString(IntPtr record, uint field, int size)
+    {
+        var value = new StringBuilder(size); var length = (uint)size;
+        var result = MsiRecordGetString(record, field, value, ref length);
+        if (result == MoreData) { value = new StringBuilder((int)length + 1); length++; result = MsiRecordGetString(record, field, value, ref length); }
+        return result == 0 ? value.ToString() : null;
     }
 
     public string? ReadPatchCode(string path) => PackageHealth.ReadPatchCode(path);
@@ -422,6 +449,82 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         }
     }
 
+    public RunResult RestoreMsiCopy(string msiPath, MsiProduct product, string targetPath)
+    {
+        if (InstallerCacheMsi(targetPath) is not { } target) return new(87, "That is not a place Windows keeps a program's saved installer.");
+        if (!string.Equals(Path.GetExtension(msiPath), ".msi", StringComparison.OrdinalIgnoreCase) || !File.Exists(msiPath)) return new(87, "That is not an installer file.");
+        // With administrator rights, where the file goes comes from Windows Installer's own record of the program's saved installer. The request only names a candidate and a place.
+        if (elevated && (savedRecords(product) is not { Length: > 0 } recorded || !SamePath(recorded, target)))
+            return new(87, "Windows Installer has no saved installer for that program waiting at that place.");
+        var guarded = elevated && !InstallerTrust.InProtectedPlace(msiPath);
+        if (guarded)
+        {
+            if (HasExternalCabinets(msiPath)) return new(87, "That installer file keeps its files in separate cabinet files beside it, in a folder anyone could change, so it is not used with administrator rights.");
+            if (InstallerTrust.SignatureProblem(msiPath, product.Publisher) is { } unsigned) return new(87, $"That installer file {unsigned}, so it is not used with administrator rights.");
+        }
+        var registered = RegisteredPackageCode(product);
+        if (!IsThisBuild(ReadPackage(msiPath), product, registered, out var why)) return new(87, why);
+        // A usable file is never replaced: it is the one Windows Installer already trusts.
+        if (File.Exists(target) && !PackageHealth.InstallerDamaged(target, product.Code, registered)) return new(183, "A usable file is already there.");
+        var staged = target + ".tidywindow-new";
+        try
+        {
+            File.Copy(msiPath, staged, true);
+            // The copy sits in a folder only administrators can write to now, so nobody can swap it between these checks and the move below.
+            if (!IsThisBuild(ReadPackage(staged), product, registered, out var again)) { DeleteStaged(staged); return new(87, again); }
+            if (PackageHealth.InstallerDamaged(staged, product.Code, registered)) { DeleteStaged(staged); return new(87, "That installer file is damaged."); }
+            if (guarded && InstallerTrust.SignatureProblem(staged, product.Publisher) is { } problem) { DeleteStaged(staged); return new(87, $"That installer file {problem}, so it is not used with administrator rights."); }
+            // A damaged file that Windows or an earlier repair left read-only has to be made writable before it can be replaced.
+            if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
+            File.SetAttributes(staged, FileAttributes.Archive);
+            File.Move(staged, target, true);
+            // Noted so an Undo can take out this file, and only a file the helper itself put there.
+            vault?.MarkStaged(target);
+            return new(0, "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DeleteStaged(staged);
+            return new(5, ex.Message);
+        }
+    }
+
+    private static bool IsThisBuild(MsiPackageInfo? info, MsiProduct product, string? registered, out string why)
+    {
+        why = "";
+        if (info is null || !string.Equals(info.ProductCode, product.Code, StringComparison.OrdinalIgnoreCase)) { why = "That installer file is for a different program."; return false; }
+        // Windows Installer may have no package code for it; when it has one, the file has to be the very same build.
+        if (registered is not null && info.PackageCode.Length > 0 && !string.Equals(registered, info.PackageCode.Trim(), StringComparison.OrdinalIgnoreCase)) { why = "That installer file is a different build of the program."; return false; }
+        return true;
+    }
+
+    private static bool SamePath(string left, string right)
+    {
+        try { return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>The <c>LocalPackage</c> Windows Installer's own records (which only administrators can change) name for a product: the machine's record, and the one for the account the product is installed for.</summary>
+    private static string? ReadSavedRecord(MsiProduct product)
+    {
+        string packed;
+        try { packed = InstallRepair.Pack(product.Code); } catch (ArgumentException) { return null; }
+        var sids = new List<string> { MachineSid };
+        if (product.Sid.StartsWith("S-1-", StringComparison.Ordinal) && !product.Sid.Contains('\\')) sids.Add(product.Sid);
+        foreach (var sid in sids)
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"{InstallerKey}\UserData\{sid}\Products\{packed}\InstallProperties");
+                if (key?.GetValue("LocalPackage") is string { Length: > 0 } file) return file;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        }
+        return null;
+    }
+
+    private const string MachineSid = "S-1-5-18";
+
     /// <summary>
     /// What Windows Installer's own records (which only administrators can change) say about an update that has lost its saved file: where the file belongs and who publishes a program
     /// that wears it. Null when there is no such update, which is also the answer for a patch code nobody registered.
@@ -462,6 +565,22 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
+    /// <summary>The full path of a saved installer directly inside C:\Windows\Installer, or null for anything else: a path that resolves elsewhere, or one that goes through a link.</summary>
+    internal string? InstallerCacheMsi(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var cache = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installerFolder));
+            if (!full.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) || !string.Equals(Path.GetDirectoryName(full), cache, StringComparison.OrdinalIgnoreCase)) return null;
+            var folder = new DirectoryInfo(cache);
+            if (folder.Exists && (folder.LinkTarget is not null || (folder.Attributes & FileAttributes.ReparsePoint) != 0)) return null;
+            var file = new FileInfo(full);
+            return file.Exists && (file.LinkTarget is not null || (file.Attributes & FileAttributes.ReparsePoint) != 0) ? null : full;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
     public IReadOnlyList<string> FilesIn(string folder)
     {
         var found = new List<string>();
@@ -500,6 +619,8 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
             if (InstallerTrust.Problem(staged, programName, publisher, wholeName: true) is { } again) { File.Delete(staged); return new(87, $"That setup program {again}."); }
             // The helper notes what it put there before it is there, so a copy it did not make is never one it takes out.
             vault?.MarkStaged(target);
+            // A setup program that is there but empty or damaged is replaced; one a program or an earlier repair left read-only has to be made writable first.
+            if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
             File.Move(staged, target, true);
             return new(0, "");
         }
@@ -512,7 +633,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
 
     public bool RemoveCopy(string path)
     {
-        if ((CachePath(path) ?? InstallerCachePatch(path)) is not { } target) return false;
+        if ((CachePath(path) ?? InstallerCachePatch(path) ?? InstallerCacheMsi(path)) is not { } target) return false;
         // The helper takes out only the files it put in; the app's own instance reaches only what this account may change.
         if (vault is not null && !vault.WasStaged(target)) return false;
         try
@@ -521,7 +642,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
             if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
             File.Delete(target);
             var folder = Path.GetDirectoryName(target);
-            if (InstallerCachePatch(target) is null && folder is not null && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            if (InstallerCachePatch(target) is null && InstallerCacheMsi(target) is null && folder is not null && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
             if (File.Exists(target)) return false;
             vault?.Unstage(target);
             return true;
@@ -574,6 +695,11 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return new(1223, ex.Message); }
     }
 
+    /// <summary>Repairing from the program's own saved copy: reinstall every file that is missing, or the same version or older (not only older), from that cache.</summary>
+    internal const string SavedCopyFlags = "/femus";
+    /// <summary>Repairing from another copy of the installer, which also re-caches it as the saved copy ("v").</summary>
+    internal const string SourceFlags = "/fvemus";
+
     public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default)
     {
         if (!string.Equals(Path.GetExtension(msiPath), ".msi", StringComparison.OrdinalIgnoreCase) || !File.Exists(msiPath)) return new(87, "That is not an installer file.");
@@ -596,18 +722,19 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         ClearStaleRollbackFolders();
 
         // "v" runs from the original source and re-caches the package, which is what puts a lost saved copy back. The program's own saved copy is already the cache, and with "v"
-        // Windows Installer insists on the original source (error 1706) that is usually gone, so a repair from the saved copy tries "/fomus" first.
-        // If that fails and the cached MSI carries its own embedded cabinets (#cab), staging it under its registered PackageName lets "/fvomus" (or "/fvemus" for GAC packages) repair self-contained.
+        // Windows Installer insists on the original source (error 1706) that is usually gone, so a repair from the saved copy tries "/femus" first.
+        // "e" (a file that is missing or an equal or older version) and not "o" (older only): a file damaged without its version header changing is answered with 0 under "o" and never put back,
+        // and the .NET assemblies in the GAC are skipped under it as well. If that fails and the cached MSI carries its own embedded cabinets (#cab),
+        // staging it under its registered PackageName lets "/fvemus" repair self-contained.
         var saved = !string.IsNullOrWhiteSpace(product.LocalPackage) && string.Equals(full, Path.GetFullPath(product.LocalPackage), StringComparison.OrdinalIgnoreCase);
         if (saved && !guarded)
         {
-            var first = RunMsiExec("/fomus", full, "/qn", cancellationToken);
+            var first = RunMsiExec(SavedCopyFlags, full, "/qn", cancellationToken);
             if (first.ExitCode is 0 or 3010 or 1641 or 1602 || !HasEmbeddedCabinets(full))
                 return first;
         }
 
-        var flags = NeedsEqualReinstall(full) ? "/fvemus" : "/fvomus";
-        return RunStagedMsiExec(flags, full, product, guarded, cancellationToken);
+        return RunStagedMsiExec(SourceFlags, full, product, guarded, cancellationToken);
     }
 
     /// <summary>Whether the MSI names cabinet files that sit beside it rather than inside it; what those hold is never checked by a signature on the MSI.</summary>
@@ -836,12 +963,36 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
     {
         try
         {
-            if (!Mutex.TryOpenExisting(@"Global\_MSIExecute", out var mutex)) return false;
-            mutex.Dispose();
-            return true;
+            if (Mutex.TryOpenExisting(@"Global\_MSIExecute", out var mutex)) { mutex.Dispose(); return true; }
         }
         catch (UnauthorizedAccessException) { return true; }
-        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or IOException) { return false; }
+        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or IOException) { }
+        return InstallTransactionActive();
+    }
+
+    /// <summary>Where Windows Installer keeps what a multi-package install (a bundle, Windows Update) has done so far, for as long as the transaction lasts.</summary>
+    internal static string TransactionFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer", "inprogressinstallinfo.ipi");
+
+    /// <summary>
+    /// Whether a multi-package install is between its packages, which the installer's mutex does not show: the transaction's file is held open (a sharing or lock violation),
+    /// or was written in the last ten minutes. An older one is a crash's leftover, which must not keep repairs away for good.
+    /// </summary>
+    internal static bool InstallTransactionActive(string? path = null, DateTime? utcNow = null)
+    {
+        path ??= TransactionFile;
+        try
+        {
+            if (!File.Exists(path)) return false;
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                stream.ReadByte();
+            }
+            // ERROR_SHARING_VIOLATION (0x80070020) and ERROR_LOCK_VIOLATION (0x80070021).
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33) { return true; }
+            return (utcNow ?? DateTime.UtcNow) - File.GetLastWriteTimeUtc(path) < TimeSpan.FromMinutes(10);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
     }
 
     public bool StopInstallerService()
@@ -857,6 +1008,37 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         Run("taskkill.exe", "/F", "/FI", "SERVICES eq msiserver");
         Thread.Sleep(1500);
         return ServiceState() is "STOPPED";
+    }
+
+    public bool EnableInstallerService()
+    {
+        // Only this one service, only to start on demand (what Windows ships it as); nothing in the request chooses either.
+        if (ServiceStart() is 4) Run("sc.exe", "config", "msiserver", "start=", "demand");
+        return ServiceStart() is 2 or 3;
+    }
+
+    /// <summary>The Windows Installer service's start type (2 automatic, 3 on demand, 4 disabled), or null when it cannot be read.</summary>
+    public static int? ServiceStart()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\msiserver");
+            return key?.GetValue("Start") is int start ? start : null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return null; }
+    }
+
+    public bool EndInstallerProcess(int id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            // The id could have been reused since the scan, and the copy in session 0 is the Windows Installer service itself, which StopInstallerService handles and this never ends.
+            if (!string.Equals(process.ProcessName, "msiexec", StringComparison.OrdinalIgnoreCase) || process.SessionId == 0) return false;
+            process.Kill();
+            return process.WaitForExit(5000);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
     /// <summary>START_PENDING, STOP_PENDING, RUNNING, STOPPED, or null when it cannot be read.</summary>
