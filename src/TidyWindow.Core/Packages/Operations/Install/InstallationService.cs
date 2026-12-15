@@ -91,6 +91,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
 
     /// <summary>Scoop and Chocolatey are read from their own files on disk (milliseconds) instead of through their command lines (seconds). Off, they are always asked.</summary>
     public bool UseDiskReaders { get; init; } = true;
+    /// <summary>Whether a Visual Studio entry is a leftover of an instance that Visual Studio's installer no longer has (see <see cref="InstallRepair.StudioLeftover(IInstallSystem, UninstallEntry, string)"/>). Never true off Windows or when the installer's records cannot be told.</summary>
+    public Func<ManagedPackage, bool> IsVisualStudioLeftover { get; init; } = VisualStudioLeftovers.Check;
     /// <summary>Where Scoop keeps apps installed for all users. Null leaves them out (tests).</summary>
     public string? ScoopGlobal { get; init; } = ScoopDisk.GlobalRoot();
 
@@ -324,6 +326,14 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         return app with { AvailableVersion = info.Version, Note = "", NoteKind = PackageNoteKind.None };
     }
 
+    internal const string LeftoverNote = "This Visual Studio entry is left over from a removed installation. Remove it in Repair or Uninstall to clear it.";
+
+    private static bool Safe(Func<bool> read)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+    }
+
     private ManagedPackage[] Reconcile(ManagerStatus manager, IReadOnlyList<ManagedPackage> installed, IReadOnlyList<ManagedPackage> updates, IReadOnlySet<string>? arpRangeVerified = null)
     {
         var kind = manager.Definition.Kind;
@@ -332,6 +342,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         {
             // WinGet still offers these a newer installer, which only works on a fresh machine: it is never shown or applied, and the page says how the environment updates itself.
             if (kind == ManagerKind.Winget && SelfManagedEnvironments.Find(app) is { } environment) return app with { AvailableVersion = null, Note = environment.Note, NoteKind = PackageNoteKind.SelfManaged };
+            // The installer left this entry behind when it removed the instance: WinGet still offers it a newer version, which can only fail, so none is shown and the page says what the entry is.
+            if (kind == ManagerKind.Winget && NativeUpdate.IsVisualStudioId(app.UpdateId) && Safe(() => IsVisualStudioLeftover(app)))
+                return app with { AvailableVersion = null, Note = LeftoverNote, NoteKind = PackageNoteKind.Attention };
             // Scoop status has no scope column. Reconcile by name AND installed version;
             // list supplies global scope and hold state for the actual command.
             var update = updatesById[app.Id].FirstOrDefault(x => kind != ManagerKind.Scoop || x.Version == app.Version);

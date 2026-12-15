@@ -113,6 +113,10 @@ public interface IInstallSystem
     IReadOnlyList<string> OrphanProgramFolders() => [];
     /// <summary>The hidden C:\Config.Msi where an install that was cut short left its rollback files; null when it is not there.</summary>
     string? RollbackFolder() => null;
+    /// <summary>The instances Visual Studio's installer has records of (their folders and ids); null when those records cannot be found or read, so nothing is called leftover on a guess.</summary>
+    StudioInstances? VisualStudioInstances() => null;
+    /// <summary>Visual Studio is being installed, changed or used (or Windows Installer is busy): its list entries and folders are in flux and nothing about them is judged.</summary>
+    bool VisualStudioBusy() => InstallerBusy();
 }
 
 /// <summary>Whatever changes registry keys: the signed-in user's own, or the elevated helper. Every change hands back a full copy so it can be undone.</summary>
@@ -187,6 +191,12 @@ public static partial class InstallRepair
                 continue;
             }
 
+            // Visual Studio's installer outlives the instances it removed, so an entry for one that is gone still has an uninstaller that exists: the instance records say whether the instance does.
+            if (StudioLeftover(system, entry) is { } leftover)
+            {
+                yield return new($"entry:{entry.Key}", RepairKind.BrokenEntry, entry.Name, leftover, entry.Key, RepairLevel.Recommended, [entry.Key], Alive: false, Entry: entry);
+                continue;
+            }
             var command = string.IsNullOrWhiteSpace(entry.UninstallString) ? entry.QuietUninstallString : entry.UninstallString;
             string reason;
             string? innoData = null;
@@ -244,6 +254,8 @@ public static partial class InstallRepair
     /// <summary>Whether the command a list entry runs to uninstall points at something that is there.</summary>
     public static bool HasUninstaller(IInstallSystem system, UninstallEntry entry)
     {
+        // The shared Visual Studio Installer is there, but it has no installation left to uninstall.
+        if (StudioLeftover(system, entry) is not null) return false;
         var command = string.IsNullOrWhiteSpace(entry.UninstallString) ? entry.QuietUninstallString : entry.UninstallString;
         if (string.IsNullOrWhiteSpace(command)) return false;
         var found = Launched(system, command);

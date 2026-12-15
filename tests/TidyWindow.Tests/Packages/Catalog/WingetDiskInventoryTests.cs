@@ -134,6 +134,28 @@ public sealed class WingetDiskInventoryTests : IDisposable
     }
 
     [Fact]
+    public void ALiveVisualStudioCopyStandsForThePackageNotALeftoverEntryOfAHigherVersion()
+    {
+        const string gone = @"C:\Program Files\Microsoft Visual Studio\18\Community", live = @"C:\Program Files\Microsoft Visual Studio\18\Insiders";
+        InstalledDatabase(CommunityDb, new Tracked("Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "18.11.3", ["5e9e934b"]));
+        IndexDatabase(("Microsoft.VisualStudio.Community", "18.14.0", null, null));
+        ManagedPackage[] local =
+        [
+            Arp("5e9e934b", "Visual Studio Community 2026", "18.13.0", catalogId: "Microsoft.VisualStudio.Community") with { InstallLocation = gone },
+            Arp("aaaa1111", "Visual Studio Community 2026", "18.11.3", catalogId: "Microsoft.VisualStudio.Community") with { InstallLocation = live }
+        ];
+        var disk = new WingetDiskInventory(() => WingetCatalogIndex.Open(Index), null, State, Portables) { HasCustomSources = _ => false, PolicyKeyExists = _ => false, IsVisualStudioLeftover = app => app.InstallLocation == gone };
+
+        var row = Assert.Single(disk.Read(local)!.Installed);
+
+        Assert.Equal(("Microsoft.VisualStudio.Community", "18.11.3", live), (row.Id, row.Version, row.InstallLocation));
+        Assert.Equal(["18.11.3", "18.13.0"], row.Copies!.Select(x => x.Version).Order().ToArray());
+        // Nothing flagged: the highest version still wins, as before.
+        var plain = new WingetDiskInventory(() => WingetCatalogIndex.Open(Index), null, State, Portables) { HasCustomSources = _ => false, PolicyKeyExists = _ => false, IsVisualStudioLeftover = _ => false };
+        Assert.Equal("18.13.0", Assert.Single(plain.Read(local)!.Installed).Version);
+    }
+
+    [Fact]
     public void AnAppWhoseVersionWindowsDoesNotGiveIsOfferedTheNewestOneButAnOddVersionIsNot()
     {
         InstalledDatabase(CommunityDb, new Tracked("Roblox.Roblox", "Roblox", "0.700", ["roblox-player"]), new Tracked("Odd.Tool", "Odd", "1", ["odd"]));

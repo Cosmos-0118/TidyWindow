@@ -181,8 +181,11 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
 
     private static Omaha? BrowserFor(string id) => ChromeId().IsMatch(id) ? Chrome : EdgeId().IsMatch(id) ? Edge : BraveId().IsMatch(id) ? Brave : null;
 
-    [GeneratedRegex(@"^Microsoft\.VisualStudio\.(?:(\d{4})\.)?(Community|Professional|Enterprise|BuildTools)(\.Preview)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Microsoft\.VisualStudio\.(?:(\d{4})\.)?(Community|Professional|Enterprise|BuildTools)(\.(?:Preview|Insiders))?$", RegexOptions.IgnoreCase)]
     private static partial Regex VisualStudioId();
+
+    /// <summary>Whether a WinGet package id is one of Visual Studio's editions (Community, Professional, Enterprise, Build Tools, with or without a year, Preview or Insiders).</summary>
+    public static bool IsVisualStudioId(string id) => VisualStudioId().IsMatch(id);
 
     // Roblox by its WinGet id, or by the key its installer registers (ARP\User\X64\roblox-player).
     [GeneratedRegex(@"^(?:Roblox\.(?<winget>Roblox|RobloxStudio)|ARP\\[^\\]+\\[^\\]+\\roblox-(?<arp>player|studio))$", RegexOptions.IgnoreCase)]
@@ -301,7 +304,7 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         // Not an app TidyWindow knows by its id: a Squirrel app found by its uninstall entry.
         if (!Handles(id)) return GenericSquirrel(app);
         if (RobloxId().Match(id) is { Success: true } roblox) return Roblox(app, roblox.Groups["winget"].Success ? roblox.Groups["winget"].Value.Equals("RobloxStudio", StringComparison.OrdinalIgnoreCase) : roblox.Groups["arp"].Value.Equals("studio", StringComparison.OrdinalIgnoreCase), interactive);
-        if (VisualStudioId().Match(id) is { Success: true } vs) return await VisualStudioAsync(vs, interactive, token).ConfigureAwait(false);
+        if (VisualStudioId().Match(id) is { Success: true } vs) return await VisualStudioAsync(app, vs, interactive, token).ConfigureAwait(false);
         if (id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase))
         {
             var client = Path.Combine(CommonProgramFiles, "Microsoft Shared", "ClickToRun", "OfficeC2RClient.exe");
@@ -677,7 +680,18 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         }
     }
 
-    private async Task<(NativeUpdatePlan?, string?)> VisualStudioAsync(Match id, bool interactive, CancellationToken token)
+    /// <summary>A plan that starts nothing and only says why, so the update ends here: neither WinGet nor an interactive retry is tried (see <see cref="NativeUpdatePlan.InProcess"/>).</summary>
+    private static (NativeUpdatePlan?, string?) Refusal(string engine, string reason) =>
+        (new NativeUpdatePlan(engine, "", [], false, false) { InProcess = (_, _) => Task.FromResult<CommandResult?>(new CommandResult(-1, "", reason)), InProcessMethod = "its installation list" }, null);
+
+    private static string NormalizedFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"'))); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return ""; }
+    }
+
+    private async Task<(NativeUpdatePlan?, string?)> VisualStudioAsync(ManagedPackage app, Match id, bool interactive, CancellationToken token)
     {
         var installer = Path.Combine(ProgramFilesX86, "Microsoft Visual Studio", "Installer");
         var vswhere = Path.Combine(installer, "vswhere.exe");
@@ -692,10 +706,17 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         if (run.ExitCode != 0) return (null, "vswhere could not list the Visual Studio installations, so TidyWindow used WinGet.");
         var edition = id.Groups[2].Value;
         var year = id.Groups[1].Success ? id.Groups[1].Value : null;
-        var found = Instances(run.Output).Where(x => x.Product.Equals("Microsoft.VisualStudio.Product." + edition, StringComparison.OrdinalIgnoreCase) && x.Prerelease == preview).ToList();
+        if (Instances(run.Output) is not { } listed) return (null, "vswhere’s answer about the Visual Studio installations could not be read, so TidyWindow used WinGet.");
+        var found = listed.Where(x => x.Product.Equals("Microsoft.VisualStudio.Product." + edition, StringComparison.OrdinalIgnoreCase) && x.Prerelease == preview).ToList();
         if (year is not null) found = found.Where(x => x.Line == year || x.Name.Contains(year, StringComparison.Ordinal)).ToList();
-        // Which of several installations to update is not a guess to make.
-        if (found.Count != 1) return (null, found.Count == 0 ? "No matching Visual Studio installation was listed, so TidyWindow used WinGet." : "More than one matching Visual Studio installation is installed, so TidyWindow used WinGet.");
+        // The installer answered and has no such installation: this is a leftover list entry, and WinGet's bootstrapper would only fail with the installer's own error window.
+        if (found.Count == 0)
+            return Refusal("the Visual Studio Installer", "Visual Studio Installer has no matching installation for this entry, so it looks like a leftover entry in Windows’ list of programs. Remove it in Repair or Uninstall instead of updating it.");
+        // Which of several installations to update is not a guess to make, unless the entry itself says where it lives.
+        if (found.Count > 1 && NormalizedFolder(app.InstallLocation) is { Length: > 0 } where
+            && found.Where(x => NormalizedFolder(x.Path).Equals(where, StringComparison.OrdinalIgnoreCase)).ToList() is [var only])
+            found = [only];
+        if (found.Count != 1) return (null, "More than one matching Visual Studio installation is installed, so TidyWindow used WinGet.");
         var path = found[0].Path;
         if (!Path.IsPathFullyQualified(path) || path.Contains('"') || path.StartsWith(@"\\", StringComparison.Ordinal) || !FolderExists(path))
             return (null, "Visual Studio’s install folder could not be confirmed, so TidyWindow used WinGet.");
@@ -705,15 +726,16 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
 
     private sealed record Instance(string Product, string Path, string Name, string? Line, bool Prerelease);
 
-    private static List<Instance> Instances(string output)
+    /// <summary>The installations vswhere listed; null when its answer is not a list at all (which says nothing about what is installed).</summary>
+    private static List<Instance>? Instances(string output)
     {
         var result = new List<Instance>();
         try
         {
             var start = output.IndexOf('[');
-            if (start < 0) return result;
+            if (start < 0) return null;
             using var document = JsonDocument.Parse(output[start..]);
-            if (document.RootElement.ValueKind != JsonValueKind.Array) return result;
+            if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
             foreach (var row in document.RootElement.EnumerateArray())
             {
                 string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -724,7 +746,7 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
                 result.Add(new(product, path, Text(row, "displayName") ?? "", line, pre));
             }
         }
-        catch (JsonException) { }
+        catch (JsonException) { return null; }
         return result;
     }
 }

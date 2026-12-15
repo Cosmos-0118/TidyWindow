@@ -392,7 +392,7 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
             Say(progress, "Checking Windows’ install records for this app…");
             var scan = await Task.Run(() => InstallRepair.Scan(system, shortcuts: false), token).ConfigureAwait(false);
             var code = InstallRepair.ProductCode(entry);
-            var related = scan.Findings.Where(x => Related(x, entry, code, patches)).ToList();
+            var related = scan.Findings.Where(x => Related(x, entry, code, patches) || app.AllCopies && SameStudioLeftover(x, entry)).ToList();
             if (related.Count == 0) { trail.Add("Looked at Windows’ install records for it; none of them needs repairing."); return (false, false); }
             var outcome = await repair!.FixAsync(related, $"Uninstall {app.Name}", token, new RepairOptions(Download: AllowDownload, RestoreOnly: true),
                 new Inline<RepairProgress>(p => { if (p.Doing.Length > 0) Say(progress, p.Doing); })).ConfigureAwait(false);
@@ -408,6 +408,11 @@ public sealed class UninstallRecovery(IInstallSystem system, IUninstallHost host
             return (false, false);
         }
     }
+
+    /// <summary>Another leftover list entry of the same Visual Studio (the installer leaves one per version it replaced), which goes with the others when every copy of the app is removed.</summary>
+    private bool SameStudioLeftover(RepairFinding finding, UninstallEntry entry) =>
+        finding is { Kind: RepairKind.BrokenEntry, Alive: false, Entry: { } other } && string.Equals(other.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
+        && Safe(() => InstallRepair.StudioLeftover(system, entry) is not null && InstallRepair.StudioLeftover(system, other) is not null);
 
     private static bool Related(RepairFinding finding, UninstallEntry entry, string? code, bool patches)
     {

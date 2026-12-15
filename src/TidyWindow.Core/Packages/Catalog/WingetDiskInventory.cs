@@ -32,6 +32,15 @@ public sealed class WingetDiskInventory(Func<WingetCatalogIndex> catalog, IAppxI
     /// <summary>Reads a group policy key. Replaceable in tests.</summary>
     internal Func<string, bool> PolicyKeyExists { get; init; } = RegistryKeyExists;
 
+    /// <summary>Whether a Windows list entry of Visual Studio is only a leftover of an instance the installer removed. Replaceable in tests.</summary>
+    public Func<ManagedPackage, bool> IsVisualStudioLeftover { get; init; } = VisualStudioLeftovers.Check;
+
+    private bool Leftover(string id, ManagedPackage app)
+    {
+        try { return NativeUpdate.IsVisualStudioId(id) && IsVisualStudioLeftover(app); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+    }
+
     private static string? DefaultLocalState() =>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } local ? Path.Combine(local, "Packages", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState") : null;
 
@@ -160,7 +169,8 @@ public sealed class WingetDiskInventory(Func<WingetCatalogIndex> catalog, IAppxI
             var installed = new List<ManagedPackage>();
             foreach (var (id, (source, apps)) in groups)
             {
-                var best = apps.OrderByDescending(x => x.Version, VersionOrder.Instance).First();
+                // A copy the installer removed but left in Windows' list never stands for the package while a live copy exists, whatever its version.
+                var best = apps.OrderBy(x => Leftover(id, x) ? 1 : 0).ThenByDescending(x => x.Version, VersionOrder.Instance).First();
                 installed.Add(best with
                 {
                     // The index's own newest version (below) decides, not the catalog's earlier note on the Windows entry.
