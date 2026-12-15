@@ -41,7 +41,7 @@
   "groups": {
     "packages": ["Packages"],
     "repair": ["Repair", "Icons"],
-    "system": ["Startup", "Background", "Lab", "Health", "Unstick", "Tune"],
+    "system": ["Startup", "Background", "Lab", "Health", "Unstick", "Tune", "Drift"],
     "files": ["Cleanup", "Scout", "Paths", "Debloat"],
     "app": ["Infrastructure", "Crashes", "Terminal", "Updates", "Desktop", "Fixes"]
   },
@@ -52,6 +52,7 @@
     "Crashes": { "dependsOn": [] },
     "Debloat": { "dependsOn": ["Infrastructure", "Packages", "Repair", "Startup"] },
     "Desktop": { "source": ["src/TidyWindow.Desktop/**"], "dependsOn": ["Infrastructure"] },
+    "Drift": { "dependsOn": ["Background", "Debloat", "Packages", "Startup", "Tune"] },
     "Fixes": { "dependsOn": ["Infrastructure", "Packages", "Tune"] },
     "Health": { "dependsOn": ["Lab"] },
     "Icons": { "dependsOn": ["Repair", "Startup"] },

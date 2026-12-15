@@ -1,0 +1,112 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.DriftView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ HorizontalContentAlignment="Stretch">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <!-- One drifted item: its page icon in a tile, what it is and what happened, and what can be done. -->
+   <DataTemplate x:Key="DriftRowTemplate">
+    <Grid Padding="20,14" ColumnSpacing="14" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+      <FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+     </Border>
+     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+      <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+      <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
+     </StackPanel>
+     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Button Content="Dismiss" Click="DismissClick" IsEnabled="{Binding CanDismiss}" FontSize="12" Padding="12,6" ToolTipService.ToolTip="Accept Windows' version and stop watching this item" AutomationProperties.Name="{Binding DismissName}" />
+      <Button Content="Re-apply" Click="ReapplyClick" IsEnabled="{Binding CanReapply}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding ReapplyName}" />
+     </StackPanel>
+    </Grid>
+   </DataTemplate>
+  </ResourceDictionary>
+ </UserControl.Resources>
+
+ <Grid RowSpacing="16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+
+  <!-- Actions on the right, the time of the last check beside them as on the other pages -->
+  <Grid ColumnSpacing="12">
+   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+    <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" Margin="0,0,4,0" ToolTipService.ToolTip="{Binding WindowsLine}" />
+    <!-- What the last action did, or what went wrong, lives behind one quiet icon, as on Cleanup: blue for a result, amber when something needs a look. Only there when there is something to say. -->
+    <Button x:Name="NoteButton" Visibility="{Binding NoteVisibility}" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Last result" ToolTipService.ToolTip="{Binding NoteTitle}">
+     <Grid Width="16" Height="16">
+      <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+      <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+     </Grid>
+     <Button.Flyout>
+      <Flyout x:Name="NoteFlyout" Placement="BottomEdgeAlignedRight" Opening="NoteFlyoutOpening">
+       <StackPanel x:Name="NotePanel" MinWidth="300" MaxWidth="380" Spacing="12">
+        <Grid ColumnSpacing="12">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
+          <Grid Width="16" Height="16">
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+          </Grid>
+         </Border>
+         <TextBlock Grid.Column="1" Text="{Binding NoteTitle}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock Text="{Binding Message}" Visibility="{Binding MessageVisibility}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
+        <TextBlock Text="{Binding Problems}" Visibility="{Binding ProblemsVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+       </StackPanel>
+      </Flyout>
+     </Button.Flyout>
+    </Button>
+    <Button Click="CheckClick" IsEnabled="{Binding CanCheck}" Padding="12,7" AutomationProperties.Name="Check for drift again" ToolTipService.ToolTip="Look again at everything TidyWindow changed">
+     <StackPanel Orientation="Horizontal" Spacing="8">
+      <FontIcon x:Name="CheckGlyph" Glyph="&#xE72C;" FontSize="12" />
+      <TextBlock Text="{Binding CheckLabel}" FontSize="12" />
+     </StackPanel>
+    </Button>
+    <Button Click="ImportClick" IsEnabled="{Binding CanTransfer}" Padding="12,7" AutomationProperties.Name="Import a profile" ToolTipService.ToolTip="Read a .tidywindow profile and choose what to apply">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock Text="Import" FontSize="12" /></StackPanel>
+    </Button>
+    <Button Click="ExportClick" IsEnabled="{Binding CanTransfer}" Style="{StaticResource PrimaryButton}" Padding="13,7" AutomationProperties.Name="Export a profile" ToolTipService.ToolTip="Save your setup as a .tidywindow profile">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE898;" FontSize="12" /><TextBlock Text="Export" FontSize="12" /></StackPanel>
+    </Button>
+   </StackPanel>
+  </Grid>
+
+  <!-- Only after Windows has updated, and until it is acknowledged -->
+  <Border Grid.Row="1" Visibility="{Binding UpdateVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
+   <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
+    <TextBlock Grid.Column="1" Text="{Binding UpdateNotice}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
+    <Button Grid.Column="2" Content="Got it" Click="AcknowledgeClick" FontSize="12" Padding="12,5" VerticalAlignment="Center" AutomationProperties.Name="Dismiss the Windows update notice" />
+   </Grid>
+  </Border>
+
+  <!-- The page body: what drifted, or a placeholder centred over the whole area -->
+  <Grid Grid.Row="2">
+   <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <Border x:Name="DriftedCard" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ListVisibility}">
+     <StackPanel>
+      <Grid Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding ListTitle}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
+       <Button Grid.Column="1" Content="Re-apply all" Click="ReapplyAllClick" IsEnabled="{Binding CanReapplyAll}" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="13,6" AutomationProperties.Name="Re-apply everything that drifted" />
+      </Grid>
+      <!-- The last row's hairline sits under the card's own border instead of beside it. -->
+      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DriftRowTemplate}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Items that drifted" />
+     </StackPanel>
+    </Border>
+   </ScrollViewer>
+
+   <!-- Nothing drifted -->
+   <StackPanel x:Name="EmptyCard" Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+    <local:EmptyStateIcon Kind="Clear" />
+    <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
+    <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
+   </StackPanel>
+
+   <local:LoadingOverlay IsActive="{Binding OverlayActive}" Heading="{Binding OverlayHeading}" Counter="{Binding OverlayCounter}" Text="{Binding OverlayText}" Steps="{Binding OverlaySteps}" />
+  </Grid>
+ </Grid>
+</UserControl>

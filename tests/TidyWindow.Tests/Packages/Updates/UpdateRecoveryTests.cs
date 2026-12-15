@@ -431,8 +431,69 @@ public sealed class UpdateRecoveryTests : IDisposable
     public async Task OnlyTheInstalledEditionAndYearIsUpdated(string id, bool found)
     {
         var (plan, note) = await Native(VsRunner()).PlanAsync(new(ManagerKind.Winget, id, "VS", "1"), false, default);
-        Assert.Equal(found, plan is not null);
-        if (!found) Assert.Contains("WinGet", note);
+        Assert.Null(note);
+        Assert.NotNull(plan);
+        // An edition the installer does not list is not updated with WinGet either: the plan only refuses, and starts nothing.
+        Assert.Equal(found, plan.FileName.Length > 0);
+        if (!found) Assert.True((await plan.InProcess!(null, default))!.ExitCode < 0);
+    }
+
+    private const string InsidersWhere = """[{"productId":"Microsoft.VisualStudio.Product.Community","installationPath":"C:\\VS\\Insiders","displayName":"Visual Studio Community 2026 Insiders","isPrerelease":true,"catalog":{"productLineVersion":"2026"}}]""";
+
+    [Theory]
+    [InlineData("Microsoft.VisualStudio.Community.Insiders")]
+    [InlineData("Microsoft.VisualStudio.2026.Community.Insiders")]
+    [InlineData("Microsoft.VisualStudio.Community.Preview")]
+    public async Task AnInsidersOrPreviewVisualStudioIsUpdatedByItsOwnInstallerAndVswhereIsAskedForPrereleases(string id)
+    {
+        var runner = VsRunner(); runner.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, InsidersWhere, "") : null;
+        var (plan, note) = await Native(runner).PlanAsync(new(ManagerKind.Winget, id, "VS", "1"), false, default);
+        Assert.Null(note);
+        Assert.Equal(["update", "--installPath", @"C:\VS\Insiders", "--passive", "--norestart", "--wait"], plan!.Arguments);
+        Assert.Equal(["-products", "*", "-prerelease", "-format", "json", "-utf8"], runner.Commands.Single().Arguments);
+    }
+
+    private static string TwoCommunities(string a, string b)
+    {
+        string One(string path) => """{"productId":"Microsoft.VisualStudio.Product.Community","installationPath":"PATH","displayName":"Visual Studio Community 2026","isPrerelease":false,"catalog":{"productLineVersion":"2026"}}""".Replace("PATH", path.Replace("\\", "\\\\"));
+        return $"[{One(a)},{One(b)}]";
+    }
+
+    [Fact]
+    public async Task SeveralMatchingInstallationsAreToldApartByTheFolderTheEntryNames()
+    {
+        var runner = VsRunner(); runner.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, TwoCommunities(@"C:\VS\A", @"C:\VS\B"), "") : null;
+        var (plan, _) = await Native(runner).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1", InstallLocation: @"C:\VS\B\"), false, default);
+        Assert.Equal(@"C:\VS\B", plan!.Arguments[2]);
+        // Without a folder to go by, or with one that matches neither, nothing is guessed and WinGet is used.
+        var (none, note) = await Native(runner).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1"), false, default);
+        Assert.Null(none);
+        Assert.Contains("More than one", note);
+        Assert.Null((await Native(runner).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1", InstallLocation: @"C:\VS\C"), false, default)).Plan);
+    }
+
+    [Fact]
+    public async Task AnAnswerFromVswhereThatIsNotAListSaysNothingAboutWhatIsInstalledSoWinGetIsUsed()
+    {
+        var runner = VsRunner(); runner.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, "", "") : null;
+        var (plan, note) = await Native(runner).PlanAsync(new(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "VS", "1"), false, default);
+        Assert.Null(plan);
+        Assert.Contains("WinGet", note);
+    }
+
+    [Fact]
+    public async Task AVisualStudioEntryTheInstallerHasNoInstallationForIsRefusedWithoutWinGetOrAnInteractiveRetry()
+    {
+        var runner = VsRunner(); runner.Other = c => c.FileName.EndsWith("vswhere.exe") ? new(0, "[]", "") : c.FileName.EndsWith("setup.exe") ? new(1, "setup must not run", "") : null;
+        var app = new ManagedPackage(ManagerKind.Winget, "Microsoft.VisualStudio.Community", "Visual Studio Community 2026", "18.13.0", "18.13.1", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), new Host(), runner, new Diag(), Native(runner))).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Empty(runner.Upgrades);
+        Assert.DoesNotContain(runner.Commands, x => x.FileName.EndsWith("setup.exe"));
+        Assert.DoesNotContain(runner.Commands, x => x.FileName == "winget.exe" && x.Arguments.Count > 0 && x.Arguments[0] is "install" or "upgrade");
+        Assert.Contains("no matching installation", result.Detail);
+        Assert.Contains("Repair or Uninstall", result.Detail);
+        Assert.DoesNotContain("What TidyWindow tried:\n• Ran", result.Detail);
     }
 
     [Fact]
@@ -670,6 +731,26 @@ public sealed class UpdateRecoveryTests : IDisposable
         runner.Version = "0.1.13";
         var stable = Assert.Single((await Service(runner, null).ReadAsync(Ready())).Packages);
         Assert.Equal("0.1.14", stable.AvailableVersion);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AVisualStudioEntryLeftOverFromARemovedInstallationIsNotOfferedTheUpdateWinGetListsForIt(bool leftover)
+    {
+        const string updates = "Name                         Id                              Version  Available Source\n------------------------------------------------------------------------------------\nVisual Studio Community 2026 Microsoft.VisualStudio.Community 18.13.0  18.13.1   winget\n1 upgrades available.\n";
+        var runner = new Winget((_, _) => new(0, "", "")) { Id = "Microsoft.VisualStudio.Community", Name = "Visual Studio Community 2026", Version = "18.13.0" };
+        runner.Other = c => c.Arguments.Contains("--include-unknown") ? new(0, updates, "") : null;
+        var service = new InstallationService(new PackageService(runner, new Locator()), runner, new Locator(), new SkippedUpdates(Path.Combine(folder, "skipped.json"))) { VerifyDelays = [], LateVerifyDelays = [], IsVisualStudioLeftover = _ => leftover };
+
+        var app = Assert.Single((await service.ReadAsync(Ready())).Packages);
+
+        Assert.Equal(!leftover, app.AvailableVersion == "18.13.1");
+        Assert.Equal(!leftover, app.CanQueueUpdate);
+        if (!leftover) return;
+        Assert.Equal(PackageNoteKind.Attention, app.NoteKind);
+        Assert.Contains("left over from a removed installation", app.Note);
+        Assert.Contains("Repair or Uninstall", app.Note);
     }
 
     // ---- A vendor's installer run directly when WinGet's catalog is behind (SignedInstallerUpdate) ----

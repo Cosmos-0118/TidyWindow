@@ -625,17 +625,52 @@ public sealed class WindowsDebloatSystem(bool elevated, Func<IReadOnlyList<AppxF
         return false;
     }
 
-    /// <summary>Recall is a Windows feature. It is there when its servicing package is installed (state 112).</summary>
+    /// <summary>
+    /// Recall is a Windows optional feature inside <c>UserExperience-Recall-Package</c>. The parent servicing package (and its language pack) stay at
+    /// <c>CurrentState == 112</c> even after DISM disables the feature; the actual on/off state is the low byte of <c>Updates\Recall</c> on the
+    /// language-neutral feature pack (<c>0</c> = off, e.g. <c>0x10000</c>; <c>1</c> = on; <c>0xFF</c> = default, which is on per its manifest).
+    /// </summary>
     internal static bool RecallInstalled()
     {
         using var packages = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages");
         if (packages is null) return false;
-        foreach (var name in packages.GetSubKeyNames().Where(x => x.StartsWith("UserExperience-Recall-Package", StringComparison.OrdinalIgnoreCase)))
+        var entries = new List<(string Name, int CurrentState, int? RecallUpdate)>();
+        foreach (var name in packages.GetSubKeyNames())
         {
+            if (!name.StartsWith("UserExperience-Recall-Package", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("UserExperience-AIX-Package", StringComparison.OrdinalIgnoreCase)) continue;
             using var key = packages.OpenSubKey(name);
-            if (key?.GetValue("CurrentState") is int state && state == 112) return true;
+            if (key?.GetValue("CurrentState") is not int state) continue;
+            int? recallUpdate = null;
+            if (name.StartsWith("UserExperience-Recall-Package", StringComparison.OrdinalIgnoreCase))
+            {
+                using var updates = key.OpenSubKey("Updates");
+                if (updates?.GetValue("Recall") is int selection) recallUpdate = selection;
+            }
+            entries.Add((name, state, recallUpdate));
         }
-        return false;
+        return IsRecallEnabled(entries);
+    }
+
+    internal static bool IsRecallEnabled(IEnumerable<(string Name, int CurrentState, int? RecallUpdate)> packages)
+    {
+        var sawFeatureSelection = false;
+        var aixInstalled = false;
+        foreach (var (name, currentState, recallUpdate) in packages)
+        {
+            if (currentState != 112) continue;
+            if (name.StartsWith("UserExperience-Recall-Package", StringComparison.OrdinalIgnoreCase))
+            {
+                if (recallUpdate is not { } selection) continue;
+                sawFeatureSelection = true;
+                if ((selection & 0xFF) != 0) return true;
+            }
+            else if (name.StartsWith("UserExperience-AIX-Package", StringComparison.OrdinalIgnoreCase))
+            {
+                aixInstalled = true;
+            }
+        }
+        return !sawFeatureSelection && aixInstalled;
     }
 
     private static string Text(JsonElement row, string name) => row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";

@@ -94,12 +94,13 @@
     <Grid x:Name="ToastShadowPlane" IsHitTestVisible="False" />
     <Grid x:Name="OverviewPage" HorizontalAlignment="Stretch">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-       <local:PageHeader x:Name="OverviewHeader" Title="Overview" InfoSummary="Manage your apps, personalize your terminal and check hardware health." Margin="0,0,0,16">
+       <local:PageHeader x:Name="OverviewHeader" Title="Overview" InfoSummary="Manage your apps, personalize your terminal, check hardware health and see what Windows undid." Margin="0,0,0,16">
         <local:PageHeader.Tabs>
          <StackPanel Orientation="Horizontal" Spacing="2">
           <RadioButton x:Name="ManagersTab" GroupName="OverviewTabs" Tag="Managers" IsChecked="True" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Package managers" AutomationProperties.Name="Package managers" />
           <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Terminal" AutomationProperties.Name="Configure your terminal" />
           <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="System info" AutomationProperties.Name="System info" />
+          <RadioButton x:Name="DriftTab" GroupName="OverviewTabs" Tag="Drift" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Drift guard" AutomationProperties.Name="Drift guard" />
          </StackPanel>
         </local:PageHeader.Tabs>
         <local:PageHeader.Actions>

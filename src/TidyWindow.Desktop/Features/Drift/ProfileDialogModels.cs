@@ -1,0 +1,148 @@
+using Microsoft.UI.Xaml;
+using TidyWindow.Next.Core;
+
+namespace TidyWindow.Next.Desktop;
+
+/// <summary>How the dialogs word a profile section.</summary>
+public static class ProfileText
+{
+    public static string Title(ProfileSection section) => section switch
+    {
+        ProfileSection.Tune => "Tune tweaks",
+        ProfileSection.Quiet => "Quiet items",
+        ProfileSection.Debloat => "Removed apps",
+        ProfileSection.Packages => "Installed apps",
+        ProfileSection.ScoopBuckets => "Scoop buckets",
+        ProfileSection.Paths => "PATH folders",
+        _ => "Terminal look"
+    };
+
+    public static string Hint(ProfileSection section) => section switch
+    {
+        ProfileSection.Tune => "Settings you applied on the Tune page",
+        ProfileSection.Quiet => "Background items you turned off",
+        ProfileSection.Debloat => "Apps you removed on the Debloat page",
+        ProfileSection.Packages => "Apps from WinGet, Chocolatey and Scoop",
+        ProfileSection.ScoopBuckets => "Extra bucket lists you added to Scoop",
+        ProfileSection.Paths => "Folders on your own PATH",
+        _ => "Whether the terminal kit is set up here. It is noted, not copied."
+    };
+}
+
+/// <summary>One line of the export dialog: a section, a tick and how much of it this PC has.</summary>
+public sealed class ExportSectionRow : ObservableState
+{
+    private readonly Action changed;
+    private bool chosen;
+
+    public ExportSectionRow(ProfileSection section, int count, Action changed)
+    {
+        Section = section; Count = count; this.changed = changed; chosen = count > 0;
+    }
+
+    public ProfileSection Section { get; }
+    public int Count { get; }
+    public string Title => ProfileText.Title(Section);
+    public string Hint => ProfileText.Hint(Section);
+    public bool Available => Count > 0;
+    public string CountText => Section == ProfileSection.Terminal ? Count > 0 ? "set up" : "not set up" : Count > 0 ? Count.ToString("N0") : "none";
+    public bool Chosen { get => chosen && Available; set { if (Set(ref chosen, value)) changed(); } }
+    public string AutomationName => $"Include {Title}, {CountText}";
+}
+
+/// <summary>What the export dialog asks for: a name, a description, and which sections to write. Only what is ticked goes into the file.</summary>
+public sealed class ProfileExportModel : ObservableState
+{
+    private string name = "", description = "";
+
+    public ProfileExportModel(ProfileInventory inventory)
+    {
+        Rows = [.. Enum.GetValues<ProfileSection>().Select(x => new ExportSectionRow(x, inventory.Count(x), () => { Changed(nameof(CanSave)); Changed(nameof(SaveLabel)); }))];
+    }
+
+    public IReadOnlyList<ExportSectionRow> Rows { get; }
+    public string Name { get => name; set => Set(ref name, value); }
+    public string Description { get => description; set => Set(ref description, value); }
+    public IReadOnlySet<ProfileSection> Chosen => Rows.Where(x => x.Chosen).Select(x => x.Section).ToHashSet();
+    public bool CanSave => Rows.Any(x => x.Chosen);
+    public string SaveLabel => CanSave ? "Save…" : "Nothing to save";
+
+    public string SuggestedFileName
+    {
+        get
+        {
+            var text = name.Trim();
+            foreach (var bad in Path.GetInvalidFileNameChars()) text = text.Replace(bad.ToString(), "");
+            text = text.Trim(' ', '.');
+            return text.Length > 0 ? text : "My TidyWindow profile";
+        }
+    }
+}
+
+/// <summary>One entry of the import preview, with a bare dot for what will happen to it.</summary>
+public sealed class ImportItemRow(PlanItem item)
+{
+    public string Name => item.Name;
+    public string Reason => item.Reason ?? item.Status switch { PlanStatus.AlreadySet => "Already set", _ => "" };
+    public Visibility ReasonVisibility => Reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ApplyVisibility => item.Status == PlanStatus.Apply ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SetVisibility => item.Status == PlanStatus.AlreadySet ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SkipVisibility => item.Status == PlanStatus.Unavailable ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ManualVisibility => item.Status == PlanStatus.Manual ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// <summary>One section of the import preview: its counts, a tick, and the entries behind them.</summary>
+public sealed class ImportSectionRow : ObservableState
+{
+    private readonly Action changed;
+    private bool chosen;
+
+    public ImportSectionRow(SectionPlan plan, Action changed)
+    {
+        Plan = plan; this.changed = changed; chosen = plan.ToApply > 0;
+        Items = [.. plan.Items.Select(x => new ImportItemRow(x))];
+    }
+
+    public SectionPlan Plan { get; }
+    public ProfileSection Section => Plan.Section;
+    public IReadOnlyList<ImportItemRow> Items { get; }
+    public string Title => ProfileText.Title(Section);
+    public string Summary => Plan.Summary;
+    public bool CanChoose => Plan.ToApply > 0;
+    public bool Chosen { get => chosen && CanChoose; set { if (Set(ref chosen, value)) changed(); } }
+    public string AutomationName => $"Apply {Title}: {Summary}";
+}
+
+/// <summary>What the import dialog shows and asks: the profile, what each section would do here, and which sections to apply.</summary>
+public sealed class ProfileImportModel : ObservableState
+{
+    public ProfileImportModel(string fileName, ProfilePlan plan, IReadOnlyList<string> warnings)
+    {
+        Plan = plan;
+        Sections = [.. plan.Sections.Select(x => new ImportSectionRow(x, () => { Changed(nameof(ApplyCount)); Changed(nameof(CanApply)); Changed(nameof(ApplyLabel)); }))];
+        var profile = plan.Profile;
+        Title = profile.Name is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(fileName);
+        Description = profile.Description ?? "";
+        var origin = new List<string>();
+        if (profile.ExportedAt is { } at) origin.Add($"Made {at.ToLocalTime():d MMM yyyy}");
+        if (!string.IsNullOrWhiteSpace(profile.Source?.Windows)) origin.Add(profile.Source!.Windows!);
+        if (!string.IsNullOrWhiteSpace(profile.AppVersion)) origin.Add($"TidyWindow {profile.AppVersion}");
+        Origin = string.Join(" · ", origin);
+        Notes = warnings.Count == 0 ? "" : (warnings.Count <= 4 ? string.Join("\n", warnings) : string.Join("\n", warnings.Take(4)) + $"\n…and {warnings.Count - 4} more.");
+    }
+
+    public ProfilePlan Plan { get; }
+    public IReadOnlyList<ImportSectionRow> Sections { get; }
+    public string Title { get; }
+    public string Description { get; }
+    public string Origin { get; }
+    public string Notes { get; }
+    public Visibility DescriptionVisibility => Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OriginVisibility => Origin.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NotesVisibility => Notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyVisibility => Sections.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlySet<ProfileSection> Chosen => Sections.Where(x => x.Chosen).Select(x => x.Section).ToHashSet();
+    public int ApplyCount => Sections.Where(x => x.Chosen).Sum(x => x.Plan.ToApply);
+    public bool CanApply => ApplyCount > 0;
+    public string ApplyLabel => ApplyCount > 0 ? $"Apply {ApplyCount:N0}" : "Nothing to apply";
+}
