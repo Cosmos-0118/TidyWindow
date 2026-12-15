@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
     // One watch over the process list for every page that shows what is running, fed instantly by the shell hook (windows opening and closing) while any page follows it.
     private readonly LiveProcessMonitor processMonitor = new();
     private ShellWindowHook? shellWindowHook;
+    private readonly DriftViewModel drift;
     private readonly BackgroundViewModel quiet;
     private readonly BackgroundSession quietSession;
     private readonly TuneViewModel tune;
@@ -145,7 +146,8 @@ public sealed partial class MainWindow : Window
         fixes = new(fixCatalog, operationQueue, fixStore, toasts, () => ShowPage(Page.Queue));
         model = new(packages, log, operationQueue, runner);
         // The terminal look is optional and only touches files in the person's own profile; installing its apps goes through the same queue as everything else.
-        terminal = new(new TerminalSetup(TerminalPaths.ForCurrentUser()), runner, operationQueue, log, toasts,
+        var terminalSetup = new TerminalSetup(TerminalPaths.ForCurrentUser());
+        terminal = new(terminalSetup, runner, operationQueue, log, toasts,
             () => model.Managers.Any(x => x.Definition.Kind == ManagerKind.Winget && x.Status?.Health == ManagerHealth.Ready), ConfirmAsync,
             new FontSession((pipe, op) => elevationBroker.Launch(FontHost.Command, pipe, op)));
         installations = new(management, model, log, operationQueue, snapshot: new InstalledSnapshot(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "installed-apps.json")));
@@ -184,14 +186,16 @@ public sealed partial class MainWindow : Window
         startupLocks = new StartupLockService(startupSystem, startupWriter, new FileStartupLockStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Startup")),
             ProtectedStartupLockStore.ForThisPc(), startupSession, () => startupSession.OpenAsync(), new WindowsStartupTaskScheduler(), new WindowsGuardSignal(startupSystem.CurrentUserId),
             Path.Combine(AppContext.BaseDirectory, "CleanHost", "TidyWindow.Guard.exe"));
-        startup = new(startupSystem, new StartupService(new LocalStartupChanger(startupSystem, startupWriter, isAdministrator: IsAdministrator), startupSession, () => startupSession.OpenAsync(), startupHistory, locks: startupLocks), log, toasts,
+        var startupService = new StartupService(new LocalStartupChanger(startupSystem, startupWriter, isAdministrator: IsAdministrator), startupSession, () => startupSession.OpenAsync(), startupHistory, locks: startupLocks);
+        startup = new(startupSystem, startupService, log, toasts,
             appCatalog: new WindowsStartupAppCatalog(startupSystem), pickFile: PickFileAsync, pickFolder: PickFolderAsync, processMonitor: processMonitor);
         // The same goes for the services, scheduled tasks and Windows settings behind Quiet Windows.
         var quietSystem = new WindowsBackgroundSystem();
         var quietCatalog = BackgroundCatalog.Load();
         quietSession = new BackgroundSession(name => elevationBroker.Launch(BackgroundHost.Command, name));
         var quietHistory = new BackgroundHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Background"));
-        quiet = new(quietSystem, quietCatalog, new BackgroundManager(new LocalBackgroundChanger(quietSystem, new WindowsBackgroundWriter(), quietCatalog), quietSession, () => quietSession.OpenAsync(), quietHistory), log, toasts, processMonitor: processMonitor);
+        var quietManager = new BackgroundManager(new LocalBackgroundChanger(quietSystem, new WindowsBackgroundWriter(), quietCatalog), quietSession, () => quietSession.OpenAsync(), quietHistory);
+        quiet = new(quietSystem, quietCatalog, quietManager, log, toasts, processMonitor: processMonitor);
         // Tune changes your own settings directly; settings for every user go through the same kind of helper, after the permission prompt.
         var tuneSystem = new WindowsTuneSystem();
         var tuneCatalog = TuneCatalog.Load();
@@ -204,10 +208,25 @@ public sealed partial class MainWindow : Window
         var debloatSystem = new WindowsDebloatSystem(elevated: false, readUserPackages: WindowsDebloatPackageReader.Read, readDisplayNames: WindowsDebloatPackageReader.DisplayNames);
         debloatSession = new DebloatSession(name => elevationBroker.Launch(DebloatHost.Command, name));
         var debloatHistory = new DebloatHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Debloat"));
-        debloat = new(debloatSystem, debloatCatalog, new DebloatManager(debloatSession, () => debloatSession.OpenAsync(), debloatHistory, new DebloatReinstaller(runner, locator, DebloatProcesses.Stop)), log, toasts);
+        var debloatManager = new DebloatManager(debloatSession, () => debloatSession.OpenAsync(), debloatHistory, new DebloatReinstaller(runner, locator, DebloatProcesses.Stop));
+        debloat = new(debloatSystem, debloatCatalog, debloatManager, log, toasts);
         var labStore = new LabStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Lab"));
         lab = new(new PowerMode(new PowerCfgProcess(), labStore), labStore, new ProcessBoost(new LiveProcesses()), tuneSystem, log, toasts, OpenTune, PowerSource.HasBattery(), processMonitor);
-        tune = new(tuneSystem, tuneCatalog, new TuneManager(new LocalTuneChanger(tuneSystem, new WindowsTuneWriter(), tuneCatalog), tuneSession, () => tuneSession.OpenAsync(), tuneHistory), log, toasts, ExplorerShell.RestartAsync);
+        var tuneManager = new TuneManager(new LocalTuneChanger(tuneSystem, new WindowsTuneWriter(), tuneCatalog), tuneSession, () => tuneSession.OpenAsync(), tuneHistory);
+        tune = new(tuneSystem, tuneCatalog, tuneManager, log, toasts, ExplorerShell.RestartAsync);
+        // Drift guard: the same managers the four pages use, so a re-apply is exactly what a click on that page would do, with the same permission prompt and Undo. Profiles only ever name items of those catalogs.
+        // Its checks read the PC on their own, usually while a page is busy, so they use readers of their own rather than the pages' (which keep what they read in between).
+        var driftTuneSystem = new WindowsTuneSystem();
+        var driftQuietSystem = new WindowsBackgroundSystem();
+        var driftDebloatSystem = new WindowsDebloatSystem(elevated: false, readUserPackages: WindowsDebloatPackageReader.Read, readDisplayNames: WindowsDebloatPackageReader.DisplayNames);
+        var driftStartupSystem = new WindowsStartupSystem();
+        var driftSources = new IDriftSource[] { new TuneDriftSource(driftTuneSystem, tuneCatalog, tuneManager), new BackgroundDriftSource(driftQuietSystem, quietCatalog, quietManager), new DebloatDriftSource(driftDebloatSystem, debloatCatalog, debloatManager), new StartupDriftSource(driftStartupSystem, startupService) };
+        var buildReader = new RegistryWindowsBuildReader();
+        var driftService = new DriftService(driftSources, new FileDriftStateStore(FileDriftStateStore.DefaultFolder()), buildReader);
+        var profileHost = new ProfileHost(management, () => [.. model.Managers.Select(x => x.Status).OfType<ManagerStatus>()], new ScoopBuckets(packages, runner), QueueProfileInstalls, () => terminalSetup.Inspect().LookApplied, log);
+        var profileService = new TidyProfileService(driftTuneSystem, tuneCatalog, tuneManager, driftQuietSystem, quietCatalog, quietManager, driftDebloatSystem, debloatCatalog, debloatManager, pathDoctor, profileHost, buildReader,
+            AppVersionText(), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        drift = new(driftService, profileService, log, toasts, PickProfileSaveAsync, () => PickFileAsync([TidyProfile.Extension, ".json"]), ShowExportDialogAsync, ShowImportDialogAsync, ShowProfileProblemAsync, DriftChanged, () => OpenOverviewTab(TerminalTab));
         // Crash records are read from Windows' own event log when the page opens or is refreshed, and a short while after launch to show whether anything is new. Nothing watches the log.
         crashes = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Crashes"), new WindowsEventSource(), log, toasts);
         // Health only reads from the hardware's own drivers, so there is nothing to elevate. It reads everything when the person asks; its few live numbers are measured on a timer
@@ -277,6 +296,7 @@ public sealed partial class MainWindow : Window
             ReportInterruptedRun();
             ApplyResponsiveLayout();
             _ = CheckCrashesLaterAsync();
+            _ = CheckDriftLaterAsync();
             if (ShuttingDown) return;
             await Refresh();
             if (ShuttingDown) return;
@@ -947,6 +967,7 @@ public sealed partial class MainWindow : Window
         {
             "Terminal" => ("Terminal", "Optional. Give PowerShell 7 and Windows Terminal a themed prompt, fuzzy search and handy shortcuts. Your current files are backed up first, and Restore previous puts them back."),
             "Health" => ("System info", "Reading only looks: nothing here changes a setting or needs administrator permission."),
+            "Drift" => ("Drift guard", "After a Windows update, shows what TidyWindow changed that Windows undid, and puts it back through the same page and permission prompt. Profiles (.tidywindow files) save and restore your setup; they only name items TidyWindow already knows."),
             _ => ("Package managers", "Install, update and manage WinGet, Chocolatey and Scoop.")
         };
     }
@@ -958,20 +979,23 @@ public sealed partial class MainWindow : Window
         if (sender is not RadioButton { Tag: string tab } radio) return;
         ShowOverviewInfo(tab);
         // System info is built the first time its tab opens; until then there is nothing to hide.
-        UIElement shown = tab switch { "Terminal" => TerminalScroll, "Health" => BuildHealth(), _ => ManagersSection };
+        UIElement shown = tab switch { "Terminal" => TerminalScroll, "Health" => BuildHealth(), "Drift" => BuildDrift(), _ => ManagersSection };
         if (!ReferenceEquals(ManagersSection, shown)) Motion.Stop(ManagersSection);
         if (!ReferenceEquals(TerminalScroll, shown)) Motion.Stop(TerminalScroll);
         if (healthPage is not null && !ReferenceEquals(healthPage, shown)) Motion.Stop(healthPage);
+        if (driftPage is not null && !ReferenceEquals(driftPage, shown)) Motion.Stop(driftPage);
+        OverviewRefresh.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
         ManagersSection.Visibility = tab == "Managers" ? Visibility.Visible : Visibility.Collapsed;
         TerminalScroll.Visibility = tab == "Terminal" ? Visibility.Visible : Visibility.Collapsed;
         if (healthPage is not null) healthPage.Visibility = tab == "Health" ? Visibility.Visible : Visibility.Collapsed;
+        if (driftPage is not null) driftPage.Visibility = tab == "Drift" ? Visibility.Visible : Visibility.Collapsed;
         var direction = Motion.DirectionOf(radio);
         if (initialized && shown is FrameworkElement { IsLoaded: true }) Motion.RevealTab(shown, direction);
-        // The first time Health opens it reads this PC; after that it shows what was read until Refresh, with its live numbers kept current while the tab is showing.
         healthTabActive = tab == "Health";
         if (tab == "Health") { health.ShowDevices(); Run(health.EnsureLoadedAsync, "reading this PC's details"); }
         UpdateLiveWatchers();
         if (tab == "Terminal" && initialized) Run(terminal.RefreshAsync, "checking the terminal setup");
+        if (tab == "Drift" && initialized) Run(drift.CheckAsync, "checking for drift");
     }
 
     private void LabClick(object sender, RoutedEventArgs e)
@@ -1035,6 +1059,79 @@ public sealed partial class MainWindow : Window
             log.Write(ActivityLevel.Warning, ActivityArea.App, "The file picker could not open", ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Asks where to save a profile, starting from the name the person gave it. Answers null when they cancel or the picker cannot open.</summary>
+    private async Task<string?> PickProfileSaveAsync(string suggestedName)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = suggestedName, SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+            picker.FileTypeChoices.Add("TidyWindow profile", [TidyProfile.Extension]);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            return (await picker.PickSaveFileAsync())?.Path;
+        }
+        catch (Exception ex)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The save picker could not open", ex.Message);
+            return null;
+        }
+    }
+
+    private static string AppVersionText() => AppUpdateService.ReadCurrentVersion().ToString();
+
+    /// <summary>Profile installs join the queue the Install page uses, on the window's own thread.</summary>
+    private void QueueProfileInstalls(IReadOnlyList<ProfilePackage> packages) =>
+        Post(() => operationQueue.Enqueue([.. packages.Select(x => PackageOperation.Install(x.ToPackage()))]));
+
+    private async Task<bool> ShowExportDialogAsync(ProfileExportModel model) => await ShowDialogAsync(new ProfileExportDialog(model)) == ContentDialogResult.Primary;
+    private async Task<bool> ShowImportDialogAsync(ProfileImportModel model) => await ShowDialogAsync(new ProfileImportDialog(model)) == ContentDialogResult.Primary;
+
+    private async Task ShowProfileProblemAsync(string file, IReadOnlyList<string> errors)
+    {
+        var text = new TextBlock { Text = string.Join("\n", errors), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, MaxWidth = 460 };
+        await ShowDialogAsync(new ContentDialog { Title = $"{file} cannot be imported", Content = text, CloseButtonText = "Close" });
+    }
+
+    /// <summary>Something changed a page's data from the Drift tab: pages that were already read are read again, so they never show what is no longer true. A page nobody has opened reads the PC on its first visit anyway.</summary>
+    private void DriftChanged(DriftTouched touched) => Post(() =>
+    {
+        if (touched.HasFlag(DriftTouched.Tune)) { tune.RefreshChanges(); if (tune.Scanned && !tune.Busy) _ = tune.ScanAsync(); }
+        if (touched.HasFlag(DriftTouched.Quiet)) { quiet.RefreshChanges(); if (quiet.Scanned && !quiet.Busy) _ = quiet.ScanAsync(); }
+        if (touched.HasFlag(DriftTouched.Startup)) { startup.RefreshChanges(); if (startup.Scanned && !startup.Busy) _ = startup.ScanAsync(); }
+        if (touched.HasFlag(DriftTouched.Debloat)) { debloat.RefreshRemoved(); if (debloat.Scanned && !debloat.Busy) _ = debloat.ScanAsync(); }
+        if (touched.HasFlag(DriftTouched.Installed)) installations.NeedsRefresh = true;
+        if (touched.HasFlag(DriftTouched.Paths)) _ = paths.PackagesChangedAsync(page == Page.Paths);
+    });
+
+    private void OpenOverviewTab(RadioButton tab)
+    {
+        ShowPage(Page.Overview);
+        tab.IsChecked = true;
+    }
+
+    private DriftView? driftPage;
+    /// <summary>The Drift guard tab, made the first time it is opened.</summary>
+    private DriftView BuildDrift()
+    {
+        if (driftPage is not null) return driftPage;
+        driftPage = new DriftView { DataContext = drift, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        Grid.SetRow(driftPage, 2);
+        OverviewPage.Children.Add(driftPage);
+        return driftPage;
+    }
+
+    // A quiet look a little after launch: after a Windows update this is where the person first hears that something TidyWindow set was undone.
+    private async Task CheckDriftLaterAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15));
+            if (!initialized || ShuttingDown) return;
+            await drift.CheckQuietlyAsync(() => OpenOverviewTab(DriftTab));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift could not be checked at startup", ex.Message); }
     }
 
     /// <summary>Our own window first: suggestions and search, with File Explorer one button away for anything it did not find.</summary>

@@ -734,6 +734,49 @@ public sealed class DebloatPlaybookTests
 
         Assert.Equal(["remove Recall", "restore Recall"], books.Calls);
     }
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void RecallDetectionReadsTheFeatureUpdateSelectionAndIgnoresLanguagePacks()
+    {
+        // Real Windows 11 24H2/25H2/26300 state after DISM disables Recall: parent servicing package and language pack stay CurrentState=112,
+        // while Updates\Recall has low byte 0 (0x10000 = 65536) and UserExperience-AIX-Package drops to 32.
+        Assert.False(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.9549", 112, null),
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, 65536),
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.1591", 64, 65536),
+            ("UserExperience-AIX-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 32, null)
+        ]));
+
+        // Explicitly disabled with 0.
+        Assert.False(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, 0)
+        ]));
+
+        // Enabled (low byte 1, with or without high CBS flag bits) or default (0xFF).
+        Assert.True(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, 1)
+        ]));
+        Assert.True(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, 0x10001)
+        ]));
+        Assert.True(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, 0xFF)
+        ]));
+
+        // Staged package is not installed even if its update selection is non-zero.
+        Assert.False(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~~10.0.26100.1591", 64, 1)
+        ]));
+
+        // Fallback when no Updates\Recall value exists: installed AIX payload means Recall is present, language pack alone does not.
+        Assert.False(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-Recall-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.9549", 112, null)
+        ]));
+        Assert.True(WindowsDebloatSystem.IsRecallEnabled([
+            ("UserExperience-AIX-Package~31bf3856ad364e35~amd64~~10.0.26100.10248", 112, null)
+        ]));
+    }
 }
 
 public sealed class EdgeDetectionTests
