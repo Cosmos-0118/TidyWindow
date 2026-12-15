@@ -97,15 +97,6 @@ public sealed class DriftViewModel : ObservableState
     public string TrackedText => tracked.ToString("N0");
     public string DriftedText => drifted.ToString("N0");
     public bool HasDrift => drifted > 0;
-    public string StatusLine => !loaded
-        ? (checking ? "Checking your changes…" : "Not checked yet")
-        : drifted > 0
-            ? $"{drifted:N0} item{(drifted == 1 ? "" : "s")} drifted · {CheckedText}"
-            : tracked > 0
-                ? $"Watching {tracked:N0} change{(tracked == 1 ? "" : "s")} · {CheckedText}"
-                : $"Nothing watched yet · {CheckedText}";
-    public Visibility GoodIconVisibility => loaded && drifted == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility WarnIconVisibility => loaded && drifted > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ListVisibility => Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => Rows.Count == 0 && loaded ? Visibility.Visible : Visibility.Collapsed;
     public string EmptyTitle => tracked == 0 ? "Nothing is being watched yet" : "Everything is as you set it";
@@ -121,7 +112,7 @@ public sealed class DriftViewModel : ObservableState
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(IsChecking), nameof(CanCheck), nameof(CanReapplyAll), nameof(CanTransfer), nameof(CheckLabel), nameof(StatusLine) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(IsChecking), nameof(CanCheck), nameof(CanReapplyAll), nameof(CanTransfer), nameof(CheckLabel) }) Changed(name);
     }
 
     private void BeginOverlay(string heading, string text, bool steps = false, string counter = "")
@@ -247,7 +238,7 @@ public sealed class DriftViewModel : ObservableState
         Problems = report.Problems.Count == 0 ? "" : string.Join(" ", report.Problems);
         Rows.Sync(report.Items.Select(x => new DriftRow(x)), x => x.Item.Key);
         foreach (var row in Rows) row.Working = busy;
-        foreach (var name in new[] { nameof(WindowsLine), nameof(TrackedText), nameof(DriftedText), nameof(HasDrift), nameof(StatusLine), nameof(GoodIconVisibility), nameof(WarnIconVisibility), nameof(ListVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(ListTitle) }) Changed(name);
+        foreach (var name in new[] { nameof(WindowsLine), nameof(TrackedText), nameof(DriftedText), nameof(HasDrift), nameof(ListVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(ListTitle) }) Changed(name);
         Notify();
     }
 
