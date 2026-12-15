@@ -410,12 +410,11 @@ public sealed class LocalInventoryTests : IDisposable
 
     // ---- portable apps ----
 
-    private static string Notepad => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+    private static string Notepad => SampleProgram.Path;
 
     [Fact]
     public void AProgramInTheUserProgramFolderIsFoundWithItsRealVersionAndEmptyOrHelperOnlyFoldersAreNot()
     {
-        if (!File.Exists(Notepad)) return;
         var programs = Path.Combine(folder, "local", "Programs");
         Directory.CreateDirectory(Path.Combine(programs, "Tool"));
         File.Copy(Notepad, Path.Combine(programs, "Tool", "tool.exe"));
@@ -442,7 +441,6 @@ public sealed class LocalInventoryTests : IDisposable
     [Fact]
     public void AProgramAnotherSourceAlreadyAccountsForIsNotListedAgain()
     {
-        if (!File.Exists(Notepad)) return;
         var programs = Path.Combine(folder, "local", "Programs");
         Directory.CreateDirectory(Path.Combine(programs, "Registered")); File.Copy(Notepad, Path.Combine(programs, "Registered", "registered.exe"));
         Directory.CreateDirectory(Path.Combine(programs, "Named")); File.Copy(Notepad, Path.Combine(programs, "Named", "named.exe"));
@@ -457,7 +455,6 @@ public sealed class LocalInventoryTests : IDisposable
     [Fact]
     public void AStartMenuShortcutToAProgramOutsideWindowsIsFoundAndOneToWindowsItselfIsNot()
     {
-        if (!File.Exists(Notepad)) return;
         var start = Path.Combine(folder, "start"); Directory.CreateDirectory(start);
         var tools = Path.Combine(folder, "tools"); Directory.CreateDirectory(tools);
         File.Copy(Notepad, Path.Combine(tools, "mytool.exe"));
@@ -474,7 +471,6 @@ public sealed class LocalInventoryTests : IDisposable
     [Fact]
     public void AShortcutToAProgramOutsideTheUsersOwnFoldersOrOneOfSeveralInAFolderIsNotAnApp()
     {
-        if (!File.Exists(Notepad)) return;
         var start = Path.Combine(folder, "start"); Directory.CreateDirectory(start);
         var profile = Path.Combine(folder, "profile"); var python = Path.Combine(profile, "Python"); var elsewhere = Path.Combine(folder, "programfiles", "Kit");
         Directory.CreateDirectory(python); Directory.CreateDirectory(elsewhere); Directory.CreateDirectory(Path.Combine(profile, "Solo"));

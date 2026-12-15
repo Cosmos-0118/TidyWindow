@@ -713,6 +713,11 @@ public sealed class ManagerRecoveryTests(ITestOutputHelper output)
         Assert.False(string.IsNullOrWhiteSpace(result.Status.Detail));
     }
 
+    private sealed class InlineContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
+    }
+
     private sealed class Immediate<T>(Action<T> report) : IProgress<T>
     {
         public void Report(T value) => report(value);
@@ -730,7 +735,11 @@ public sealed class ManagerRecoveryTests(ITestOutputHelper output)
             command.Progress.Report(new("a stderr line", CommandOutputKind.Error));
         };
         var lines = new List<string>();
-        await fixture.Recovery.UpdateAsync(ManagerKind.Chocolatey, new Immediate<string>(lines.Add));
+        // Progress<T> posts to the thread pool when there is no context, so reports could land after the asserts. A context that runs them inline makes the order and the timing fixed.
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new InlineContext());
+        try { await fixture.Recovery.UpdateAsync(ManagerKind.Chocolatey, new Immediate<string>(lines.Add)); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
         Assert.Contains("Approve the Windows administrator prompt. Output will appear here.", lines);
         Assert.Contains("Downloading the latest Chocolatey package...", lines);
         Assert.DoesNotContain("a stderr line", lines);

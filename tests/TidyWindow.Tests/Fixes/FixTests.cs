@@ -1154,12 +1154,15 @@ public sealed class FixQueueLiveTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // A real program, run by the real executor, through the real queue the Queue page reads.
+        // The program holds its second line back until the test has looked at the queue, so a slow or busy machine cannot make the two lines arrive together.
+        var gate = Path.Combine(Path.GetTempPath(), "tidywindow-live-" + Guid.NewGuid().ToString("N"));
+        var script = "('first ' + 'line'); $g = '" + gate.Replace("'", "''") + "'; for ($i = 0; $i -lt 300 -and -not (Test-Path -LiteralPath $g); $i++) { Start-Sleep -Milliseconds 100 }; ('last ' + 'line')";
         var item = new FixItem
         {
             Id = "live-demo", Name = "Live demo", Group = FixGroup.Windows, Scope = FixScope.User, Summary = "s", Effect = "e",
             Steps =
             [
-                new() { Title = "Print, wait, print", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", "('first ' + 'line'); Start-Sleep -Seconds 4; ('last ' + 'line')"], Encoding = FixEncoding.Utf8 },
+                new() { Title = "Print, wait, print", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", script], Encoding = FixEncoding.Utf8 },
                 new() { Title = "Second step", File = "ipconfig.exe", Args = [] }
             ]
         };
@@ -1172,7 +1175,7 @@ public sealed class FixQueueLiveTests
         Assert.Empty(queue.Enqueue([PackageOperation.ForFix(item, [])]));
 
         string midway = "";
-        for (var i = 0; i < 60 && !midway.Contains("first line"); i++)
+        for (var i = 0; i < 150 && !midway.Contains("first line"); i++)
         {
             await Task.Delay(100);
             midway = queue.Snapshot().Entries.Single().Output;
@@ -1182,7 +1185,9 @@ public sealed class FixQueueLiveTests
         Assert.Contains("Step 1 of 2: Print, wait, print", midway); Assert.Contains("first line", midway);
         Assert.DoesNotContain("last line", midway);
 
+        File.WriteAllText(gate, "go");
         await queue.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        File.Delete(gate);
         var done = queue.Snapshot().Entries.Single();
         Assert.Equal(QueueItemState.Finished, done.State); Assert.Equal(ActionOutcome.Completed, done.Result!.Outcome);
         Assert.Contains("last line", done.Output); Assert.Contains("Step 2 of 2: Second step", done.Output);

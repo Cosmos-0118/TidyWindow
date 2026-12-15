@@ -11,7 +11,7 @@ public sealed class AppBinaryClassifierTests : IDisposable
     public AppBinaryClassifierTests() => Directory.CreateDirectory(folder);
     public void Dispose() { try { Directory.Delete(folder, recursive: true); } catch (IOException) { } }
 
-    private static string Notepad => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+    private static string Notepad => SampleProgram.Path;
 
     private string Touch(params string[] parts)
     {
