@@ -5,8 +5,9 @@ public enum RepairStatus { Fixed, FixedAfterRestart, NotFixed }
 /// <summary>What happened to one finding: the outcome, a plain sentence about it, and every step that was tried in order.</summary>
 public sealed record RepairResult(string Id, string Title, RepairStatus Status, string Summary, IReadOnlyList<string> Steps);
 
+/// <param name="Summary">One plain sentence about what a leftover sweep did, when it was one.</param>
 /// <param name="Stopped">Why the repair stopped before every item was tried (the permission prompt was declined part way, or it was cancelled), after something had already been changed; null when it ran to the end.</param>
-public sealed record RepairOutcome(int Fixed, IReadOnlyList<string> Problems, RepairBatch? Batch, IReadOnlyList<RepairResult>? Results = null, string? Stopped = null)
+public sealed record RepairOutcome(int Fixed, IReadOnlyList<string> Problems, RepairBatch? Batch, IReadOnlyList<RepairResult>? Results = null, string? Stopped = null, string? Summary = null)
 {
     public bool RestartNeeded => Results?.Any(x => x.Status == RepairStatus.FixedAfterRestart) ?? false;
 }
@@ -1324,7 +1325,12 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         }
         foreach (var (copy, before, editor) in Enumerable.Reverse(applied))
         {
-            try { editor.Delete(copy.Path); if (before is not null) editor.Restore(before); }
+            try
+            {
+                // Values put back into a list every program shares (the startup list): only those values go again, never the list itself.
+                if (copy.ValuesOnly && !editor.IsAllowed(copy.Path)) foreach (var value in copy.Values) editor.DeleteValue(copy.Path, value.Name);
+                else { editor.Delete(copy.Path); if (before is not null) editor.Restore(before); }
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) { stuck.Add($"{Leaf(copy.Path)}: {ex.Message}"); }
         }
         var head = keyProblems > 0 ? $"{keyProblems} of {batch.Keys.Count} registry keys could not be put back, so nothing was restored." : "A shortcut or folder could not be put back, so nothing was restored.";

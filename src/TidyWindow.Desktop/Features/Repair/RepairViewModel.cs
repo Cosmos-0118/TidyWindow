@@ -98,7 +98,8 @@ public sealed class ProgramRow(UninstallEntry entry, IReadOnlyList<string> keys,
     public string RepairAutomationName => $"Repair {Name}, {Where}";
 }
 
-public sealed class RepairViewModel(IInstallSystem system, RepairService service, RepairHistory history, ActivityLog log, ToastCenter toasts, IconService? iconService = null, Func<Task<string?>>? chooseFolder = null) : ObservableState, IDisposable
+public sealed partial class RepairViewModel(IInstallSystem system, RepairService service, RepairHistory history, ActivityLog log, ToastCenter toasts, IconService? iconService = null, Func<Task<string?>>? chooseFolder = null,
+    LeftoverScanner? leftoverScanner = null, RecentUninstallStore? recentUninstalls = null) : ObservableState, IDisposable
 {
     private readonly IconService icons = iconService ?? IconService.Shared;
     private static readonly string[] GroupOrder = ["Programs Windows still lists but cannot remove", "Windows Installer records", "Installs that got stuck", "Shortcuts and Start menu leftovers", "Leftover installer files", "Waiting on Windows"];
@@ -171,12 +172,12 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public Visibility RestartVisibility => restartNeeded ? Visibility.Visible : Visibility.Collapsed;
 
     public bool Scanned => scanned;
-    public bool Busy => scanning || fixing;
+    public bool Busy => scanning || fixing || (leftovers?.Busy ?? false);
     /// <summary>True while a repair, an undo or a quarantine change is being applied to the PC (a scan does not count): the shell must not close the window then.</summary>
     public bool Changing => fixing;
     /// <summary>The titles of the findings ticked on the Problems tab, for the confirmation before they are fixed.</summary>
     public IReadOnlyList<string> SelectedTitles => SelectedRows().Select(x => x.Title).ToList();
-    public bool CanScan => !Busy;
+    public bool CanScan => !scanning && !fixing && !(leftovers?.Sweeping ?? false);
     public bool CanFix => !Busy && selectedCount > 0;
     public string ScanLabel => scanning ? "Scanning…" : scanned ? "Scan again" : "Scan";
     public string FixLabel => fixing ? "Fixing…" : selectedCount > 0 ? $"Fix {selectedCount} {(selectedCount == 1 ? "issue" : "issues")}" : "Fix";
@@ -184,7 +185,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public string UndoTabTitle => allHistory.Count > 0 ? $"Undo ({allHistory.Count:N0})" : "Undo";
 
     /// <summary>The scan animation covers a tab only while that tab has nothing to show. A list that is already there stays on screen, greyed out, until the new scan replaces it.</summary>
-    public bool ProblemsScanOverlay => scanning && (Groups.Count == 0 || OnlyWaitingOnWindows);
+    public bool ProblemsScanOverlay => scanning && Results.Count == 0 && (Groups.Count == 0 || OnlyWaitingOnWindows);
     public bool ProgramsScanOverlay => scanning && allPrograms.Count == 0;
 
     // While a repair or undo runs: the page is blurred and says which item, what is happening now, and what already finished.
@@ -242,10 +243,9 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
         ProgressSteps.Reset(progress.Done);
         Changed(nameof(ProgressHeading)); Changed(nameof(ProgressCounter)); Changed(nameof(ProgressText));
     }
-    public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ProgramCount => allPrograms.Count == 1 ? "1 program" : $"{allPrograms.Count:N0} programs";
-    public Visibility IdleVisibility => !scanned && !scanning ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>The only thing found is that Windows wants a restart, and there is no repair result above it. The page centres that, instead of one row at the top of an empty screen.</summary>
+    public Visibility IdleVisibility => !scanned && !scanning && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool WaitingHero => scanned && OnlyWaitingOnWindows;
     private bool OnlyWaitingOnWindows => Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
     public Visibility WaitingVisibility => WaitingHero ? Visibility.Visible : Visibility.Collapsed;
@@ -277,9 +277,10 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
         foreach (var group in Groups) group.Refresh();
     }
 
-    public async Task ScanAsync()
+    public async Task ScanAsync(bool clearResults = false)
     {
-        if (Busy || lifetime.IsCancellationRequested) return;
+        if (scanning || fixing || (leftovers?.Sweeping ?? false) || lifetime.IsCancellationRequested) return;
+        if (clearResults) ShowResults([], false);
         scanning = true;
         Notify(); RowChanged();
         try
@@ -476,11 +477,13 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
         if (rescan) await ScanAsync();
     }
 
+    public void DismissResults() => ShowResults([], false);
+
     private void ShowResults(IReadOnlyList<RepairResult> results, bool restart)
     {
         restartNeeded = restart;
         Results.Reset(results.OrderByDescending(x => x.Status == RepairStatus.NotFixed).Select(x => new ResultRow(x)).ToList());
-        Changed(nameof(ResultsVisibility)); Changed(nameof(RestartVisibility));
+        foreach (var name in new[] { nameof(ResultsVisibility), nameof(RestartVisibility), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(ProblemsScanOverlay) }) Changed(name);
     }
 
     /// <summary>Puts back everything one earlier repair removed. Works for any repair still in the Undo tab, not only the last.</summary>
@@ -497,6 +500,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
             if (outcome.Complete)
             {
                 ShowResults([], false);
+                leftovers?.DismissSummary();
                 var said = new List<string>();
                 if (outcome.Restored > 0) said.Add($"{HistoryRow.Describe(outcome.Restored, 0)} put back");
                 if (outcome.FoldersRestored > 0) said.Add($"{HistoryRow.Describe(0, 0, 0, 0, outcome.FoldersRestored)} moved back");
@@ -524,6 +528,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
         await ScanAsync();
+        if (leftovers is { Scanned: true }) _ = ScanLeftoversAsync();
     }
 
     public Task UndoAsync(HistoryRow row) => UndoAsync(row.Batch);
@@ -610,6 +615,16 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     public bool CanSelectShown => shownQuarantine.Count > 1;
     public Visibility SelectAllShownVisibility => CanSelectShown ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>All, some or none of what is shown in Quarantine is ticked (null means some).</summary>
+    public bool? ShownSelectionState
+    {
+        get
+        {
+            var count = shownQuarantine.Count(x => x.IsSelected);
+            return count == 0 ? false : count == shownQuarantine.Count ? true : null;
+        }
+    }
+
     /// <summary>Ticks or clears every item that is shown, however many a search has narrowed the list to.</summary>
     public bool AllShownSelected
     {
@@ -626,7 +641,7 @@ public sealed class RepairViewModel(IInstallSystem system, RepairService service
     private void SelectionChanged()
     {
         if (bulkSelecting) return;
-        Changed(nameof(SelectedCount)); Changed(nameof(AllShownSelected)); Changed(nameof(SelectAllShownVisibility)); Changed(nameof(CanSelectShown)); Changed(nameof(HiddenSelectedCount));
+        Changed(nameof(SelectedCount)); Changed(nameof(AllShownSelected)); Changed(nameof(ShownSelectionState)); Changed(nameof(SelectAllShownVisibility)); Changed(nameof(CanSelectShown)); Changed(nameof(HiddenSelectedCount));
     }
 
     /// <summary>Clears every tick, including those on items a search is hiding.</summary>

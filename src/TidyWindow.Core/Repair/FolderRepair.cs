@@ -24,7 +24,7 @@ public interface IFolderEditor
     void Discard(FolderBackup backup);
 }
 
-public enum FolderKind { None, InstallerCache, ProgramFolder, RollbackFolder }
+public enum FolderKind { None, InstallerCache, ProgramFolder, RollbackFolder, AppDataFolder }
 
 /// <summary>
 /// The only folders a repair ever sets aside: what Windows Installer and Burn leave in their own caches, the hidden Config.Msi, and (when the person asks)
@@ -44,6 +44,18 @@ public static partial class RepairFolders
         "Windows NT", "Windows Photo Viewer", "Windows Portable Devices", "Windows Security", "Windows Sidebar", "WindowsPowerShell", "Internet Explorer", "Microsoft.NET",
         "dotnet", "Reference Assemblies", "MSBuild", "Uninstall Information", "Package Cache", "Microsoft Update Health Tools", "Windows Kits", "Application Verifier"
     ];
+
+    // Folders in AppData, LocalLow and ProgramData that Windows, a runtime or every program shares, at the program level (AppData\Roaming\<name>) and at the vendor level (AppData\Roaming\<vendor>\<name>).
+    private static readonly string[] SharedAppData =
+    [
+        "Microsoft", "Windows", "Packages", "Package Cache", "Programs", "Temp", "TEMP", "TidyWindow.Next", "TidyWindow", "Application Data", "Common Files", "Desktop", "Documents", "Start Menu", "Templates",
+        "ConnectedDevicesPlatform", "CrashDumps", "D3DSCache", "ElevatedDiagnostics", "History", "INetCache", "INetCookies", "Low", "LocalLow", "Local", "Roaming", "AppData", "PeerDistRepub", "Publishers", "Speech",
+        "VirtualStore", "USOShared", "USOPrivate", "ssh", "NuGet", "npm", "npm-cache", "pip", "uv", "cargo", "rustup", "go", "dotnet", "scoop", "chocolatey", "winget", "SquirrelTemp", "WindowsApps", "Comms",
+        "Default", "Public", "Installer", "SoftwareDistribution", "regid.1991-06.com.microsoft", "Intel", "AMD", "NVIDIA", "NVIDIA Corporation", "Realtek", "Qualcomm", "Temporary Internet Files"
+    ];
+
+    private static bool IsSharedData(string name) =>
+        SharedAppData.Contains(name, StringComparer.OrdinalIgnoreCase) || Shared.Contains(name, StringComparer.OrdinalIgnoreCase) || name.Contains("TidyWindow", StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"^\d{1,4}$")]
     private static partial Regex VersionFolder();
@@ -86,6 +98,16 @@ public static partial class RepairFolders
             // A Visual Studio instance ("Microsoft Visual Studio\18\Community"): the Visual Studio Installer refuses to install into one that is not empty.
             if (Path.GetDirectoryName(parent) is { } studio && Path.GetFileName(studio).Equals("Microsoft Visual Studio", StringComparison.OrdinalIgnoreCase)
                 && Is(Path.GetDirectoryName(studio), root) && VersionFolder().IsMatch(Path.GetFileName(parent))) return FolderKind.ProgramFolder;
+        }
+
+        // A program's own data folder, straight under AppData\Roaming, AppData\Local, AppData\LocalLow or ProgramData, or inside its vendor's folder there. Never a shared or system one.
+        var profile = Clean(env("USERPROFILE"));
+        var dataRoots = new[] { roaming, local, profile is null ? null : Path.Combine(profile, "AppData", "LocalLow"), programData }.Select(Clean).Where(x => x is not null).ToList();
+        if (IsSharedData(name)) return FolderKind.None;
+        foreach (var root in dataRoots)
+        {
+            if (Is(parent, root)) return FolderKind.AppDataFolder;
+            if (Path.GetDirectoryName(parent) is { } above && Is(above, root) && !IsSharedData(Path.GetFileName(parent))) return FolderKind.AppDataFolder;
         }
         return FolderKind.None;
     }

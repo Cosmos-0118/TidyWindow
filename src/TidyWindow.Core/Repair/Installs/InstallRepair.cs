@@ -125,6 +125,8 @@ public interface IKeyEditor
     bool IsAllowed(string path) => true;
     /// <summary>Whether this one value of the key may be removed or changed. By default whatever may be changed on the key.</summary>
     bool IsValueAllowed(string path, string name) => IsAllowed(path);
+    /// <summary>Whether this one value may be taken out of its key: by default what may also be changed. The startup lists' values can be removed but never written.</summary>
+    bool IsValueRemovable(string path, string name) => IsValueAllowed(path, name);
     /// <summary>Whether a copy may be put back: its key may be changed, or it holds only values that may be.</summary>
     bool CanRestore(KeyBackup backup) => IsAllowed(backup.Path);
     bool Exists(string path);

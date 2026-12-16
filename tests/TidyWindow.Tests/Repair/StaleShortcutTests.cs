@@ -15,7 +15,8 @@ public sealed class LinkPc : IInstallSystem
     public List<string> Notified = [];
     public HashSet<string> KnownProducts = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => [new(User, ShortcutArea.StartMenu, false), new(Machine, ShortcutArea.StartMenu, true), new(Desktop, ShortcutArea.Desktop, false)];
+    public List<ShortcutRoot> ExtraRoots = [];
+    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => [new(User, ShortcutArea.StartMenu, false), new(Machine, ShortcutArea.StartMenu, true), new(Desktop, ShortcutArea.Desktop, false), .. ExtraRoots];
     public IReadOnlyList<ShortcutFile> Shortcuts() => Links;
     public IReadOnlyList<ShortcutFolder> ShortcutFolders() => Dirs;
     public void ShellChanged(IReadOnlyList<string> paths) => Notified.AddRange(paths);
@@ -508,6 +509,78 @@ public sealed class StaleShortcutTests : IDisposable
 
         Assert.Throws<IOException>(() => editor.RemoveShortcut(app));
         Assert.True(File.Exists(Path.Combine(app, "notes.txt")));
+    }
+
+    // ---- The Start menu's own folder, beside Programs ----
+
+    private const string StartMenu = @"C:\U\Start Menu", CommonStartMenu = @"C:\PD\Start Menu";
+
+    private static LinkPc WithStartMenuRoots()
+    {
+        var pc = new LinkPc();
+        pc.ExtraRoots.AddRange([new(StartMenu, ShortcutArea.StartMenu, false), new(CommonStartMenu, ShortcutArea.StartMenu, true)]);
+        return pc;
+    }
+
+    [Fact]
+    public void AShortcutFolderStraightUnderTheStartMenuIsFoundAndProgramsAndStartupAreNeverOffered()
+    {
+        var pc = WithStartMenuRoots();
+        var link = $@"{CommonStartMenu}\QuadSpinner\Gaea 2.0.lnk";
+        pc.Link(link, @"C:\Program Files\QuadSpinner\Gaea 2\Gaea.exe");
+        // Programs and its Startup folder are empty; so are they in the real menu. Neither may be offered however empty.
+        pc.Dirs.AddRange(
+        [
+            new(CommonStartMenu, [], [LinkPc.Machine, $@"{CommonStartMenu}\QuadSpinner"]),
+            new(LinkPc.Machine, [], [LinkPc.Machine + @"\Startup"]),
+            new(LinkPc.Machine + @"\Startup", [], []),
+            new($@"{CommonStartMenu}\QuadSpinner", [link], [])
+        ]);
+
+        var group = Only(pc);
+        Assert.Equal("QuadSpinner", group.Name);
+        Assert.True(group.Machine);
+        Assert.Equal([link, $@"{CommonStartMenu}\QuadSpinner"], group.Paths);
+        Assert.DoesNotContain(group.Paths, x => x.Equals(LinkPc.Machine, StringComparison.OrdinalIgnoreCase) || x.Equals(CommonStartMenu, StringComparison.OrdinalIgnoreCase) || x.EndsWith(@"\Startup", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ABrokenShortcutInProgramsIsNotFoundTwiceWhenTheStartMenuAboveItIsAlsoListed()
+    {
+        var pc = WithStartMenuRoots();
+        pc.Link(Start("Gone", "Gone.lnk"), @"C:\Program Files\Gone\gone.exe");
+        var group = Only(pc);
+        Assert.Single(group.Links);
+    }
+
+    [Fact]
+    public void TheRealStartMenuIsListedBesideProgramsWithoutProgramsBeingScannedTwice()
+    {
+        var roots = ShortcutPlaces.Roots();
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        var menu = Environment.GetFolderPath(Environment.SpecialFolder.StartMenu);
+        var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu);
+        Assert.Contains(roots, x => !x.Machine && string.Equals(x.Path, programs.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(roots, x => !x.Machine && string.Equals(x.Path, menu.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(roots, x => x.Machine && string.Equals(x.Path, common.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(roots.Count, roots.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // A walk of the Start menu leaves what is under Programs to Programs.
+        var outer = roots.First(x => string.Equals(x.Path, menu.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        Assert.True(ShortcutPlaces.InNestedRoot(Path.Combine(programs, "Anything", "x.lnk"), outer, roots));
+        Assert.True(ShortcutPlaces.InNestedRoot(programs, outer, roots));
+        Assert.False(ShortcutPlaces.InNestedRoot(Path.Combine(menu, "Anything", "x.lnk"), outer, roots));
+    }
+
+    [Fact]
+    public void TheFileEditorNeverRemovesProgramsOrStartupOrTheStartMenuItself()
+    {
+        var editor = new FileShortcutEditor(_ => true);
+        foreach (var special in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu, Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup })
+            Assert.True(ShortcutPlaces.IsSystemFolder(Environment.GetFolderPath(special)), special.ToString());
+        // Programs always holds something, so a failed guard would still not have removed it; the guard is checked first all the same.
+        var ex = Assert.Throws<IOException>(() => editor.RemoveShortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs)));
+        Assert.Contains("Windows keeps", ex.Message);
+        Assert.False(ShortcutPlaces.IsSystemFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Some Vendor")));
     }
 
     [Fact]

@@ -200,13 +200,22 @@
      <SolidColorBrush x:Key="ToggleSwitchHeaderForeground" Color="#1F2328" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#0969DA" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#0969DA" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="#0969DA" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminate" Color="#0969DA" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#0550AE" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#0550AE" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="#0550AE" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePointerOver" Color="#0550AE" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#3584E1" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#3584E1" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePressed" Color="#3584E1" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePressed" Color="#3584E1" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFFFFF" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminate" Color="#FFFFFF" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePointerOver" Color="#FFFFFF" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePressed" Color="#FFFFFF" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUnchecked" Color="#FFFFFF" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUncheckedPointerOver" Color="#F8F9FA" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#57606A" />
@@ -451,13 +460,22 @@
      <SolidColorBrush x:Key="ToggleSwitchHeaderForeground" Color="#D5DCF8" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#7AA2F7" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#7AA2F7" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="#7AA2F7" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminate" Color="#7AA2F7" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#8EB0FB" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#8EB0FB" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="#8EB0FB" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePointerOver" Color="#8EB0FB" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#698AD1" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#698AD1" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePressed" Color="#698AD1" />
+     <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePressed" Color="#698AD1" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#11121A" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#11121A" />
      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#11121A" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminate" Color="#11121A" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePointerOver" Color="#11121A" />
+     <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundIndeterminatePressed" Color="#11121A" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUnchecked" Color="#13141D" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUncheckedPointerOver" Color="#191C29" />
      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#9AA5CE" />

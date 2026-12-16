@@ -49,5 +49,6 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Scout/ScoutViewModel.cs" Link="Desktop/ScoutViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/SettingsViewModel.cs" Link="Desktop/SettingsViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/MarkdownDocument.cs" Link="Desktop/MarkdownDocument.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Features/Repair/LeftoversViewModel.cs" Link="Desktop/LeftoversViewModel.cs" />
   </ItemGroup>
 </Project>
