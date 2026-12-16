@@ -174,27 +174,23 @@
 
    <!-- One drive: its name, how full it is, and a click to read it. A chosen drive lifts to the open-segment surface with a short accent bar, like the open page in the sidebar. -->
    <DataTemplate x:Key="DriveTemplate">
-    <Button Padding="0" Background="Transparent" BorderThickness="0" Click="DriveClick" AutomationProperties.Name="{Binding AutomationName}">
-     <Grid Width="236">
-      <Border Style="{StaticResource Card}" MinHeight="92" Padding="0" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True">
-       <Grid>
-        <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
-        <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
-        <StackPanel Spacing="9" Padding="14,12" VerticalAlignment="Center">
-         <Grid ColumnSpacing="10">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
-          <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
-         </Grid>
-         <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding Percent}" Warn="{Binding IsWarn}" />
-         <Grid ColumnSpacing="8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding UsageText}" Style="{StaticResource RowSub}" />
-          <TextBlock Grid.Column="1" Text="{Binding FreeText}" Style="{StaticResource RowSub}" />
-         </Grid>
-        </StackPanel>
+    <Button Style="{StaticResource CardButton}" Width="236" MinHeight="92" Click="DriveClick" AutomationProperties.Name="{Binding AutomationName}">
+     <Grid>
+      <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
+      <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
+      <StackPanel Spacing="9" Padding="14,12" VerticalAlignment="Center">
+       <Grid ColumnSpacing="10">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
+        <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
        </Grid>
-      </Border>
+       <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding Percent}" Warn="{Binding IsWarn}" />
+       <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding UsageText}" Style="{StaticResource RowSub}" />
+        <TextBlock Grid.Column="1" Text="{Binding FreeText}" Style="{StaticResource RowSub}" />
+       </Grid>
+      </StackPanel>
      </Grid>
     </Button>
    </DataTemplate>
@@ -202,23 +198,19 @@
    <!-- One folder the person added: the drive card's footprint, with its path and what the last read found, and a small cross in the corner that takes it off the page. The cross sits beside the card button, not inside it, so a click on it never reads the folder. -->
    <DataTemplate x:Key="SpaceFolderTemplate">
     <Grid Width="236">
-     <Button Padding="0" Background="Transparent" BorderThickness="0" Click="SpaceFolderClick" ToolTipService.ToolTip="{Binding Path}" AutomationProperties.Name="{Binding AutomationName}">
-      <Grid Width="236">
-       <Border Style="{StaticResource Card}" MinHeight="92" Padding="0" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True">
-        <Grid>
-         <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
-         <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
-         <StackPanel Spacing="6" Padding="14,12" VerticalAlignment="Center">
-          <Grid ColumnSpacing="10" Margin="0,0,26,0">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-           <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Folder" /></Viewbox>
-           <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
-          </Grid>
-          <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
-          <TextBlock Text="{Binding SummaryText}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
-         </StackPanel>
+     <Button Style="{StaticResource CardButton}" Width="236" MinHeight="92" Click="SpaceFolderClick" ToolTipService.ToolTip="{Binding Path}" AutomationProperties.Name="{Binding AutomationName}">
+      <Grid>
+       <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
+       <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
+       <StackPanel Spacing="6" Padding="14,12" VerticalAlignment="Center">
+        <Grid ColumnSpacing="10" Margin="0,0,26,0">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Folder" /></Viewbox>
+         <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
         </Grid>
-       </Border>
+        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
+        <TextBlock Text="{Binding SummaryText}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
+       </StackPanel>
       </Grid>
      </Button>
      <Button Click="RemoveSpaceFolderClick" Style="{StaticResource GhostIcon}" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" ToolTipService.ToolTip="Remove from this page" AutomationProperties.Name="{Binding RemoveName}">
@@ -598,8 +590,12 @@
         <Button Grid.Column="1" Style="{StaticResource IconButton}" Click="CloseMapClick" IsEnabled="{Binding CanPickFolder}" ToolTipService.ToolTip="Choose another drive or folder" AutomationProperties.Name="Choose another drive or folder">
          <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
         </Button>
-        <Border Grid.Column="2" Height="36" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="6,0">
-         <Grid>
+        <!-- While a path is typed, the whole bar becomes the app's focused input (input fill, accent edge), and the text box inside it is bare: one frame, not a box in a box.
+             The text starts where the first crumb's label does (6px bar padding + 8px crumb padding), so switching modes does not move the path. -->
+        <Grid Grid.Column="2" Height="36">
+         <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" />
+         <Border x:Name="AddressEditFrame" Visibility="Collapsed" Background="{ThemeResource TextControlBackgroundFocused}" BorderBrush="{ThemeResource TextControlBorderBrushFocused}" BorderThickness="1" CornerRadius="8" />
+         <Grid Padding="7,1">
           <Grid x:Name="CrumbBar" Background="Transparent" Tapped="AddressTapped" ToolTipService.ToolTip="Click the empty part to type a path">
            <ScrollViewer Background="Transparent" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" VerticalAlignment="Center">
             <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" AutomationProperties.Name="Where you are">
@@ -607,9 +603,17 @@
             </ItemsControl>
            </ScrollViewer>
           </Grid>
-          <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.Name="Path to read" PlaceholderText="Type a folder path and press Enter" KeyDown="AddressKeyDown" LostFocus="AddressLostFocus" />
+          <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Padding="8,0,0,1" MinHeight="0" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.Name="Path to read" PlaceholderText="Type a folder path and press Enter" KeyDown="AddressKeyDown" LostFocus="AddressLostFocus">
+           <TextBox.Resources>
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+           </TextBox.Resources>
+          </TextBox>
          </Grid>
-        </Border>
+        </Grid>
        </Grid>
 
        <!-- One recessed stage for the map, concentric with the tiles inside it: the gutters between tiles read as clean lines on it, and the glide on going into a folder stays inside it. -->

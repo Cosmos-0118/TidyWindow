@@ -127,6 +127,44 @@
     </Setter>
    </Style>
 
+   <!-- A whole card that is one click target (a drive or folder to open). The template draws the card itself, so the hover wash can sit between the surface and
+        the content: the pointer washes it to the row-hover colour and firms up its edge, a press deepens the wash, and each change fades the way list rows do.
+        Content gets the area inside the 1px edge, so overlays in it (a chosen card's fill) keep their inset 7px corners. -->
+   <Style x:Key="CardButton" TargetType="Button">
+    <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="8" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{ThemeResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="UseLayoutRounding" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
+        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+        </Border>
+        <Border x:Name="PressWash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.08" /></Border.OpacityTransition>
+        </Border>
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+         HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw" />
+        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
+        <Border x:Name="Edge" BorderBrush="{ThemeResource LineStrongBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+        </Border>
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="0.75" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="PressWash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
    <!-- The same 30px button, drawn as the trash can: it washes to the error colour and turns its stroke red when the pointer is over it, so the one destructive icon in the row says so before it is pressed. -->
    <Style x:Key="DangerGhostIcon" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
     <Setter Property="Template">

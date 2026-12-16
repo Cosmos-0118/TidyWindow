@@ -188,8 +188,6 @@ public sealed class TreemapControl : UserControl
         private readonly TextBlock name = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock size = new() { MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 1, 0, 0) };
         private readonly TextBlock share = new() { Opacity = 0.72, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
-        // The tile's own colour as a crisp dot beside its name, on the tiles big enough to carry it.
-        private readonly Border dot = new() { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
         private readonly Grid header = new();
         // Body: the folder's own contents as small blocks, in exactly the space under the header, or, when a single thing fills the folder, its name and size along the bottom.
         private readonly Grid body = new() { Visibility = Visibility.Collapsed };
@@ -213,7 +211,6 @@ public sealed class TreemapControl : UserControl
         public Tile(TreemapControl owner)
         {
             this.owner = owner;
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -221,8 +218,8 @@ public sealed class TreemapControl : UserControl
             Typography.SetNumeralAlignment(share, FontNumeralAlignment.Tabular);
             Typography.SetNumeralAlignment(size, FontNumeralAlignment.Tabular);
             Typography.SetNumeralAlignment(footSize, FontNumeralAlignment.Tabular);
-            Grid.SetColumn(name, 1); Grid.SetColumn(share, 2); Grid.SetColumn(size, 1); Grid.SetRow(size, 1); Grid.SetColumnSpan(size, 2);
-            header.Children.Add(dot); header.Children.Add(name); header.Children.Add(share); header.Children.Add(size);
+            Grid.SetColumn(share, 1); Grid.SetRow(size, 1); Grid.SetColumnSpan(size, 2);
+            header.Children.Add(name); header.Children.Add(share); header.Children.Add(size);
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(footSize, 1);
@@ -276,7 +273,6 @@ public sealed class TreemapControl : UserControl
             name.Text = tile.Name; size.Text = tile.SizeText;
             share.Text = tile.Share >= 0.1 ? $"{tile.Share * 100:0}%" : $"{tile.Share * 100:0.0}%";
             name.FontStyle = tile.IsOther ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
-            dot.Visibility = tier >= Tier.Medium && !tile.IsOther ? Visibility.Visible : Visibility.Collapsed;
             share.Visibility = tier >= Tier.Medium && width >= 180 && height >= 76 && !tile.IsOther ? Visibility.Visible : Visibility.Collapsed;
             // Any tile tall enough for two lines shows its size, narrow ones included.
             size.Visibility = tier != Tier.Tiny && width >= 54 && height >= 40 ? Visibility.Visible : Visibility.Collapsed;
@@ -284,12 +280,10 @@ public sealed class TreemapControl : UserControl
             {
                 case Tier.Large:
                     header.Margin = new Thickness(12, 10, 10, 0);
-                    dot.Margin = new Thickness(0, 6, 7, 0);
                     name.FontSize = 13.5; name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; name.MaxLines = 1; size.FontSize = 11.5; share.FontSize = 11.5;
                     break;
                 case Tier.Medium:
                     header.Margin = new Thickness(9, 8, 8, 0);
-                    dot.Margin = new Thickness(0, 5, 6, 0);
                     name.FontSize = 12; name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; name.MaxLines = height >= 72 && width < 180 ? 2 : 1; size.FontSize = 11; share.FontSize = 11;
                     break;
                 default:
@@ -385,7 +379,6 @@ public sealed class TreemapControl : UserControl
             var look = TreemapPalette.Style(tile, theme, mode, mode == TreemapColorMode.Category ? CategoryIndex : Index, hover, dimmed);
             style = look;
             Root.Background = look.FillTop == look.Fill ? BrushCache.Of(look.Fill) : BrushCache.Gradient(look.FillTop, look.Fill);
-            dot.Background = BrushCache.Of(look.AccentBar);
             Root.BorderBrush = BrushCache.Of(look.Border);
             name.Foreground = BrushCache.Of(look.TitleText);
             size.Foreground = BrushCache.Of(look.SubtitleText);

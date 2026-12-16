@@ -108,6 +108,7 @@ public sealed partial class StorageView : UserControl
         if (Model is not { HasMap: true } model) return;
         AddressBox.Text = model.CurrentPath;
         CrumbBar.Visibility = Visibility.Collapsed;
+        AddressEditFrame.Visibility = Visibility.Visible;
         AddressBox.Visibility = Visibility.Visible;
         AddressBox.Focus(FocusState.Programmatic);
         AddressBox.SelectAll();
@@ -116,6 +117,7 @@ public sealed partial class StorageView : UserControl
     private void EndAddressEdit()
     {
         AddressBox.Visibility = Visibility.Collapsed;
+        AddressEditFrame.Visibility = Visibility.Collapsed;
         CrumbBar.Visibility = Visibility.Visible;
     }
 
