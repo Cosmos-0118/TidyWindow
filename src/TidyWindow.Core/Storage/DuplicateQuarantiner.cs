@@ -39,7 +39,7 @@ public sealed record DuplicateHoldResult(int Held, long HeldBytes, int Refused, 
 public sealed class DuplicateQuarantiner(CleanupQuarantine quarantine)
 {
     public const string Source = "duplicates", LargeFileSource = "storage";
-    /// <summary>Every kind of batch this page puts in the undo folder, so one strip can undo or empty them all.</summary>
+    /// <summary>Every kind of batch this page puts in the undo folder, so the Undo tab can list them together.</summary>
     public static readonly IReadOnlyList<string> Sources = [Source, LargeFileSource];
     private static readonly TimeSpan TimeTolerance = TimeSpan.FromSeconds(2);
 

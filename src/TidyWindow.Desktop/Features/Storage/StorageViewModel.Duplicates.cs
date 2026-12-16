@@ -4,7 +4,7 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
-// The Duplicates tab: files that are exact copies, and moving the extra copies to the undo folder. Also holds the undo folder's strip, which the largest-files list shares.
+// The Duplicates tab: files that are exact copies, and moving the extra copies to the undo folder. Also the Undo tab, which lists everything this page has held.
 public sealed partial class StorageViewModel
 {
     private static readonly string[] ShortKeepNames = ["Oldest", "Newest", "Shortest path"];
@@ -16,12 +16,16 @@ public sealed partial class StorageViewModel
     private int selectedCount, heldFiles;
     private long heldBytes;
     private HeldBatch? latestHeld;
+    private List<HeldBatchRow> heldRows = [];
+    private readonly HashSet<string> openHeld = new(StringComparer.Ordinal);
     private IReadOnlyList<DuplicateGroup> beforeHold = [];
+    private string? beforeHoldId;
 
     public ObservableCollection<FolderChip> Chips { get; } = [];
     public IReadOnlyList<string> MinSizeNames { get; }
     public IReadOnlyList<string> KeepNames { get; } = ["Keep oldest", "Keep newest", "Keep shortest path"];
     public BulkObservableCollection<DuplicateGroupRow> Groups { get; } = new();
+    public BulkObservableCollection<object> UndoList { get; } = new();
 
     public int MinSizeIndex { get => minSizeIndex; set { if (Set(ref minSizeIndex, Math.Clamp(value, 0, MinSizeNames.Count - 1))) { Changed(nameof(MinSizeLabel)); Changed(nameof(MinSizeTip)); } } }
     public int KeepIndex { get => keepIndex; set { if (Set(ref keepIndex, Math.Clamp(value, 0, KeepNames.Count - 1))) { Changed(nameof(KeepLabel)); Changed(nameof(KeepTip)); SelectExtras(); } } }
@@ -45,9 +49,12 @@ public sealed partial class StorageViewModel
     public string QuarantineLabel => selectedCount > 0 ? $"Quarantine {selectedCount:N0} · {StorageText.Size(selectedBytes)}" : "Quarantine";
     public bool CanQuarantine => selectedCount > 0 && !holding && !finding;
 
-    public Visibility HeldVisibility => heldFiles > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string HeldText => $"{heldFiles:N0} {(heldFiles == 1 ? "file" : "files")} · {StorageText.Size(heldBytes)} held for 14 days";
-    public bool CanUndoHeld => latestHeld is not null && !Busy && !finding;
+    public string UndoTabTitle => heldRows.Count > 0 ? $"Undo ({heldRows.Count:N0})" : "Undo";
+    public string UndoSummary => heldFiles == 0 ? "" : $"{heldFiles:N0} {(heldFiles == 1 ? "file" : "files")} · {StorageText.Size(heldBytes)} held for 14 days";
+    public Visibility UndoSummaryVisibility => heldFiles > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UndoEmptyVisibility => heldFiles == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanEmptyHeld => heldFiles > 0 && !Busy && !finding;
+    public bool CanChangeHeld => !Busy && !finding;
 
     private IEnumerable<StatItem> DuplicateStats()
     {
@@ -178,8 +185,7 @@ public sealed partial class StorageViewModel
             return;
         }
         finally { holding = false; NotifyDuplicates(); NotifyBusy(); }
-        beforeHold = snapshot;
-        if (result.Held > 0) ForgetScansHolding(chosen);
+        if (result.Held > 0) { beforeHold = snapshot; beforeHoldId = result.BatchId; ForgetScansHolding(chosen); }
         RemoveHeldFromGroups();
         RefreshHeld();
         ReportHold(result, "Duplicates");
@@ -230,16 +236,49 @@ public sealed partial class StorageViewModel
 
     public void RefreshHeld()
     {
+        foreach (var row in UndoList.OfType<HeldBatchRow>())
+            if (row.IsOpen) openHeld.Add(row.Id); else openHeld.Remove(row.Id);
         var batches = undo.List().Where(x => x.Source is not null && DuplicateQuarantiner.Sources.Contains(x.Source)).ToList();
         heldFiles = batches.Sum(x => x.Files); heldBytes = batches.Sum(x => x.Bytes);
         latestHeld = batches.OrderByDescending(x => x.Created).FirstOrDefault();
-        foreach (var name in new[] { nameof(HeldVisibility), nameof(HeldText), nameof(CanUndoHeld) }) Changed(name);
+        heldRows = batches.Select(x => new HeldBatchRow(x, openHeld.Contains(x.Id))).ToList();
+        UndoList.Sync(GroupHeld(heldRows), HeldKey);
+        SetStatus(StorageTab.Undo, CleanupTone.Info, heldFiles == 0 ? "Nothing held" : "Held for 14 days",
+            heldFiles == 0 ? "Files you move from duplicates or the largest-files list wait here for 14 days." : $"{UndoSummary}. Undo puts a batch back. Empty now deletes them.");
+        foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoSummary), nameof(UndoSummaryVisibility), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
     }
 
-    /// <summary>Puts the last batch that was moved back exactly where it was.</summary>
-    public async Task UndoHeldAsync()
+    private IEnumerable<StatItem> UndoStats()
     {
-        if (Busy || latestHeld is not { } batch) return;
+        if (heldFiles == 0) yield break;
+        yield return new StatItem("Files", heldFiles.ToString("N0"));
+        yield return new StatItem("Held", StorageText.Size(heldBytes));
+        yield return new StatItem("Batches", heldRows.Count.ToString("N0"));
+    }
+
+    private static object HeldKey(object row) => row is HeldDateHeader header ? "header:" + header.Label : row is HeldBatchRow held ? held.Id : row;
+
+    /// <summary>Newest first, under a label for each day: Today, Yesterday, then the older buckets the Repair lists use.</summary>
+    private static List<object> GroupHeld(IReadOnlyList<HeldBatchRow> rows)
+    {
+        var now = DateTimeOffset.Now;
+        var result = new List<object>();
+        foreach (var group in rows.GroupBy(x => ArchiveDates.Bucket(x.Created, now)).OrderBy(g => g.Key.Order))
+        {
+            var items = group.OrderByDescending(x => x.Created).ToList();
+            result.Add(new HeldDateHeader(group.Key.Label, items.Count, items.Count == 0 ? "" : StorageText.Size(items.Sum(x => x.Bytes))));
+            result.AddRange(items);
+        }
+        return result;
+    }
+
+    /// <summary>Puts the newest batch back. The toast after a move offers this, so the last thing done can be undone without opening the tab.</summary>
+    public Task UndoHeldAsync() => latestHeld is { } batch ? UndoBatchAsync(batch) : Task.CompletedTask;
+
+    /// <summary>Puts one batch back exactly where it was.</summary>
+    public async Task UndoBatchAsync(HeldBatch batch)
+    {
+        if (Busy || lifetime.IsCancellationRequested) return;
         holding = true; NotifyBusy();
         RestoreResult restored;
         try { restored = await Task.Run(() => undo.Restore(batch.Id)).ConfigureAwait(true); }
@@ -251,12 +290,29 @@ public sealed partial class StorageViewModel
         finally { holding = false; NotifyBusy(); }
         // The files are back where they were, and which scan holds them is not known, so none of what is in memory can be trusted.
         if (restored.Restored > 0) ForgetAllScans();
-        // The groups as they were come back with their files, since the files are back.
-        if (beforeHold.Count > 0 && restored.Restored > 0) ShowGroups(beforeHold.Where(x => x.Files.Count(y => File.Exists(y.Path)) >= 2).ToList());
+        // Only the search this batch came from is put back on screen. Undoing an older move, or a large file, leaves the groups as they are.
+        if (beforeHoldId == batch.Id && restored.Restored > 0) ShowGroups(beforeHold.Where(x => x.Files.Count(y => File.Exists(y.Path)) >= 2).ToList());
+        if (beforeHoldId == batch.Id) { beforeHold = []; beforeHoldId = null; }
         RefreshHeld();
         var summary = restored.Conflicts > 0 ? $"Restored {restored.Restored:N0} files. {restored.Conflicts:N0} were left held because a file already exists there." : $"Restored {restored.Restored:N0} files.";
         toasts.Show("storage-dup", restored.Conflicts > 0 ? ToastKind.Warning : ToastKind.Success, "Moved files put back", summary);
         log.Write(ActivityLevel.Info, ActivityArea.App, "Storage undo", summary);
+    }
+
+    /// <summary>Deletes one held batch now, after asking. The rest of the undo folder stays.</summary>
+    public async Task DeleteHeldAsync(HeldBatch batch)
+    {
+        if (Busy || lifetime.IsCancellationRequested) return;
+        var name = batch.Items.Count == 1 ? System.IO.Path.GetFileName(batch.Items[0].Original) : $"{batch.Files:N0} files";
+        if (!await confirm($"Delete {name}?", $"{StorageText.Size(batch.Bytes)} is deleted for good. This cannot be undone.", "Delete now").ConfigureAwait(true)) return;
+        holding = true; NotifyBusy();
+        bool removed;
+        try { removed = await Task.Run(() => undo.DeleteBatch(batch.Id)).ConfigureAwait(true); }
+        finally { holding = false; NotifyBusy(); }
+        if (beforeHoldId == batch.Id) { beforeHold = []; beforeHoldId = null; }
+        RefreshHeld();
+        toasts.Show("storage-dup", removed ? ToastKind.Success : ToastKind.Info, removed ? $"{StorageText.Size(batch.Bytes)} freed" : "Nothing was deleted", removed ? $"{name} was removed." : "Those files could not be removed.");
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Storage undo batch deleted", $"{name}, {StorageText.Size(batch.Bytes)}.");
     }
 
     /// <summary>Deletes everything held, now, to get the space back at once. Asks first, because this one cannot be undone.</summary>
@@ -273,6 +329,7 @@ public sealed partial class StorageViewModel
         }
         finally { holding = false; NotifyBusy(); }
         beforeHold = [];
+        beforeHoldId = null;
         RefreshHeld();
         toasts.Show("storage-dup", removed > 0 ? ToastKind.Success : ToastKind.Info, removed > 0 ? $"{StorageText.Size(freed)} freed" : "Nothing was deleted", removed > 0 ? $"{removed:N0} files were removed." : "The held files could not be removed.");
         log.Write(ActivityLevel.Info, ActivityArea.App, "Storage undo folder emptied", $"{removed:N0} files, {StorageText.Size(freed)}.");

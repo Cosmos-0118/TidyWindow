@@ -6,6 +6,16 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace TidyWindow.Next.Desktop;
 
+/// <summary>Picks the look of a row on the Undo tab: a date, or one held batch.</summary>
+public sealed class HeldRowsSelector : DataTemplateSelector
+{
+    public DataTemplate? Header { get; set; }
+    public DataTemplate? Batch { get; set; }
+
+    protected override DataTemplate? SelectTemplateCore(object item) => item switch { HeldDateHeader => Header, HeldBatchRow => Batch, _ => null };
+    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
+}
+
 public sealed partial class StorageView : UserControl
 {
     public StorageView()
@@ -181,8 +191,9 @@ public sealed partial class StorageView : UserControl
     private void DuplicatesCancelled(object sender, RoutedEventArgs e) => Model?.StopDuplicates();
     private void AddDuplicateFolderClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.AddFolderAsync, "choosing a folder"); }
     private void QuarantineClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.QuarantineAsync, "moving duplicates to the undo folder"); }
-    private void UndoHeldClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.UndoHeldAsync, "putting files back"); }
     private void EmptyHeldClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.EmptyHeldAsync, "emptying the undo folder"); }
+    private void UndoBatchClick(object sender, RoutedEventArgs e) { if (Model is { } model && Row<HeldBatchRow>(sender) is { } row) Run(() => model.UndoBatchAsync(row.Batch), "putting files back"); }
+    private void DeleteHeldClick(object sender, RoutedEventArgs e) { if (Model is { } model && Row<HeldBatchRow>(sender) is { } row) Run(() => model.DeleteHeldAsync(row.Batch), "deleting held files"); }
     private void GroupToggled(object sender, RoutedEventArgs e) { if (Row<DuplicateGroupRow>(sender) is { } group) group.Expanded = !group.Expanded; }
     private void FileOpenClick(object sender, RoutedEventArgs e) { if (Row<DuplicateFileRow>(sender) is { } file) Model?.Reveal(file.Path, isFile: true); }
     private void RemoveDuplicateFolderClick(object sender, RoutedEventArgs e) { if (Row<FolderChip>(sender) is { } chip) Model?.RemoveFolder(chip); }

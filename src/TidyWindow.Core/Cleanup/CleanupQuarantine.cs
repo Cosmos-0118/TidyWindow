@@ -3,8 +3,15 @@ using System.Text.Json;
 
 namespace TidyWindow.Next.Core;
 
-/// <param name="Source">What held these files: null for a cleanup, "duplicates" for the duplicate finder. Batches from before this existed have none, which reads as a cleanup.</param>
-public sealed record HeldBatch(string Id, DateTimeOffset Created, int Files, long Bytes, string? Source = null);
+/// <summary>One file still in a held batch, and where it is put back.</summary>
+public sealed record HeldFile(string Original, long Length);
+
+/// <param name="Source">What held these files: null for a cleanup, "duplicates" for the duplicate finder, "storage" for a file from the largest-files list. Batches from before this existed have none, which reads as a cleanup.</param>
+public sealed record HeldBatch(string Id, DateTimeOffset Created, int Files, long Bytes, string? Source = null)
+{
+    /// <summary>The files still held, in the order they were moved.</summary>
+    public IReadOnlyList<HeldFile> Items { get; init; } = [];
+}
 public sealed record RestoreResult(int Restored, int Conflicts, int Missing);
 
 /// <summary>
@@ -41,7 +48,10 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
                 if (manifest is null) continue;
                 // Only files that are still held count: a batch whose files have gone has nothing left to put back.
                 var held = manifest.Entries.Where(x => File.Exists(x.Stored)).ToList();
-                if (held.Count > 0) batches.Add(new HeldBatch(Path.GetFileName(directory), manifest.Created, held.Count, held.Sum(x => x.Length), manifest.Source));
+                if (held.Count > 0) batches.Add(new HeldBatch(Path.GetFileName(directory), manifest.Created, held.Count, held.Sum(x => x.Length), manifest.Source)
+                {
+                    Items = held.Select(x => new HeldFile(x.Original, x.Length)).ToList()
+                });
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

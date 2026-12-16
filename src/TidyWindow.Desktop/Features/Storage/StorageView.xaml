@@ -391,6 +391,64 @@
      </local:ExpandableRow>
     </Grid>
    </DataTemplate>
+
+   <!-- A day, week or month on the Undo tab, and how much sits under it. -->
+   <DataTemplate x:Key="HeldHeaderTemplate">
+    <Grid Padding="16,14,16,6" ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <TextBlock Text="{Binding Label}" Style="{StaticResource GroupLabel}" />
+     <TextBlock Grid.Column="1" Text="{Binding Right}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+    </Grid>
+   </DataTemplate>
+
+   <!-- One move into the undo folder. Opening it lists every file, where it was, and how big it is. -->
+   <DataTemplate x:Key="HeldBatchTemplate">
+    <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="The files in this move" HeaderMinHeight="60" HeaderPadding="18,10" DrawerPadding="18,10,18,12">
+     <local:ExpandableRow.Header>
+      <Grid ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
+        <Viewbox Style="{StaticResource CueBox}" Width="16" Height="16"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
+       </Border>
+       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+         <TextBlock Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+         <TextBlock Text="{Binding Size}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+        </StackPanel>
+        <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+        <TextBlock Text="{Binding Where}" Visibility="{Binding WhereVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.8" TextTrimming="CharacterEllipsis" local:TrimTip.Enabled="True" />
+       </StackPanel>
+       <TextBlock Grid.Column="2" Text="{Binding ExpiresText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+       <Button Grid.Column="3" Click="UndoBatchClick" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding UndoName}" ToolTipService.ToolTip="Put these files back where they were">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo" FontSize="12" /></StackPanel>
+       </Button>
+       <Button Grid.Column="4" Click="DeleteHeldClick" Padding="14,7" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding RemoveName}" ToolTipService.ToolTip="Delete these files for good">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove" FontSize="12" /></StackPanel>
+       </Button>
+      </Grid>
+     </local:ExpandableRow.Header>
+     <local:ExpandableRow.Details>
+      <StackPanel Spacing="8">
+       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" AutomationProperties.Name="Files in this move">
+        <ItemsControl.ItemTemplate>
+         <DataTemplate>
+          <Grid ColumnSpacing="12" Margin="0,3">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <StackPanel Spacing="1">
+            <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+            <TextBlock Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+           </StackPanel>
+           <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+          </Grid>
+         </DataTemplate>
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+       <TextBlock Text="{Binding DeletedText}" Style="{StaticResource Muted}" FontSize="12" />
+      </StackPanel>
+     </local:ExpandableRow.Details>
+    </local:ExpandableRow>
+   </DataTemplate>
+   <local:HeldRowsSelector x:Key="HeldRows" Header="{StaticResource HeldHeaderTemplate}" Batch="{StaticResource HeldBatchTemplate}" />
   </ResourceDictionary>
  </UserControl.Resources>
 
@@ -403,6 +461,7 @@
      <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Space Map" ToolTipService.ToolTip="Where the space on a drive or in a folder went"><TextBlock Text="Space Map" VerticalAlignment="Center" /></RadioButton>
      <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Virtual Disks" ToolTipService.ToolTip="WSL and Docker disks, which only ever grow until they are compacted"><TextBlock Text="Virtual Disks" VerticalAlignment="Center" /></RadioButton>
      <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Duplicates" ToolTipService.ToolTip="Files that are exact copies of each other"><TextBlock Text="Duplicates" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Undo" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" ToolTipService.ToolTip="Files moved to the undo folder. They can be put back for 14 days." />
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
@@ -490,6 +549,12 @@
       </Button>
       <Button Click="QuarantineClick" IsEnabled="{Binding CanQuarantine}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Move the ticked copies to the undo folder">
        <TextBlock Text="{Binding QuarantineLabel}" FontSize="12" />
+      </Button>
+     </StackPanel>
+
+     <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding UndoVisibility}">
+      <Button Click="EmptyHeldClick" IsEnabled="{Binding CanEmptyHeld}" Padding="12,7" AutomationProperties.Name="Delete every held file for good" ToolTipService.ToolTip="Delete everything in the undo folder now. This cannot be undone.">
+       <TextBlock Text="Empty now" FontSize="12" />
       </Button>
      </StackPanel>
     </StackPanel>
@@ -617,7 +682,7 @@
 
    <!-- ============ Duplicates ============ -->
    <Grid Visibility="{Binding DuplicatesVisibility}" RowSpacing="12">
-    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
     <!-- Where to look and how, on one 36px line. Left: one recessed scope track, a line icon per personal folder (tinted when it is searched, its name and path on hover), any folder
          added by hand as a small named pill with its own remove, and a folder-plus at the end. Right: the two options, each an icon and its value with a menu behind it. -->
@@ -669,18 +734,7 @@
      </StackPanel>
     </Grid>
 
-    <!-- What is held in the undo folder from here and from the largest-files list, with the two things to do about it. -->
-    <Border Grid.Row="1" Visibility="{Binding HeldVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
-     <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Text="{Binding HeldText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <Button Grid.Column="2" Click="UndoHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Put the last moved files back" />
-      <Button Grid.Column="3" Click="EmptyHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Empty now" AutomationProperties.Name="Delete the held files for good" />
-     </Grid>
-    </Border>
-
-    <Grid Grid.Row="2">
+    <Grid Grid.Row="1">
      <!-- One card, one line per group, each opening underneath: the same list as Virtual Disks, virtualized so a search that finds thousands of groups does not stall the page. -->
      <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding GroupsVisibility}">
       <StackPanel Padding="0,0,0,12">
@@ -695,7 +749,23 @@
       <TextBlock Text="{Binding DuplicatesEmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" />
      </StackPanel>
     </Grid>
-    <local:LoadingOverlay Grid.RowSpan="3" IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
+    <local:LoadingOverlay Grid.RowSpan="2" IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
+   </Grid>
+
+   <!-- ============ Undo ============ -->
+   <Grid Visibility="{Binding UndoVisibility}" RowSpacing="12">
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+    <TextBlock Text="{Binding UndoSummary}" Visibility="{Binding UndoSummaryVisibility}" Style="{StaticResource Muted}" Margin="2,0,0,0" />
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
+     <Grid>
+      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource HeldRows}" ItemContainerStyle="{StaticResource RowContainer}" IsEnabled="{Binding CanChangeHeld}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Files that can be put back" />
+      <StackPanel Visibility="{Binding UndoEmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Undo" />
+       <TextBlock Text="Nothing to undo" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+       <TextBlock Text="Files you move from duplicates or the largest-files list wait here for 14 days." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+     </Grid>
+    </Border>
    </Grid>
   </Grid>
  </Grid>

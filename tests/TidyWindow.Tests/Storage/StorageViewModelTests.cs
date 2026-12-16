@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using TidyWindow.Next.Core;
 using TidyWindow.Next.Desktop;
 using Xunit;
@@ -1032,14 +1033,21 @@ public sealed class StorageViewModelTests : IDisposable
         Assert.True(File.Exists(keep)); Assert.False(File.Exists(extra));
         Assert.Empty(rig.Model.Groups);
         Assert.False(rig.Model.Busy);
-        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, rig.Model.HeldVisibility);
-        Assert.Equal("1 file · 100 KB held for 14 days", rig.Model.HeldText);
+        Assert.Equal("Undo (1)", rig.Model.UndoTabTitle);
+        Assert.Equal("1 file · 100 KB held for 14 days", rig.Model.UndoSummary);
+        Assert.Equal("Today", Assert.IsType<HeldDateHeader>(rig.Model.UndoList[0]).Label);
+        var held = Assert.IsType<HeldBatchRow>(rig.Model.UndoList[1]);
+        Assert.Equal("f.bin", held.Title);
+        Assert.Equal("Duplicates", held.Kind);
+        Assert.Equal(extra, Assert.Single(held.Files).Path);
+        Assert.Equal("1 item · 100 KB", ((HeldDateHeader)rig.Model.UndoList[0]).Right);
         Assert.Contains(rig.ToastTitles, x => x.Contains("1 file moved to the undo folder"));
         Assert.Equal("duplicates", Assert.Single(rig.Undo.List()).Source);
 
         await rig.Model.UndoHeldAsync();
         Assert.True(File.Exists(extra));
-        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, rig.Model.HeldVisibility);
+        Assert.Empty(rig.Model.UndoList);
+        Assert.Equal("Undo", rig.Model.UndoTabTitle);
         // The group is back as it was, ready to be looked at again.
         Assert.Single(rig.Model.Groups);
     }
@@ -1080,8 +1088,8 @@ public sealed class StorageViewModelTests : IDisposable
         rig.Answer = true;
         await rig.Model.EmptyHeldAsync();
         Assert.Empty(rig.Undo.List());
-        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, rig.Model.HeldVisibility);
-        Assert.False(rig.Model.CanUndoHeld);
+        Assert.Empty(rig.Model.UndoList);
+        Assert.False(rig.Model.CanEmptyHeld);
         Assert.Contains(rig.ToastTitles, x => x.Contains("freed"));
     }
 
@@ -1136,8 +1144,60 @@ public sealed class StorageViewModelTests : IDisposable
         Assert.False(File.Exists(file));
         Assert.Empty(rig.Model.Largest);
         Assert.Equal("storage", Assert.Single(rig.Undo.List()).Source);
-        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, rig.Model.HeldVisibility);
+        var held = Assert.IsType<HeldBatchRow>(rig.Model.UndoList[1]);
+        Assert.Equal("huge.bin", held.Title);
+        Assert.Equal("Large file", held.Kind);
+        Assert.Equal(file, Assert.Single(held.Files).Path);
         Assert.False(rig.Model.Busy);
+    }
+
+    [Fact]
+    public async Task HeldBatchesAreGroupedByTheDayTheyWereMovedAndEachCanBeUndoneOrDeleted()
+    {
+        Write("keep/old.bin", 100 * Kb, ageDays: 30);
+        var older = Write("extra/old.bin", 100 * Kb, ageDays: 1);
+        await rig.Model.FindDuplicatesInAsync(root);
+        await rig.Model.QuarantineAsync();
+        AgeBatch(Assert.Single(rig.Undo.List()).Id, DateTimeOffset.Now.AddDays(-1));
+
+        Write("keep/new.bin", 200 * Kb, seed: 2, ageDays: 30);
+        var newer = Write("extra/new.bin", 200 * Kb, seed: 2, ageDays: 1);
+        await rig.Model.FindDuplicatesInAsync(root);
+        await rig.Model.QuarantineAsync();
+
+        Assert.Equal("Undo (2)", rig.Model.UndoTabTitle);
+        Assert.Equal("2 files · 300 KB held for 14 days", rig.Model.UndoSummary);
+        Assert.Equal(["Today", "Yesterday"], rig.Model.UndoList.OfType<HeldDateHeader>().Select(x => x.Label).ToArray());
+        var rows = rig.Model.UndoList.OfType<HeldBatchRow>().ToList();
+        Assert.Equal("new.bin", rows[0].Title);
+        Assert.Equal(newer, rows[0].Files[0].Path);
+        Assert.Equal("200 KB", rows[0].Size);
+        Assert.StartsWith("Deleted in ", rows[0].ExpiresText);
+        Assert.Equal("old.bin", rows[1].Title);
+        Assert.Equal(older, rows[1].Files[0].Path);
+
+        await rig.Model.UndoBatchAsync(rows[1].Batch);
+        Assert.True(File.Exists(older));
+        Assert.False(File.Exists(newer));
+        Assert.Equal(["new.bin"], rig.Model.UndoList.OfType<HeldBatchRow>().Select(x => x.Title).ToArray());
+
+        var left = rig.Model.UndoList.OfType<HeldBatchRow>().Single();
+        rig.Answer = false;
+        await rig.Model.DeleteHeldAsync(left.Batch);
+        Assert.False(File.Exists(newer));
+        Assert.Single(rig.Undo.List());
+        rig.Answer = true;
+        await rig.Model.DeleteHeldAsync(left.Batch);
+        Assert.Empty(rig.Model.UndoList);
+        Assert.False(rig.Model.CanEmptyHeld);
+    }
+
+    private void AgeBatch(string id, DateTimeOffset created)
+    {
+        var path = Path.Combine(rig.Undo.Folder, id, "manifest.json");
+        var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        node["Created"] = created.ToString("o");
+        File.WriteAllText(path, node.ToJsonString());
     }
 
     [Fact]

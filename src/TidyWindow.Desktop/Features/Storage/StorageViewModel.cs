@@ -9,7 +9,7 @@ namespace TidyWindow.Next.Desktop;
 /// <summary>
 /// The Storage page: where the space went (a map of a drive or folder), what the virtual disks of WSL and Docker hold, and files that are copies of each other. Scans only read,
 /// so they never block anything; compacting or deleting a disk and clearing duplicates change files, and are what <see cref="Busy"/> reports so closing the app can warn first. Everything
-/// that is cleared goes to the 14-day undo folder, and nothing is ever deleted without being asked twice.
+/// that is cleared goes to the 14-day undo folder and is listed by day on the Undo tab, and nothing is ever deleted without being asked twice.
 /// </summary>
 public sealed partial class StorageViewModel : ObservableState, IDisposable
 {
@@ -29,9 +29,9 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     private bool opened;
 
     // What each tab says about itself in the status popup, by tab: how it ended, in colour, and in words.
-    private readonly CleanupTone[] tones = [CleanupTone.Info, CleanupTone.Info, CleanupTone.Info];
-    private readonly string[] titles = ["Space map", "Virtual disks", "Duplicates"];
-    private readonly string[] statuses = ["Pick a drive or a folder to see where the space went.", "Looking for WSL and Docker disks…", "Pick folders, then find duplicates."];
+    private readonly CleanupTone[] tones = [CleanupTone.Info, CleanupTone.Info, CleanupTone.Info, CleanupTone.Info];
+    private readonly string[] titles = ["Space map", "Virtual disks", "Duplicates", "Undo"];
+    private readonly string[] statuses = ["Pick a drive or a folder to see where the space went.", "Looking for WSL and Docker disks…", "Pick folders, then find duplicates.", "Files moved from Storage Lens wait here for 14 days."];
 
     /// <param name="pickFolder">Asks the person for a folder; null when they cancel.</param>
     /// <param name="pickFile">Asks for a file of the given types; null when they cancel.</param>
@@ -55,18 +55,21 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
         set
         {
             if (!Set(ref tab, value)) return;
-            foreach (var name in new[] { nameof(SpaceVisibility), nameof(DisksVisibility), nameof(DuplicatesVisibility), nameof(SpaceTabActive), nameof(DisksTabActive), nameof(DuplicatesTabActive) }) Changed(name);
+            foreach (var name in new[] { nameof(SpaceVisibility), nameof(DisksVisibility), nameof(DuplicatesVisibility), nameof(UndoVisibility), nameof(SpaceTabActive), nameof(DisksTabActive), nameof(DuplicatesTabActive), nameof(UndoTabActive) }) Changed(name);
             NotifyStatus();
-            // The disks are looked for the first time they are wanted, not when the page opens.
+            // The disks are looked for the first time they are wanted, not when the page opens. The undo list is read again so a day that has rolled over is grouped correctly.
             if (tab == StorageTab.VirtualDisks && !disksLoaded && !discovering) _ = RefreshDisksAsync();
+            if (tab == StorageTab.Undo) RefreshHeld();
         }
     }
     public Visibility SpaceVisibility => tab == StorageTab.SpaceMap ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DisksVisibility => tab == StorageTab.VirtualDisks ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DuplicatesVisibility => tab == StorageTab.Duplicates ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UndoVisibility => tab == StorageTab.Undo ? Visibility.Visible : Visibility.Collapsed;
     public bool SpaceTabActive => tab == StorageTab.SpaceMap;
     public bool DisksTabActive => tab == StorageTab.VirtualDisks;
     public bool DuplicatesTabActive => tab == StorageTab.Duplicates;
+    public bool UndoTabActive => tab == StorageTab.Undo;
 
     /// <summary>True while something that changes files is running: compacting or deleting a disk, or moving duplicates to the undo folder. Closing the app now would cut it short.</summary>
     public bool Busy => compacting || deleting || holding;
@@ -93,7 +96,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     private void NotifyStatus()
     {
         foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(Status), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility) }) Changed(name);
-        var stats = tab switch { StorageTab.SpaceMap => SpaceStats(), StorageTab.VirtualDisks => DiskStats(), _ => DuplicateStats() };
+        var stats = tab switch { StorageTab.SpaceMap => SpaceStats(), StorageTab.VirtualDisks => DiskStats(), StorageTab.Duplicates => DuplicateStats(), _ => UndoStats() };
         Stats.Clear();
         foreach (var stat in stats) Stats.Add(stat);
         Changed(nameof(StatsVisibility));
@@ -103,7 +106,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     {
         foreach (var name in new[] { nameof(Busy), nameof(Reading), nameof(SpaceActionLabel), nameof(CanSpaceAction), nameof(CanPickFolder), nameof(ScanOverlay), nameof(RefreshDisksLabel), nameof(CanRefreshDisks), nameof(CanAddDisk),
             nameof(CompactingVisibility), nameof(DiskActivityVisibility), nameof(DiskOverlay), nameof(DuplicateActionLabel), nameof(CanDuplicateAction), nameof(CanChangeDuplicateOptions), nameof(DuplicateOverlay), nameof(QuarantineLabel), nameof(CanQuarantine),
-            nameof(CanUndoHeld) }) Changed(name);
+            nameof(CanEmptyHeld), nameof(CanChangeHeld) }) Changed(name);
         NotifyStatus();
     }
 

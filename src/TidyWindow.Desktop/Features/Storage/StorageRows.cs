@@ -5,7 +5,7 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
-public enum StorageTab { SpaceMap, VirtualDisks, Duplicates }
+public enum StorageTab { SpaceMap, VirtualDisks, Duplicates, Undo }
 public enum SpaceList { Folders, Files }
 /// <summary>What the right-click menu of a tile can ask for.</summary>
 public enum TreemapCommand { Open, CopyPath, FindDuplicates }
@@ -289,3 +289,70 @@ public sealed class DuplicateGroupRow : ObservableState
 }
 
 public sealed record StatItem(string Label, string Value);
+
+/// <summary>The label above one day of the Undo tab, with how much is under it.</summary>
+public sealed record HeldDateHeader(string Label, int Count, string Size)
+{
+    public string Right => (Count == 1 ? "1 item" : $"{Count:N0} items") + (Size.Length > 0 ? " · " + Size : "");
+}
+
+/// <summary>One file inside a held batch, shown when that batch's row is opened.</summary>
+public sealed class HeldFileLine(string path, long bytes)
+{
+    public string Path { get; } = path;
+    public long Bytes { get; } = bytes;
+    public string Name => System.IO.Path.GetFileName(Path);
+    public string Folder => System.IO.Path.GetDirectoryName(Path) ?? "";
+    public string Size => StorageText.Size(Bytes);
+}
+
+/// <summary>One move into the undo folder: the files it took, when, and how long they stay. A row of the Undo tab.</summary>
+public sealed class HeldBatchRow : ObservableState
+{
+    private bool open;
+
+    public HeldBatchRow(HeldBatch batch, bool open = false)
+    {
+        Batch = batch;
+        this.open = open;
+        Files = batch.Items.Select(x => new HeldFileLine(x.Original, x.Length)).ToList();
+    }
+
+    public HeldBatch Batch { get; }
+    public string Id => Batch.Id;
+    public DateTimeOffset Created => Batch.Created;
+    public long Bytes => Batch.Bytes;
+    public IReadOnlyList<HeldFileLine> Files { get; }
+
+    /// <summary>The file's own name, or the first name and how many came with it.</summary>
+    public string Title => Files.Count switch
+    {
+        0 => "Held files",
+        1 => Files[0].Name,
+        _ => $"{Files[0].Name} and {Files.Count - 1:N0} more"
+    };
+
+    public string Kind => Batch.Source == DuplicateQuarantiner.LargeFileSource ? "Large file" : "Duplicates";
+    public string Icon => StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(Files.Count > 0 ? Files[0].Name : "")));
+    public string Time => Created.ToLocalTime().ToString("h:mm tt");
+    public string When => Created.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
+    public string Sub => Files.Count <= 1 ? $"{Kind} · {Time}" : $"{Files.Count:N0} files · {Kind} · {Time}";
+    public string Where => Files.Count == 1 ? Files[0].Folder : "";
+    public Visibility WhereVisibility => Where.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string Size => StorageText.Size(Bytes);
+
+    public string ExpiresText
+    {
+        get
+        {
+            var days = (int)Math.Ceiling((Created + CleanupQuarantine.Retention - DateTimeOffset.Now).TotalDays);
+            return days <= 0 ? "Deleted soon" : days == 1 ? "Deleted tomorrow" : $"Deleted in {days} days";
+        }
+    }
+
+    public string DeletedText => $"Deleted {(Created + CleanupQuarantine.Retention).ToLocalTime():d MMM yyyy}, unless you put them back first.";
+    public string UndoName => $"Undo {Title}: put it back where it was";
+    public string RemoveName => $"Delete {Title} for good";
+    public string ToggleName => open ? $"Hide the files in {Title}" : $"Show the files in {Title}";
+    public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
+}
