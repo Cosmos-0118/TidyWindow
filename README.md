@@ -199,6 +199,7 @@ The interface stays out of the way:
 | **Installed** | Browse installed packages, check versions, update, uninstall or hold. |
 | **Scout** | Find files and folders by name or path, filter by type or location, copy a path or open its folder. |
 | **Cleanup** | 88 rules for caches and temporary files, with old installers and unfinished downloads held for 14 days. |
+| **Storage Lens** | A map of where a drive's or folder's space went, a one-click compaction for WSL 2 and Docker disks, and a safe finder for duplicate files. What it clears is held for 14 days. |
 | **Path Doctor** | See which program runs for a command and fix PATH folders and their order. |
 | **Repair** | Recover installs and uninstalls blocked by an earlier cancelled or crashed installer. |
 | **Startup** | Choose what opens with Windows, restore an entry, or **Keep off** an app that re-enables itself. |

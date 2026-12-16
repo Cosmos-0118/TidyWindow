@@ -12,7 +12,7 @@ namespace TidyWindow.Next.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private enum Page { Overview, Install, Installed, Scout, Cleanup, Paths, Repair, Startup, Quiet, Tune, Debloat, Fixes, Unstick, Lab, Crashes, Queue, Logs, Settings }
+    private enum Page { Overview, Install, Installed, Scout, Cleanup, Storage, Paths, Repair, Startup, Quiet, Tune, Debloat, Fixes, Unstick, Lab, Crashes, Queue, Logs, Settings }
     private readonly ActivityLog log;
     private readonly IntPtr hwnd;
     private readonly WorkspaceViewModel model;
@@ -21,6 +21,8 @@ public sealed partial class MainWindow : Window
     private readonly OperationQueueViewModel operationQueue;
     private readonly ScoutViewModel scout;
     private readonly CleanupViewModel cleanup;
+    private readonly StorageViewModel storage;
+    private readonly StorageSession storageSession;
     private readonly PathDoctorViewModel paths;
     private readonly RepairViewModel repair;
     private readonly ToastCenter toasts;
@@ -157,6 +159,9 @@ public sealed partial class MainWindow : Window
         var undo = new CleanupQuarantine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Undo"));
         cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts, processMonitor);
         _ = Task.Run(undo.Purge);
+        // Storage Lens shares the undo folder, so what it moves aside is purged and undone the same way. Its administrator helper only starts when a scan or a compaction needs it.
+        storageSession = new StorageSession(name => elevationBroker.Launch(StorageHost.Command, name));
+        storage = new(new StorageEngine(storageSession, [undo.Folder]), undo, log, Post, toasts, PickFolderAsync, PickFileAsync, ConfirmAsync);
         var pathAnalyzer = new PathAnalyzer(Environment.ExpandEnvironmentVariables, Directory.Exists);
         var pathBackups = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "PathBackups");
         var registry = new RegistryPathStore();
@@ -642,7 +647,7 @@ public sealed partial class MainWindow : Window
     private UIElement PageElement(Page value) => value switch
     {
         Page.Install => InstallPage, Page.Installed => InstalledPage, Page.Scout => ScoutPage, Page.Queue => QueuePage, Page.Logs => LogsPage,
-        Page.Cleanup => Build<CleanupView>(value, cleanup), Page.Paths => Build<PathDoctorView>(value, paths), Page.Repair => Build<RepairView>(value, repair),
+        Page.Cleanup => Build<CleanupView>(value, cleanup), Page.Storage => Build<StorageView>(value, storage), Page.Paths => Build<PathDoctorView>(value, paths), Page.Repair => Build<RepairView>(value, repair),
         Page.Startup => Build<StartupView>(value, startup), Page.Quiet => Build<BackgroundView>(value, quiet), Page.Tune => Build<TuneView>(value, tune),
         Page.Debloat => Build<DebloatView>(value, debloat), Page.Fixes => Build<FixesView>(value, fixes), Page.Unstick => Build<UnstickView>(value, unstick),
         Page.Settings => BuildSettings(value), Page.Lab => Build<LabView>(value, lab), Page.Crashes => Build<CrashesView>(value, crashes),
@@ -755,7 +760,7 @@ public sealed partial class MainWindow : Window
     {
         navButtons = new()
         {
-            [Page.Overview] = OverviewNav, [Page.Install] = InstallNav, [Page.Installed] = InstalledNav, [Page.Scout] = ScoutNav, [Page.Cleanup] = CleanupNav,
+            [Page.Overview] = OverviewNav, [Page.Install] = InstallNav, [Page.Installed] = InstalledNav, [Page.Scout] = ScoutNav, [Page.Cleanup] = CleanupNav, [Page.Storage] = StorageNav,
             [Page.Paths] = PathsNav, [Page.Repair] = RepairNav, [Page.Startup] = StartupNav, [Page.Quiet] = QuietNav, [Page.Tune] = TuneNav, [Page.Debloat] = DebloatNav,
             [Page.Fixes] = FixesNav, [Page.Unstick] = UnstickNav, [Page.Lab] = LabNav, [Page.Crashes] = CrashesNav
         };
@@ -887,6 +892,12 @@ public sealed partial class MainWindow : Window
         ShowPage(Page.Cleanup);
         // The first visit scans straight away; it takes a fraction of a second and fills in as results arrive.
         AfterClick(() => { if (!cleanup.Scanned && !cleanup.Busy) _ = cleanup.ScanAsync(); });
+    }
+    private void StorageClick(object sender, RoutedEventArgs e)
+    {
+        ShowPage(Page.Storage);
+        // Nothing is scanned on its own: a scan can ask for administrator permission, so it starts when the person picks a drive.
+        AfterClick(storage.Open);
     }
     private void PathsClick(object sender, RoutedEventArgs e)
     {
@@ -1800,6 +1811,7 @@ public sealed partial class MainWindow : Window
         foreach (var name in operationQueue.Lingering) what.Add($"{name} was stopped, but is still finishing in the background.");
         // The pages that change the PC, by the state each exposes. A page whose first scan is still running is left alone: a scan only reads.
         if (cleanup.CleaningVisibility == Visibility.Visible) what.Add("Cleanup is still cleaning.");
+        if (storage.Busy) what.Add("Storage Lens is still compacting a disk or moving files.");
         if (repair.FixOverlay || repair.Changing) what.Add("Repair is still fixing a program.");
         if (debloat.WorkOverlay && !debloat.ScanOverlay) what.Add("Debloat is still removing an app or putting one back.");
         if (startup.Busy && !startup.ScanOverlay) what.Add("Startup is still working on a change.");
@@ -1949,7 +1961,7 @@ public sealed partial class MainWindow : Window
     private void CloseIdleHelpers()
     {
         if (released) return;
-        foreach (var close in new Func<bool>[] { startupSession.CloseIfIdle, repairSession.CloseIfIdle, quietSession.CloseIfIdle, tuneSession.CloseIfIdle, debloatSession.CloseIfIdle, machinePathSession.CloseIfIdle, fixSession.CloseIfIdle, packageSession.CloseIfIdle, CloseBroker })
+        foreach (var close in new Func<bool>[] { startupSession.CloseIfIdle, repairSession.CloseIfIdle, quietSession.CloseIfIdle, tuneSession.CloseIfIdle, storageSession.CloseIfIdle, debloatSession.CloseIfIdle, machinePathSession.CloseIfIdle, fixSession.CloseIfIdle, packageSession.CloseIfIdle, CloseBroker })
         {
             try { close(); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "An administrator helper could not be closed before the update", ex.Message); }
@@ -2039,7 +2051,7 @@ public sealed partial class MainWindow : Window
         released = true;
         // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
         Program.UnregisterInstanceKey();
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); shellWindowHook?.Dispose(); processMonitor.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); storage.Dispose(); storageSession.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); shellWindowHook?.Dispose(); processMonitor.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

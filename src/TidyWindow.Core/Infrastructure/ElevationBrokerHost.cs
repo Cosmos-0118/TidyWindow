@@ -42,7 +42,7 @@ public static partial class ElevationBrokerHost
     private static readonly HashSet<string> PipeOnly =
     [
         RepairHost.Command, StartupHost.Command, BackgroundHost.Command, FixHost.Command,
-        PackageHost.Command, TuneHost.Command, DebloatHost.Command, MachinePathHost.Command
+        PackageHost.Command, TuneHost.Command, DebloatHost.Command, MachinePathHost.Command, StorageHost.Command
     ];
 
     public static bool IsPipeName(string? value) => value is { Length: <= 128 } && PipeName().IsMatch(value);

@@ -1,0 +1,151 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Channels;
+using System.Security.Principal;
+
+namespace TidyWindow.Next.Core;
+
+/// <param name="Op">hello, scan-mft, compact-vhdx, cancel or bye.</param>
+public sealed record StorageRequest(string Op, string? Drive = null, string? Path = null, string? Distro = null, bool Trim = true);
+
+/// <summary>
+/// One line from the helper. Progress, step and node lines come before the line that ends a request: hello, result, compacted or error. A scan's tree is sent in pieces so no
+/// single line is huge.
+/// </summary>
+public sealed record StorageMessage(string Kind, bool Ok = false, string? Error = null, string? Step = null, SpaceScanProgress? Progress = null, List<SpaceNode>? Nodes = null, SpaceScanResult? Result = null, VhdxCompactResult? Compacted = null);
+
+/// <summary>
+/// The elevated side of the Storage page. TidyWindow itself never runs as administrator, so the two things here that need it run in this separate process: reading a drive's file table
+/// to size it in seconds, and compacting a virtual disk. It takes a drive letter or a .vhdx path and nothing else (never a command, a script or another program), checks each again on
+/// its own side, and does only what its requests name. Sizing only reads. It reads requests all the time, so a "cancel" or a closed pipe stops a scan in progress, and it leaves by itself
+/// after sitting idle.
+/// </summary>
+public static partial class StorageHost
+{
+    public const string Command = "--storage";
+    private const int NodeBatch = 2000;
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    [GeneratedRegex(@"^[A-Za-z]:\\?\z")]
+    private static partial Regex DriveName();
+
+    /// <summary>The drive root a request names ("C:" or "C:\" become "C:\"), or null when it names something else.</summary>
+    public static string? ValidDrive(string? drive) => drive is not null && DriveName().IsMatch(drive) ? char.ToUpperInvariant(drive[0]) + @":\" : null;
+
+    /// <param name="scan">Sizes a drive. Replaceable in tests, which cannot read a real volume.</param>
+    public static async Task<int> RunAsync(string[] args, Func<bool>? isAdministrator = null, Func<string, IProgress<SpaceScanProgress>, CancellationToken, SpaceScanResult>? scan = null,
+        VhdxCompactor? compactor = null, TimeSpan? idle = null, Func<string, bool>? isNtfs = null)
+    {
+        if (args.Length < 2 || args[0] != Command) return 64;
+        isAdministrator ??= () => OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        scan ??= (drive, progress, token) => NtfsMftScanner.Scan(drive, progress, token);
+        isNtfs ??= drive => StorageDrives.Fixed().Any(x => string.Equals(x.Root, drive, StringComparison.OrdinalIgnoreCase) && x.IsNtfs);
+        compactor ??= new VhdxCompactor();
+        using var pipe = await HelperPipe.TryConnectAsync(args[1]).ConfigureAwait(false);
+        if (pipe is null) return 65;
+        var reader = new PipeLineReader(pipe);
+        var writer = new StreamWriter(pipe) { AutoFlush = true };
+        using var lifetime = new HelperLifetime(pipe);
+
+        // Everything sent goes through one queue and one writer, so a progress line can never overtake the line that ends the request.
+        var outgoing = Channel.CreateUnbounded<StorageMessage>();
+        var pump = Task.Run(async () =>
+        {
+            try { await foreach (var message in outgoing.Reader.ReadAllAsync().ConfigureAwait(false)) await writer.WriteLineAsync(JsonSerializer.Serialize(message, Json)).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        });
+        void Send(StorageMessage message) => outgoing.Writer.TryWrite(message);
+
+        var requests = Channel.CreateUnbounded<StorageRequest>();
+        CancellationTokenSource? current = null;
+        var gate = new object();
+        // The app asking to stop, saying goodbye or going away all end what is running.
+        var listening = Task.Run(async () =>
+        {
+            try
+            {
+                while (await reader.ReadLineAsync(lifetime.Token).ConfigureAwait(false) is { } line)
+                {
+                    StorageRequest? request;
+                    try { request = JsonSerializer.Deserialize<StorageRequest>(line, Json); }
+                    catch (JsonException) { request = null; }
+                    if (request is null) { Send(new StorageMessage("error", Error: "That request was not understood.")); continue; }
+                    if (request.Op == "bye") break;
+                    if (request.Op == "cancel") { lock (gate) { try { current?.Cancel(); } catch (ObjectDisposedException) { } } continue; }
+                    requests.Writer.TryWrite(request);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException) { }
+            lock (gate) { try { current?.Cancel(); } catch (ObjectDisposedException) { } }
+            requests.Writer.TryComplete();
+        });
+
+        try
+        {
+            while (true)
+            {
+                using (var wait = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
+                {
+                    wait.CancelAfter(idle ?? TimeSpan.FromMinutes(10));
+                    try { if (!await requests.Reader.WaitToReadAsync(wait.Token).ConfigureAwait(false)) break; }
+                    catch (OperationCanceledException) { break; }
+                }
+                if (!requests.Reader.TryRead(out var request)) continue;
+                using var work = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                lock (gate) current = work;
+                try { await HandleAsync(request, work.Token).ConfigureAwait(false); }
+                finally { lock (gate) current = null; }
+            }
+        }
+        finally
+        {
+            outgoing.Writer.TryComplete();
+            await pump.ConfigureAwait(false);
+        }
+        return 0;
+
+        async Task HandleAsync(StorageRequest request, CancellationToken token)
+        {
+            switch (request.Op)
+            {
+                case "hello": Send(new StorageMessage("hello", Ok: isAdministrator())); break;
+                case "scan-mft": await ScanAsync(request, token).ConfigureAwait(false); break;
+                case "compact-vhdx": await CompactAsync(request, token).ConfigureAwait(false); break;
+                default: Send(new StorageMessage("error", Error: "That request was not understood.")); break;
+            }
+        }
+
+        async Task ScanAsync(StorageRequest request, CancellationToken token)
+        {
+            if (ValidDrive(request.Drive) is not { } drive || !isNtfs(drive)) { Send(new StorageMessage("error", Error: "Only a local NTFS drive can be read this way.")); return; }
+            try
+            {
+                var result = await Task.Run(() => scan(drive, new Relay(value => Send(new StorageMessage("progress", Progress: value))), token), token).ConfigureAwait(false);
+                for (var at = 0; at < result.Nodes.Count; at += NodeBatch) Send(new StorageMessage("nodes", Nodes: result.Nodes.Skip(at).Take(NodeBatch).ToList()));
+                Send(new StorageMessage("result", Result: result with { Nodes = [] }));
+            }
+            catch (OperationCanceledException) { Send(new StorageMessage("error", Error: "The scan was stopped.")); }
+            catch (UnauthorizedAccessException) { Send(new StorageMessage("error", Error: "Reading the drive needs administrator permission.")); }
+            catch (IOException ex) { Send(new StorageMessage("error", Error: ex.Message)); }
+        }
+
+        async Task CompactAsync(StorageRequest request, CancellationToken token)
+        {
+            var problem = VhdxPathValidator.Validate(request.Path) ?? VhdxPathValidator.ValidateDistro(request.Distro);
+            if (problem is not null) { Send(new StorageMessage("error", Error: problem)); return; }
+            // Compacting can run for many minutes without a word of its own; the app is told every few seconds that it is still going.
+            var beat = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            var ticking = Task.Run(async () => { try { while (await beat.WaitForNextTickAsync(token).ConfigureAwait(false)) Send(new StorageMessage("tick")); } catch (OperationCanceledException) { } });
+            try
+            {
+                var result = await compactor.CompactAsync(new VhdxCompactRequest(request.Path!, request.Distro, request.Trim), step => Send(new StorageMessage("step", Step: step)), token).ConfigureAwait(false);
+                Send(new StorageMessage("compacted", Compacted: result));
+            }
+            catch (OperationCanceledException) { Send(new StorageMessage("error", Error: "Compacting was stopped.")); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { Send(new StorageMessage("error", Error: ex.Message)); }
+            finally { beat.Dispose(); await ticking.ConfigureAwait(false); }
+        }
+    }
+
+    private sealed class Relay(Action<SpaceScanProgress> action) : IProgress<SpaceScanProgress> { public void Report(SpaceScanProgress value) => action(value); }
+}

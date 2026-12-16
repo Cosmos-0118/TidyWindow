@@ -1,0 +1,138 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using Microsoft.UI.Xaml;
+using TidyWindow.Next.Core;
+
+namespace TidyWindow.Next.Desktop;
+
+/// <summary>
+/// The Storage page: where the space went (a map of a drive or folder), what the virtual disks of WSL and Docker hold, and files that are copies of each other. Scans only read,
+/// so they never block anything; compacting a disk and clearing duplicates change files, and are what <see cref="Busy"/> reports so closing the app can warn first. Everything
+/// that is cleared goes to the 14-day undo folder, and nothing is ever deleted without being asked twice.
+/// </summary>
+public sealed partial class StorageViewModel : ObservableState, IDisposable
+{
+    private readonly IStorageEngine engine;
+    private readonly CleanupQuarantine undo;
+    private readonly DuplicateQuarantiner quarantiner;
+    private readonly ActivityLog log;
+    private readonly Action<Action> post;
+    private readonly ToastCenter toasts;
+    private readonly Func<Task<string?>> pickFolder;
+    private readonly Func<IReadOnlyList<string>, Task<string?>> pickFile;
+    private readonly Func<string, string, string, Task<bool>> confirm;
+    private readonly Action<ProcessStartInfo> start;
+    private readonly CancellationTokenSource lifetime = new();
+    private StorageTab tab;
+    private bool opened;
+
+    // What each tab says about itself in the status popup, by tab: how it ended, in colour, and in words.
+    private readonly CleanupTone[] tones = [CleanupTone.Info, CleanupTone.Info, CleanupTone.Info];
+    private readonly string[] titles = ["Space map", "Virtual disks", "Duplicates"];
+    private readonly string[] statuses = ["Pick a drive or a folder to see where the space went.", "Looking for WSL and Docker disks…", "Pick folders, then find duplicates."];
+
+    /// <param name="pickFolder">Asks the person for a folder; null when they cancel.</param>
+    /// <param name="pickFile">Asks for a file of the given types; null when they cancel.</param>
+    /// <param name="confirm">Asks a yes/no question: title, text, the name of the yes button.</param>
+    /// <param name="startProcess">Starts a program (File Explorer). Replaceable in tests.</param>
+    public StorageViewModel(IStorageEngine engine, CleanupQuarantine undo, ActivityLog log, Action<Action> post, ToastCenter toasts, Func<Task<string?>> pickFolder,
+        Func<IReadOnlyList<string>, Task<string?>> pickFile, Func<string, string, string, Task<bool>> confirm, Action<ProcessStartInfo>? startProcess = null)
+    {
+        this.engine = engine; this.undo = undo; this.log = log; this.post = post; this.toasts = toasts; this.pickFolder = pickFolder; this.pickFile = pickFile; this.confirm = confirm;
+        start = startProcess ?? (info => Process.Start(info));
+        quarantiner = new DuplicateQuarantiner(undo);
+        foreach (var folder in DuplicateScanner.DefaultFolders()) Chips.Add(new FolderChip(folder, System.IO.Path.GetFileName(folder), custom: false, ChipChanged) { IsSelected = true });
+        MinSizeNames = DuplicateOptions.MinimumSizes.Select(StorageText.Size).ToList();
+        minSizeIndex = 1;
+    }
+
+    public StorageTab Tab
+    {
+        get => tab;
+        set
+        {
+            if (!Set(ref tab, value)) return;
+            foreach (var name in new[] { nameof(SpaceVisibility), nameof(DisksVisibility), nameof(DuplicatesVisibility), nameof(SpaceTabActive), nameof(DisksTabActive), nameof(DuplicatesTabActive) }) Changed(name);
+            NotifyStatus();
+            // The disks are looked for the first time they are wanted, not when the page opens.
+            if (tab == StorageTab.VirtualDisks && !disksLoaded && !discovering) _ = RefreshDisksAsync();
+        }
+    }
+    public Visibility SpaceVisibility => tab == StorageTab.SpaceMap ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DisksVisibility => tab == StorageTab.VirtualDisks ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DuplicatesVisibility => tab == StorageTab.Duplicates ? Visibility.Visible : Visibility.Collapsed;
+    public bool SpaceTabActive => tab == StorageTab.SpaceMap;
+    public bool DisksTabActive => tab == StorageTab.VirtualDisks;
+    public bool DuplicatesTabActive => tab == StorageTab.Duplicates;
+
+    /// <summary>True while something that changes files is running: compacting a disk, or moving duplicates to the undo folder. Closing the app now would cut it short.</summary>
+    public bool Busy => compacting || holding;
+    /// <summary>True while anything is being read. Reading is harmless to stop and never holds up closing.</summary>
+    public bool Reading => scanning || discovering || finding;
+
+    // ---- Status: one quiet icon, and what it says when opened ----
+
+    public CleanupTone StatusTone => tones[(int)tab];
+    public string StatusTitle => titles[(int)tab];
+    public string Status => statuses[(int)tab];
+    public Visibility StatusInfoVisibility => StatusTone is CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusGoodVisibility => StatusTone is CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StatusWarnVisibility => StatusTone is CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
+    public ObservableCollection<StatItem> Stats { get; } = [];
+    public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void SetStatus(StorageTab which, CleanupTone tone, string title, string text)
+    {
+        tones[(int)which] = tone; titles[(int)which] = title; statuses[(int)which] = text;
+        if (which == tab) NotifyStatus();
+    }
+
+    private void NotifyStatus()
+    {
+        foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(Status), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility) }) Changed(name);
+        var stats = tab switch { StorageTab.SpaceMap => SpaceStats(), StorageTab.VirtualDisks => DiskStats(), _ => DuplicateStats() };
+        Stats.Clear();
+        foreach (var stat in stats) Stats.Add(stat);
+        Changed(nameof(StatsVisibility));
+    }
+
+    private void NotifyBusy()
+    {
+        foreach (var name in new[] { nameof(Busy), nameof(Reading), nameof(SpaceActionLabel), nameof(CanSpaceAction), nameof(CanPickFolder), nameof(ScanOverlay), nameof(RefreshDisksLabel), nameof(CanRefreshDisks), nameof(CanAddDisk),
+            nameof(CompactingVisibility), nameof(DiskOverlay), nameof(DuplicateActionLabel), nameof(CanDuplicateAction), nameof(CanChangeDuplicateOptions), nameof(DuplicateOverlay), nameof(QuarantineLabel), nameof(CanQuarantine),
+            nameof(CanUndoHeld) }) Changed(name);
+        NotifyStatus();
+    }
+
+    // ---- The page opening ----
+
+    /// <summary>The page was opened: the drives are read again (cheap), and the disks the first time their tab is open.</summary>
+    public void Open()
+    {
+        RefreshDrives();
+        RefreshHeld();
+        if (!opened) { opened = true; NotifyStatus(); }
+        if (tab == StorageTab.VirtualDisks && !disksLoaded && !discovering) _ = RefreshDisksAsync();
+    }
+
+    // ---- Helpers shared by the tabs ----
+
+    private sealed class Reporter<T>(Action<T> action) : IProgress<T> { public void Report(T value) => action(value); }
+
+    /// <summary>Opens a folder in File Explorer, or File Explorer with a file selected.</summary>
+    public void Reveal(string path, bool isFile)
+    {
+        if (isFile ? !File.Exists(path) : !Directory.Exists(path)) { toasts.Show("storage-open", ToastKind.Info, isFile ? "This file is not there any more" : "This folder is not there any more", path); return; }
+        try { start(new ProcessStartInfo("explorer.exe", isFile ? $"/select,\"{path}\"" : $"\"{path}\"") { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { toasts.Show("storage-open", ToastKind.Warning, "Could not open Explorer", ToastCenter.Flat(ex.Message)); }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        scanWork?.Cancel(); scanWork?.Dispose(); scanWork = null;
+        findWork?.Cancel(); findWork?.Dispose(); findWork = null;
+        discoverWork?.Cancel(); discoverWork?.Dispose(); discoverWork = null;
+    }
+}

@@ -1,0 +1,495 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.StorageView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ HorizontalContentAlignment="Stretch">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <!-- The same thin bar as the Health page: the part used, on a track. -->
+   <Style x:Key="Meter" TargetType="local:HealthMeter">
+    <Setter Property="Background" Value="{ThemeResource BadgeBrush}" /><Setter Property="Fill" Value="{ThemeResource AccentBrush}" /><Setter Property="WarnFill" Value="{ThemeResource WarnBrush}" />
+   </Style>
+
+   <!-- A whole line that is a button: nothing of its own until the pointer is over it, then the row tint every list in the app uses. -->
+   <Style x:Key="FlatRow" TargetType="Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid Background="Transparent">
+        <Border x:Name="Hover" Background="{ThemeResource RowHoverBrush}" CornerRadius="6" Margin="4,2" Opacity="0" />
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- A small square button that only holds an icon. -->
+   <Style x:Key="IconButton" TargetType="Button">
+    <Setter Property="Padding" Value="7" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalAlignment" Value="Center" />
+   </Style>
+
+   <!-- One folder or file in the ranked list: its icon, name with a bar for its part of the folder, its share and size, and a way to see it in Explorer. -->
+   <DataTemplate x:Key="SpaceRowTemplate">
+    <Grid>
+     <Button Style="{StaticResource FlatRow}" Click="RowClick" AutomationProperties.Name="{Binding AutomationName}">
+      <Grid Padding="16,10,56,10" ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="84" /></Grid.ColumnDefinitions>
+       <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
+        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
+       </Border>
+       <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+        <Grid ColumnSpacing="8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+         <TextBlock Grid.Column="1" Text="{Binding Detail}" Style="{StaticResource RowSub}" VerticalAlignment="Center" />
+        </Grid>
+        <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding BarPercent}" Height="4" />
+       </StackPanel>
+       <TextBlock Grid.Column="2" Text="{Binding ShareText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
+       <TextBlock Grid.Column="3" Text="{Binding SizeText}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
+      </Grid>
+     </Button>
+     <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" Margin="0,0,14,0" Click="RowOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+      <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+     </Button>
+    </Grid>
+   </DataTemplate>
+
+   <!-- One of the drive's biggest files: what it is, where, when, how big, and what can be done with it. -->
+   <DataTemplate x:Key="LargeFileTemplate">
+    <Grid Padding="16,10,12,10" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{Binding AutomationName}">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="84" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
+      <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
+     </Border>
+     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+      <TextBlock Text="{Binding Folder}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+     </StackPanel>
+     <TextBlock Grid.Column="2" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+     <TextBlock Grid.Column="3" Text="{Binding SizeText}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
+     <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+      <Button Style="{StaticResource IconButton}" Click="LargeOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer"><FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+      <Button Style="{StaticResource IconButton}" Click="LargeCopyClick" ToolTipService.ToolTip="Copy path" AutomationProperties.Name="Copy path"><FontIcon Glyph="&#xE8C8;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+      <Button Style="{StaticResource IconButton}" Click="LargeQuarantineClick" ToolTipService.ToolTip="Move to the undo folder for 14 days" AutomationProperties.Name="Quarantine">
+       <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Trash" /></Viewbox>
+      </Button>
+     </StackPanel>
+    </Grid>
+   </DataTemplate>
+
+   <!-- One drive: its name, how full it is, and a click to read it. A chosen drive is outlined in the accent colour. -->
+   <DataTemplate x:Key="DriveTemplate">
+    <Button Padding="0" Background="Transparent" BorderThickness="0" Click="DriveClick" AutomationProperties.Name="{Binding AutomationName}">
+     <Grid Width="236">
+      <Border Style="{StaticResource Card}" Padding="14,12">
+       <StackPanel Spacing="9">
+        <Grid ColumnSpacing="10">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
+         <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
+        </Grid>
+        <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding Percent}" Warn="{Binding IsWarn}" />
+        <Grid ColumnSpacing="8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding UsageText}" Style="{StaticResource RowSub}" />
+         <TextBlock Grid.Column="1" Text="{Binding FreeText}" Style="{StaticResource RowSub}" />
+        </Grid>
+       </StackPanel>
+      </Border>
+      <Border Visibility="{Binding SelectedVisibility}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1.5" CornerRadius="8" IsHitTestVisible="False" />
+     </Grid>
+    </Button>
+   </DataTemplate>
+
+   <!-- A path segment above the map; the last one is where you are. -->
+   <DataTemplate x:Key="CrumbTemplate">
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <Button Click="CrumbClick" Padding="8,3" Background="Transparent" BorderThickness="0" FontSize="12.5" Content="{Binding Name}" AutomationProperties.Name="{Binding Name}" />
+     <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource DimBrush}" Visibility="{Binding SeparatorVisibility}" VerticalAlignment="Center" />
+    </StackPanel>
+   </DataTemplate>
+
+   <!-- One kind of file in the key under the map, with the colour its tiles have. -->
+   <DataTemplate x:Key="CategoryTemplate">
+    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+     <Grid Width="9" Height="9" VerticalAlignment="Center">
+      <Border Visibility="{Binding PrimaryDot}" CornerRadius="3" Background="{ThemeResource AccentBrush}" />
+      <Border Visibility="{Binding GoodDot}" CornerRadius="3" Background="{ThemeResource GoodBrush}" />
+      <Border Visibility="{Binding WarnDot}" CornerRadius="3" Background="{ThemeResource WarnBrush}" />
+      <Border Visibility="{Binding InfoDot}" CornerRadius="3" Background="{ThemeResource InfoBrush}" />
+      <Border Visibility="{Binding VioletDot}" CornerRadius="3" Background="{ThemeResource VioletBrush}" />
+      <Border Visibility="{Binding MutedDot}" CornerRadius="3" Background="{ThemeResource MutedBrush}" />
+     </Grid>
+     <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+     <TextBlock Text="{Binding SizeText}" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+    </StackPanel>
+   </DataTemplate>
+
+   <!-- One disk: its icon (with a dot while it runs), what it is, where, the bar of what is inside against what the file takes, and what can be done. -->
+   <DataTemplate x:Key="DiskTemplate">
+    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10" AutomationProperties.Name="{Binding AutomationName}">
+     <Grid ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Grid Width="40" Height="40" VerticalAlignment="Top">
+       <Border CornerRadius="9" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}">
+        <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
+       </Border>
+       <Ellipse Width="9" Height="9" Fill="{ThemeResource GoodBrush}" Stroke="{ThemeResource PanelBrush}" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0"
+        Visibility="{Binding RunningVisibility}" ToolTipService.ToolTip="Running now" />
+      </Grid>
+      <StackPanel Grid.Column="1" Spacing="8">
+       <StackPanel Spacing="2">
+        <Grid ColumnSpacing="8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
+         <Border Grid.Column="1" Background="{ThemeResource BadgeBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" Visibility="{Binding VirtualVisibility}">
+          <TextBlock Text="{Binding VirtualText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
+         </Border>
+        </Grid>
+        <TextBlock Text="{Binding KindText}" Style="{StaticResource RowSub}" />
+        <TextBlock Text="{Binding Path}" Style="{StaticResource RowSub}" Foreground="{ThemeResource DimBrush}" local:TrimTip.Enabled="True" />
+       </StackPanel>
+       <Grid ColumnSpacing="14">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <StackPanel Spacing="1" MinWidth="92">
+         <TextBlock Text="{Binding OnDiskText}" FontSize="18" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+         <TextBlock Text="on this drive" Style="{StaticResource RowSub}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
+         <local:HealthMeter Percent="{Binding UsedPercent}" Height="8" Background="{ThemeResource WarnSoftBrush}" Fill="{ThemeResource InfoBrush}" />
+         <Grid ColumnSpacing="14">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Width="7" Height="7" Fill="{ThemeResource InfoBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding UsedText}" Style="{StaticResource RowSub}" /></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"><Ellipse Width="7" Height="7" Fill="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding ReclaimText}" Style="{StaticResource RowSub}" /></StackPanel>
+         </Grid>
+        </StackPanel>
+       </Grid>
+       <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Top">
+       <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" HorizontalAlignment="Stretch" Padding="14,7" AutomationProperties.Name="Compact this disk">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox><TextBlock Text="Compact" FontSize="12" /></StackPanel>
+       </Button>
+       <Button Click="OpenDiskFolderClick" HorizontalAlignment="Stretch" Padding="14,7" AutomationProperties.Name="Open the disk's folder">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Open folder" FontSize="12" /></StackPanel>
+       </Button>
+      </StackPanel>
+     </Grid>
+    </Border>
+   </DataTemplate>
+
+   <!-- One group of identical files: its name and what the extra copies waste, opening to every copy with a tick for the ones to move. -->
+   <DataTemplate x:Key="GroupTemplate">
+    <Grid>
+     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="GroupToggled" ToggleAutomationName="{Binding AutomationName}" HeaderPadding="14,10" HeaderMinHeight="56" DrawerPadding="10,6" ChevronToolTip="Show the copies">
+      <local:ExpandableRow.Header>
+       <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Copy" /></Viewbox>
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
+         <TextBlock Text="{Binding DetailText}" Style="{StaticResource RowSub}" />
+        </StackPanel>
+        <Grid Grid.Column="2" Visibility="{Binding WholeGroupVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Every copy is ticked: none would stay where it is." AutomationProperties.Name="Every copy is ticked">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
+        </Grid>
+        <Border Grid.Column="3" Background="{ThemeResource WarnSoftBrush}" CornerRadius="9" Padding="9,2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding WastedText}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+        </Border>
+       </Grid>
+      </local:ExpandableRow.Header>
+      <local:ExpandableRow.Details>
+       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" AutomationProperties.Name="Copies of this file">
+        <ItemsControl.ItemTemplate>
+         <DataTemplate>
+          <Grid Padding="8,5" ColumnSpacing="10">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="86" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
+           <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
+           <Border Grid.Column="2" Visibility="{Binding KeepVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+            <TextBlock Text="Keep" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" />
+           </Border>
+           <TextBlock Grid.Column="3" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+           <Button Grid.Column="4" Style="{StaticResource IconButton}" Click="FileOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer"><FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+          </Grid>
+         </DataTemplate>
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </local:ExpandableRow.Details>
+     </local:ExpandableRow>
+    </Grid>
+   </DataTemplate>
+  </ResourceDictionary>
+ </UserControl.Resources>
+
+ <Grid x:Name="Page" RowSpacing="16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+
+  <local:PageHeader Title="Storage Lens" InfoSummary="See where the space went, shrink WSL and Docker disks, and clear copies." InfoNote="Scans only read. Anything cleared goes to the undo folder for 14 days, and compacting a disk changes nothing inside it.">
+   <local:PageHeader.Tabs>
+    <StackPanel Orientation="Horizontal" Spacing="2">
+     <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Space Map" ToolTipService.ToolTip="Where the space on a drive or in a folder went"><TextBlock Text="Space Map" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Virtual Disks" ToolTipService.ToolTip="WSL and Docker disks, which only ever grow until they are compacted"><TextBlock Text="Virtual Disks" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Duplicates" ToolTipService.ToolTip="Files that are exact copies of each other"><TextBlock Text="Duplicates" VerticalAlignment="Center" /></RadioButton>
+    </StackPanel>
+   </local:PageHeader.Tabs>
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+     <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green when it went well, amber when it needs a look. Click it for the details. -->
+     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Storage status" ToolTipService.ToolTip="{Binding StatusTitle}">
+      <Grid Width="16" Height="16">
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:StorageIcon.Kind="CircleCheck" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
+      </Grid>
+      <Button.Flyout>
+       <Flyout Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening">
+        <StackPanel x:Name="StatusPanel" MinWidth="300" MaxWidth="380" Spacing="12">
+         <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
+           <Grid Width="16" Height="16">
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:StorageIcon.Kind="CircleCheck" /></Viewbox>
+            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
+           </Grid>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+           <TextBlock Text="{Binding StatusTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Text="{Binding Status}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+          </StackPanel>
+         </Grid>
+         <ItemsControl ItemsSource="{Binding Stats}" Visibility="{Binding StatsVisibility}" IsTabStop="False">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate>
+           <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" MinWidth="88">
+            <StackPanel Spacing="2"><TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" /></StackPanel>
+           </Border>
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </StackPanel>
+       </Flyout>
+      </Button.Flyout>
+     </Button>
+
+     <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding SpaceVisibility}">
+      <Button Click="SpaceActionClick" IsEnabled="{Binding CanSpaceAction}" Padding="12,7" AutomationProperties.Name="Scan again or stop">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding SpaceActionLabel}" FontSize="12" /></StackPanel>
+      </Button>
+     </StackPanel>
+
+     <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DisksVisibility}">
+      <Button Padding="10,7" AutomationProperties.Name="Compact options" ToolTipService.ToolTip="Options">
+       <FontIcon Glyph="&#xE713;" FontSize="12" />
+       <Button.Flyout>
+        <Flyout Placement="BottomEdgeAlignedRight" Opening="OptionsFlyoutOpening">
+         <StackPanel x:Name="OptionsPanel" MinWidth="280" Spacing="6">
+          <ToggleSwitch IsOn="{Binding TrimFirst, Mode=TwoWay}" OnContent="Trim before compact" OffContent="Trim before compact" Header="Trim before compact" />
+          <TextBlock Text="Asks Linux to hand its free space back first, so more is given back." Style="{StaticResource Muted}" />
+         </StackPanel>
+        </Flyout>
+       </Button.Flyout>
+      </Button>
+      <Button Click="AddDiskClick" IsEnabled="{Binding CanAddDisk}" Padding="12,7" AutomationProperties.Name="Add a disk file">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add disk…" FontSize="12" /></StackPanel>
+      </Button>
+      <Button Click="RefreshDisksClick" IsEnabled="{Binding CanRefreshDisks}" Padding="12,7" AutomationProperties.Name="Look for disks again">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding RefreshDisksLabel}" FontSize="12" /></StackPanel>
+      </Button>
+     </StackPanel>
+
+     <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DuplicatesVisibility}">
+      <Button Click="DuplicateActionClick" IsEnabled="{Binding CanDuplicateAction}" Padding="12,7" AutomationProperties.Name="Find duplicates or stop">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE721;" FontSize="12" /><TextBlock Text="{Binding DuplicateActionLabel}" FontSize="12" /></StackPanel>
+      </Button>
+      <Button Click="QuarantineClick" IsEnabled="{Binding CanQuarantine}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Move the ticked copies to the undo folder">
+       <TextBlock Text="{Binding QuarantineLabel}" FontSize="12" />
+      </Button>
+     </StackPanel>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
+
+  <!-- While a disk is being compacted: what step it is on and how long it has taken. It cannot be stopped part-way. -->
+  <Border Grid.Row="1" Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding CompactingVisibility}">
+   <StackPanel Spacing="10">
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <StackPanel Orientation="Horizontal" Spacing="10">
+      <ProgressRing IsActive="True" Width="18" Height="18" VerticalAlignment="Center" Foreground="{ThemeResource InfoBrush}" />
+      <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap"><Run Text="Compacting " /><Run Text="{Binding CompactName}" /><Run Text=" · " /><Run Text="{Binding CompactStep}" /></TextBlock>
+     </StackPanel>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+      <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
+      <TextBlock Text="{Binding CompactElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
+     </StackPanel>
+    </Grid>
+    <ProgressBar IsIndeterminate="True" Foreground="{ThemeResource InfoBrush}" />
+    <TextBlock Text="Keep TidyWindow open. WSL is stopped meanwhile, and the disk is only smaller when this finishes." Style="{StaticResource Muted}" FontSize="12" />
+   </StackPanel>
+  </Border>
+
+  <Grid x:Name="TabBody" Grid.Row="2">
+   <!-- ============ Space Map ============ -->
+   <Grid Visibility="{Binding SpaceVisibility}">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Spacing="16" Padding="0,0,0,12">
+      <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False">
+       <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,0,0,2">
+        <ItemsControl ItemsSource="{Binding Drives}" ItemTemplate="{StaticResource DriveTemplate}" IsTabStop="False" AutomationProperties.Name="Drives">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <Button Click="FolderClick" IsEnabled="{Binding CanPickFolder}" Padding="0" Background="Transparent" BorderThickness="0" VerticalAlignment="Stretch" AutomationProperties.Name="Choose a folder to scan">
+         <Border Style="{StaticResource Card}" Padding="18,12" MinHeight="88" MinWidth="140">
+          <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+           <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Folder" /></Viewbox>
+           <TextBlock Text="Folder…" Style="{StaticResource ItemTitle}" HorizontalAlignment="Center" />
+          </StackPanel>
+         </Border>
+        </Button>
+       </StackPanel>
+      </ScrollViewer>
+
+      <StackPanel Spacing="16" Visibility="{Binding MapVisibility}">
+       <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Button Style="{StaticResource IconButton}" Click="UpClick" IsEnabled="{Binding CanGoUp}" ToolTipService.ToolTip="Up one folder" AutomationProperties.Name="Up one folder"><FontIcon Glyph="&#xE74A;" FontSize="12" /></Button>
+        <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False">
+         <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" AutomationProperties.Name="Where you are">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Column="2" Text="{Binding MapSubtitle}" Style="{StaticResource RowSub}" VerticalAlignment="Center" />
+       </Grid>
+
+       <Border Style="{StaticResource Card}" Padding="6">
+        <StackPanel Spacing="10">
+         <local:TreemapControl x:Name="Map" Height="380" Items="{Binding TreemapItems}" RemainderBytes="{Binding TreemapRemainder}" />
+         <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource CategoryTemplate}" Margin="10,0,10,6" IsTabStop="False" AutomationProperties.Name="What the colours mean">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         </ItemsControl>
+        </StackPanel>
+       </Border>
+
+       <Grid>
+        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
+         <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton GroupName="SpaceList" Tag="Folders" IsChecked="True" Checked="ListChecked" Content="Top folders" Style="{StaticResource SegmentStyle}" />
+          <RadioButton GroupName="SpaceList" Tag="Files" Checked="ListChecked" Content="Largest files" Style="{StaticResource SegmentStyle}" />
+         </StackPanel>
+        </Border>
+       </Grid>
+
+       <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FoldersVisibility}">
+        <StackPanel>
+         <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SpaceRowTemplate}" IsTabStop="False" AutomationProperties.Name="Biggest folders and files here" />
+         <Grid Visibility="{Binding SmallItemsVisibility}">
+          <Grid Padding="16,10,56,12" ColumnSpacing="12" DataContext="{Binding SmallItems}">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="84" /></Grid.ColumnDefinitions>
+           <TextBlock Text="Smaller files and folders" Style="{StaticResource RowSub}" FontStyle="Italic" VerticalAlignment="Center" Margin="42,0,0,0" />
+           <TextBlock Grid.Column="1" Text="{Binding ShareText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+           <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource RowSub}" TextAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
+         </Grid>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FilesVisibility}">
+        <ItemsControl ItemsSource="{Binding Largest}" ItemTemplate="{StaticResource LargeFileTemplate}" IsTabStop="False" AutomationProperties.Name="Largest files here" />
+       </Border>
+      </StackPanel>
+
+      <StackPanel Visibility="{Binding SpaceEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Storage" />
+       <TextBlock Text="See where the space went" Style="{StaticResource EmptyTitle}" />
+       <TextBlock Text="Pick a drive or a folder above. A whole NTFS drive is read in seconds." Style="{StaticResource Muted}" TextAlignment="Center" />
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+    <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Heading="{Binding ScanHeading}" Counter="{Binding ScanCounter}" Text="{Binding ScanText}" CancelText="Stop" Cancelled="ScanCancelled" />
+   </Grid>
+
+   <!-- ============ Virtual Disks ============ -->
+   <Grid Visibility="{Binding DisksVisibility}">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Spacing="16" Padding="0,0,0,12">
+      <Grid ColumnSpacing="10" Visibility="{Binding DisksSummaryVisibility}">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+       <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksCountText}" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="Found" Style="{StaticResource Muted}" /></StackPanel></Border>
+       <Border Grid.Column="1" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksOnDriveText}" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="On this drive" Style="{StaticResource Muted}" /></StackPanel></Border>
+       <Border Grid.Column="2" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksFreeableText}" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" /><TextBlock Text="Could be freed" Style="{StaticResource Muted}" /></StackPanel></Border>
+      </Grid>
+      <ItemsControl ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource DiskTemplate}" IsTabStop="False" AutomationProperties.Name="Virtual disks" />
+      <StackPanel Visibility="{Binding DisksEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Layers" />
+       <TextBlock Text="No WSL or Docker disks found" Style="{StaticResource EmptyTitle}" />
+       <TextBlock Text="Disks of WSL 2 and Docker Desktop show up here by themselves. Add any other .vhdx file by hand." Style="{StaticResource Muted}" TextAlignment="Center" />
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+    <local:LoadingOverlay IsActive="{Binding DiskOverlay}" Text="Looking for WSL and Docker disks…" />
+   </Grid>
+
+   <!-- ============ Duplicates ============ -->
+   <Grid Visibility="{Binding DuplicatesVisibility}">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Spacing="14" Padding="0,0,0,12">
+      <Grid ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" IsEnabled="{Binding CanChangeDuplicateOptions}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+         <ItemsControl ItemsSource="{Binding Chips}" IsTabStop="False" AutomationProperties.Name="Folders to look in">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate>
+           <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="12,6" FontSize="12" Content="{Binding Label}" ToolTipService.ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Label}" />
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+         <Button Click="AddDuplicateFolderClick" Padding="12,6" FontSize="12" Content="+ Folder…" AutomationProperties.Name="Add a folder to look in" />
+        </StackPanel>
+       </ScrollViewer>
+       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="At least" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{Binding MinSizeNames}" SelectedIndex="{Binding MinSizeIndex, Mode=TwoWay}" IsEnabled="{Binding CanChangeDuplicateOptions}" MinWidth="92" AutomationProperties.Name="Smallest file to compare" />
+        <ComboBox ItemsSource="{Binding KeepNames}" SelectedIndex="{Binding KeepIndex, Mode=TwoWay}" IsEnabled="{Binding CanChangeDuplicateOptions}" MinWidth="168" AutomationProperties.Name="Which copy to keep" />
+       </StackPanel>
+      </Grid>
+
+      <!-- What is held in the undo folder from here and from the largest-files list, with the two things to do about it. -->
+      <Border Visibility="{Binding HeldVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
+       <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding HeldText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Click="UndoHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Put the last moved files back" />
+        <Button Grid.Column="3" Click="EmptyHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Empty now" AutomationProperties.Name="Delete the held files for good" />
+       </Grid>
+      </Border>
+
+      <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" Visibility="{Binding GroupsVisibility}" IsTabStop="False" AutomationProperties.Name="Groups of identical files">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+
+      <StackPanel Visibility="{Binding DuplicatesEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+       <local:EmptyStateIcon Kind="Copy" />
+       <TextBlock Text="{Binding DuplicatesEmptyTitle}" Style="{StaticResource EmptyTitle}" />
+       <TextBlock Text="{Binding DuplicatesEmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" />
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+    <local:LoadingOverlay IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
+   </Grid>
+  </Grid>
+ </Grid>
+</UserControl>

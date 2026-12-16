@@ -84,7 +84,15 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
     /// <param name="parse">Reads the answer line; a line it cannot read counts as the helper having stopped.</param>
     /// <exception cref="InvalidOperationException">The helper is not running.</exception>
     /// <exception cref="IOException">The helper stopped, did not answer in time and was let go, or the channel was closed meanwhile.</exception>
-    public T Exchange<T>(string request, Func<string, T?> parse, TimeSpan timeout, HelperWording words) where T : class
+    public T Exchange<T>(string request, Func<string, T?> parse, TimeSpan timeout, HelperWording words) where T : class => Converse(request, parse, timeout, words, streamed: false);
+
+    /// <summary>
+    /// Sends one request that is answered over time: every line goes to <paramref name="parse"/>, which returns null for a line that only reports progress and the answer for the last one.
+    /// <paramref name="quiet"/> is how long the helper may say nothing between lines, so a long job that keeps reporting can run for as long as it needs.
+    /// </summary>
+    public T Stream<T>(string request, Func<string, T?> parse, TimeSpan quiet, HelperWording words) where T : class => Converse(request, parse, quiet, words, streamed: true);
+
+    private T Converse<T>(string request, Func<string, T?> parse, TimeSpan timeout, HelperWording words, bool streamed) where T : class
     {
         lock (gate)
         {
@@ -101,8 +109,13 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
             {
                 // The pipe only takes a line once the helper reads it, so the write is bounded by the same clock as the reply.
                 output.WriteLineAsync(request).ObserveFaults().WaitAsync(limit.Token).GetAwaiter().GetResult();
-                var line = input.ReadLineAsync(limit.Token).GetAwaiter().GetResult();
-                reply = line is null ? null : parse(line);
+                while (true)
+                {
+                    var line = input.ReadLineAsync(limit.Token).GetAwaiter().GetResult();
+                    reply = line is null ? null : parse(line);
+                    if (reply is not null || line is null || !streamed) break;
+                    limit.CancelAfter(timeout);
+                }
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or JsonException or ObjectDisposedException)
             {
