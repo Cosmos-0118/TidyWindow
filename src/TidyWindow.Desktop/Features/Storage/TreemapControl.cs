@@ -101,10 +101,18 @@ public sealed class TreemapControl : UserControl
         hovered = null; dimming = false; DetachTip();
         while (tiles.Count < laid.Count) { var tile = new Tile(this); tiles.Add(tile); canvas.Children.Add(tile.Root); }
         var theme = Theme();
+        // The nth tile of a kind is what tells it apart from its neighbours of the same kind, so each kind counts its own tiles (the leftover tile belongs to none).
+        var kindRank = new Dictionary<FileCategory, int>();
         for (var i = 0; i < tiles.Count; i++)
         {
             if (i >= laid.Count) { tiles[i].Hide(); continue; }
-            tiles[i].Place(laid[i], i, width, height, theme, ColorMode);
+            var categoryIndex = 0;
+            if (!laid[i].IsOther)
+            {
+                kindRank.TryGetValue(laid[i].Category, out categoryIndex);
+                kindRank[laid[i].Category] = categoryIndex + 1;
+            }
+            tiles[i].Place(laid[i], i, categoryIndex, width, height, theme, ColorMode);
         }
         if (direction != 0 && laid.Count > 0) Glide(direction);
         lastInvoked = null;
@@ -161,7 +169,7 @@ public sealed class TreemapControl : UserControl
     /// <summary>One block inside a big folder's tile: a quiet partition that names itself, and gives its size, only when there is room for the whole word.</summary>
     private sealed class Sub
     {
-        public Border Root { get; } = new() { CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        public Border Root { get; } = new() { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         public TextBlock Label { get; } = new() { FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Opacity = 0.88, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, MaxLines = 1 };
         public TextBlock Size { get; } = new() { FontSize = 9.5, Opacity = 0.62, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, MaxLines = 1 };
         public bool IsOther { get; set; }
@@ -169,7 +177,7 @@ public sealed class TreemapControl : UserControl
         public Sub()
         {
             Typography.SetNumeralAlignment(Size, FontNumeralAlignment.Tabular);
-            Root.Child = new StackPanel { Margin = new Thickness(6, 4, 6, 4), VerticalAlignment = VerticalAlignment.Top, Children = { Label, Size } };
+            Root.Child = new StackPanel { Margin = new Thickness(7, 5, 7, 4), VerticalAlignment = VerticalAlignment.Top, Children = { Label, Size } };
         }
     }
 
@@ -180,6 +188,8 @@ public sealed class TreemapControl : UserControl
         private readonly TextBlock name = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock size = new() { MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 1, 0, 0) };
         private readonly TextBlock share = new() { Opacity = 0.72, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+        // The tile's own colour as a crisp dot beside its name, on the tiles big enough to carry it.
+        private readonly Border dot = new() { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
         private readonly Grid header = new();
         // Body: the folder's own contents as small blocks, in exactly the space under the header, or, when a single thing fills the folder, its name and size along the bottom.
         private readonly Grid body = new() { Visibility = Visibility.Collapsed };
@@ -197,10 +207,13 @@ public sealed class TreemapControl : UserControl
         public Border Root { get; } = new() { BorderThickness = new Thickness(1) };
         public TreemapTile? Data { get; private set; }
         public int Index { get; private set; }
+        /// <summary>This tile's rank among the tiles of its own kind, which is what tells neighbours of one kind apart in the by-kind colouring.</summary>
+        public int CategoryIndex { get; private set; }
 
         public Tile(TreemapControl owner)
         {
             this.owner = owner;
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -208,8 +221,8 @@ public sealed class TreemapControl : UserControl
             Typography.SetNumeralAlignment(share, FontNumeralAlignment.Tabular);
             Typography.SetNumeralAlignment(size, FontNumeralAlignment.Tabular);
             Typography.SetNumeralAlignment(footSize, FontNumeralAlignment.Tabular);
-            Grid.SetColumn(share, 1); Grid.SetRow(size, 1);
-            header.Children.Add(name); header.Children.Add(share); header.Children.Add(size);
+            Grid.SetColumn(name, 1); Grid.SetColumn(share, 2); Grid.SetColumn(size, 1); Grid.SetRow(size, 1); Grid.SetColumnSpan(size, 2);
+            header.Children.Add(dot); header.Children.Add(name); header.Children.Add(share); header.Children.Add(size);
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(footSize, 1);
@@ -237,9 +250,9 @@ public sealed class TreemapControl : UserControl
 
         public void Hide() { Root.Visibility = Visibility.Collapsed; Data = null; painted = null; }
 
-        public void Place(TreemapTile tile, int index, double canvasWidth, double canvasHeight, AppTheme theme, TreemapColorMode mode)
+        public void Place(TreemapTile tile, int index, int categoryIndex, double canvasWidth, double canvasHeight, AppTheme theme, TreemapColorMode mode)
         {
-            Data = tile; Index = index; painted = null;
+            Data = tile; Index = index; CategoryIndex = categoryIndex; painted = null;
             // Neighbours are Gap apart: the tile after a shared edge gives up two pixels and the tile before it one. Edges on the canvas border give up nothing.
             double x0 = Math.Round(tile.X), y0 = Math.Round(tile.Y), x1 = Math.Round(tile.X + tile.Width), y1 = Math.Round(tile.Y + tile.Height);
             const double lead = 2, trail = Gap - lead;
@@ -263,6 +276,7 @@ public sealed class TreemapControl : UserControl
             name.Text = tile.Name; size.Text = tile.SizeText;
             share.Text = tile.Share >= 0.1 ? $"{tile.Share * 100:0}%" : $"{tile.Share * 100:0.0}%";
             name.FontStyle = tile.IsOther ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
+            dot.Visibility = tier >= Tier.Medium && !tile.IsOther ? Visibility.Visible : Visibility.Collapsed;
             share.Visibility = tier >= Tier.Medium && width >= 180 && height >= 76 && !tile.IsOther ? Visibility.Visible : Visibility.Collapsed;
             // Any tile tall enough for two lines shows its size, narrow ones included.
             size.Visibility = tier != Tier.Tiny && width >= 54 && height >= 40 ? Visibility.Visible : Visibility.Collapsed;
@@ -270,10 +284,12 @@ public sealed class TreemapControl : UserControl
             {
                 case Tier.Large:
                     header.Margin = new Thickness(12, 10, 10, 0);
+                    dot.Margin = new Thickness(0, 6, 7, 0);
                     name.FontSize = 13.5; name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; name.MaxLines = 1; size.FontSize = 11.5; share.FontSize = 11.5;
                     break;
                 case Tier.Medium:
                     header.Margin = new Thickness(9, 8, 8, 0);
+                    dot.Margin = new Thickness(0, 5, 6, 0);
                     name.FontSize = 12; name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; name.MaxLines = height >= 72 && width < 180 ? 2 : 1; size.FontSize = 11; share.FontSize = 11;
                     break;
                 default:
@@ -346,7 +362,7 @@ public sealed class TreemapControl : UserControl
                 sub.Root.Visibility = w < 4 || h < 4 ? Visibility.Collapsed : Visibility.Visible;
                 Canvas.SetLeft(sub.Root, l); Canvas.SetTop(sub.Root, t);
                 sub.Root.Width = w; sub.Root.Height = h;
-                sub.Root.CornerRadius = new CornerRadius(w >= 24 && h >= 16 ? 3 : 2);
+                sub.Root.CornerRadius = new CornerRadius(w >= 24 && h >= 16 ? 4 : 2);
                 sub.IsOther = part.IsOther;
                 sub.Label.Text = part.Name; sub.Size.Text = part.SizeText;
                 // A block too small for a readable word stays a plain block; a stub like "no..." says nothing.
@@ -365,9 +381,11 @@ public sealed class TreemapControl : UserControl
             // Hovering repaints every tile on the map; one that already wears this look is left alone.
             if (painted is { } was && ReferenceEquals(was.Theme, theme) && was.Mode == mode && was.Hover == hover && was.Dimmed == dimmed) return;
             painted = (theme, mode, hover, dimmed);
-            var look = TreemapPalette.Style(tile, theme, mode, Index, hover, dimmed);
+            // By kind, a tile's rank among its own kind decides its shade; by folder, its rank among all the tiles decides its colour.
+            var look = TreemapPalette.Style(tile, theme, mode, mode == TreemapColorMode.Category ? CategoryIndex : Index, hover, dimmed);
             style = look;
-            Root.Background = BrushCache.Of(look.Fill);
+            Root.Background = look.FillTop == look.Fill ? BrushCache.Of(look.Fill) : BrushCache.Gradient(look.FillTop, look.Fill);
+            dot.Background = BrushCache.Of(look.AccentBar);
             Root.BorderBrush = BrushCache.Of(look.Border);
             name.Foreground = BrushCache.Of(look.TitleText);
             size.Foreground = BrushCache.Of(look.SubtitleText);

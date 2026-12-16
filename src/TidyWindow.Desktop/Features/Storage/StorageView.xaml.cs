@@ -133,7 +133,17 @@ public sealed partial class StorageView : UserControl
 
     private void AddressLostFocus(object sender, RoutedEventArgs e) => EndAddressEdit();
 
-    private void FolderClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.PickFolderAsync, "choosing a folder"); }
+    private void AddSpaceFolderClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.AddSpaceFolderAsync, "adding a folder"); }
+
+    private void SpaceFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model && Row<SpaceFolderRow>(sender) is { } folder) Run(() => model.OpenTargetAsync(folder.Path), "reading the folder");
+    }
+
+    private void RemoveSpaceFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model && Row<SpaceFolderRow>(sender) is { } folder) model.RemoveSpaceFolder(folder);
+    }
     private void ScanCancelled(object sender, RoutedEventArgs e) => Model?.StopScan();
     private void UpClick(object sender, RoutedEventArgs e) => Model?.GoUp();
     private void CrumbClick(object sender, RoutedEventArgs e) { if (Row<CrumbItem>(sender) is { } crumb) Model?.Navigate(crumb.NodeId); }

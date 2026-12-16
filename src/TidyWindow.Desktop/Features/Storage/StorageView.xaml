@@ -176,11 +176,11 @@
    <DataTemplate x:Key="DriveTemplate">
     <Button Padding="0" Background="Transparent" BorderThickness="0" Click="DriveClick" AutomationProperties.Name="{Binding AutomationName}">
      <Grid Width="236">
-      <Border Style="{StaticResource Card}" Padding="0" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True">
+      <Border Style="{StaticResource Card}" MinHeight="92" Padding="0" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True">
        <Grid>
         <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
         <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
-        <StackPanel Spacing="9" Padding="14,12">
+        <StackPanel Spacing="9" Padding="14,12" VerticalAlignment="Center">
          <Grid ColumnSpacing="10">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
@@ -197,6 +197,34 @@
       </Border>
      </Grid>
     </Button>
+   </DataTemplate>
+
+   <!-- One folder the person added: the drive card's footprint, with its path and what the last read found, and a small cross in the corner that takes it off the page. The cross sits beside the card button, not inside it, so a click on it never reads the folder. -->
+   <DataTemplate x:Key="SpaceFolderTemplate">
+    <Grid Width="236">
+     <Button Padding="0" Background="Transparent" BorderThickness="0" Click="SpaceFolderClick" ToolTipService.ToolTip="{Binding Path}" AutomationProperties.Name="{Binding AutomationName}">
+      <Grid Width="236">
+       <Border Style="{StaticResource Card}" MinHeight="92" Padding="0" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True">
+        <Grid>
+         <Border Visibility="{Binding SelectedVisibility}" Background="{ThemeResource SegmentSelectedBrush}" CornerRadius="7" IsHitTestVisible="False" UseLayoutRounding="True" />
+         <Border Visibility="{Binding SelectedVisibility}" Width="3" Height="32" CornerRadius="2" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False" UseLayoutRounding="True" />
+         <StackPanel Spacing="6" Padding="14,12" VerticalAlignment="Center">
+          <Grid ColumnSpacing="10" Margin="0,0,26,0">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Folder" /></Viewbox>
+           <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" HorizontalAlignment="Left" />
+          </Grid>
+          <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
+          <TextBlock Text="{Binding SummaryText}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" TextTrimming="CharacterEllipsis" MaxLines="1" />
+         </StackPanel>
+        </Grid>
+       </Border>
+      </Grid>
+     </Button>
+     <Button Click="RemoveSpaceFolderClick" Style="{StaticResource GhostIcon}" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" ToolTipService.ToolTip="Remove from this page" AutomationProperties.Name="{Binding RemoveName}">
+      <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
+     </Button>
+    </Grid>
    </DataTemplate>
 
    <!-- A path segment above the map; the last one is where you are. -->
@@ -467,6 +495,9 @@
      </Button>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding SpaceVisibility}">
+      <Button Click="AddSpaceFolderClick" IsEnabled="{Binding CanPickFolder}" Visibility="{Binding PickerVisibility}" Padding="12,7" ToolTipService.ToolTip="Add a folder to Storage Lens" AutomationProperties.Name="Add folder">
+       <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox><TextBlock Text="Add folder" FontSize="12" /></StackPanel>
+      </Button>
       <Button Padding="10,7" Visibility="{Binding MapVisibility}" AutomationProperties.Name="File types" ToolTipService.ToolTip="File types">
        <Viewbox Style="{StaticResource CueBox}" Width="16" Height="16"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Palette" /></Viewbox>
        <Button.Flyout>
@@ -553,9 +584,9 @@
         <ItemsControl ItemsSource="{Binding Drives}" ItemTemplate="{StaticResource DriveTemplate}" IsTabStop="False" AutomationProperties.Name="Drives">
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
-        <Button Click="FolderClick" IsEnabled="{Binding CanPickFolder}" Width="40" Height="40" Padding="0" VerticalAlignment="Center" CornerRadius="20" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" ToolTipService.ToolTip="Scan a specific folder" AutomationProperties.Name="Choose a folder to scan">
-         <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox>
-        </Button>
+        <ItemsControl ItemsSource="{Binding AddedFolders}" Visibility="{Binding AddedFoldersVisibility}" ItemTemplate="{StaticResource SpaceFolderTemplate}" IsTabStop="False" AutomationProperties.Name="Added folders">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
        </StackPanel>
       </ScrollViewer>
 

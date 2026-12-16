@@ -62,13 +62,13 @@ public sealed class StorageViewModelTests : IDisposable
         public string? Folder, File;
 
         /// <param name="deleteDialog">Whether deleting a disk is asked in a dialog of its own, as the real window does, or with the plain yes/no question.</param>
-        public Rig(string undoFolder, bool deleteDialog = true)
+        public Rig(string undoFolder, bool deleteDialog = true, string? foldersFile = null)
         {
             Undo = new CleanupQuarantine(undoFolder);
             Engine.UndoFolder = undoFolder;
             Toasts = new ToastCenter(action => action(), new ActivityLog());
             Model = new StorageViewModel(Engine, Undo, new ActivityLog(), action => action(), Toasts, () => Task.FromResult(Folder), _ => Task.FromResult(File), (title, body, yes) => { Asked.Add((title, body, yes)); return Task.FromResult(Answer); }, Started.Add,
-                deleteDialog ? row => { DeleteAsked.Add(row.Name); return Task.FromResult(Answer); } : null);
+                deleteDialog ? row => { DeleteAsked.Add(row.Name); return Task.FromResult(Answer); } : null, foldersFile);
         }
 
         public IEnumerable<string> ToastTitles => Toasts.Items.Select(x => x.Title);
@@ -519,6 +519,124 @@ public sealed class StorageViewModelTests : IDisposable
         Assert.Equal(new[] { root }, rig.Engine.Scans.ToArray());
         await rig.Model.ScanAgainAsync();
         Assert.Equal(2, rig.Engine.Scans.Count);
+    }
+
+    // ---- Folders added to the root page ----
+
+    private string Folder(string name) { Write(name + "/x.bin", 10); return Path.GetFullPath(Path.Combine(root, name)); }
+
+    [Fact]
+    public async Task AnAddedFolderShowsBesideTheDrivesAndCancellingTheChooserDoesNothing()
+    {
+        rig.Model.Open();
+        await rig.Model.AddSpaceFolderAsync();
+        Assert.Empty(rig.Model.AddedFolders);
+
+        var folder = Folder("photos");
+        rig.Folder = folder;
+        await rig.Model.AddSpaceFolderAsync();
+        var row = Assert.Single(rig.Model.AddedFolders);
+        Assert.Equal(folder, row.Path);
+        Assert.Equal("photos", row.Title);
+        Assert.Equal("Custom folder", row.SummaryText);
+        Assert.Equal("Remove photos", row.RemoveName);
+        Assert.False(row.IsSelected);
+        // Adding only puts the card on the page: nothing is read, and the page stays on the drives.
+        Assert.Empty(rig.Engine.Scans);
+        Assert.False(rig.Model.HasMap);
+        Assert.Equal(2, rig.Model.Drives.Count);
+    }
+
+    [Fact]
+    public async Task AddingTheSameFolderOrADriveAgainChangesNothing()
+    {
+        rig.Model.Open();
+        var folder = Folder("docs");
+        rig.Folder = folder;
+        await rig.Model.AddSpaceFolderAsync();
+        rig.Folder = folder.ToUpperInvariant() + Path.DirectorySeparatorChar;
+        await rig.Model.AddSpaceFolderAsync();
+        rig.Folder = @"C:\";
+        await rig.Model.AddSpaceFolderAsync();
+        rig.Folder = @"d:";
+        await rig.Model.AddSpaceFolderAsync();
+        Assert.Single(rig.Model.AddedFolders);
+        Assert.Contains(rig.ToastTitles, x => x.Contains("already"));
+    }
+
+    [Fact]
+    public async Task OpeningAnAddedFolderReadsItAndItsCardSaysWhatWasFound()
+    {
+        rig.Model.Open();
+        var folder = Folder("work");
+        Write("work/more/y.bin", 20);
+        rig.Folder = folder;
+        await rig.Model.AddSpaceFolderAsync();
+        var row = rig.Model.AddedFolders[0];
+        rig.Engine.OnScan = path => Walk(path);
+
+        await rig.Model.OpenTargetAsync(row.Path);
+        Assert.Equal(new[] { folder }, rig.Engine.Scans.ToArray());
+        Assert.True(rig.Model.HasMap);
+        Assert.True(row.IsSelected);
+        Assert.Matches(@"\d.* · 2 files", row.SummaryText);
+        Assert.Contains("Scan this folder", row.AutomationName);
+
+        // Back on the drives the card is no longer the open one, but it keeps what it found; opening it again is instant.
+        rig.Model.CloseMap();
+        Assert.False(row.IsSelected);
+        Assert.Contains("2 files", row.SummaryText);
+        await rig.Model.OpenTargetAsync(row.Path);
+        Assert.Single(rig.Engine.Scans);
+        Assert.True(row.IsSelected);
+    }
+
+    [Fact]
+    public async Task RemovingAnAddedFolderTakesOnlyItsCardOffThePage()
+    {
+        var folder = Folder("junk");
+        rig.Folder = folder;
+        await rig.Model.AddSpaceFolderAsync();
+        rig.Folder = Folder("keep");
+        await rig.Model.AddSpaceFolderAsync();
+        Assert.Equal(2, rig.Model.AddedFolders.Count);
+
+        rig.Model.RemoveSpaceFolder(rig.Model.AddedFolders[0]);
+        Assert.Equal(["keep"], rig.Model.AddedFolders.Select(x => x.Title).ToArray());
+        Assert.True(Directory.Exists(folder));
+        Assert.True(File.Exists(Path.Combine(folder, "x.bin")));
+    }
+
+    [Fact]
+    public async Task AddedFoldersAreKeptBetweenRunsAndOnesThatAreGoneAreSkipped()
+    {
+        var file = Path.Combine(root, "state", "storage-folders.json");
+        var undoFolder = Path.Combine(Path.GetTempPath(), "tidywindow-storage-undo-" + Guid.NewGuid().ToString("N"));
+        var first = new Rig(undoFolder, foldersFile: file);
+        var stays = Folder("stays"); var goes = Folder("goes");
+        try
+        {
+            first.Model.Open();
+            first.Folder = stays; await first.Model.AddSpaceFolderAsync();
+            first.Folder = goes; await first.Model.AddSpaceFolderAsync();
+            Assert.True(File.Exists(file));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(file)!, "*.tmp"));
+            first.Model.RemoveSpaceFolder(first.Model.AddedFolders[1]);
+            first.Folder = goes; await first.Model.AddSpaceFolderAsync();
+        }
+        finally { first.Model.Dispose(); first.Toasts.Dispose(); first.Dispose(); }
+
+        Directory.Delete(goes, true);
+        var second = new Rig(undoFolder, foldersFile: file);
+        try
+        {
+            Assert.Empty(second.Model.AddedFolders);
+            second.Model.Open();
+            Assert.Equal([stays], second.Model.AddedFolders.Select(x => x.Path).ToArray());
+            second.Model.Open();
+            Assert.Single(second.Model.AddedFolders);
+        }
+        finally { second.Model.Dispose(); second.Toasts.Dispose(); second.Dispose(); }
     }
 
     [Fact]

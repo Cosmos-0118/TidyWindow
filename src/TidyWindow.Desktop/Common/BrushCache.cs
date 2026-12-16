@@ -25,5 +25,21 @@ internal static class BrushCache
         return brush;
     }
 
+    private static readonly Dictionary<ulong, LinearGradientBrush> gradients = [];
+
+    /// <summary>A diagonal gradient from the upper left to the lower right, cached by its two colours so restyling or hovering a tile allocates nothing.</summary>
+    public static LinearGradientBrush Gradient(ThemeColor topLeft, ThemeColor bottomRight)
+    {
+        var key = ((ulong)(((uint)topLeft.A << 24) | (uint)topLeft.Rgb) << 32) | (((uint)bottomRight.A << 24) | (uint)bottomRight.Rgb);
+        if (!gradients.TryGetValue(key, out var brush))
+        {
+            brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+            brush.GradientStops.Add(new GradientStop { Color = ColorHelper.FromArgb(topLeft.A, topLeft.R, topLeft.G, topLeft.B), Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Color = ColorHelper.FromArgb(bottomRight.A, bottomRight.R, bottomRight.G, bottomRight.B), Offset = 1 });
+            gradients[key] = brush;
+        }
+        return brush;
+    }
+
     public static SolidColorBrush Transparent { get; } = new(Colors.Transparent);
 }

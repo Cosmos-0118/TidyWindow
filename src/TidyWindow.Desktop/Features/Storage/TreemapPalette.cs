@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
@@ -6,124 +7,205 @@ namespace TidyWindow.Next.Desktop;
 public enum TreemapColorMode { Category, Folder }
 
 /// <summary>
-/// Every colour one tile wears. Both fill and border are solid, so the map reads calmly at a glance and every swatch in the key matches its tiles exactly.
-/// The small blocks inside a folder step cleanly between <see cref="NestedFill"/> and <see cref="NestedFillAlt"/>.
+/// Every colour one tile wears. The tile is a soft diagonal glass: <see cref="FillTop"/> is its lit upper left and <see cref="Fill"/> its resting lower right, which is also the
+/// colour the key swatch shows. The small blocks inside a folder step cleanly between <see cref="NestedFill"/> and <see cref="NestedFillAlt"/>.
 /// </summary>
 internal readonly record struct TreemapTileStyle(
-    ThemeColor Fill, ThemeColor Border, ThemeColor AccentBar,
+    ThemeColor Fill, ThemeColor FillTop, ThemeColor Border, ThemeColor AccentBar,
     ThemeColor TitleText, ThemeColor SubtitleText, ThemeColor NestedFill, ThemeColor NestedFillAlt, ThemeColor NestedBorder);
 
 /// <summary>
 /// The colours of the Space Map, worked out from the theme in use. Plain .NET like <see cref="AppTheme"/>, so the contrast of every tile on every theme is checked by a test.
-/// Each kind of file gets its own place on the colour wheel (so no two kinds can melt into one, which several themes' own status colours do), pulled a few degrees toward the
-/// theme's matching status colour and given that colour's saturation, so the map still looks like it belongs to the theme. "By folder" walks a curated ring of jewel hues that
-/// skips the olive and brown part of the wheel.
 /// <para>
-/// A tile is not the colour mixed into the card (that greys it out); it is the hue itself, solved for a target brightness, so every hue sits at the same depth: deep glass on a
-/// dark theme, a fresh pastel on a light one. Warm hues are given a little more light, because a dark amber or orange reads as brown. The gradient runs from a slightly brighter,
-/// slightly cooler upper left to a deeper, richer lower right; nothing is mixed with white, so nothing looks chalky.
+/// The hues are the theme's own: apps wear its accent, videos its violet, code its info colour, images its green, archives its amber, disk images its red, and documents and audio
+/// sit on the OKLCH arcs between those. Where two of them collide (several themes use one blue for three roles) a small, deterministic pass pushes only the colliding ones apart so
+/// every kind keeps a hue of its own; the yellow-green band, where a dark tile turns olive, is cut out of the wheel altogether. All of it is done in OKLCH, so equal steps look equal,
+/// and the chroma follows the theme's own: Nord and Rosé Pine stay silky, Tokyo Night and Dracula stay crisp.
+/// </para>
+/// <para>
+/// A tile is not a paint slab. Its fill is a tint of that luminous accent in OKLab over the theme's own elevated surface (smoked glass on a dark theme, an airy editorial wash on a
+/// light one), so every tile carries the mood of the theme it sits in. The luminous accent itself shows in the tile's dot and on its hovered border.
 /// </para>
 /// </summary>
 internal static class TreemapPalette
 {
     /// <summary>The WCAG ratio the text on a tile must reach on every part of it.</summary>
     internal const double TextContrast = 4.5;
-    /// <summary>The most a kind's hue follows the theme's own colour, in degrees. Its place on the wheel decides the rest.</summary>
-    private const double MaxPull = 5;
-    /// <summary>The most the folder ring turns toward the theme's accent, in degrees.</summary>
-    private const double FolderPull = 6;
+
+    // The yellow-green stretch of the OKLCH wheel (from amber to green) is not used: a dark tile of that hue is olive. Hues are separated along the rest of the wheel, with the band as a wall.
+    private const double BandStart = 74, BandEnd = 138, Span = 360 - (BandEnd - BandStart);
+    private const double CategorySeparation = 26, FolderSeparation = 22;
+    private const double AmberMin = 48, AmberMax = 72;
+    private const int FolderStops = 10;
 
     private static readonly ThemeColor White = ThemeColor.FromRgb(0xFFFFFF), Black = ThemeColor.FromRgb(0x000000);
-    // Neighbouring tiles of one kind differ by a little hue and lightness, always inside the kind's own family: the kind's own colour, then the four corners and the two
-    // lightness-only steps, so two tiles side by side (an odd one and an even one) are as far apart as the family allows.
-    private static readonly double[] SiblingHue = [0, 12, -12, 12, -12, 0, 0];
-    private static readonly double[] SiblingLight = [0, 0.05, -0.05, -0.05, 0.05, 0.06, -0.06];
+    private static readonly FileCategory[] Hued =
+        [FileCategory.App, FileCategory.Video, FileCategory.Code, FileCategory.Image, FileCategory.Archive, FileCategory.DiskImage, FileCategory.Document, FileCategory.Audio];
+    // Neighbouring tiles of one kind differ by a tiny, safe hue step and a little lightness, always inside the kind's own family; an odd one and an even one are the furthest apart.
+    private static readonly double[] SiblingHue = [0, 5, -5, 5, -5, 0, 0];
+    private static readonly double[] SiblingLight = [0, 0.028, -0.028, 0.05, -0.05, 0.014, -0.014];
+
+    private sealed record Wheel(Dictionary<FileCategory, double> Hues, double[] Folder, double Chroma, ThemeColor System, ThemeColor Other);
+
+    private static readonly ConditionalWeakTable<AppTheme, Wheel> Wheels = new();
+
+    private static Wheel WheelOf(AppTheme theme) => Wheels.GetValue(theme, BuildWheel);
+
+    // ---- The wheel of a theme ----
+
+    private static double Wrap(double hue) => (hue % 360 + 360) % 360;
+
+    private static bool InBand(double hue) { hue = Wrap(hue); return hue > BandStart && hue < BandEnd; }
+
+    /// <summary>The hue itself, or the nearer edge of the yellow-green band when it falls inside it.</summary>
+    private static double Allowed(double hue)
+    {
+        hue = Wrap(hue);
+        return !InBand(hue) ? hue : hue - BandStart < BandEnd - hue ? BandStart : BandEnd;
+    }
+
+    /// <summary>The signed short way from one hue to another, -180 to 180.</summary>
+    private static double Arc(double from, double to) => (to - from + 540) % 360 - 180;
+
+    private static double Bridge(double first, double second) => Wrap(first + Arc(first, second) / 2);
+
+    /// <summary>A hue's place along the allowed stretch of the wheel: 0 at the green edge of the band, running round through blue and red to the amber edge at <see cref="Span"/>.</summary>
+    private static double ToSpan(double hue)
+    {
+        var s = Wrap(hue - BandEnd);
+        return s <= Span ? s : s - Span < 360 - s ? Span : 0;
+    }
+
+    private static double FromSpan(double s) => Wrap(s + BandEnd);
+
+    /// <summary>How warm a hue is, 0 to 1: full at amber-orange, nothing past red or yellow.</summary>
+    private static double Warmth(double hue) => Math.Max(0, 1 - ThemeColor.HueDistance(hue, 62) / 30);
+
+    /// <summary>The amber of a theme: its warning colour, kept between orange and gold. Yellow and lime warnings are pulled back to gold, never forward into green.</summary>
+    private static double AmberOf(ThemeColor warn)
+    {
+        var (_, _, hue) = warn.ToOklch();
+        if (hue is >= AmberMin and <= AmberMax) return hue;
+        if (hue is > AmberMax and < 125) return AmberMax;
+        return hue is > 125 and < 330 ? 62 : AmberMin;
+    }
 
     /// <summary>
-    /// The "by folder" ring, in the order folders get them: sapphire, amethyst, emerald, coral, sky, rose, amber, indigo, seafoam, orchid. Consecutive stops are at least 50
-    /// degrees apart, so the biggest folders (which the layout puts side by side) never look alike, and no stop sits between 60 and 140 degrees, where dark tiles turn olive.
+    /// Moves the fewest hues the least distance until every neighbouring pair is at least <paramref name="separation"/> apart along the allowed stretch of the wheel (the band is a wall,
+    /// not a shortcut). A hue with a mobility of 0 stays where it is and the others give way to it; two hues that already clear each other are never touched, so a theme's true
+    /// colours survive wherever they do not collide.
     /// </summary>
-    private static readonly double[] FolderRing = [214, 272, 156, 12, 192, 332, 36, 244, 172, 302];
-
-    /// <summary>Where a kind sits on the colour wheel, in degrees. Eight chromatic kinds at least 28 degrees apart, none in the olive band; the other two are tinted greys.</summary>
-    private static double Slot(FileCategory category) => category switch
+    private static double[] Separate(double[] hues, double[] mobility, double separation)
     {
-        FileCategory.DiskImage => 10, FileCategory.Archive => 40, FileCategory.Image => 150, FileCategory.Code => 186,
-        FileCategory.Document => 218, FileCategory.App => 252, FileCategory.Video => 288, FileCategory.Audio => 330, _ => 0
-    };
+        var count = hues.Length;
+        var s = hues.Select(ToSpan).ToArray();
+        var order = new int[count];
+        for (var pass = 0; pass < 500; pass++)
+        {
+            for (var i = 0; i < count; i++) order[i] = i;
+            Array.Sort(order, (a, b) => s[a].CompareTo(s[b]));
+            var moved = false;
+            for (var k = 0; k < count - 1; k++)
+            {
+                int i = order[k], j = order[k + 1];
+                var gap = s[j] - s[i];
+                if (gap >= separation - 1e-6) continue;
+                // A hue against the wall cannot give way into it, so the other one does, pinned or not.
+                double wi = s[i] > 0 ? mobility[i] : 0, wj = s[j] < Span ? mobility[j] : 0;
+                if (wi + wj <= 0) { wi = s[i] > 0 ? 1 : 0; wj = s[j] < Span ? 1 : 0; }
+                var total = wi + wj;
+                if (total <= 0) continue;
+                var deficit = separation - gap;
+                s[i] -= deficit * wi / total;
+                s[j] += deficit * wj / total;
+                moved = true;
+            }
+            for (var i = 0; i < count; i++) s[i] = Math.Clamp(s[i], 0, Span);
+            if (!moved) break;
+        }
+        return s.Select(FromSpan).ToArray();
+    }
 
-    private static ThemeColor Anchor(FileCategory category, AppTheme theme) => category switch
+    /// <summary>The smallest distance between two neighbouring hues along the allowed stretch of the wheel.</summary>
+    private static double MinGap(double[] hues)
     {
-        FileCategory.Video => theme.Violet, FileCategory.Archive => theme.Warn, FileCategory.DiskImage or FileCategory.Audio => theme.Error, FileCategory.App => theme.Accent,
-        FileCategory.Code or FileCategory.Document => theme.Info, FileCategory.Image => theme.Good, _ => theme.TextMuted
-    };
+        var s = hues.Select(ToSpan).OrderBy(x => x).ToArray();
+        return Enumerable.Range(0, s.Length - 1).Min(i => s[i + 1] - s[i]);
+    }
 
-    /// <summary>Whether a kind has a hue of its own (the system and "other" kinds are greys with a tint).</summary>
+    private static Wheel BuildWheel(AppTheme theme)
+    {
+        var accent = theme.Accent.ToOklch(); var info = theme.Info.ToOklch(); var violet = theme.Violet.ToOklch();
+        var good = theme.Good.ToOklch(); var error = theme.Error.ToOklch();
+        // The theme's chroma signature: how colourful its own status colours are, softly mapped to a refined band so a muted theme keeps its pastel and a vivid one never glares.
+        var mean = new[] { accent.C, info.C, violet.C, good.C, theme.Warn.ToOklch().C, error.C }.Average();
+        var chroma = 0.07 + 0.07 * Math.Clamp((mean - 0.04) / 0.18, 0, 1);
+
+        var amber = AmberOf(theme.Warn);
+        double app = Allowed(accent.H), video = Allowed(violet.H), code = Allowed(info.H), image = Allowed(good.H), disk = Allowed(error.H);
+        double[] wanted = [app, video, code, image, amber, disk, Allowed(Bridge(info.H, good.H)), Allowed(Bridge(violet.H, error.H))];
+        var hues = Separate(wanted, [0.35, 1, 1, 1, 0, 1, 0.7, 0.7], CategorySeparation);
+
+        // "By folder": the theme's own six chromatic anchors plus four midpoints in its widest gaps, spread apart, then walked in strides of three so consecutive folders are far apart.
+        double[] anchors = [app, code, image, disk, video, amber];
+        var along = anchors.Select(ToSpan).OrderBy(x => x).ToArray();
+        var midpoints = Enumerable.Range(0, along.Length - 1)
+            .Select(i => (Start: along[i], Gap: along[i + 1] - along[i]))
+            .OrderByDescending(x => x.Gap).Take(FolderStops - anchors.Length).Select(x => FromSpan(x.Start + x.Gap / 2));
+        var chord = Separate([.. anchors, .. midpoints], [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], FolderSeparation);
+        if (MinGap(chord) < FolderSeparation - 0.5)
+        {
+            // The anchors were squeezed against the wall or the accent, and neither can be stepped over: start again from evenly spread stops, with the accent in the nearest slot.
+            var accentAt = ToSpan(app);
+            var slots = Enumerable.Range(0, FolderStops).Select(i => Span * i / (FolderStops - 1)).OrderBy(x => Math.Abs(x - accentAt)).Skip(1).Select(FromSpan);
+            chord = Separate([app, .. slots], [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], FolderSeparation);
+        }
+        var sorted = Enumerable.Range(0, FolderStops).OrderBy(i => ToSpan(chord[i])).ToArray();
+        var first = Array.IndexOf(sorted, 0);
+        var folder = Enumerable.Range(0, FolderStops).Select(k => chord[sorted[(first + 3 * k) % FolderStops]]).ToArray();
+
+        var (_, elevatedChroma, elevatedHue) = theme.Elevated.ToOklch();
+        var slateHue = elevatedChroma > 0.008 ? elevatedHue : 255;
+        var system = ThemeColor.FromOklch(theme.IsLight ? 0.54 : 0.70, 0.034, slateHue + Arc(slateHue, 255) * 0.4);
+        var (_, mutedChroma, mutedHue) = theme.TextMuted.ToOklch();
+        var other = ThemeColor.FromOklch(theme.IsLight ? 0.50 : 0.62, Math.Min(mutedChroma, 0.022), mutedChroma > 0.006 ? mutedHue : slateHue);
+
+        return new Wheel(Hued.Zip(hues).ToDictionary(x => x.First, x => x.Second), folder, chroma, system, other);
+    }
+
+    /// <summary>The luminous colour of a hue on this theme: bright and clear on a dark one, deeper on a light one, warm hues a touch lighter so amber reads as gold, not brown.</summary>
+    private static ThemeColor Luminous(double hue, double chroma, bool light) =>
+        ThemeColor.FromOklch(light ? 0.60 : 0.76 + 0.03 * Warmth(hue), chroma, hue);
+
+    /// <summary>Whether a kind has a hue of its own (the system and "other" kinds are tinted greys).</summary>
     internal static bool IsChromatic(FileCategory category) => category is not (FileCategory.System or FileCategory.Other);
 
-    /// <summary>The colour of a kind of file: its dot in the key, and what its tiles are tinted with.</summary>
+    /// <summary>The luminous colour of a kind of file: its accent dot, and what its tiles are tinted with.</summary>
     internal static ThemeColor BaseOf(FileCategory category, AppTheme theme)
     {
-        var light = theme.IsLight;
-        if (category == FileCategory.System) return ThemeColor.FromHsl(212, 0.24, light ? 0.42 : 0.64);
-        if (category == FileCategory.Other)
+        var wheel = WheelOf(theme);
+        return category switch
         {
-            var (muted, saturation, _) = theme.TextMuted.ToHsl();
-            return ThemeColor.FromHsl(saturation > 0.05 ? muted : 215, 0.10, light ? 0.50 : 0.58);
-        }
-        var (hue, s, l) = Anchor(category, theme).ToHsl();
-        var slot = Slot(category);
-        var pull = Math.Clamp((hue - slot + 540) % 360 - 180, -MaxPull, MaxPull);
-        return ThemeColor.FromHsl(slot + pull, Vivid(s, light), Lit(l, light));
+            FileCategory.System => wheel.System,
+            FileCategory.Other => wheel.Other,
+            _ => Luminous(wheel.Hues[category], wheel.Chroma, theme.IsLight)
+        };
     }
 
-    /// <summary>The colour of the <paramref name="index"/>th folder in "by folder" colouring: the curated ring, starting at the stop nearest the theme's accent and turned a few degrees toward it.</summary>
+    /// <summary>The luminous colour of the <paramref name="index"/>th folder in "by folder" colouring. The largest folder wears the theme's own accent; the rest follow its chord.</summary>
     internal static ThemeColor FolderBaseOf(AppTheme theme, int index)
     {
-        var light = theme.IsLight;
-        var (accentHue, _, _) = theme.Accent.ToHsl();
-        var start = 0; var nearest = double.MaxValue;
-        for (var i = 0; i < FolderRing.Length; i++)
-        {
-            var distance = ThemeColor.HueDistance(FolderRing[i], accentHue);
-            if (distance < nearest) { nearest = distance; start = i; }
-        }
-        var pull = Math.Clamp((accentHue - FolderRing[start] + 540) % 360 - 180, -FolderPull, FolderPull);
-        double s = 0, l = 0;
-        foreach (var anchor in new[] { theme.Accent, theme.Good, theme.Info, theme.Warn, theme.Violet }) { var (_, anchorS, anchorL) = anchor.ToHsl(); s += anchorS / 5; l += anchorL / 5; }
-        var stop = FolderRing[((start + index) % FolderRing.Length + FolderRing.Length) % FolderRing.Length];
-        // Warm stops barely follow the accent: a few degrees toward yellow is enough to turn amber olive on a dark card.
-        var hue = stop + pull * (1 - Warmth(stop) * 0.8);
-        return ThemeColor.FromHsl(hue, Vivid(s, light), Lit(l, light));
+        var wheel = WheelOf(theme);
+        return Luminous(wheel.Folder[(index % FolderStops + FolderStops) % FolderStops], wheel.Chroma, theme.IsLight);
     }
 
-    private static double Vivid(double saturation, bool light) => Math.Clamp(saturation, light ? 0.55 : 0.58, light ? 0.82 : 0.84);
-    private static double Lit(double lightness, bool light) => light ? Math.Clamp(lightness, 0.38, 0.50) : Math.Clamp(lightness, 0.60, 0.70);
-
-    /// <summary>The colour a kind's tile gets when it has the <paramref name="siblingIndex"/>th place among tiles of its kind. The first is the kind's own colour.</summary>
-    private static ThemeColor Sibling(ThemeColor color, int siblingIndex)
+    /// <summary>A hue stepped by a few degrees without ever drifting toward olive: warm hues only turn toward red, and a step into the yellow-green band turns the other way.</summary>
+    private static double Nudge(double hue, double step)
     {
-        var at = (siblingIndex % SiblingHue.Length + SiblingHue.Length) % SiblingHue.Length;
-        if (at == 0) return color;
-        var (h, s, l) = color.ToHsl();
-        return ThemeColor.FromHsl(h + SiblingHue[at], s, l + SiblingLight[at]);
-    }
-
-    /// <summary>How warm a hue is, 0 to 1: full at amber, nothing past orange-red or yellow-green. Warm tiles get a little more light so they read as gold, not brown.</summary>
-    private static double Warmth(double hue) => Math.Max(0, 1 - ThemeColor.HueDistance(hue, 44) / 34);
-
-    /// <summary>The colour of a hue and saturation whose WCAG luminance is as close to <paramref name="luminance"/> as lightness allows.</summary>
-    internal static ThemeColor Solve(double hue, double saturation, double luminance)
-    {
-        saturation = Math.Clamp(saturation, 0, 1);
-        luminance = Math.Clamp(luminance, 0.002, 0.95);
-        double low = 0, high = 1;
-        for (var i = 0; i < 18; i++)
-        {
-            var mid = (low + high) / 2;
-            if (ThemeColor.FromHsl(hue, saturation, mid).Luminance < luminance) low = mid; else high = mid;
-        }
-        return ThemeColor.FromHsl(hue, saturation, (low + high) / 2);
+        if (Warmth(hue) > 0.2) step = -Math.Abs(step);
+        var next = hue + step;
+        if (InBand(next)) next = hue - step;
+        return InBand(next) ? hue : Wrap(next);
     }
 
     /// <summary>The exact solid fill and hairline border that tiles of <paramref name="category"/> wear at rest, so the file-type key matches the map one to one.</summary>
@@ -134,77 +216,97 @@ internal static class TreemapPalette
     }
 
     /// <summary>
-    /// How one tile is painted. <paramref name="siblingIndex"/> is its rank among the tiles drawn; <paramref name="dimmed"/> quietens it while another tile has the pointer. The
-    /// title and subtitle reach <see cref="TextContrast"/> on the tile fill and on both kinds of small block nested inside it.
+    /// How one tile is painted. <paramref name="siblingIndex"/> is its rank among the tiles of its kind (in "by folder" colouring, among all folders); <paramref name="dimmed"/> quietens
+    /// it while another tile has the pointer. The title and subtitle reach <see cref="TextContrast"/> on both ends of the fill and on both kinds of small block nested inside it.
     /// </summary>
     internal static TreemapTileStyle Style(TreemapTile tile, AppTheme theme, TreemapColorMode mode, int siblingIndex, bool hover, bool dimmed = false)
     {
         var light = theme.IsLight;
-        ThemeColor accent, fill, border, inset, insetAlt, insetBorder;
+        ThemeColor accent, fill, fillTop, border, inset, insetAlt, insetBorder;
         if (tile.IsOther)
         {
             // What is left over sits back: the recessed surface of the page, no tint, a quiet hairline.
             accent = theme.TextMuted;
-            fill = hover ? theme.Tray.Mix(theme.Hover, 0.5) : theme.Tray;
-            border = theme.Border.Mix(fill, hover ? 0.1 : 0.45);
-            inset = insetAlt = fill.Mix(theme.Border, 0.2);
+            fill = fillTop = hover ? theme.Tray.MixOklab(theme.Hover, 0.5) : theme.Tray;
+            border = theme.Border.MixOklab(fill, hover ? 0.1 : 0.45);
+            inset = insetAlt = fill.MixOklab(theme.Border, 0.2);
             insetBorder = border;
         }
         else
         {
-            accent = mode == TreemapColorMode.Folder ? FolderBaseOf(theme, siblingIndex) : Sibling(BaseOf(tile.Category, theme), siblingIndex);
-            var (h, s, l) = accent.ToHsl();
-            var warm = Warmth(h);
+            var folderMode = mode == TreemapColorMode.Folder;
+            var at = (siblingIndex % SiblingHue.Length + SiblingHue.Length) % SiblingHue.Length;
+            var lift = folderMode ? 0 : SiblingLight[at] * (light ? 0.8 : 1);
+            accent = folderMode ? FolderBaseOf(theme, siblingIndex) : BaseOf(tile.Category, theme);
+            var (accentL, accentC, accentH) = accent.ToOklch();
+            if (!folderMode && IsChromatic(tile.Category) && SiblingHue[at] != 0)
+            {
+                accentH = Nudge(accentH, SiblingHue[at]);
+                accent = ThemeColor.FromOklch(accentL, accentC, accentH);
+            }
+
+            // The ground is the theme's own surface: the elevated card on a dark theme, the paper on a light one.
+            var ground = light ? theme.Canvas.MixOklab(theme.Panel, 0.35) : theme.Panel.MixOklab(theme.Elevated, 0.45);
+            var (groundL, _, _) = ground.ToOklch();
+            var tint = (light ? 0.17 : 0.26) + (hover ? (light ? 0.09 : 0.08) : 0);
+            if (dimmed) tint *= 0.55;
+            var (mixedL, mixedC, mixedH) = ground.MixOklab(accent, tint).ToOklch();
+
+            // The blend keeps the ground's mood; where the ground would hijack the hue, the accent's own is used. Warm hues turn toward copper, never toward khaki.
+            var hue = Allowed(ThemeColor.HueDistance(mixedH, accentH) <= 30 && mixedC > 0.01 ? mixedH : accentH);
+            var warmth = Warmth(hue);
+            if (warmth > 0) hue = Wrap(54 + Arc(54, hue) * (1 - 0.5 * warmth));
+            var chroma = Math.Max(mixedC, accentC * (light ? 0.30 : 0.40)) * (hover ? 1.15 : 1) * (dimmed ? 0.6 : 1);
+
+            double fillL;
+            if (light) fillL = mixedL - (hover ? 0.03 : 0);
+            else fillL = groundL + 0.085 + 0.012 * warmth + (hover ? 0.045 : 0);
+            if (dimmed) fillL = groundL + (fillL - groundL) * 0.5;
+            fillL = Math.Clamp(fillL + lift, 0.08, 0.97);
+
+            fill = ThemeColor.FromOklch(fillL, chroma, hue);
+            var (settledL, settledC, settledH) = fill.ToOklch();
+            fillTop = light
+                ? ThemeColor.FromOklch(Math.Min(settledL + 0.018, 0.985), settledC * 0.95, settledH)
+                : ThemeColor.FromOklch(settledL + 0.032, settledC * 1.12, settledH);
+
+            // The hairline is the fill moved toward the accent: calm at rest, clearer and further from the card on hover.
+            var deep = light ? ThemeColor.FromOklch(0.50, accentC, accentH) : accent;
+            border = fill.MixOklab(deep, hover ? 0.55 : dimmed ? 0.20 : 0.30);
+            // The blocks inside a folder are etched partitions of it, not cards on it: barely off the fill, outlined by a whisper.
             if (light)
             {
-                // Fresh solid pastels with the theme's dark text and a calm, slightly deeper hairline border of the same hue.
-                var fs = s < 0.3 ? s * 0.9 : Math.Clamp(s * 0.80, 0.42, 0.76);
-                var target = (0.52 + 0.08 * warm) * (1 + (l - 0.44) * 1.6);
-                if (hover) { target *= 0.90; fs = Math.Min(fs + 0.06, 0.85); }
-                if (dimmed) { target = 1 - (1 - target) * 0.72; fs *= 0.70; }
-                fill = Solve(h, fs, Math.Min(target, 0.86));
-                border = Solve(h, Math.Min(fs + 0.08, 0.9), hover ? target * 0.26 : dimmed ? target * 0.62 : target * 0.50);
-                inset = Solve(h + 2, fs * 0.70, Math.Min(target * 1.20, 0.9));
-                insetAlt = Solve(h - 6, fs * 0.78, Math.Min(target * 1.12, 0.88));
-                insetBorder = Solve(h, fs, target * 0.66);
+                inset = fill.MixOklab(deep, 0.07); insetAlt = fill.MixOklab(White, 0.30); insetBorder = fill.MixOklab(deep, 0.20);
             }
             else
             {
-                // Calm, solid deep tones: solved for one depth (warm hues a touch brighter so amber never reads as brown) with a quiet low-chroma hairline.
-                // Greys (the system and "other" kinds) keep their own faint tint; forcing colour into them turns a warm grey brown.
-                var fs = s < 0.3 ? s * 0.9 : Math.Clamp(s * 0.64, 0.30, 0.50);
-                var target = (0.082 + 0.082 * warm) * (1 + (l - 0.64) * 2.0);
-                if (hover) { target *= 1.24; fs = Math.Min(fs + 0.08, 0.66); }
-                if (dimmed) { target *= 0.76; fs *= 0.72; }
-                fill = Solve(h, fs, 0.18 * Math.Tanh(target / 0.18));
-                border = hover ? Solve(h, Math.Min(fs + 0.14, 0.72), Math.Min(target * 2.35, 0.32)) : Solve(h, fs * 0.52, dimmed ? target * 1.15 : target * 1.32);
-                // The blocks inside a folder are etched partitions of it, not cards on it: barely off the fill, outlined by a whisper.
-                inset = Solve(h + 2, fs * 0.78, target * 0.74);
-                insetAlt = Solve(h - 4, fs * 0.82, target * 0.86);
-                insetBorder = Solve(h, fs * 0.40, target * 1.16);
+                inset = fill.MixOklab(theme.Canvas, 0.30); insetAlt = fill.MixOklab(theme.Canvas, 0.14); insetBorder = fill.MixOklab(accent, 0.14);
             }
+
+            if (hover) accent = ThemeColor.FromOklch(light ? accentL - 0.03 : accentL + 0.04, accentC * 1.05, accentH);
+            else if (dimmed) accent = accent.MixOklab(ground, 0.3);
         }
 
         // Text: the theme's own, moved toward black or white only as far as the contrast needs. When even that is not enough the surfaces themselves are pushed the other way.
         ThemeColor title = theme.TextPrimary, subtitle = theme.TextMuted;
         for (var attempt = 0; attempt < 14; attempt++)
         {
-            var pole = Worst(White, fill, inset, insetAlt) >= Worst(Black, fill, inset, insetAlt) ? White : Black;
+            var pole = Worst(White, fill, fillTop, inset, insetAlt) >= Worst(Black, fill, fillTop, inset, insetAlt) ? White : Black;
             var found = false;
             for (var step = 0; step <= 10 && !found; step++)
             {
                 title = theme.TextPrimary.Mix(pole, step / 10.0);
-                found = Worst(title, fill, inset, insetAlt) >= TextContrast;
+                found = Worst(title, fill, fillTop, inset, insetAlt) >= TextContrast;
             }
             if (found) break;
             var away = pole == White ? Black : White;
-            fill = fill.Mix(away, 0.10); inset = inset.Mix(away, 0.10); insetAlt = insetAlt.Mix(away, 0.10);
+            fill = fill.Mix(away, 0.10); fillTop = fillTop.Mix(away, 0.10); inset = inset.Mix(away, 0.10); insetAlt = insetAlt.Mix(away, 0.10);
         }
-        for (var step = 1; step <= 10 && Worst(subtitle, fill, inset, insetAlt) < TextContrast; step++) subtitle = theme.TextMuted.Mix(title, step / 10.0);
+        for (var step = 1; step <= 10 && Worst(subtitle, fill, fillTop, inset, insetAlt) < TextContrast; step++) subtitle = theme.TextMuted.Mix(title, step / 10.0);
 
-        return new TreemapTileStyle(fill, border, hover ? accent.Mix(White, 0.12) : accent, title, subtitle, inset, insetAlt, insetBorder);
+        return new TreemapTileStyle(fill, fillTop, border, accent, title, subtitle, inset, insetAlt, insetBorder);
     }
 
-    private static double Worst(ThemeColor text, ThemeColor fill, ThemeColor inset, ThemeColor insetAlt) =>
-        Math.Min(ThemeColor.Contrast(text, fill), Math.Min(ThemeColor.Contrast(text, inset), ThemeColor.Contrast(text, insetAlt)));
+    private static double Worst(ThemeColor text, ThemeColor fill, ThemeColor fillTop, ThemeColor inset, ThemeColor insetAlt) =>
+        Math.Min(Math.Min(ThemeColor.Contrast(text, fill), ThemeColor.Contrast(text, fillTop)), Math.Min(ThemeColor.Contrast(text, inset), ThemeColor.Contrast(text, insetAlt)));
 }

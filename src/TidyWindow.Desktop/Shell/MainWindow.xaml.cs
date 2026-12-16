@@ -161,7 +161,8 @@ public sealed partial class MainWindow : Window
         _ = Task.Run(undo.Purge);
         // Storage Lens shares the undo folder, so what it moves aside is purged and undone the same way. Its administrator helper only starts when a scan, a compaction, or a disk Windows itself holds needs it.
         storageSession = new StorageSession(name => elevationBroker.Launch(StorageHost.Command, name));
-        storage = new(new StorageEngine(storageSession, [undo.Folder]), undo, log, Post, toasts, PickFolderAsync, PickFileAsync, ConfirmAsync, confirmDelete: ConfirmDeleteDiskAsync);
+        storage = new(new StorageEngine(storageSession, [undo.Folder]), undo, log, Post, toasts, PickFolderAsync, PickFileAsync, ConfirmAsync, confirmDelete: ConfirmDeleteDiskAsync,
+            foldersFilePath: Path.Combine(dataFolder, "storage-folders.json"));
         var pathAnalyzer = new PathAnalyzer(Environment.ExpandEnvironmentVariables, Directory.Exists);
         var pathBackups = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "PathBackups");
         var registry = new RegistryPathStore();

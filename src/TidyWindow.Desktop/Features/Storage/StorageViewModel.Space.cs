@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using TidyWindow.Next.Core;
 
@@ -29,6 +30,11 @@ public sealed partial class StorageViewModel
     private string scanHeading = "", scanCounter = "";
 
     public ObservableCollection<DriveRow> Drives { get; } = [];
+    /// <summary>The folders the person added to the root page, shown beside the drives.</summary>
+    public ObservableCollection<SpaceFolderRow> AddedFolders { get; } = [];
+    public Visibility AddedFoldersVisibility => AddedFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    private readonly string? foldersFilePath;
+    private bool foldersLoaded;
     public BulkObservableCollection<CrumbItem> Crumbs { get; } = new();
     public BulkObservableCollection<SpaceRow> Rows { get; } = new();
     public BulkObservableCollection<LargeFileRow> Largest { get; } = new();
@@ -107,6 +113,85 @@ public sealed partial class StorageViewModel
         var found = engine.Drives();
         Drives.Clear();
         foreach (var drive in found) Drives.Add(new DriveRow(drive) { IsSelected = IsTarget(drive.Root) });
+        SyncFolders();
+    }
+
+    private static bool SamePath(string first, string second) => string.Equals(first.TrimEnd('\\'), second.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Brings the added folders' cards up to date: which one is open, and what the last read of each found.</summary>
+    private void SyncFolders()
+    {
+        foreach (var row in AddedFolders)
+        {
+            row.IsSelected = IsTarget(row.Path);
+            if (scanCache.TryGetValue(CacheKey(row.Path), out var cached)) row.SetScan(cached.Tree.Result.ScannedAllocatedBytes, cached.Tree.Result.TotalFiles);
+        }
+    }
+
+    /// <summary>Asks for a folder and puts it on the root page beside the drives, ready to be read or taken off again. Cancelling the picker, or choosing one that is already there, changes nothing.</summary>
+    public async Task AddSpaceFolderAsync()
+    {
+        if (scanning) return;
+        LoadAddedFolders();
+        if (await pickFolder().ConfigureAwait(true) is not { Length: > 0 } picked) return;
+        string folder;
+        try { folder = CacheKey(Path.GetFullPath(picked.Trim().Trim('"'))); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return; }
+        if (AddedFolders.Any(x => SamePath(x.Path, folder)) || Drives.Any(x => SamePath(x.Root, folder)))
+        {
+            toasts.Show("storage-folder", ToastKind.Info, "That folder is already on the page", ToastCenter.Flat(folder));
+            return;
+        }
+        AddedFolders.Add(new SpaceFolderRow(folder));
+        Changed(nameof(AddedFoldersVisibility));
+        SyncFolders();
+        SaveAddedFolders();
+    }
+
+    /// <summary>Takes a folder off the root page. Only the card goes; the folder and what is in it are not touched.</summary>
+    public void RemoveSpaceFolder(SpaceFolderRow folder)
+    {
+        if (scanning || !AddedFolders.Remove(folder)) return;
+        Changed(nameof(AddedFoldersVisibility));
+        SaveAddedFolders();
+    }
+
+    /// <summary>Reads the kept folders once, skipping any that are not there any more.</summary>
+    private void LoadAddedFolders()
+    {
+        if (foldersLoaded) return;
+        foldersLoaded = true;
+        if (foldersFilePath is null || !File.Exists(foldersFilePath)) return;
+        try
+        {
+            var saved = JsonSerializer.Deserialize<string[]>(File.ReadAllText(foldersFilePath)) ?? [];
+            foreach (var path in saved)
+            {
+                if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) continue;
+                var folder = CacheKey(path);
+                if (!AddedFolders.Any(x => SamePath(x.Path, folder)) && !Drives.Any(x => SamePath(x.Root, folder))) AddedFolders.Add(new SpaceFolderRow(folder));
+            }
+            Changed(nameof(AddedFoldersVisibility));
+            SyncFolders();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException) { /* An unreadable file just means no kept folders. */ }
+    }
+
+    /// <summary>Writes the folders to a temporary file and moves it into place, so a crash half-way never leaves a broken list.</summary>
+    private void SaveAddedFolders()
+    {
+        if (foldersFilePath is null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(foldersFilePath)!);
+            var temporary = foldersFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(AddedFolders.Select(x => x.Path).ToArray()));
+            File.Move(temporary, foldersFilePath, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "The folders added to Storage Lens could not be saved", ex.Message);
+        }
     }
 
     /// <summary>Asks for a folder and sizes it. Cancelling the picker does nothing.</summary>
@@ -161,6 +246,7 @@ public sealed partial class StorageViewModel
         target = cached.Path;
         Touch(CacheKey(cached.Path));
         foreach (var row in Drives) row.IsSelected = IsTarget(row.Root);
+        SyncFolders();
         Present(cached.Tree, cached.Note, remembered: true);
         if (folder is { } id) Navigate(id);
     }
@@ -206,6 +292,7 @@ public sealed partial class StorageViewModel
         tree = null; shownTree = null; target = null; currentId = 0; SmallItems = null; TreemapItems = []; TreemapRemainder = 0; TreemapSnapshot = null;
         Crumbs.Reset([]); Rows.Reset([]); Largest.Reset([]); Categories.Reset([]);
         foreach (var row in Drives) row.IsSelected = false;
+        SyncFolders();
         SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Ready", "Pick a drive or a folder to read.");
         NotifySpace();
         NotifyStatus();
@@ -224,6 +311,7 @@ public sealed partial class StorageViewModel
         var token = scanWork.Token;
         target = path; scanning = true; ScanHeading = "Reading the drive"; ScanCounter = "";
         foreach (var row in Drives) row.IsSelected = IsTarget(row.Root);
+        SyncFolders();
         SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Working", $"Reading {path}…");
         NotifySpace();
         try
@@ -262,6 +350,7 @@ public sealed partial class StorageViewModel
     {
         var result = outcome.Result;
         Remember(target ?? result.TargetPath, built, outcome.Note);
+        SyncFolders();
         var summary = Present(built, outcome.Note, remembered: false);
         log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {summary} Method: {result.Method}.");
     }

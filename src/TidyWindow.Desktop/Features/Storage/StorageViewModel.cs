@@ -38,9 +38,11 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     /// <param name="confirm">Asks a yes/no question: title, text, the name of the yes button.</param>
     /// <param name="startProcess">Starts a program (File Explorer). Replaceable in tests.</param>
     /// <param name="confirmDelete">Asks, in a dialog of its own, whether a disk may be deleted for good. When it is not given the plain <paramref name="confirm"/> question is used.</param>
+    /// <param name="foldersFilePath">Where the folders added to the root page are kept between runs; when it is not given they last until the window closes.</param>
     public StorageViewModel(IStorageEngine engine, CleanupQuarantine undo, ActivityLog log, Action<Action> post, ToastCenter toasts, Func<Task<string?>> pickFolder,
-        Func<IReadOnlyList<string>, Task<string?>> pickFile, Func<string, string, string, Task<bool>> confirm, Action<ProcessStartInfo>? startProcess = null, Func<DiskRow, Task<bool>>? confirmDelete = null)
+        Func<IReadOnlyList<string>, Task<string?>> pickFile, Func<string, string, string, Task<bool>> confirm, Action<ProcessStartInfo>? startProcess = null, Func<DiskRow, Task<bool>>? confirmDelete = null, string? foldersFilePath = null)
     {
+        this.foldersFilePath = foldersFilePath;
         this.engine = engine; this.undo = undo; this.log = log; this.post = post; this.toasts = toasts; this.pickFolder = pickFolder; this.pickFile = pickFile; this.confirm = confirm; this.confirmDelete = confirmDelete;
         start = startProcess ?? (info => Process.Start(info));
         quarantiner = new DuplicateQuarantiner(undo);
@@ -116,6 +118,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     public void Open()
     {
         RefreshDrives();
+        LoadAddedFolders();
         RefreshHeld();
         if (!opened) { opened = true; NotifyStatus(); }
         if (tab == StorageTab.VirtualDisks && !disksLoaded && !discovering) _ = RefreshDisksAsync();

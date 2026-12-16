@@ -27,6 +27,30 @@ public sealed class DriveRow(DriveSummary drive) : ObservableState
     public string AutomationName => $"{Title}, {UsageText}. Scan this drive";
 }
 
+/// <summary>A folder the person added to the root page, shown beside the drives: a click reads it, and the small cross takes it off the page again (the folder itself is never touched).</summary>
+public sealed class SpaceFolderRow(string path) : ObservableState
+{
+    private bool selected;
+    private string? summary;
+    public string Path { get; } = path;
+    public string Title { get { var name = System.IO.Path.GetFileName(Path.TrimEnd('\\', '/')); return name.Length > 0 ? name : Path; } }
+    /// <summary>Where the folder lives, shortened in the middle; the card's tooltip has the whole path.</summary>
+    public string Subtitle => PathText.Compact(Path, 34);
+    /// <summary>What was found the last time it was read, or a plain label until it has been.</summary>
+    public string SummaryText => summary ?? "Custom folder";
+    public bool IsSelected { get => selected; set { if (Set(ref selected, value)) Changed(nameof(SelectedVisibility)); } }
+    public Visibility SelectedVisibility => selected ? Visibility.Visible : Visibility.Collapsed;
+    public string AutomationName => $"{Title}, {SummaryText}. Scan this folder";
+    public string RemoveName => $"Remove {Title}";
+
+    /// <summary>Remembers what a finished read of the folder found, so the card says it.</summary>
+    public void SetScan(long bytes, long files)
+    {
+        summary = $"{StorageText.Size(bytes)} · {files:N0} {(files == 1 ? "file" : "files")}";
+        Changed(nameof(SummaryText)); Changed(nameof(AutomationName));
+    }
+}
+
 public sealed record CrumbItem(string Name, int NodeId, bool IsLast)
 {
     public Visibility SeparatorVisibility => IsLast ? Visibility.Collapsed : Visibility.Visible;
