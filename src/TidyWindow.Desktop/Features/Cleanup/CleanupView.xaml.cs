@@ -20,6 +20,16 @@ public sealed partial class CleanupView : UserControl
     }
     private async void EstimateClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.EstimateAsync(); }
 
+    // The person's own code folders. When the list changed, the page scans again so the build caches of a new folder (or the absence of a removed one) show at once.
+    private async void ProjectFoldersClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model || XamlRoot is null) return;
+        var dialog = new ProjectFoldersDialog(model);
+        dialog.Prepare(XamlRoot);
+        await dialog.ShowGatedAsync();
+        if (dialog.FoldersChanged && !model.Busy) await model.ScanAsync();
+    }
+
     // The popup sits outside the page's tree, so it is handed the page's data context each time it opens.
     private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private async void UndoClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.UndoAsync(); }

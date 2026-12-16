@@ -34,6 +34,8 @@ public sealed class CleanupRule
     public bool Quarantine { get; init; }
     /// <summary>Running apps that keep these files open. Their files are skipped, not forced.</summary>
     public string[] Processes { get; init; } = [];
+    /// <summary>The folders themselves go once a clean has emptied them (a build output such as <c>target</c> or <c>node_modules</c>), not only what is inside. A folder that still holds something stays.</summary>
+    public bool RemoveRoot { get; init; }
 
     /// <summary>Handled by Windows' own tools in an elevated helper instead of by deleting files.</summary>
     public bool IsSystemAction => Action is CleanupAction.ComponentStore or CleanupAction.PreviousWindows or CleanupAction.Hibernation or CleanupAction.DiskCleanup;
@@ -82,6 +84,8 @@ public sealed class CleanupContext
     /// Parallelism is then only a ceiling. Off, a run uses Parallelism workers at normal priority.
     /// </summary>
     public bool LowImpact { get; init; } = true;
+    /// <summary>Asks Git which of some folders of a repository hold tracked files, so a project folder's build output that is committed is never offered. Replaceable in tests.</summary>
+    public GitTrackedCheck GitTracked { get; init; } = GitTrackedGuard.Check;
 }
 
 public static class CleanupCatalog

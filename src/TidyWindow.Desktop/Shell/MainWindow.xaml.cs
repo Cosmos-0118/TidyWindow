@@ -157,7 +157,8 @@ public sealed partial class MainWindow : Window
         // Two long-running helpers: quick exact searches, and a separate one for slower near-match searches that can be stopped without disturbing typing.
         scout = new(new ScoutService(runner, scoutHost, worker: new PersistentScoutWorker(scoutHost), fuzzyWorker: new PersistentScoutWorker(scoutHost, killOnCancel: true)), log, Post);
         var undo = new CleanupQuarantine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Undo"));
-        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts, processMonitor);
+        cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts, processMonitor,
+            pickFolder: PickFolderAsync, projectFoldersFilePath: Path.Combine(dataFolder, "cleanup-project-folders.json"));
         _ = Task.Run(undo.Purge);
         // Storage Lens shares the undo folder, so what it moves aside is purged and undone the same way. Its administrator helper only starts when a scan, a compaction, or a disk Windows itself holds needs it.
         storageSession = new StorageSession(name => elevationBroker.Launch(StorageHost.Command, name));

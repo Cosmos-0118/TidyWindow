@@ -36,6 +36,10 @@
        </Flyout>
       </Button.Flyout>
      </Button>
+     <!-- The person's own code folders, searched for build caches that are proven rebuildable. Opt in, and never while a scan or clean runs. -->
+     <Button Click="ProjectFoldersClick" IsEnabled="{Binding CanManageProjectFolders}" Padding="12,7" AutomationProperties.Name="Project folders" ToolTipService.ToolTip="Add your own code folders to find build caches in them (target, node_modules, bin and obj…). Only caches proven rebuildable are offered, and never source code or Git-tracked files.">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="12" /><TextBlock Text="{Binding ProjectFoldersLabel}" FontSize="12" /></StackPanel>
+     </Button>
      <Button Click="EstimateClick" IsEnabled="{Binding CanEstimate}" Padding="12,7" ToolTipService.ToolTip="Ask Windows how much its update files could free. It can take a few minutes, and you can keep working meanwhile.">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8EF;" FontSize="12" /><TextBlock Text="{Binding EstimateLabel}" FontSize="12" /></StackPanel>
      </Button>
@@ -49,13 +53,6 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
   <StackPanel Grid.Row="1" Spacing="10">
-   <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
-    <Grid ColumnSpacing="12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE83D;" FontSize="16" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="{Binding AdminNote}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-    </Grid>
-   </Border>
    <Border Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding CleaningVisibility}">
     <StackPanel Spacing="10">
      <Grid ColumnSpacing="12">
