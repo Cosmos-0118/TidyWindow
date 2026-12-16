@@ -737,7 +737,8 @@ public sealed class RegistryFidelityTests : IDisposable
 
     [Theory]
     [InlineData(@"HKLM\SOFTWARE\Classes\Installer\UpgradeCodes\00004109110000000000000000F01FEC", "Evil")]
-    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "11111111111111111111111111111111")]
+    // The startup list was this test's example of a shared key; a leftover sweep may now take one value out of it (and only that, see LeftoverSweepRulesTests), so another shared key stands in.
+    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "11111111111111111111111111111111")]
     [InlineData(@"HKLM\SOFTWARE\Classes\Installer\Products\00004109110000000000000000F01FEC", "11111111111111111111111111111111")]
     public void OnlyAProductLinkCanBeTakenOutOfASharedKey(string path, string name)
     {

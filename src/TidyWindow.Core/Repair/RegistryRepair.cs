@@ -37,6 +37,7 @@ public sealed class RegistryRepair : IKeyEditor
 
     private readonly IReadOnlyList<Regex> allowed;
     private readonly IReadOnlyList<(Regex Path, Regex Name)> values;
+    private readonly IReadOnlyList<(Regex Path, Regex Name)> removable;
     private readonly RegistryRoots roots;
     private readonly string? userSid;
     private readonly bool privileged;
@@ -46,8 +47,10 @@ public sealed class RegistryRepair : IKeyEditor
     /// <param name="userSid">When set, HKCU means that user's hive, so a helper running as another administrator reaches the right one.</param>
     /// <param name="values">Single values that may be removed from a shared key, as key path and value name.</param>
     /// <param name="privileged">Use the backup and restore privileges when permissions say no. Only the elevated helper has them.</param>
-    public RegistryRepair(IReadOnlyList<Regex> allowed, RegistryRoots? roots = null, string? userSid = null, IReadOnlyList<(Regex Path, Regex Name)>? values = null, bool privileged = false)
+    /// <param name="removable">Single values that may only be taken out and put back, never written: the startup lists, where a removed program left its entry. Writing one would start a program at every sign-in, so nothing here can set one.</param>
+    public RegistryRepair(IReadOnlyList<Regex> allowed, RegistryRoots? roots = null, string? userSid = null, IReadOnlyList<(Regex Path, Regex Name)>? values = null, bool privileged = false, IReadOnlyList<(Regex Path, Regex Name)>? removable = null)
     {
+        this.removable = removable ?? [];
         this.allowed = allowed;
         this.roots = roots ?? RegistryRoots.Real;
         this.userSid = userSid;
@@ -58,6 +61,38 @@ public sealed class RegistryRepair : IKeyEditor
     // The group keeps "^" and "$" around every alternative of a pattern such as "A|B", not only the first and the last.
     private static Regex Rule(string pattern) => new("^(?:" + pattern + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // The keys directly under SOFTWARE that belong to Windows, a driver or a shared component, or to TidyWindow. A program's own key is any other: a leftover rule never reaches these,
+    // so every path under HKLM\SOFTWARE\Microsoft is still decided only by the narrow Windows Installer rules above.
+    private static readonly string[] ProtectedSoftware =
+    [
+        "Microsoft", "Windows", "Windows NT", "Classes", "Clients", "Policies", "RegisteredApplications", "WOW6432Node", "ODBC", "AppDataLow", "DirectX", "Driver", "Drivers", "Fonts", "System",
+        "Khronos", "Vulkan", "OpenCL", "OpenGL", "Intel", "AMD", "NVIDIA Corporation", "ATI", "Realtek", "Qualcomm"
+    ];
+
+    private static readonly string Program = @"(?!(?:" + string.Join("|", ProtectedSoftware.Select(Regex.Escape)) + @"|TidyWindow[^\\]*)(?:\\|$))[^\\]+";
+
+    /// <summary>A program's own key under SOFTWARE (<c>SOFTWARE\App</c> or <c>SOFTWARE\Vendor\App</c>, also under WOW6432Node), which is where a removed program's settings stay behind.</summary>
+    private static IEnumerable<Regex> LeftoverKeyRules(string hive, bool virtualStore) =>
+    [
+        Rule(hive + @"\\SOFTWARE\\" + Program),
+        Rule(hive + @"\\SOFTWARE\\" + Program + @"\\[^\\]+"),
+        Rule(hive + @"\\SOFTWARE\\WOW6432Node\\" + Program),
+        Rule(hive + @"\\SOFTWARE\\WOW6432Node\\" + Program + @"\\[^\\]+"),
+        .. virtualStore ? (Regex[])
+        [
+            Rule(hive + @"\\SOFTWARE\\Classes\\VirtualStore\\MACHINE\\SOFTWARE\\" + Program),
+            Rule(hive + @"\\SOFTWARE\\Classes\\VirtualStore\\MACHINE\\SOFTWARE\\" + Program + @"\\[^\\]+"),
+            Rule(hive + @"\\SOFTWARE\\Classes\\VirtualStore\\MACHINE\\SOFTWARE\\WOW6432Node\\" + Program),
+            Rule(hive + @"\\SOFTWARE\\Classes\\VirtualStore\\MACHINE\\SOFTWARE\\WOW6432Node\\" + Program + @"\\[^\\]+")
+        ] : []
+    ];
+
+    private const string RunKeys = @"SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Run(?:Once)?";
+    private const string AppCompatStore = @"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store";
+
+    // Keys the system keeps whether or not they hold anything: removing the last value of one leaves the key, as Windows made it.
+    private static readonly Regex Permanent = new(@"^(?:HKCU|HKLM|HKU\\[^\\]+)\\(?:" + RunKeys + "|" + AppCompatStore + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static IEnumerable<Regex> UserRules(string hive) =>
     [
         Rule(hive + @"\\" + Regex.Escape(Uninstall) + @"\\[^\\]+"),
@@ -65,7 +100,8 @@ public sealed class RegistryRepair : IKeyEditor
         Rule(hive + @"\\SOFTWARE\\Microsoft\\Installer\\(?:Products|Features|UpgradeCodes|Patches)\\" + Packed),
         Rule(hive + @"\\SOFTWARE\\Classes\\Installer\\(?:Products|Features|UpgradeCodes|Patches)\\" + Packed),
         Rule(hive + @"\\" + Regex.Escape(Installer) + @"\\UpgradeCodes\\" + Packed),
-        Rule(hive + @"\\SOFTWARE\\Classes\\Installer\\Dependencies\\[^\\]+(?:\\Dependents\\[^\\]+)?")
+        Rule(hive + @"\\SOFTWARE\\Classes\\Installer\\Dependencies\\[^\\]+(?:\\Dependents\\[^\\]+)?"),
+        .. LeftoverKeyRules(hive, virtualStore: true)
     ];
 
     /// <summary>The hive pattern for the elevated helper: HKCU, or the one user's hive under HKU that the helper was started for; never another account's.</summary>
@@ -84,7 +120,8 @@ public sealed class RegistryRepair : IKeyEditor
         Rule(@"HKLM\\SOFTWARE\\Classes\\Installer\\(?:Products|Features|UpgradeCodes|Patches)\\" + Packed),
         Rule(@"HKLM\\SOFTWARE\\Classes\\Installer\\Dependencies\\[^\\]+(?:\\Dependents\\[^\\]+)?"),
         Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\InProgress"),
-        Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Rollback")
+        Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Rollback"),
+        .. LeftoverKeyRules("HKLM", virtualStore: false)
     ];
 
     // A product's link in a key every product with that upgrade code or component shares: only that one value goes.
@@ -103,6 +140,9 @@ public sealed class RegistryRepair : IKeyEditor
         (Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Managed\\S-1-[0-9-]+\\Installer\\Products\\" + Packed + @"\\Patches"), Rule("Patches|" + Packed))
     ];
 
+    // A startup entry a removed program left: one value of the list every program shares. It can be taken out (and put back from the copy), never written.
+    private static IEnumerable<(Regex Path, Regex Name)> MachineRemovableRules() => [(Rule(@"HKLM\\" + RunKeys), Rule(@"[^\\]+"))];
+
     private static IEnumerable<(Regex Path, Regex Name)> UserValueRules(string hive) =>
     [
         (Rule(hive + @"\\SOFTWARE\\(?:Microsoft|Classes)\\Installer\\UpgradeCodes\\" + Packed), Rule(Packed)),
@@ -111,31 +151,40 @@ public sealed class RegistryRepair : IKeyEditor
         (Rule(hive + @"\\SOFTWARE\\(?:Microsoft|Classes)\\Installer\\Products\\" + Packed + @"\\Patches"), Rule("Patches|" + Packed))
     ];
 
+    private static IEnumerable<(Regex Path, Regex Name)> UserRemovableRules(string hive) =>
+    [
+        (Rule(hive + @"\\" + RunKeys), Rule(@"[^\\]+")),
+        // The note Windows keeps about a program it ran with compatibility settings: named by the program's full path, which is why the name may hold backslashes.
+        (Rule(hive + @"\\" + AppCompatStore), Rule(".+"))
+    ];
+
     /// <summary>Windows-wide keys. Only the elevated helper uses these.</summary>
-    public static RegistryRepair Machine { get; } = new([.. MachineRules()], values: [.. MachineValueRules()]);
+    public static RegistryRepair Machine { get; } = new([.. MachineRules()], values: [.. MachineValueRules()], removable: [.. MachineRemovableRules()]);
 
     /// <summary>Keys of the signed-in user, which need no administrator permission.</summary>
-    public static RegistryRepair User { get; } = new([.. UserRules("HKCU")], values: [.. UserValueRules("HKCU")]);
+    public static RegistryRepair User { get; } = new([.. UserRules("HKCU")], values: [.. UserValueRules("HKCU")], removable: [.. UserRemovableRules("HKCU")]);
 
     /// <summary>The rules of <see cref="User"/> on hives of the caller's choosing, so the same code can run against a throwaway registry tree.</summary>
     public static RegistryRepair UserFor(RegistryRoots roots, string? userSid = null) =>
-        new([.. UserRules("HKCU")], roots, userSid, [.. UserValueRules("HKCU")]);
+        new([.. UserRules("HKCU")], roots, userSid, [.. UserValueRules("HKCU")], removable: [.. UserRemovableRules("HKCU")]);
 
     /// <summary>
     /// What the elevated helper may change: the Windows-wide keys and the one user's own, reached through that user's hive (HKCU, or HKU\<paramref name="userSid"/> spelled out).
     /// Another account's hive, loaded under HKU, is never on the list: the helper was started for this one account.
     /// </summary>
     public static RegistryRepair Elevated(string userSid, RegistryRoots? roots = null) =>
-        new([.. MachineRules(), .. UserRules(HiveOf(userSid))], roots, userSid, [.. MachineValueRules(), .. UserValueRules(HiveOf(userSid))], privileged: true);
+        new([.. MachineRules(), .. UserRules(HiveOf(userSid))], roots, userSid, [.. MachineValueRules(), .. UserValueRules(HiveOf(userSid))], privileged: true, removable: [.. MachineRemovableRules(), .. UserRemovableRules(HiveOf(userSid))]);
 
     public bool IsAllowed(string path) => !path.Contains("..") && allowed.Any(x => x.IsMatch(path));
     public bool IsValueAllowed(string path, string name) => !path.Contains("..") && values.Any(x => x.Path.IsMatch(path) && x.Name.IsMatch(name));
+    /// <summary>Whether this value may be taken out: what may also be changed, and the startup lists' values, which can only ever be removed.</summary>
+    public bool IsValueRemovable(string path, string name) => IsValueAllowed(path, name) || (!path.Contains("..") && removable.Any(x => x.Path.IsMatch(path) && x.Name.IsMatch(name)));
 
     /// <summary>A copy may be put back when its key is on the list, or when it holds only values (and no keys under it) that are: a value taken out of a shared key is put back without that key being removable.</summary>
     public bool CanRestore(KeyBackup backup) =>
         IsAllowed(backup.Path)
         || (backup.ValuesOnly && backup.Children.Count == 0 && backup.Values.Count + (backup.Absent?.Count ?? 0) > 0
-            && backup.Values.All(x => IsValueAllowed(backup.Path, x.Name)) && (backup.Absent ?? []).All(x => IsValueAllowed(backup.Path, x)));
+            && backup.Values.All(x => IsValueRemovable(backup.Path, x.Name)) && (backup.Absent ?? []).All(x => IsValueAllowed(backup.Path, x)));
 
     // ---- Reading, for planning and for checking afterwards ----
 
@@ -223,7 +272,7 @@ public sealed class RegistryRepair : IKeyEditor
     /// <summary>Removes one value from a key other programs also use. The key goes too when that leaves it empty, as Windows Installer does itself.</summary>
     public KeyBackup? DeleteValue(string path, string name)
     {
-        if (!IsValueAllowed(path, name)) throw new InvalidOperationException("TidyWindow does not change that part of the registry.");
+        if (!IsValueRemovable(path, name)) throw new InvalidOperationException("TidyWindow does not change that part of the registry.");
         var (root, sub) = Open(path);
         using var parent = root;
         ValueBackup copy;
@@ -239,7 +288,7 @@ public sealed class RegistryRepair : IKeyEditor
         {
             var borrowed = RemoveValue(parent, sub, copy.Name);
             using var left = OpenKey(parent, sub, false);
-            if (left is not null && left.ValueCount == 0 && left.SubKeyCount == 0) { left.Close(); parent.DeleteSubKey(sub, throwOnMissingSubKey: false); }
+            if (left is not null && left.ValueCount == 0 && left.SubKeyCount == 0 && !Permanent.IsMatch(path)) { left.Close(); parent.DeleteSubKey(sub, throwOnMissingSubKey: false); }
             else if (borrowed && sddl is not null && Present(parent, sub)) ApplySecurity(parent, sub, sddl, path);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)

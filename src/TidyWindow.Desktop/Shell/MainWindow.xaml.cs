@@ -180,7 +180,11 @@ public sealed partial class MainWindow : Window
         ToastStack.CardFailed = ex => log.Write(ActivityLevel.Warning, ActivityArea.App, "A message was shown in plain form", "Its card could not be loaded, usually because TidyWindow was updated or removed while it was open. Restart it to get the normal look back.\n" + ex.Message);
         Root.DataContext = model;
         TerminalSection.DataContext = terminal;
-        repair = new(installSystem, repairService, repairHistory, log, toasts, chooseFolder: PickFolderAsync);
+        // What an app leaves behind is looked for after every uninstall from the Installed page, and on the Repair page's Leftovers tab; both use these two.
+        var leftoverStore = new RecentUninstallStore(Path.Combine(dataFolder, "recent-uninstalls.json"));
+        var leftoverScanner = new LeftoverScanner(new WindowsLeftoverSystem(installSystem, appx));
+        repair = new(installSystem, repairService, repairHistory, log, toasts, chooseFolder: PickFolderAsync, leftoverScanner: leftoverScanner, recentUninstalls: leftoverStore);
+        WatchUninstalls(packageQueue, installSystem, leftoverScanner, leftoverStore);
         // Turning off a machine-wide item (a service, or something for every user) goes through a helper that only runs after the permission prompt.
         var startupSystem = new WindowsStartupSystem();
         startupSession = new StartupSession(name => elevationBroker.Launch(StartupHost.Command, name));
@@ -910,11 +914,12 @@ public sealed partial class MainWindow : Window
     private void RepairClick(object sender, RoutedEventArgs e)
     {
         ShowPage(Page.Repair);
-        // Reading the installed-programs list takes well under a second, so the first visit scans at once.
+        // Reading the installed-programs list and leftover locations takes well under a second, so the first visit scans both at once.
         AfterClick(() =>
         {
             repair.RefreshHistory();
-            if (!repair.Scanned && !repair.Busy) _ = repair.ScanAsync();
+            if (!repair.Scanned && repair.CanScan) _ = repair.ScanAsync();
+            if (!repair.Leftovers.Scanned && !repair.Leftovers.Busy && !repair.FixOverlay) _ = repair.ScanLeftoversAsync();
         });
     }
 

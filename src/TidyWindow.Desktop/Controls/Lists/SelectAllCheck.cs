@@ -13,25 +13,31 @@ public sealed partial class SelectAllCheck : CheckBox
         // Null by default: a binding whose source says null ("some are ticked") sets the property to its default, so a false default would hide "some".
         new PropertyMetadata(null, (sender, _) => ((SelectAllCheck)sender).Show()));
 
-    /// <summary>All, some or none of what is shown is ticked (null is "some").</summary>
-    public bool? State { get => GetValue(StateProperty) as bool?; set => SetValue(StateProperty, value); }
+    /// <summary>All, some or none of what is shown is ticked (null is "some"). Typed as object so WinUI's XAML metadata matches StateProperty's type and bindings update reliably.</summary>
+    public object? State { get => GetValue(StateProperty); set => SetValue(StateProperty, value); }
 
     /// <summary>Raised when the person clicks the tick; the page ticks or clears everything shown.</summary>
     public event RoutedEventHandler? Requested;
 
     public SelectAllCheck()
     {
+        DefaultStyleKey = typeof(CheckBox);
         IsThreeState = true;
         MinWidth = 0;
         Padding = new Thickness(0);
         VerticalAlignment = VerticalAlignment.Center;
         Click += (_, e) => { Requested?.Invoke(this, e); Show(); };
+        Loaded += (_, _) => Show();
         Show();
     }
 
+    // Never let ToggleButton cycle IsChecked behind State's back; State is the single source of truth.
+    protected override void OnToggle() { }
+
     private void Show()
     {
-        IsChecked = State;
-        ToolTipService.SetToolTip(this, State == true ? "Clear the selection" : "Select all shown");
+        var value = State switch { bool b => (bool?)b, _ => null };
+        IsChecked = value;
+        ToolTipService.SetToolTip(this, value == true ? "Clear the selection" : "Select all shown");
     }
 }

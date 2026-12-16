@@ -143,7 +143,7 @@ public static class RepairHost
                 case "exists" when Allowed(editor, request.Path): return new(true, Flag: editor.Exists(request.Path!));
                 case "snapshot" when Allowed(editor, request.Path): return Kept(vault, editor.Snapshot(request.Path!));
                 case "delete" when Allowed(editor, request.Path): return KeptOrUndone(vault, editor, editor.Delete(request.Path!));
-                case "deletevalue" when ValueAllowed(editor, request.Path, request.Name): return KeptOrUndone(vault, editor, editor.DeleteValue(request.Path!, request.Name!));
+                case "deletevalue" when ValueRemovable(editor, request.Path, request.Name): return KeptOrUndone(vault, editor, editor.DeleteValue(request.Path!, request.Name!));
                 case "settext" when ValueAllowed(editor, request.Path, request.Name) && request.Value is not null: return KeptOrUndone(vault, editor, editor.SetText(request.Path!, request.Name!, request.Value));
                 case "removemultistring" when ValueAllowed(editor, request.Path, request.Name) && !string.IsNullOrEmpty(request.Value): return KeptOrUndone(vault, editor, editor.RemoveMultiStringItem(request.Path!, request.Name!, request.Value));
                 case "restore" when request.Path is { Length: > 0 } path:
@@ -264,6 +264,7 @@ public static class RepairHost
     private static bool Allowed(IKeyEditor editor, string? path) => !string.IsNullOrWhiteSpace(path) && editor.IsAllowed(path);
 
     private static bool ValueAllowed(IKeyEditor editor, string? path, string? name) => !string.IsNullOrWhiteSpace(path) && !string.IsNullOrEmpty(name) && editor.IsValueAllowed(path, name);
+    private static bool ValueRemovable(IKeyEditor editor, string? path, string? name) => !string.IsNullOrWhiteSpace(path) && !string.IsNullOrEmpty(name) && editor.IsValueRemovable(path, name);
 }
 
 /// <summary>The app side: starts the helper through the Windows permission prompt and sends it each change over a private pipe.</summary>
