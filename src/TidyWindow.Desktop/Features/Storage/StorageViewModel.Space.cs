@@ -135,7 +135,10 @@ public sealed partial class StorageViewModel
         LoadAddedFolders();
         if (await pickFolder().ConfigureAwait(true) is not { Length: > 0 } picked) return;
         string folder;
-        try { folder = CacheKey(Path.GetFullPath(picked.Trim().Trim('"'))); }
+        var typed = picked.Trim().Trim('"');
+        // A bare "d:" means that drive's current folder to Windows, not the drive; the card is for the whole drive.
+        if (typed.Length == 2 && typed[1] == ':') typed += '\\';
+        try { folder = CacheKey(Path.GetFullPath(typed)); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return; }
         if (AddedFolders.Any(x => SamePath(x.Path, folder)) || Drives.Any(x => SamePath(x.Root, folder)))
         {
