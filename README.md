@@ -94,7 +94,8 @@ Results keep their package ID, version and source visible, so you always know wh
 
 Cleanup shows each category and its size before you clean. Old installers and unfinished downloads are held for 14 days so you can restore them.
 
-- **Cleanup**: 88 rules for caches, temporary files and leftovers. Pick what to clear.
+- **Cleanup**: 88 rules for caches, temporary files and leftovers. Pick what to clear. Add your **Project folders** and Cleanup also finds build output and caches in your code projects (Rust `target`, .NET `bin`/`obj`, `node_modules`, CMake, Gradle, Python caches and more), one row per project, never ticked for you. Only folders the build tool itself marks are matched, and nothing tracked by Git or holding source is touched. See [how projects are checked](docs/cleanup-project-folders.md).
+- **Storage Lens**: a map of where a drive's or folder's space went, read straight from the NTFS file table in seconds. It also compacts WSL 2 and Docker virtual disks or deletes one you no longer need, and finds duplicate files. Duplicates it clears are held for 14 days on its **Undo** tab. See [how it works](docs/storage-lens.md).
 - **Scout**: find files and folders by name or path, with filters like `kind:pdf size:>10mb date:7d`.
 - **Path Doctor**: see which program runs for a command and fix your PATH folders and their order.
 
@@ -124,7 +125,7 @@ Unstick restarts the things that get stuck, in seconds, and shows live whether e
 
 - **Unstick**: restart File Explorer, Start, search, the clipboard or notifications, flush DNS, restart WSL and more. A separate section restarts sound, Bluetooth, the camera or the print queue and asks for administrator permission once.
 - **Fixes**: 39 standard repairs for system files, Windows Update, networking, audio and more.
-- **Repair**: recover installs and uninstalls blocked by a cancelled or crashed installer, with backups of removed data.
+- **Repair**: recover installs and uninstalls blocked by a cancelled or crashed installer, with backups of removed data. The **Leftovers** tab finds what an uninstaller left behind (folders in AppData and ProgramData, registry keys, startup entries and dead shortcuts), and after an uninstall from Installed a notice offers to review them. Folders go to Quarantine for 30 days and registry changes can be undone.
 - **Crashes**: see which apps crash or freeze most and what failed, with typo-forgiving search such as `app:chrome since:7d`.
 - **Lab**: compare a 15-second performance check with the previous one, switch power plans or change one app's priority for a while.
 - **Overview → System info**: a PC overview and seven hardware health cards (Windows and security, processor, memory, graphics and displays, storage and drive health, battery, network), with details one click away and a **Copy specs** button. It needs no administrator permission, WMI or kernel drivers.
@@ -198,10 +199,10 @@ The interface stays out of the way:
 | **Install Hub** | Search WinGet, Microsoft Store, Chocolatey and Scoop together and review an install before it starts. |
 | **Installed** | Browse installed packages, check versions, update, uninstall or hold. |
 | **Scout** | Find files and folders by name or path, filter by type or location, copy a path or open its folder. |
-| **Cleanup** | 88 rules for caches and temporary files, with old installers and unfinished downloads held for 14 days. |
-| **Storage Lens** | A map of where a drive's or folder's space went, a one-click compaction for WSL 2 and Docker disks, and a safe finder for duplicate files. What it clears is held for 14 days. |
+| **Cleanup** | 88 rules for caches and temporary files, with old installers and unfinished downloads held for 14 days. Add project folders to also clear build output and caches in your code projects. |
+| **Storage Lens** | A map of where a drive's or folder's space went, one-click compaction or removal of WSL 2 and Docker disks, and a safe finder for duplicate files. Duplicates it clears are held for 14 days. |
 | **Path Doctor** | See which program runs for a command and fix PATH folders and their order. |
-| **Repair** | Recover installs and uninstalls blocked by an earlier cancelled or crashed installer. |
+| **Repair** | Recover installs and uninstalls blocked by an earlier cancelled or crashed installer, and sweep the leftovers of removed programs into Quarantine and Undo. |
 | **Startup** | Choose what opens with Windows, restore an entry, or **Keep off** an app that re-enables itself. |
 | **Quiet Windows** | 64 reviewed background items (telemetry, Windows AI, optional services) you can turn off and on. |
 | **Tune** | 83 reviewed registry settings with inspectable values and saved originals. |
@@ -234,7 +235,7 @@ A tool that changes Windows should keep the action and its consequences visible.
 
 **Elevation.** Opened with "Run as administrator", the app says so and closes, because every program it starts would inherit those rights and it reads settings files any program can change. Lab has no catalog: it allows a fixed set of power-plan commands and changes the priority of one process you picked, and refuses anything else.
 
-**Undo is specific to the tool.** Cleanup holds old installers and unfinished downloads for 14 days; ordinary caches are deleted, and emptying the Recycle Bin cannot be undone. Package installs and Windows repair commands do not have a universal rollback. Fixes shows the commands it will run before you proceed.
+**Undo is specific to the tool.** Cleanup holds old installers and unfinished downloads for 14 days; ordinary caches and project build output are deleted, and emptying the Recycle Bin cannot be undone. Storage Lens holds the duplicates it clears for 14 days; compacting a virtual disk changes nothing inside it, and deleting one cannot be undone. Repair keeps swept leftover folders in Quarantine for 30 days and saves registry keys and values, with their permissions, before removing them. Package installs and Windows repair commands do not have a universal rollback. Fixes shows the commands it will run before you proceed.
 
 **How the package queue behaves.** Installs, updates and uninstalls share one queue. It runs one operation at a time, rejects duplicate or conflicting requests for the same manager, package and scope, and continues after a failure. The app checks the package inventory after the command exits. Installer dialogs and Windows administrator prompts remain native windows. Chocolatey operations use a separate elevated window, so their output is shown there instead of inside TidyWindow. Declining elevation reports a failure and the queue moves on. Scoop keeps its script in your profile, where any program you run could change it, so TidyWindow does not run Scoop operations for all users with administrator rights; the card says to use an administrator PowerShell window for those. The queue belongs to the current session and does not resume after a crash, and closing the app is blocked while work remains.
 
@@ -316,7 +317,9 @@ The research notes explain what each tool changes, the evidence behind it and wh
 | [Profile format](docs/profile-format.md) | The `.tidywindow` file that Drift guard exports and imports: what it records, the rules for reading it and how to write one by hand. |
 | [Startup "Keep off"](docs/startup-keep-off-research.md) | Why apps turn themselves back on, how `TidyWindow.Guard.exe` stops it and what it costs at idle. |
 | [Scout](docs/scout-research.md) | Local filename search, Everything integration and search limits. |
-| [Installer repair](docs/repair-research.md) · [Validation](docs/repair-validation.md) | Recovery strategy, backups and the checks behind Repair. |
+| [Installer repair](docs/repair-research.md) · [Validation](docs/repair-validation.md) | Recovery strategy, backups, leftover detection and the checks behind Repair. |
+| [Storage Lens](docs/storage-lens.md) | How drives are sized from the NTFS file table, how virtual disks are compacted and deleted, and how duplicates are found and held. |
+| [Cleanup project folders](docs/cleanup-project-folders.md) | Which build folders Cleanup recognizes in your projects and the checks that keep source and committed files safe. |
 | [Quiet](docs/quiet-research.md) | Background services, tasks and policies, with exclusions and dependency checks. |
 | [Tune](docs/tune-research.md) | Registry settings, their effects and the tweaks left out for lack of evidence. |
 | [Debloat](docs/debloat-research.md) | How apps, capabilities and optional features are removed for every account, the protected list, apps found on the PC, OneDrive and Edge checks, and put back. |
