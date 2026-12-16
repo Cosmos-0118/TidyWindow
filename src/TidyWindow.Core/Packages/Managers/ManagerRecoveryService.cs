@@ -74,7 +74,7 @@ public sealed class ManagerRecoveryService
             progress?.Report(update ? $"Updating {before.Definition.Name} from its official source…" : before.Health == ManagerHealth.Missing ? "Installing from the official source…" : "Repairing the package manager…");
             // The runner's notices (the Windows permission prompt) and the script's own milestones are what a person needs to see while this runs.
             command = CreateCommand(before, location, job, update) with
-            { Progress = progress is null ? null : new Progress<CommandOutput>(output => { if (output.Kind is CommandOutputKind.Notice or CommandOutputKind.Output or CommandOutputKind.Information && output.Text.Trim() is { Length: > 0 } line) progress.Report(line); }) };
+            { Progress = progress is null ? null : new Forward(output => { if (output.Kind is CommandOutputKind.Notice or CommandOutputKind.Output or CommandOutputKind.Information && output.Text.Trim() is { Length: > 0 } line) progress.Report(line); }) };
             var result = await runner.RunAsync(command, token).ConfigureAwait(false);
             progress?.Report("Verifying the installation and source…");
             var after = await health.CheckAsync(manager, true, token).ConfigureAwait(false);
@@ -226,5 +226,11 @@ public sealed class ManagerRecoveryService
                     File.Copy(file, Path.Combine(target, name));
                 }
         }
+    }
+
+    /// <summary>Passes each report on in the order it arrives and before the run returns. Progress&lt;T&gt; would post to the thread pool here (this code runs past a ConfigureAwait(false), so there is no context to capture), letting lines land out of order or after the result. The caller's own progress already decides which thread shows them.</summary>
+    private sealed class Forward(Action<CommandOutput> report) : IProgress<CommandOutput>
+    {
+        public void Report(CommandOutput value) { try { report(value); } catch { /* A display failure must not stop the repair. */ } }
     }
 }
