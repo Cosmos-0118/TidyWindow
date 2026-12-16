@@ -176,7 +176,9 @@ public sealed class WingetDiskInventory(Func<WingetCatalogIndex> catalog, IAppxI
                     // The index's own newest version (below) decides, not the catalog's earlier note on the Windows entry.
                     Id = id, Source = source, AvailableVersion = null, VersionUnknown = best.Version.Length == 0,
                     Copies = apps.Count > 1 ? [.. apps.Select(x => new InstalledCopy(x.Name, x.Version))] : null,
-                    Held = pins.TryGetValue(id, out var pin) && pin.Kind == PinKind.Held
+                    Held = pins.TryGetValue(id, out var pin) && pin.Kind == PinKind.Held,
+                    // The registry or Store ids the promoted entries were listed under, so the row can still be found from them.
+                    MergedIds = ManagedPackage.MergeIds(id, apps.SelectMany(x => (x.MergedIds ?? []).Prepend(x.Id)))
                 });
             }
             AddUnlistedStoreApps(installed, store);

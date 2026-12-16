@@ -28,8 +28,19 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     IReadOnlyList<InstalledCopy>? Copies = null, InstalledCopy? OnlyCopy = null, bool AllCopies = false, string? StoreProductId = null,
     string? CatalogId = null, string? InstallLocation = null, string? Publisher = null, string? UninstallString = null, string? UpdateUrl = null, string? ProductCode = null, bool VersionUnknown = false,
     string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None,
-    string? DisplayIcon = null, string? PackageFamilyName = null, IReadOnlyList<string>? Companions = null)
+    string? DisplayIcon = null, string? PackageFamilyName = null, IReadOnlyList<string>? Companions = null,
+    IReadOnlyList<string>? MergedIds = null)
 {
+    /// <summary>The distinct ids (case-insensitive, never <paramref name="exclude"/>) in <paramref name="ids"/>, or null when there are none: what a row remembers of the other ids it was folded together from (an <c>ARP\…</c> or <c>MSIX\…</c> row and the package WinGet correlated it to).</summary>
+    public static IReadOnlyList<string>? MergeIds(string exclude, IEnumerable<string?> ids)
+    {
+        var merged = ids.Where(x => !string.IsNullOrWhiteSpace(x) && !x.Equals(exclude, StringComparison.OrdinalIgnoreCase)).Select(x => x!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return merged.Length == 0 ? null : merged;
+    }
+
+    /// <summary>Whether this row was folded together with the row that has <paramref name="id"/>.</summary>
+    public bool HasMergedId(string? id) => id is { Length: > 0 } && MergedIds is { } merged && merged.Contains(id, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The WinGet package this app was verified to be (see <see cref="WingetCatalogIndex"/>) when WinGet itself did not tie it to one: a registry program, Store app or portable app that the catalog knows.</summary>
     public bool IsCorrelated => CatalogId is { Length: > 0 };
     /// <summary>An app with an updater of its own that TidyWindow can run (the browsers, Visual Studio, Microsoft 365, VS Code and its forks Cursor and Windsurf, Roblox, Discord and the other Squirrel.Windows apps, and headful self-updaters such as Vivaldi, Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password and Git for Windows): by its WinGet id or verified catalog id, or, for any other Squirrel app, by its uninstall entry (<c>Update.exe --uninstall</c>). See <see cref="NativeUpdate"/>.</summary>
@@ -493,19 +504,23 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         {
             var before = await ReadAsync(manager, checkUpdates: false, token).ConfigureAwait(false);
             if (before.Error is not null) return new(ActionOutcome.Failed, "Couldn’t verify the installed app", before.Error);
-            var current = before.Packages.SingleOrDefault(x => x.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
+            var current = FindBefore(before.Packages, app);
             if (current is null) return new(ActionOutcome.Unverified, "This app is no longer listed", "Refresh the list before trying again. No command was started.");
             if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } target && (current.Version == target || PackageVersionComparer.Same(current.Version, target)))
                 return new(ActionOutcome.Completed, $"{app.Name} is already up to date", "The queued target version is already installed. No update was started.");
             // Several installed copies of one package: the person chose which go (see the Installed page), and that decides how WinGet is told.
             string? version = null, productCode = null; var allCopies = false; InstalledCopy? onlyCopy = null;
+            // The row WinGet lists now can carry another id than the one that was queued (a registry entry WinGet correlated to its package): the package then stands for several copies, and the queued entry is just one of them.
+            var differentKey = !current.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
             if (action == PackageAction.Uninstall && app.Manager == ManagerKind.Winget && current.HasCopies)
             {
+                var impliedCopy = differentKey && !app.AllCopies && app.OnlyCopy is null;
                 if (app.AllCopies) allCopies = true;
-                else if (app.OnlyCopy is { } only)
+                else if ((app.OnlyCopy ?? (impliedCopy ? new InstalledCopy(app.Name, app.Version) : null)) is { } only)
                 {
                     onlyCopy = only;
-                    if (current.Copies!.Count(c => PackageOutputParser.SameVersion(c.Version, only.Version)) == 1 && ManagedPackage.UsableVersion(only.Version) is { } unique) version = unique;
+                    if (impliedCopy && app.ProductCode is { Length: > 0 } ownCode) productCode = ownCode;
+                    else if (current.Copies!.Count(c => PackageOutputParser.SameVersion(c.Version, only.Version)) == 1 && ManagedPackage.UsableVersion(only.Version) is { } unique) version = unique;
                     else if (recovery?.CopyProductCode(only) is { } code) productCode = code;
                     else return new(ActionOutcome.Failed, $"Couldn’t tell which copy of {app.Name} to remove",
                         $"{only.Name} can’t be told apart from the other copy by version, and Windows’ list of programs has no single entry for it. Nothing was uninstalled. Remove it from Windows’ Installed apps.");
@@ -648,11 +663,13 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 if (action == PackageAction.Update && InstallFailure.UpdateCannotBeApplied(result) && app.AvailableVersion is { Length: > 0 } rejected)
                 {
                     skipped.Skip(current, rejected);
+                    if (differentKey) skipped.Skip(app, rejected);
                     detail += $"\nTidyWindow won’t offer version {rejected} again. A newer version will be offered when one is released.";
                 }
                 else if (action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } rejectedStore && result.ExitCode is unchecked((int)0x8A15002B) or unchecked((int)0x8A150014))
                 {
                     skipped.Skip(current, rejectedStore);
+                    if (differentKey) skipped.Skip(app, rejectedStore);
                     detail += $"\nThe Microsoft Store didn’t offer version {rejectedStore} for this PC. Open it in the Microsoft Store to check for updates.";
                 }
                 return new(ActionOutcome.Failed, $"Couldn’t {(action == PackageAction.Update ? "update" : "uninstall")} {app.Name}", detail);
@@ -664,7 +681,11 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     : new(ActionOutcome.Completed, $"{app.Name} is up to date", detail);
             packages.ClearSearchCache();
             // An app whose installed version cannot be read would be offered this same version again after every refresh; remember that it was applied.
-            if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } appliedVersion && (current.VersionUnknown || ManagedPackage.UsableVersion(current.Version) is null)) applied.Record(current, appliedVersion);
+            if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } appliedVersion && (current.VersionUnknown || ManagedPackage.UsableVersion(current.Version) is null))
+            {
+                applied.Record(current, appliedVersion);
+                if (differentKey) applied.Record(app, appliedVersion);
+            }
             if (result.ExitCode is 1641 or 3010) return new(ActionOutcome.RestartRequired, $"{app.Name}: restart required", detail + "\nRestart Windows to finish applying the change.");
             var chocolateyUninstalled = action == PackageAction.Uninstall && app.Manager == ManagerKind.Chocolatey && result.ExitCode == 0;
             // Chocolatey could not tell how to uninstall the app silently, so it skipped the app's own uninstaller, forgot the package, and still exited 0. The package is gone from its list; the app may not be.
@@ -682,13 +703,19 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             // A program updated through its verified catalog package can come back under a new registry key (a new MSI product code), and a Store app's MSIX id embeds its version,
             // so when the exact key is gone we match by verified catalog id or Store package family name.
             // Once the Store product has been installed through the msstore source, WinGet lists the app by that product id instead of its MSIX id: the family name (kept by the merge with Windows' own list) or the product id still tie the two.
-            var currentFamily = action == PackageAction.Update && current.Origin == AppOrigin.StoreApp ? current.StoreFamily : null;
+            var currentFamily = action == PackageAction.Update && (current.Origin == AppOrigin.StoreApp || app.Origin == AppOrigin.StoreApp) ? current.StoreFamily ?? app.StoreFamily : null;
+            var catalogId = action == PackageAction.Update && (current.Origin != AppOrigin.Package || app.Origin != AppOrigin.Package) && (current.CatalogId ?? app.CatalogId) is { Length: > 0 } verifiedCatalog ? verifiedCatalog : null;
             var storeProductId = action == PackageAction.Update && ManagedPackage.IsStoreProductId(subject.StoreProductId) ? subject.StoreProductId : null;
-            ManagedPackage? Find(ManagedInventory x) => x.Packages.FirstOrDefault(p => p.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase))
+            // The row as WinGet lists it now (current) and the row that was queued (app) may differ in id; either one, or an id one of them was merged with, finds it again.
+            bool Linked(ManagedPackage p) => p.Manager == app.Manager && p.Global == app.Global
+                && (p.HasMergedId(current.Id) || p.HasMergedId(app.Id) || current.HasMergedId(p.Id) || app.HasMergedId(p.Id));
+            ManagedPackage? Find(ManagedInventory x) => x.Packages.FirstOrDefault(p => p.Key.Equals(current.Key, StringComparison.OrdinalIgnoreCase))
+                ?? x.Packages.FirstOrDefault(p => p.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase))
+                ?? x.Packages.FirstOrDefault(Linked)
                 ?? (currentFamily is not null ? x.Packages.FirstOrDefault(p => p.StoreFamily is { } fam && fam.Equals(currentFamily, StringComparison.OrdinalIgnoreCase)) : null)
                 ?? (storeProductId is not null ? x.Packages.FirstOrDefault(p => p.Id.Equals(storeProductId, StringComparison.OrdinalIgnoreCase)) : null)
-                ?? (action == PackageAction.Update && current.IsCorrelated && current.Origin != AppOrigin.Package
-                    ? x.Packages.FirstOrDefault(p => p.Id.Equals(current.CatalogId, StringComparison.OrdinalIgnoreCase) || p.CatalogId is not null && p.CatalogId.Equals(current.CatalogId, StringComparison.OrdinalIgnoreCase) && InstalledInventory.NameKey(p.Name) == InstalledInventory.NameKey(current.Name))
+                ?? (catalogId is not null
+                    ? x.Packages.FirstOrDefault(p => p.Id.Equals(catalogId, StringComparison.OrdinalIgnoreCase) || p.CatalogId is not null && p.CatalogId.Equals(catalogId, StringComparison.OrdinalIgnoreCase) && InstalledInventory.NameKey(p.Name) == InstalledInventory.NameKey(current.Name))
                     : null);
             static bool VersionChanged(string before, string after) => before != after && !PackageVersionComparer.Same(before, after);
             // After one copy of several is removed, the others stay listed under the same id: only the copy that was chosen must be gone.
@@ -736,6 +763,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (!verified && action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } undeliveredStore)
             {
                 skipped.Skip(current, undeliveredStore);
+                if (differentKey) skipped.Skip(app, undeliveredStore);
                 var undelivered = $"The Microsoft Store did not deliver version {undeliveredStore} for this PC: {app.Name} is still {current.Version}. Some hardware companion apps are only offered for matching drivers or devices. Use Open in Store to check directly.";
                 // The manager's own output ("Successfully installed") fills the command output; the reason has to be said there too.
                 try { progress?.Report(new(undelivered, CommandOutputKind.Notice)); } catch { /* A display failure must not stop the result. */ }
@@ -745,6 +773,31 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 : new(ActionOutcome.Unverified, action == PackageAction.Update ? $"{app.Name}: no version change detected" : $"{app.Name} is still listed", detail + "\nFollow any installer window, then refresh. The manager’s exit code alone does not confirm the change.");
         }
         finally { packages.OperationGate.Release(); }
+    }
+
+    /// <summary>
+    /// The row of a fresh inventory that a queued app is. The same key first; then an id one of the two was merged with; then a verified WinGet identity (the catalog id a program was proved to be, the Store family, the product code).
+    /// Each step answers only when it finds exactly one row: with two candidates nothing is guessed, so an action never runs against the wrong app.
+    /// </summary>
+    internal static ManagedPackage? FindBefore(IReadOnlyList<ManagedPackage> packages, ManagedPackage app)
+    {
+        static bool Same(string? a, string? b) => a is { Length: > 0 } && b is { Length: > 0 } && a.Equals(b, StringComparison.OrdinalIgnoreCase);
+        // Returns true when the step decided (found one, or was ambiguous), so the caller stops.
+        static bool Step(IEnumerable<ManagedPackage> candidates, out ManagedPackage? found)
+        {
+            found = null; var count = 0;
+            foreach (var candidate in candidates) { if (++count > 1) { found = null; return true; } found = candidate; }
+            return count > 0;
+        }
+        if (Step(packages.Where(x => x.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase)), out var exact)) return exact;
+        var sameKind = packages.Where(x => x.Manager == app.Manager && x.Global == app.Global).ToArray();
+        if (Step(sameKind.Where(x => x.HasMergedId(app.Id) || app.HasMergedId(x.Id)), out var merged)) return merged;
+        if (app.Manager != ManagerKind.Winget) return null;
+        if (app.Origin != AppOrigin.Package && app.CatalogId is { Length: > 0 } catalog && Step(sameKind.Where(x => x.Origin == AppOrigin.Package && Same(x.Id, catalog)), out var verified)) return verified;
+        if (app.Origin == AppOrigin.Package && Step(sameKind.Where(x => x.Origin != AppOrigin.Package && Same(x.CatalogId, app.Id)), out var correlated)) return correlated;
+        if (app.StoreFamily is { Length: > 0 } family && Step(sameKind.Where(x => Same(x.StoreFamily, family)), out var store)) return store;
+        if (app.ProductCode is { Length: > 0 } code && Step(sameKind.Where(x => Same(x.ProductCode, code)), out var product)) return product;
+        return null;
     }
 
     private static string Failure(CommandResult result) => $"Exit {result.ExitCode}: " + PackageOutputParser.Clean(string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error).Trim();
@@ -883,7 +936,9 @@ public static partial class InstallationOutput
             UninstallString = winget.UninstallString ?? local.UninstallString, UpdateUrl = winget.UpdateUrl ?? local.UpdateUrl, ProductCode = winget.ProductCode ?? local.ProductCode,
             DisplayIcon = winget.DisplayIcon ?? local.DisplayIcon, PackageFamilyName = winget.PackageFamilyName ?? local.PackageFamilyName,
             CatalogId = winget.CatalogId ?? (winget.Origin == AppOrigin.Package ? null : local.CatalogId),
-            AvailableVersion = carryUpdate ? winget.AvailableVersion ?? local.AvailableVersion : winget.AvailableVersion
+            AvailableVersion = carryUpdate ? winget.AvailableVersion ?? local.AvailableVersion : winget.AvailableVersion,
+            // The local row's own id disappears into the WinGet row; remembering it keeps the two tied even when no catalog id was verified.
+            MergedIds = ManagedPackage.MergeIds(winget.Id, (winget.MergedIds ?? []).Append(local.Id).Concat(local.MergedIds ?? []))
         };
     }
 
