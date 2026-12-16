@@ -8,6 +8,10 @@ namespace TidyWindow.Next.Desktop;
 public sealed partial class StorageViewModel
 {
     private const int CategoriesShown = 6;
+    /// <summary>How many finished scans are kept to be shown again without reading anything: the drives and a few folders.</summary>
+    private const int CachedScans = 8;
+    private readonly Dictionary<string, CachedSpaceScan> scanCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> scanCacheOrder = [];
     private CancellationTokenSource? scanWork;
     private long scanGeneration;
     private bool scanning;
@@ -57,13 +61,20 @@ public sealed partial class StorageViewModel
     public string MapTitle => tree?.Find(currentId)?.Name ?? "";
     public string MapSubtitle => tree is null || tree.Find(currentId) is not { } node ? "" : $"{StorageText.Size(node.AllocatedBytes)} · {node.FileCount:N0} files · {node.FolderCount:N0} folders";
 
+    /// <summary>A finished scan of a drive or folder, kept so opening it again is instant. <paramref name="Path"/> is what was scanned.</summary>
+    private sealed record CachedSpaceScan(string Path, SpaceTree Tree, string? Note);
+
+    /// <summary>How long a scan took, in the unit that reads best: milliseconds when it was quick (a refresh from the change journal is), seconds otherwise.</summary>
+    internal static string TookText(TimeSpan elapsed) => elapsed.TotalMilliseconds < 1000 ? $"{Math.Clamp((int)Math.Round(elapsed.TotalMilliseconds), 1, 999)} ms"
+        : elapsed.TotalSeconds < 10 ? $"{elapsed.TotalSeconds:0.0} s" : $"{elapsed.TotalSeconds:0} s";
+
     private IEnumerable<StatItem> SpaceStats()
     {
         if (tree is not { } map) yield break;
         var result = map.Result;
         yield return new StatItem("Found", StorageText.Size(result.ScannedAllocatedBytes));
         yield return new StatItem("Files", result.TotalFiles.ToString("N0"));
-        yield return new StatItem("Took", result.Elapsed.TotalSeconds < 10 ? $"{result.Elapsed.TotalSeconds:0.0} s" : $"{result.Elapsed.TotalSeconds:0} s");
+        yield return new StatItem("Took", TookText(result.Elapsed));
     }
 
     public void RefreshDrives()
@@ -88,11 +99,81 @@ public sealed partial class StorageViewModel
         try { path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Length == 2 && path[1] == ':' ? path + '\\' : path)); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { toasts.Show("storage-path", ToastKind.Info, "That is not a path", ToastCenter.Flat(typed)); return; }
         if (tree?.FindFolder(path) is { } node) { Navigate(node.Id); return; }
+        // A folder inside a drive or folder read earlier is in memory too, as long as the map kept it.
+        if (Recall(path) is { } remembered) { Restore(remembered.Scan, remembered.Folder); return; }
         if (!Directory.Exists(path)) { toasts.Show("storage-path", ToastKind.Info, "That folder is not there", path); return; }
         await ScanAsync(path).ConfigureAwait(true);
     }
 
-    /// <summary>Leaves the map and shows the drives again.</summary>
+    /// <summary>
+    /// Opens a drive or folder. One that was read before (or that lies inside one that was) is shown again from memory at once; anything else is read. "Scan again" is how what is
+    /// remembered is brought up to date.
+    /// </summary>
+    public async Task OpenTargetAsync(string path)
+    {
+        if (scanning || lifetime.IsCancellationRequested) return;
+        if (Recall(path) is { } remembered) { Restore(remembered.Scan, remembered.Folder); return; }
+        await ScanAsync(path).ConfigureAwait(true);
+    }
+
+    /// <summary>The scan in memory that has the folder, and the folder's number in its map (null when the folder is the scan's own root).</summary>
+    private (CachedSpaceScan Scan, int? Folder)? Recall(string path)
+    {
+        var key = CacheKey(path);
+        if (scanCache.TryGetValue(key, out var exact)) return (exact, null);
+        // The most recently used scan that has the folder wins.
+        for (var i = scanCacheOrder.Count - 1; i >= 0; i--)
+        {
+            var candidate = scanCache[scanCacheOrder[i]];
+            if (candidate.Tree.FindFolder(path) is { } node) return (candidate, node.Id);
+        }
+        return null;
+    }
+
+    private void Restore(CachedSpaceScan cached, int? folder)
+    {
+        scanGeneration++;
+        target = cached.Path;
+        Touch(CacheKey(cached.Path));
+        foreach (var row in Drives) row.IsSelected = IsTarget(row.Root);
+        Present(cached.Tree, cached.Note, remembered: true);
+        if (folder is { } id) Navigate(id);
+    }
+
+    private static string CacheKey(string path)
+    {
+        try { path = Path.GetFullPath(path.Trim()); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { path = path.Trim(); }
+        return path.Length > 3 ? path.TrimEnd('\\') : path;
+    }
+
+    private void Touch(string key) { scanCacheOrder.Remove(key); scanCacheOrder.Add(key); }
+
+    private void Remember(string path, SpaceTree built, string? note)
+    {
+        // What was kept of anything inside this is older than this, and must not be shown in its place.
+        ForgetScansInside(path);
+        var key = CacheKey(path);
+        scanCache[key] = new CachedSpaceScan(path, built, note);
+        Touch(key);
+        while (scanCacheOrder.Count > CachedScans) { scanCache.Remove(scanCacheOrder[0]); scanCacheOrder.RemoveAt(0); }
+    }
+
+    private void ForgetScansInside(string folder)
+    {
+        foreach (var key in scanCacheOrder.Where(x => SpaceTree.IsInside(scanCache[x].Path, folder)).ToList()) { scanCache.Remove(key); scanCacheOrder.Remove(key); }
+    }
+
+    /// <summary>Forgets every scan in memory that holds one of these paths, because the files there have been moved or put back and what was remembered no longer matches the drive.</summary>
+    private void ForgetScansHolding(IEnumerable<string> paths)
+    {
+        var moved = paths.ToList();
+        foreach (var key in scanCacheOrder.Where(x => moved.Any(y => SpaceTree.IsInside(y, scanCache[x].Path))).ToList()) { scanCache.Remove(key); scanCacheOrder.Remove(key); }
+    }
+
+    private void ForgetAllScans() { scanCache.Clear(); scanCacheOrder.Clear(); }
+
+    /// <summary>Leaves the map and shows the drives again. What was read stays in memory, so picking the same drive again is instant.</summary>
     public void CloseMap()
     {
         if (scanning) return;
@@ -152,16 +233,27 @@ public sealed partial class StorageViewModel
     private void Show(SpaceScanOutcome outcome)
     {
         var result = outcome.Result;
-        tree = new SpaceTree(result);
-        scanNote = outcome.Note;
+        var built = new SpaceTree(result);
+        Remember(target ?? result.TargetPath, built, outcome.Note);
+        var summary = Present(built, outcome.Note, remembered: false);
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {summary} Method: {result.Method}.");
+    }
+
+    /// <summary>Puts a finished scan on the page: the map, the kinds of file and what the scan has to say about itself. Returns the one-line summary.</summary>
+    private string Present(SpaceTree built, string? note, bool remembered)
+    {
+        var result = built.Result;
+        tree = built;
+        scanNote = note;
         Categories.Reset(result.CategoryBytes.OrderByDescending(x => x.Value).Take(CategoriesShown).Select(x => new CategoryRow(x.Key, x.Value, result.ScannedAllocatedBytes)));
-        Navigate(tree.Root.Id);
+        Navigate(built.Root.Id);
         var problems = new List<string>();
         if (scanNote is not null) problems.Add(scanNote);
         if (result.AccessDeniedCount > 0) problems.Add($"{result.AccessDeniedCount:N0} folders could not be opened, so their size is missing.");
-        var summary = $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, read in {result.Elapsed.TotalSeconds:0.0} s.";
+        var summary = remembered ? $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, as last read. Scan again to check for changes."
+            : $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, read in {TookText(result.Elapsed)}.";
         SetStatus(StorageTab.SpaceMap, problems.Count > 0 ? CleanupTone.Warn : CleanupTone.Good, problems.Count > 0 ? "Needs a look" : "Scan finished", string.Join(" ", problems.Prepend(summary)));
-        log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {summary} Method: {result.Method}.");
+        return summary;
     }
 
     /// <summary>Shows one folder of the scanned tree: its tiles, its ranked lines and the way back up.</summary>

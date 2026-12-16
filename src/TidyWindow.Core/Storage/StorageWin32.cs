@@ -1,10 +1,15 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace TidyWindow.Next.Core;
 
-/// <summary>The Windows calls the Storage page makes, kept in one place. Folders are listed with the fast <c>FindFirstFileEx</c> path and no per-file handle, which is what makes a walk of a whole drive bearable.</summary>
+/// <summary>
+/// The Windows calls the Storage page makes, kept in one place. Folders are listed with no per-file handle, which is what makes a walk of a whole drive bearable: by asking the file system
+/// for whole pages of entries at once (<c>NtQueryDirectoryFile</c>, which also says how much room each file takes), or with the older <c>FindFirstFileEx</c> where that is not possible.
+/// </summary>
 internal static class StorageWin32
 {
     public const uint ReadOnlyAttribute = 0x1, HiddenAttribute = 0x2, SystemAttribute = 0x4, DirectoryAttribute = 0x10, SparseAttribute = 0x200, ReparseAttribute = 0x400,
@@ -33,6 +38,10 @@ internal static class StorageWin32
         public uint Attributes, CreatedLow, CreatedHigh, AccessedLow, AccessedHigh, WrittenLow, WrittenHigh, VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
     }
 
+    /// <summary>IO_STATUS_BLOCK: how an NT call ended.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatus { public nint Status; public nint Information; }
+
     private sealed class FindHandle : SafeHandleMinusOneIsInvalid
     {
         public FindHandle() : base(true) { }
@@ -49,6 +58,12 @@ internal static class StorageWin32
     private static extern uint GetCompressedFileSizeW(string path, out uint high);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetDiskFreeSpaceW(string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryDirectoryFile(SafeFileHandle directory, IntPtr signal, IntPtr routine, IntPtr context, out IoStatus status, ref byte information, uint length, int informationClass, byte single, IntPtr pattern, byte restart);
+    [DllImport("ntdll.dll")]
+    private static extern uint RtlNtStatusToDosError(int status);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, out HandleInformation information);
 
@@ -74,6 +89,80 @@ internal static class StorageWin32
         while (FindNextFileW(find, out data));
         return 0;
     }
+
+    /// <summary>One entry of a folder with the room it takes on the drive. The name is only good during the call.</summary>
+    public delegate void SizedEntryHandler(ReadOnlySpan<char> name, uint attributes, long allocated, long logical, long written);
+
+    private const uint ListDirectory = 0x1, BackupSemantics = 0x02000000;
+    private const int DirectoryInformation = 1, ListBuffer = 128 * 1024;
+    private const int StatusNoSuchFile = unchecked((int)0xC000000F), StatusNoMoreFiles = unchecked((int)0x80000006);
+
+    /// <summary>
+    /// Lists a folder the way it is read fastest: a few pages of entries (128 KB each) instead of one call per entry, and the room each file takes straight from the folder's own index, so
+    /// no file is asked about one by one. A file smaller than about 700 bytes lives inside its record on an NTFS drive and takes no clusters at all, which this reports as the 0 it is.
+    /// Only a compressed or sparse file is asked about separately, because the index does not know what it shrank to. A file only held in the cloud takes nothing. On a file system that
+    /// cannot be listed this way, the folder is listed the older way and the room worked out in whole clusters of <paramref name="cluster"/> bytes.
+    /// Returns 0 when it was listed, or the Windows error number (5 is access denied, 2 and 3 mean it is gone).
+    /// </summary>
+    public static int ListSized(string directory, int cluster, SizedEntryHandler handler)
+    {
+        var path = directory.StartsWith(@"\\", StringComparison.Ordinal) ? directory : @"\\?\" + directory;
+        using var folder = CreateFileW(path, ListDirectory, 7, IntPtr.Zero, 3, BackupSemantics, IntPtr.Zero);
+        if (!folder.IsInvalid)
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(ListBuffer);
+            try
+            {
+                for (var restart = (byte)1; ; restart = 0)
+                {
+                    var status = NtQueryDirectoryFile(folder, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out _, ref buffer[0], ListBuffer, DirectoryInformation, 0, IntPtr.Zero, restart);
+                    if (status is StatusNoMoreFiles or StatusNoSuchFile) return 0;
+                    if (status < 0)
+                    {
+                        // Nothing was listed yet and this file system does not do it: the older way does.
+                        if (restart == 1 && Unsupported(status)) break;
+                        return (int)RtlNtStatusToDosError(status);
+                    }
+                    for (var at = 0; ;)
+                    {
+                        var entry = buffer.AsSpan(at);
+                        var next = (int)BinaryPrimitives.ReadUInt32LittleEndian(entry);
+                        var attributes = BinaryPrimitives.ReadUInt32LittleEndian(entry[56..]);
+                        var name = MemoryMarshal.Cast<byte, char>(entry.Slice(64, (int)BinaryPrimitives.ReadUInt32LittleEndian(entry[60..])));
+                        if (name is not ("." or ".." or ""))
+                        {
+                            var logical = BinaryPrimitives.ReadInt64LittleEndian(entry[40..]);
+                            var allocated = BinaryPrimitives.ReadInt64LittleEndian(entry[48..]);
+                            if ((attributes & DirectoryAttribute) == 0)
+                            {
+                                if ((attributes & (OfflineAttribute | RecallOnOpenAttribute | RecallOnDataAccessAttribute)) != 0) allocated = 0;
+                                else if ((attributes & (SparseAttribute | CompressedAttribute)) != 0) allocated = SizeOnDisk(SpaceTreeBuilder.Join(directory, name.ToString())) ?? allocated;
+                                // The index rounds a file that lives inside its own record up to 8 bytes; it takes no cluster, which is what the file table says too.
+                                else if (allocated < cluster) allocated = 0;
+                            }
+                            handler(name, attributes, Math.Max(allocated, 0), logical, BinaryPrimitives.ReadInt64LittleEndian(entry[24..]));
+                        }
+                        if (next == 0) break;
+                        at += next;
+                    }
+                }
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
+        }
+
+        return List(directory, (name, attributes, size, written) =>
+        {
+            var allocated = 0L;
+            if ((attributes & DirectoryAttribute) == 0 && (attributes & (OfflineAttribute | RecallOnOpenAttribute | RecallOnDataAccessAttribute)) == 0)
+            {
+                var physical = (attributes & (SparseAttribute | CompressedAttribute)) != 0 ? SizeOnDisk(SpaceTreeBuilder.Join(directory, name.ToString())) ?? size : size;
+                allocated = physical <= 0 ? 0 : (physical + cluster - 1) / cluster * cluster;
+            }
+            handler(name, attributes, allocated, size, written);
+        });
+    }
+
+    private static bool Unsupported(int status) => status is unchecked((int)0xC0000002) or unchecked((int)0xC0000003) or unchecked((int)0xC000000D) or unchecked((int)0xC0000010) or unchecked((int)0xC00000BB);
 
     /// <summary>What a compressed or sparse file really takes on the drive. Null when Windows will not say (the file is in use or gone).</summary>
     public static long? SizeOnDisk(string path)

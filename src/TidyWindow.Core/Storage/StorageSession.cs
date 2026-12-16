@@ -33,15 +33,20 @@ public sealed class StorageSession(Func<string, Task> launch, TimeSpan? quiet = 
 
     /// <summary>Sizes an NTFS drive by reading its file table. Stopping it (cancelling) closes the helper.</summary>
     /// <exception cref="IOException">The helper could not do it; the message says why.</exception>
-    public Task<SpaceScanResult> ScanDriveAsync(string drive, IProgress<SpaceScanProgress>? progress, CancellationToken cancellationToken) => Task.Run(() =>
+    /// <param name="forceFull">Read the whole file table again, even if the helper could bring what it remembers up to date.</param>
+    public Task<SpaceScanResult> ScanDriveAsync(string drive, IProgress<SpaceScanProgress>? progress, CancellationToken cancellationToken, bool forceFull = false) => Task.Run(() =>
     {
         var nodes = new List<SpaceNode>();
-        var reply = Talk(new StorageRequest("scan-mft", Drive: drive), message =>
+        var reply = Talk(new StorageRequest("scan-mft", Drive: drive, ForceFull: forceFull), message =>
         {
             switch (message.Kind)
             {
                 case "progress" when message.Progress is { } value: progress?.Report(value); return null;
-                case "nodes": nodes.AddRange(message.Nodes ?? []); return null;
+                case "nodes":
+                    // A batch that cannot be read is the same as a line that cannot be read: the helper is not to be trusted any more.
+                    try { if (message.NodesBin is { Length: > 0 } packed) nodes.AddRange(StorageNodeCodec.Decode(packed)); else nodes.AddRange(message.Nodes ?? []); }
+                    catch (FormatException ex) { throw new JsonException(ex.Message, ex); }
+                    return null;
                 case "result" or "error": return message;
                 default: return null;
             }

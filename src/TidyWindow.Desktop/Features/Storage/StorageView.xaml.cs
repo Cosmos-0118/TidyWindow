@@ -63,7 +63,7 @@ public sealed partial class StorageView : UserControl
 
     private void DriveClick(object sender, RoutedEventArgs e)
     {
-        if (Model is { } model && Row<DriveRow>(sender) is { } drive) Run(() => model.ScanAsync(drive.Root), "reading the drive");
+        if (Model is { } model && Row<DriveRow>(sender) is { } drive) Run(() => model.OpenTargetAsync(drive.Root), "reading the drive");
     }
 
     private void CloseMapClick(object sender, RoutedEventArgs e) => Model?.CloseMap();

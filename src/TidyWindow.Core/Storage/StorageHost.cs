@@ -6,24 +6,27 @@ using System.Security.Principal;
 namespace TidyWindow.Next.Core;
 
 /// <param name="Op">hello, scan-mft, compact-vhdx, cancel or bye.</param>
-public sealed record StorageRequest(string Op, string? Drive = null, string? Path = null, string? Distro = null, bool Trim = true);
+/// <param name="ForceFull">For scan-mft: read the drive's whole file table even when the helper remembers it and could bring it up to date from the change journal.</param>
+public sealed record StorageRequest(string Op, string? Drive = null, string? Path = null, string? Distro = null, bool Trim = true, bool ForceFull = false);
 
 /// <summary>
 /// One line from the helper. Progress, step and node lines come before the line that ends a request: hello, result, compacted or error. A scan's tree is sent in pieces so no
-/// single line is huge.
+/// single line is huge: in <see cref="NodesBin"/> (see <see cref="StorageNodeCodec"/>), or as plain <see cref="Nodes"/> from a helper that does not know the compact form.
 /// </summary>
-public sealed record StorageMessage(string Kind, bool Ok = false, string? Error = null, string? Step = null, SpaceScanProgress? Progress = null, List<SpaceNode>? Nodes = null, SpaceScanResult? Result = null, VhdxCompactResult? Compacted = null);
+public sealed record StorageMessage(string Kind, bool Ok = false, string? Error = null, string? Step = null, SpaceScanProgress? Progress = null, List<SpaceNode>? Nodes = null, SpaceScanResult? Result = null, VhdxCompactResult? Compacted = null,
+    string? NodesBin = null);
 
 /// <summary>
 /// The elevated side of the Storage page. TidyWindow itself never runs as administrator, so the two things here that need it run in this separate process: reading a drive's file table
 /// to size it in seconds, and compacting a virtual disk. It takes a drive letter or a .vhdx path and nothing else (never a command, a script or another program), checks each again on
 /// its own side, and does only what its requests name. Sizing only reads. It reads requests all the time, so a "cancel" or a closed pipe stops a scan in progress, and it leaves by itself
-/// after sitting idle.
+/// after sitting idle. It remembers the two drives it read last and brings them up to date from their change journals, so a second look at a drive takes milliseconds.
 /// </summary>
 public static partial class StorageHost
 {
     public const string Command = "--storage";
-    private const int NodeBatch = 2000;
+    /// <summary>Nodes in one line. About 40 bytes each in the compact form, so a line stays under a megabyte.</summary>
+    private const int NodeBatch = 10_000;
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     [GeneratedRegex(@"^[A-Za-z]:\\?\z")]
@@ -33,12 +36,13 @@ public static partial class StorageHost
     public static string? ValidDrive(string? drive) => drive is not null && DriveName().IsMatch(drive) ? char.ToUpperInvariant(drive[0]) + @":\" : null;
 
     /// <param name="scan">Sizes a drive. Replaceable in tests, which cannot read a real volume.</param>
+    /// <param name="volumes">What reads and remembers the drives when <paramref name="scan"/> is not given. Replaceable in tests.</param>
     public static async Task<int> RunAsync(string[] args, Func<bool>? isAdministrator = null, Func<string, IProgress<SpaceScanProgress>, CancellationToken, SpaceScanResult>? scan = null,
-        VhdxCompactor? compactor = null, TimeSpan? idle = null, Func<string, bool>? isNtfs = null)
+        VhdxCompactor? compactor = null, TimeSpan? idle = null, Func<string, bool>? isNtfs = null, NtfsScanService? volumes = null)
     {
         if (args.Length < 2 || args[0] != Command) return 64;
         isAdministrator ??= () => OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
-        scan ??= (drive, progress, token) => NtfsMftScanner.Scan(drive, progress, token);
+        if (scan is null) volumes ??= new NtfsScanService();
         isNtfs ??= drive => StorageDrives.Fixed().Any(x => string.Equals(x.Root, drive, StringComparison.OrdinalIgnoreCase) && x.IsNtfs);
         compactor ??= new VhdxCompactor();
         using var pipe = await HelperPipe.TryConnectAsync(args[1]).ConfigureAwait(false);
@@ -101,6 +105,7 @@ public static partial class StorageHost
         {
             outgoing.Writer.TryComplete();
             await pump.ConfigureAwait(false);
+            volumes?.Clear();
         }
         return 0;
 
@@ -120,8 +125,9 @@ public static partial class StorageHost
             if (ValidDrive(request.Drive) is not { } drive || !isNtfs(drive)) { Send(new StorageMessage("error", Error: "Only a local NTFS drive can be read this way.")); return; }
             try
             {
-                var result = await Task.Run(() => scan(drive, new Relay(value => Send(new StorageMessage("progress", Progress: value))), token), token).ConfigureAwait(false);
-                for (var at = 0; at < result.Nodes.Count; at += NodeBatch) Send(new StorageMessage("nodes", Nodes: result.Nodes.Skip(at).Take(NodeBatch).ToList()));
+                var relay = new Relay(value => Send(new StorageMessage("progress", Progress: value)));
+                var result = await Task.Run(() => scan is not null ? scan(drive, relay, token) : volumes!.Scan(drive, request.ForceFull, relay, token), token).ConfigureAwait(false);
+                for (var at = 0; at < result.Nodes.Count; at += NodeBatch) Send(new StorageMessage("nodes", NodesBin: StorageNodeCodec.Encode(result.Nodes.Skip(at).Take(NodeBatch).ToList())));
                 Send(new StorageMessage("result", Result: result with { Nodes = [] }));
             }
             catch (OperationCanceledException) { Send(new StorageMessage("error", Error: "The scan was stopped.")); }

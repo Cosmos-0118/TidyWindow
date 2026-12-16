@@ -100,6 +100,32 @@ internal sealed class MftRecord
         return this;
     }
 
+    /// <summary>The bytes of an attribute list that names the records holding the pieces of the unnamed data stream, in the order given.</summary>
+    public static byte[] ListOf(params long[] records)
+    {
+        var bytes = new byte[records.Length * 0x20];
+        for (var i = 0; i < records.Length; i++)
+        {
+            var entry = bytes.AsSpan(i * 0x20);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry, 0x80);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], 0x20);
+            BinaryPrimitives.WriteUInt64LittleEndian(entry[0x10..], (ulong)records[i] | (3UL << 48));
+        }
+        return bytes;
+    }
+
+    /// <summary>An attribute list too big for the record, kept in clusters of its own: the record holds only how long it is and where.</summary>
+    public MftRecord ListOutside(long length, byte[] runs)
+    {
+        var attribute = Begin(0x20, (0x40 + runs.Length + 1 + 7) & ~7, resident: false);
+        BinaryPrimitives.WriteUInt16LittleEndian(attribute[0x20..], 0x40);
+        BinaryPrimitives.WriteInt64LittleEndian(attribute[0x28..], (length + 4095) / 4096 * 4096);
+        BinaryPrimitives.WriteInt64LittleEndian(attribute[0x30..], length);
+        BinaryPrimitives.WriteInt64LittleEndian(attribute[0x38..], length);
+        runs.CopyTo(attribute[0x40..]);
+        return this;
+    }
+
     /// <summary>The record as the volume stores it: an end marker, its used size, and the last two bytes of every 512 swapped for the check value.</summary>
     public byte[] Build(bool tear = false)
     {
@@ -312,6 +338,65 @@ public sealed class NtfsMftParserTests
         };
         var extents = NtfsMftParser.ToExtents(parts.Reverse(), 4096);
         Assert.Equal(new[] { new MftExtent(0, 100 * 4096, 2 * 4096), new MftExtent(3 * 4096, 300 * 4096, 4096), new MftExtent(4 * 4096, 500 * 4096, 2 * 4096) }, extents.ToArray());
+    }
+
+    [Fact]
+    public void AListKeptOutsideTheRecordIsReadThroughTheLoaderOrNotAtAll()
+    {
+        byte[] runs = [0x11, 0x04, 0x01, 0x00];
+        var record = new MftRecord().ListOutside(0x60, [0x11, 0x01, 0x1E, 0x00]).NonResident(16384, 16384, runs: runs).Build();
+        Assert.True(NtfsMftParser.TryApplyFixup(record));
+
+        // Nobody to read it: the table cannot be followed to its end, which is said and not guessed at.
+        Assert.False(NtfsMftParser.TryCollectData(record, [], []));
+        IReadOnlyList<DataRun>? asked = null; long askedLength = 0;
+        var parts = new List<DataRunPart>(); var others = new List<long>();
+        Assert.True(NtfsMftParser.TryCollectData(record, parts, others, (list, length) => { asked = list; askedLength = length; return MftRecord.ListOf(0, 31, 30); }));
+        Assert.Equal(new[] { new DataRun(0x1E, 1) }, asked!.ToArray());
+        Assert.Equal(0x60, askedLength);
+        Assert.Equal(new long[] { 0, 31, 30 }, others.ToArray());
+        Assert.Single(parts);
+        // A loader that cannot read it, or that hands back too little, fails the same way.
+        Assert.False(NtfsMftParser.TryCollectData(record, [], [], (_, _) => null));
+        Assert.False(NtfsMftParser.TryCollectData(record, [], [], (_, _) => new byte[8]));
+    }
+
+    [Fact]
+    public void AFilesListNamesEveryOtherRecordItsNameTimesAndDataAreIn()
+    {
+        var record = new MftRecord().DataIn(7, 40, 41, 40).NonResident(8192, 8000).Build();
+        Assert.True(NtfsMftParser.TryApplyFixup(record));
+        var others = new List<long>();
+        Assert.True(NtfsMftParser.TryCollectListed(record, 7, others));
+        Assert.Equal(new long[] { 40, 41 }, others.ToArray());
+
+        // A file with no list has no other records, and a list that cannot be read is not the same as no list.
+        var plain = MftRecord.File("a.txt", 5).Build();
+        Assert.True(NtfsMftParser.TryApplyFixup(plain));
+        Assert.True(NtfsMftParser.TryCollectListed(plain, 8, others = []));
+        Assert.Empty(others);
+        var outside = new MftRecord().ListOutside(0x40, [0x11, 0x01, 0x1E, 0x00]).Build();
+        Assert.True(NtfsMftParser.TryApplyFixup(outside));
+        Assert.False(NtfsMftParser.TryCollectListed(outside, 9, []));
+    }
+
+    [Fact]
+    public void ARecordTheDriverHandedOverIsRecognisedWithoutItsCheckValues()
+    {
+        var raw = MftRecord.File("a.txt", 5).Build();
+        var handed = (byte[])raw.Clone();
+        Assert.True(NtfsMftParser.TryApplyFixup(handed));
+        // Once the check values are back, a second fixup refuses the record, which is why a record from the driver is only looked at.
+        Assert.False(NtfsMftParser.TryApplyFixup(handed));
+        Assert.True(NtfsMftParser.IsFileRecord(handed));
+        Assert.True(NtfsMftParser.TryRead(handed, out var facts));
+        Assert.True(facts.InUse);
+        var wrong = (byte[])handed.Clone(); wrong[0] = (byte)'X';
+        Assert.False(NtfsMftParser.IsFileRecord(wrong));
+        Assert.False(NtfsMftParser.IsFileRecord(new byte[1024]));
+        Assert.False(NtfsMftParser.IsFileRecord(new byte[20]));
+        var lying = (byte[])handed.Clone(); BinaryPrimitives.WriteUInt32LittleEndian(lying.AsSpan(0x18), 5000);
+        Assert.False(NtfsMftParser.IsFileRecord(lying));
     }
 
     [Fact]

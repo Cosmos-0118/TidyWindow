@@ -166,6 +166,7 @@ public sealed partial class StorageViewModel
         }
         finally { holding = false; NotifyDuplicates(); NotifyBusy(); }
         beforeHold = snapshot;
+        if (result.Held > 0) ForgetScansHolding(chosen);
         RemoveHeldFromGroups();
         RefreshHeld();
         ReportHold(result, "Duplicates");
@@ -207,7 +208,7 @@ public sealed partial class StorageViewModel
         DuplicateHoldResult result;
         try { result = await Task.Run(() => quarantiner.HoldFile(new DuplicateFile(row.Item.Path, row.Item.LogicalBytes, row.Item.Modified))).ConfigureAwait(true); }
         finally { holding = false; NotifyDuplicates(); NotifyBusy(); }
-        if (result.Held > 0) Largest.Remove(row);
+        if (result.Held > 0) { Largest.Remove(row); ForgetScansHolding([row.Item.Path]); }
         RefreshHeld();
         ReportHold(result, "Storage");
     }
@@ -235,6 +236,8 @@ public sealed partial class StorageViewModel
             return;
         }
         finally { holding = false; NotifyBusy(); }
+        // The files are back where they were, and which scan holds them is not known, so none of what is in memory can be trusted.
+        if (restored.Restored > 0) ForgetAllScans();
         // The groups as they were come back with their files, since the files are back.
         if (beforeHold.Count > 0 && restored.Restored > 0) ShowGroups(beforeHold.Where(x => x.Files.Count(y => File.Exists(y.Path)) >= 2).ToList());
         RefreshHeld();

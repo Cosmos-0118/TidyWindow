@@ -175,6 +175,89 @@ public sealed class SpaceScanTests : IDisposable
     private static SpaceScanResult Build(SpaceTreeBuilder builder) => builder.Build(0, @"C:\", "walk", 0, 0, TimeSpan.Zero, 0, CancellationToken.None);
 
     [Fact]
+    public void BuildingAgainGivesTheSameAnswerAndNothingIsCountedTwice()
+    {
+        var builder = Builder();
+        Add(builder, 10, 0, "d", true); Add(builder, 11, 10, "a.bin", false, 3 * Mb); Add(builder, 12, 10, "b.bin", false, 2 * Mb);
+        var first = Build(builder);
+        var second = Build(builder);
+        var third = Build(builder);
+        Assert.Equal(5 * Mb, first.ScannedAllocatedBytes);
+        Assert.Equal((first.ScannedAllocatedBytes, first.ScannedLogicalBytes, first.TotalFiles, first.TotalFolders), (third.ScannedAllocatedBytes, third.ScannedLogicalBytes, third.TotalFiles, third.TotalFolders));
+        Assert.Equal(first.Nodes, second.Nodes);
+        Assert.Equal(first.LargestFiles, third.LargestFiles);
+        Assert.Equal(first.CategoryBytes, second.CategoryBytes);
+        // Every entry still has the size it was given, not what was added up above it.
+        Assert.Equal(3 * Mb, builder.AllocatedOf(11));
+        Assert.Equal(0, builder.AllocatedOf(10));
+    }
+
+    [Fact]
+    public void AnEntryThatIsClearedLeavesTheTotalsAndCanBeDeclaredAgainAsSomethingElse()
+    {
+        var builder = Builder();
+        Add(builder, 10, 0, "d", true); Add(builder, 11, 10, "a.bin", false, 3 * Mb); Add(builder, 12, 10, "b.bin", false, 2 * Mb);
+        Assert.Equal(4, builder.Entries);
+        Assert.Equal(5 * Mb, Build(builder).ScannedAllocatedBytes);
+
+        builder.Clear(11);
+        builder.Clear(11);
+        builder.Clear(9999);
+        Assert.Equal(3, builder.Entries);
+        var smaller = Build(builder);
+        Assert.Equal(2 * Mb, smaller.ScannedAllocatedBytes);
+        Assert.Equal(1, smaller.TotalFiles);
+
+        // The number is reused by a folder, with a file in it: nothing of the old file is left over.
+        Add(builder, 11, 10, "sub", true); Add(builder, 13, 11, "c.bin", false, Mb);
+        var again = Build(builder);
+        Assert.Equal(3 * Mb, again.ScannedAllocatedBytes);
+        Assert.Equal(2, again.TotalFolders);
+        Assert.Equal(2, again.TotalFiles);
+        Assert.Equal(5, builder.Entries);
+        Assert.DoesNotContain(again.LargestFiles, x => x.Name == "a.bin");
+    }
+
+    [Fact]
+    public void ANameThatChangesIsReplacedWhateverItsLength()
+    {
+        var builder = Builder();
+        Add(builder, 10, 0, "a-rather-long-name.bin", false, 5000);
+        builder.Name(10, 0, "short.bin");
+        Assert.Equal("short.bin", Assert.Single(Build(builder).LargestFiles).Name);
+        builder.Name(10, 0, "a considerably longer name than before.bin");
+        Assert.Equal("a considerably longer name than before.bin", Assert.Single(Build(builder).LargestFiles).Name);
+        builder.Name(10, 0, "x.bin");
+        Assert.Equal(@"C:\x.bin", Assert.Single(Build(builder).LargestFiles).Path);
+    }
+
+    [Fact]
+    public void SeveralThreadsFillingTheirOwnEntriesGiveWhatOneThreadWould()
+    {
+        const int count = 200_000;
+        var serial = Builder(count + 1);
+        for (var i = 1; i < count; i++) { serial.Declare(i, i % 100 == 1); serial.Name(i, i % 100 == 1 ? 0 : i - (i - 1) % 100, $"n{i}.bin"); if (i % 100 != 1) serial.Size(i, i, i / 2); }
+
+        var parallel = Builder(count + 1);
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, worker =>
+        {
+            var filler = new SpaceTreeBuilder.Filler(parallel);
+            for (var i = 1 + worker; i < count; i += 8)
+            {
+                var folder = i % 100 == 1;
+                filler.Put(i, folder, true, folder ? 0 : i - (i - 1) % 100, $"n{i}.bin", !folder, i, i / 2, 0);
+            }
+            filler.Finish();
+        });
+
+        Assert.Equal(serial.Entries, parallel.Entries);
+        var expected = Build(serial); var actual = Build(parallel);
+        Assert.Equal(expected.ScannedAllocatedBytes, actual.ScannedAllocatedBytes);
+        Assert.Equal(expected.Nodes, actual.Nodes);
+        Assert.Equal(expected.LargestFiles, actual.LargestFiles);
+    }
+
+    [Fact]
     public void TinyFoldersBeyondTheBiggestFortyAreLeftOutButStillCounted()
     {
         var builder = Builder();
@@ -312,15 +395,34 @@ public sealed class SpaceScanTests : IDisposable
         var result = await DirectorySpaceScanner.ScanAsync(root, null, CancellationToken.None);
 
         long Round(long size) => (size + cluster - 1) / cluster * cluster;
-        Assert.Equal(Round(5000) + Round(10_000) + Round(1), result.ScannedAllocatedBytes);
+        // A file of one byte lives inside its own record on an NTFS drive and takes no cluster at all; on any other file system it takes one.
+        var tiny = result.ScannedAllocatedBytes - Round(5000) - Round(10_000);
+        Assert.True(tiny == 0 || tiny == cluster, $"the 1-byte file took {tiny} bytes");
         Assert.Equal(15_001, result.ScannedLogicalBytes);
         Assert.Equal(3, result.TotalFiles);
         Assert.Equal(3, result.TotalFolders);
         Assert.Equal("walk", result.Method);
         Assert.Equal(root, result.TargetPath);
         var sub = Assert.Single(result.Nodes, x => x.Name == "sub");
-        Assert.Equal(Round(10_000) + Round(1), sub.AllocatedBytes);
+        Assert.Equal(Round(10_000) + tiny, sub.AllocatedBytes);
         Assert.Equal(root, new SpaceTree(result).PathOf(new SpaceTree(result).Root.Id));
+    }
+
+    [Fact]
+    public void AFolderIsListedInPagesWithTheRoomEachFileTakesAndAFileInsideItsOwnRecordTakesNone()
+    {
+        var cluster = StorageWin32.ClusterBytes(root);
+        Write(Path.Combine(root, "tiny.txt"), 100); Write(Path.Combine(root, "mid.bin"), 5000); Write(Path.Combine(root, "sub", "x.bin"), 10);
+        var seen = new Dictionary<string, (uint Attributes, long Allocated, long Logical)>();
+        Assert.Equal(0, StorageWin32.ListSized(root, cluster, (name, attributes, allocated, logical, _) => seen[name.ToString()] = (attributes, allocated, logical)));
+
+        Assert.Equal(new[] { "mid.bin", "sub", "tiny.txt" }, seen.Keys.Order().ToArray());
+        Assert.Equal((5000L, (5000L + cluster - 1) / cluster * cluster), (seen["mid.bin"].Logical, seen["mid.bin"].Allocated));
+        Assert.NotEqual(0u, seen["sub"].Attributes & StorageWin32.DirectoryAttribute);
+        // On NTFS a hundred bytes live inside the file's own record and take no cluster; on another file system they take one.
+        Assert.True(seen["tiny.txt"].Allocated == 0 || seen["tiny.txt"].Allocated == cluster, $"{seen["tiny.txt"].Allocated}");
+        Assert.Equal(100, seen["tiny.txt"].Logical);
+        Assert.Contains(StorageWin32.ListSized(Path.Combine(root, "nope"), cluster, (_, _, _, _, _) => { }), new[] { 2, 3 });
     }
 
     private static bool Junction(string link, string target)

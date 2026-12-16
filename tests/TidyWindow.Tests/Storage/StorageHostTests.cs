@@ -129,6 +129,98 @@ public sealed class StorageHostTests : IDisposable
         Assert.Equal(0, await helper());
     }
 
+    // ---- The compact form nodes travel in ----
+
+    [Fact]
+    public void NodesSurviveTheCompactFormWhateverTheyHold()
+    {
+        var nodes = new List<SpaceNode>
+        {
+            new(0, -1, @"C:\", 123_456_789_012, 120_000_000_000, 1_000_000, 300_000, false),
+            new(1, 0, "Users", 5, 4, 3, 2, false),
+            new(2, 1, "ünïcödé — 日本語 🙂.txt", 4096, 100, 0, 0, true, DateTimeOffset.UnixEpoch.AddDays(18_000).AddTicks(1234567)),
+            new(3, 1, "", 0, 0, 0, 0, true, DateTimeOffset.UnixEpoch),
+            new(int.MaxValue, int.MinValue, new string('x', 255), long.MaxValue, long.MaxValue, int.MaxValue, int.MaxValue, true, DateTimeOffset.MaxValue.ToUniversalTime()),
+        };
+        Assert.Equal(nodes, StorageNodeCodec.Decode(StorageNodeCodec.Encode(nodes)));
+    }
+
+    [Fact]
+    public void ANodeWithNoTimeComesBackWithNoTimeAndOneWithATimeKeepsIt()
+    {
+        var back = StorageNodeCodec.Decode(StorageNodeCodec.Encode([new SpaceNode(1, 0, "a", 1, 1, 0, 0, true, null), new SpaceNode(2, 0, "b", 1, 1, 0, 0, true, new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(5)))]));
+        Assert.Null(back[0].Modified);
+        Assert.Equal(new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(5)), back[1].Modified);
+    }
+
+    [Fact]
+    public void NoNodesAndAHugeBatchBothRoundTrip()
+    {
+        Assert.Empty(StorageNodeCodec.Decode(StorageNodeCodec.Encode([])));
+        var many = Result(60_000).Nodes.ToList();
+        var text = StorageNodeCodec.Encode(many);
+        Assert.Equal(many, StorageNodeCodec.Decode(text));
+        // The point of it: well under what the same nodes take as JSON.
+        Assert.True(text.Length < System.Text.Json.JsonSerializer.Serialize(many).Length * 0.6, $"{text.Length} characters");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("AA==")]
+    [InlineData("not base64 at all!")]
+    [InlineData("AQAAAAEAAAD/////")]
+    public void TextThatIsNotAnEncodedBatchIsRefused(string text) => Assert.Throws<FormatException>(() => StorageNodeCodec.Decode(text));
+
+    [Fact]
+    public async Task ABigTreeArrivesInSeveralLinesAndAnOldHelpersPlainNodesAreStillRead()
+    {
+        // 25,000 nodes are sent in three lines; each line carries its nodes in the compact form.
+        var sent = Result(25_000);
+        var (session, _) = Start((_, _, _) => sent);
+        using var _ = session;
+        await session.OpenAsync();
+        var received = await session.ScanDriveAsync(@"C:\", null, CancellationToken.None);
+        Assert.Equal(sent.Nodes, received.Nodes);
+
+        var message = new StorageMessage("nodes", Nodes: [.. sent.Nodes.Take(3)]);
+        var json = System.Text.Json.JsonSerializer.Serialize(message);
+        var read = System.Text.Json.JsonSerializer.Deserialize<StorageMessage>(json, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Null(read.NodesBin);
+        Assert.Equal(3, read.Nodes!.Count);
+    }
+
+    // ---- Remembering a drive ----
+
+    [Fact]
+    public async Task ASecondLookAtADriveIsBroughtUpToDateFromItsJournalAndAFullScanCanBeAskedFor()
+    {
+        var volume = FakeNtfsVolume.Standard();
+        var service = new NtfsScanService(_ => volume);
+        Task<int>? helper = null;
+        using var session = new StorageSession(name => helper = StorageHost.RunAsync([StorageHost.Command, name], () => true, null, null, TimeSpan.FromSeconds(20), _ => true, service), TimeSpan.FromSeconds(10));
+        await session.OpenAsync();
+
+        var first = await session.ScanDriveAsync(@"X:\", null, CancellationToken.None);
+        Assert.Equal("mft", first.Method);
+        volume.RawReads = volume.BulkReads = 0;
+        volume.Put(12, MftRecord.File("new.bin", 6).NonResident(50 * FakeNtfsVolume.Mb, 50 * FakeNtfsVolume.Mb).Build());
+        var second = await session.ScanDriveAsync(@"X:\", null, CancellationToken.None);
+        Assert.Equal("mft-usn", second.Method);
+        Assert.Equal(first.ScannedAllocatedBytes + 50 * FakeNtfsVolume.Mb, second.ScannedAllocatedBytes);
+        Assert.Equal(0, volume.RawReads + volume.BulkReads);
+        Assert.Contains(second.Nodes, x => x.Name == "new.bin");
+
+        var forced = await session.ScanDriveAsync(@"X:\", null, CancellationToken.None, forceFull: true);
+        Assert.Equal("mft", forced.Method);
+        Assert.True(volume.RawReads + volume.BulkReads > 0);
+        Assert.Equal(second.ScannedAllocatedBytes, forced.ScannedAllocatedBytes);
+
+        // When the helper leaves, it lets go of what it remembered.
+        session.Close();
+        await helper!.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, service.Remembered);
+    }
+
     // ---- Compacting ----
 
     private VhdxCompactor Compactor(List<string>? calls = null, long before = 10_000, long after = 4_000)

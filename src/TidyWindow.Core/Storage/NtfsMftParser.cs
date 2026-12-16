@@ -187,11 +187,15 @@ internal static class NtfsMftParser
         return true;
     }
 
+    /// <summary>The most an attribute list may hold: a file with this many extension records would have no room left on any drive.</summary>
+    private const long MaxListBytes = 64 * 1024 * 1024;
+
     /// <summary>
-    /// For $MFT itself: collects every piece of its unnamed data stream held in this record, and the records its attribute list says hold the rest. False when the list cannot be
-    /// read (it is stored outside the record), in which case the table cannot be followed to its end.
+    /// For $MFT itself: collects every piece of its unnamed data stream held in this record, and the records its attribute list says hold the rest. A list too big for the record
+    /// is stored in clusters of its own; <paramref name="load"/> reads those. False when the list cannot be read (it is stored outside the record and no loader was given, or the
+    /// loader could not read it), in which case the table cannot be followed to its end.
     /// </summary>
-    public static bool TryCollectData(ReadOnlySpan<byte> record, List<DataRunPart> parts, List<long> otherRecords)
+    public static bool TryCollectData(ReadOnlySpan<byte> record, List<DataRunPart> parts, List<long> otherRecords, ListLoader? load = null)
     {
         if (record.Length < 0x30) return false;
         var used = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(record[0x18..]), (uint)record.Length);
@@ -211,21 +215,82 @@ internal static class NtfsMftParser
             }
             else if (type == AttributeList)
             {
-                if (attribute[8] != 0 || !TryValue(attribute, out var list)) return false;
-                for (var entry = 0; entry + 0x1A <= list.Length;)
-                {
-                    var size = BinaryPrimitives.ReadUInt16LittleEndian(list[(entry + 4)..]);
-                    if (size < 0x1A) break;
-                    if (BinaryPrimitives.ReadUInt32LittleEndian(list[entry..]) == Data && list[entry + 6] == 0)
-                    {
-                        var number = (long)(BinaryPrimitives.ReadUInt64LittleEndian(list[(entry + 0x10)..]) & (ulong)RecordNumberMask);
-                        if (!otherRecords.Contains(number)) otherRecords.Add(number);
-                    }
-                    entry += size;
-                }
+                if (!TryList(attribute, load, out var list)) return false;
+                Listed(list, everything: false, otherRecords);
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// The other records a file's attribute list names for its name, times and data, for a file whose base record is <paramref name="self"/>. A file with no list has none and gives an
+    /// empty list. False when it has a list that cannot be read, so the caller knows it does not have the whole file.
+    /// </summary>
+    public static bool TryCollectListed(ReadOnlySpan<byte> record, long self, List<long> others, ListLoader? load = null)
+    {
+        if (record.Length < 0x30) return false;
+        var used = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(record[0x18..]), (uint)record.Length);
+        for (int at = BinaryPrimitives.ReadUInt16LittleEndian(record[0x14..]); at + 0x18 <= used;)
+        {
+            var type = BinaryPrimitives.ReadUInt32LittleEndian(record[at..]);
+            if (type == EndOfAttributes) break;
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(record[(at + 4)..]);
+            if (length < 0x18 || length > used - at) break;
+            var attribute = record.Slice(at, (int)length);
+            at += (int)length;
+            if (type != AttributeList) continue;
+            if (!TryList(attribute, load, out var list)) return false;
+            var found = new List<long>();
+            Listed(list, everything: true, found);
+            foreach (var number in found) if (number != self && !others.Contains(number)) others.Add(number);
+        }
+        return true;
+    }
+
+    /// <summary>The bytes of a non-resident attribute list: <paramref name="length"/> bytes from the clusters of <paramref name="runs"/>. Null when they cannot be read.</summary>
+    internal delegate byte[]? ListLoader(IReadOnlyList<DataRun> runs, long length);
+
+    private static bool TryList(ReadOnlySpan<byte> attribute, ListLoader? load, out ReadOnlySpan<byte> list)
+    {
+        list = default;
+        if (attribute[8] == 0) return TryValue(attribute, out list);
+        if (load is null || attribute.Length < 0x40) return false;
+        var runsAt = BinaryPrimitives.ReadUInt16LittleEndian(attribute[0x20..]);
+        var real = BinaryPrimitives.ReadInt64LittleEndian(attribute[0x30..]);
+        if (runsAt < 0x40 || runsAt > attribute.Length || real is <= 0 or > MaxListBytes || !TryDecodeRuns(attribute[runsAt..], out var runs)) return false;
+        var bytes = load(runs, real);
+        if (bytes is null || bytes.Length < real) return false;
+        list = bytes.AsSpan(0, (int)real);
+        return true;
+    }
+
+    /// <summary>Adds the records an attribute list names for the unnamed data stream (and, with <paramref name="everything"/>, for the file's name and times too), each once.</summary>
+    private static void Listed(ReadOnlySpan<byte> list, bool everything, List<long> into)
+    {
+        for (var entry = 0; entry + 0x1A <= list.Length;)
+        {
+            var size = BinaryPrimitives.ReadUInt16LittleEndian(list[(entry + 4)..]);
+            if (size < 0x1A) break;
+            var type = BinaryPrimitives.ReadUInt32LittleEndian(list[entry..]);
+            if ((type == Data && list[entry + 6] == 0) || (everything && type is StandardInformation or FileName))
+            {
+                var number = (long)(BinaryPrimitives.ReadUInt64LittleEndian(list[(entry + 0x10)..]) & (ulong)RecordNumberMask);
+                if (!into.Contains(number)) into.Add(number);
+            }
+            entry += size;
+        }
+    }
+
+    /// <summary>
+    /// True when a buffer holds a file record whose header is sane. For a record the NTFS driver handed over itself (FSCTL_GET_NTFS_FILE_RECORD), whose check values are already
+    /// put back: running <see cref="TryApplyFixup"/> on it would refuse it. A record that is read off the volume itself must go through <see cref="TryApplyFixup"/> instead.
+    /// </summary>
+    public static bool IsFileRecord(ReadOnlySpan<byte> record)
+    {
+        if (record.Length < 0x30 || !record[..4].SequenceEqual("FILE"u8)) return false;
+        var first = BinaryPrimitives.ReadUInt16LittleEndian(record[0x14..]);
+        var used = BinaryPrimitives.ReadUInt32LittleEndian(record[0x18..]);
+        return first >= 0x18 && first < used && used <= record.Length;
     }
 
     /// <summary>Lays the pieces of a stream end to end, by their first cluster, and says where each stretch is on the volume. Holes take no place on the drive but still count towards the offsets.</summary>

@@ -118,6 +118,153 @@ public sealed class StorageViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ClosingTheMapAndOpeningTheSameDriveAgainShowsItFromMemoryWithoutReadingAnything()
+    {
+        Write("big/inner/a.bin", 300 * Kb); Write("big/b.bin", 200 * Kb); Write("small/s.bin", 10 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        var rows = rig.Model.Rows.Select(x => x.Name).ToArray();
+        var found = rig.Model.Stats.Select(x => x.Value).ToArray();
+
+        rig.Model.CloseMap();
+        Assert.False(rig.Model.HasMap);
+        Assert.Empty(rig.Model.Rows);
+        await rig.Model.OpenTargetAsync(root);
+
+        Assert.Single(rig.Engine.Scans);
+        Assert.True(rig.Model.HasMap);
+        Assert.False(rig.Model.ScanOverlay);
+        Assert.Equal(root, rig.Model.Target);
+        Assert.Equal(rows, rig.Model.Rows.Select(x => x.Name).ToArray());
+        Assert.Equal(new[] { root }, rig.Model.Crumbs.Select(x => x.Name).ToArray());
+        Assert.Equal(found, rig.Model.Stats.Select(x => x.Value).ToArray());
+        Assert.Equal(CleanupTone.Good, rig.Model.StatusTone);
+        Assert.Contains("Scan again", rig.Model.Status);
+    }
+
+    [Fact]
+    public async Task AFolderInsideADriveReadEarlierIsShownFromMemoryWhenTheAddressBarGoesThere()
+    {
+        Write("big/inner/a.bin", 300 * Kb); Write("big/b.bin", 200 * Kb); Write("small/s.bin", 10 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        rig.Model.CloseMap();
+
+        await rig.Model.GoToPathAsync(Path.Combine(root, "big", "inner"));
+        Assert.Single(rig.Engine.Scans);
+        Assert.Equal(new[] { root, "big", "inner" }, rig.Model.Crumbs.Select(x => x.Name).ToArray());
+        Assert.Equal(root, rig.Model.Target);
+
+        // Opening a folder that is inside the remembered scan works the same way; the drive's own entry is the one remembered.
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(Path.Combine(root, "big"));
+        Assert.Single(rig.Engine.Scans);
+        Assert.Equal(new[] { root, "big" }, rig.Model.Crumbs.Select(x => x.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task APlaceThatWasNeverReadIsReadAndThenRemembered()
+    {
+        var other = Path.Combine(root, "other"); Directory.CreateDirectory(other);
+        Write("other/o.bin", 100 * Kb); Write("a/a.bin", 100 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.OpenTargetAsync(other);
+        Assert.Equal(new[] { other }, rig.Engine.Scans);
+        // A folder that was read does not stand in for the one around it.
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal(new[] { other, root }, rig.Engine.Scans);
+        // Reading the bigger one replaced what was remembered of the smaller one inside it, so there is one answer for that folder.
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(other);
+        await rig.Model.OpenTargetAsync(other);
+        Assert.Equal(2, rig.Engine.Scans.Count);
+    }
+
+    [Fact]
+    public async Task ScanAgainAlwaysAsksTheEngineAndTheNewAnswerReplacesTheOldOne()
+    {
+        Write("big/a.bin", 300 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        Write("big/b.bin", 300 * Kb);
+        await rig.Model.ScanAgainAsync();
+        Assert.Equal(2, rig.Engine.Scans.Count);
+        Assert.Contains("2 files", rig.Model.Status);
+
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal(2, rig.Engine.Scans.Count);
+        Assert.Contains("2 files", rig.Model.Status);
+    }
+
+    [Fact]
+    public async Task MovingABigFileToTheUndoFolderForgetsTheScansThatHeldItAndUndoForgetsThemAll()
+    {
+        var file = Write("a/huge.bin", 300 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        var row = Assert.Single(rig.Model.Largest);
+        await rig.Model.QuarantineLargeFileAsync(row);
+        Assert.False(File.Exists(file));
+
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal(2, rig.Engine.Scans.Count);
+        Assert.DoesNotContain(rig.Model.Largest, x => x.Name == "huge.bin");
+
+        rig.Model.CloseMap();
+        await rig.Model.UndoHeldAsync();
+        Assert.True(File.Exists(file));
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal(3, rig.Engine.Scans.Count);
+        Assert.Contains(rig.Model.Largest, x => x.Name == "huge.bin");
+    }
+
+    [Fact]
+    public async Task AScanOfAnotherPlaceDoesNotForgetWhatWasMovedElsewhere()
+    {
+        var elsewhere = Path.Combine(root, "elsewhere"); Directory.CreateDirectory(elsewhere);
+        Write("elsewhere/e.bin", 100 * Kb);
+        var big = Write("kept/huge.bin", 300 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(elsewhere);
+        rig.Model.CloseMap();
+        await rig.Model.ScanAsync(Path.Combine(root, "kept"));
+        var row = Assert.Single(rig.Model.Largest);
+        await rig.Model.QuarantineLargeFileAsync(row);
+        Assert.False(File.Exists(big));
+
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(elsewhere);
+        Assert.Equal(2, rig.Engine.Scans.Count);
+    }
+
+    [Theory]
+    [InlineData(0.2, "1 ms")]
+    [InlineData(42, "42 ms")]
+    [InlineData(480, "480 ms")]
+    [InlineData(999.7, "999 ms")]
+    [InlineData(1000, "1.0 s")]
+    [InlineData(1500, "1.5 s")]
+    [InlineData(9949, "9.9 s")]
+    [InlineData(10_000, "10 s")]
+    [InlineData(41_400, "41 s")]
+    public async Task HowLongAScanTookIsWrittenInMillisecondsWhenItWasQuick(double milliseconds, string text)
+    {
+        Write("a/a.bin", 100 * Kb);
+        rig.Engine.OnScan = async path =>
+        {
+            var outcome = await Walk(path);
+            return outcome with { Result = outcome.Result with { Elapsed = TimeSpan.FromMilliseconds(milliseconds) } };
+        };
+        await rig.Model.ScanAsync(root);
+        var took = rig.Model.Stats.Single(x => x.Label == "Took").Value;
+        Assert.Equal(text.Replace('.', System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator[0]), took);
+        Assert.Contains($"read in {took}.", rig.Model.Status);
+    }
+
+    [Fact]
     public async Task GoingIntoAFolderShowsItsContentsAndTheWayBackUp()
     {
         Write("big/inner/a.bin", 300 * Kb); Write("big/b.bin", 200 * Kb);
