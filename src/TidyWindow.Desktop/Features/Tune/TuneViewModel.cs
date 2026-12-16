@@ -157,17 +157,6 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     public string ChangesCount => Changes.Count.ToString("N0");
     private string Count(TuneGroup group) => scanned ? all.Count(x => x.Entry.Item.Group == group).ToString("N0") : "–";
 
-    /// <summary>One line on how much is on, shown above the list.</summary>
-    public string Summary
-    {
-        get
-        {
-            if (!scanned) return "";
-            var on = all.Count(x => x.Entry.Applied);
-            return $"{on:N0} of {all.Count:N0} on · {all.Count - on:N0} off";
-        }
-    }
-
     public string TabNote => tab switch
     {
         TuneTab.Speed => "Things you wait for: big folders, thumbnails, menus, shutdown, and background overhead.",
@@ -253,7 +242,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             checkedAt = $"Checked {DateTime.Now:h:mm tt}";
             ApplyFilter(keepPosition: true);
             RefreshChanges();
-            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText), nameof(Summary) }) Changed(name);
+            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText) }) Changed(name);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Tune scan finished", $"{all.Count} tweaks on this PC; {all.Count(x => x.Entry.Applied)} on.");
             var back = all.Where(x => x.Reverted).ToList();
             if (back.Count > 0)
@@ -285,7 +274,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(SpeedCount), nameof(CleanerCount), nameof(ComfortCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
+            nameof(SpeedCount), nameof(CleanerCount), nameof(ComfortCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene)
         }) Changed(name);
     }
