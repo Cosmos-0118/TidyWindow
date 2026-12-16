@@ -346,33 +346,38 @@
    <!-- ============ Space Map ============ -->
    <Grid Visibility="{Binding SpaceVisibility}">
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-     <StackPanel Spacing="16" Padding="0,0,0,12">
-      <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False">
+     <StackPanel Spacing="16" Padding="0,0,0,12" VerticalAlignment="{Binding SpaceAlignment}">
+      <ScrollViewer HorizontalAlignment="Center" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="{Binding PickerVisibility}">
        <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,0,0,2">
         <ItemsControl ItemsSource="{Binding Drives}" ItemTemplate="{StaticResource DriveTemplate}" IsTabStop="False" AutomationProperties.Name="Drives">
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
-        <Button Click="FolderClick" IsEnabled="{Binding CanPickFolder}" Padding="0" Background="Transparent" BorderThickness="0" VerticalAlignment="Stretch" AutomationProperties.Name="Choose a folder to scan">
-         <Border Style="{StaticResource Card}" Padding="18,12" MinHeight="88" MinWidth="140">
-          <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
-           <Viewbox Style="{StaticResource CueBox}" Width="20" Height="20"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Folder" /></Viewbox>
-           <TextBlock Text="Folder…" Style="{StaticResource ItemTitle}" HorizontalAlignment="Center" />
-          </StackPanel>
-         </Border>
+        <Button Click="FolderClick" IsEnabled="{Binding CanPickFolder}" Width="40" Height="40" Padding="0" VerticalAlignment="Center" CornerRadius="20" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" ToolTipService.ToolTip="Scan a specific folder" AutomationProperties.Name="Choose a folder to scan">
+         <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox>
         </Button>
        </StackPanel>
       </ScrollViewer>
 
       <StackPanel Spacing="16" Visibility="{Binding MapVisibility}">
-       <Grid ColumnSpacing="8">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+       <!-- Like the address bar in File Explorer: the path as clickable folders, and a click on the empty part turns it into text to type a path into. -->
+       <Grid ColumnSpacing="6">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Button Style="{StaticResource IconButton}" Click="UpClick" IsEnabled="{Binding CanGoUp}" ToolTipService.ToolTip="Up one folder" AutomationProperties.Name="Up one folder"><FontIcon Glyph="&#xE74A;" FontSize="12" /></Button>
-        <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False">
-         <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" AutomationProperties.Name="Where you are">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-         </ItemsControl>
-        </ScrollViewer>
-        <TextBlock Grid.Column="2" Text="{Binding MapSubtitle}" Style="{StaticResource RowSub}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Style="{StaticResource IconButton}" Click="CloseMapClick" IsEnabled="{Binding CanPickFolder}" ToolTipService.ToolTip="Choose another drive or folder" AutomationProperties.Name="Choose another drive or folder">
+         <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
+        </Button>
+        <Border Grid.Column="2" Height="36" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="6,0">
+         <Grid>
+          <Grid x:Name="CrumbBar" Background="Transparent" Tapped="AddressTapped" ToolTipService.ToolTip="Click the empty part to type a path">
+           <ScrollViewer Background="Transparent" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" VerticalAlignment="Center">
+            <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" AutomationProperties.Name="Where you are">
+             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+           </ScrollViewer>
+          </Grid>
+          <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.Name="Path to read" PlaceholderText="Type a folder path and press Enter" KeyDown="AddressKeyDown" LostFocus="AddressLostFocus" />
+         </Grid>
+        </Border>
        </Grid>
 
        <Border Style="{StaticResource Card}" Padding="6">
@@ -411,11 +416,6 @@
        </Border>
       </StackPanel>
 
-      <StackPanel Visibility="{Binding SpaceEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
-       <local:EmptyStateIcon Kind="Storage" />
-       <TextBlock Text="See where the space went" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="Pick a drive or a folder above. A whole NTFS drive is read in seconds." Style="{StaticResource Muted}" TextAlignment="Center" />
-      </StackPanel>
      </StackPanel>
     </ScrollViewer>
     <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Heading="{Binding ScanHeading}" Counter="{Binding ScanCounter}" Text="{Binding ScanText}" CancelText="Stop" Cancelled="ScanCancelled" />

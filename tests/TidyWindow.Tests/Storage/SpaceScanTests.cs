@@ -99,6 +99,20 @@ public sealed class SpaceScanTests : IDisposable
     }
 
     [Fact]
+    public void ATypedPathFindsItsFolderInTheMapAndNothingOutsideIt()
+    {
+        var (volume, read) = Volume(Table);
+        var tree = new SpaceTree(NtfsMftScanner.Scan(@"X:\", volume, read, null, CancellationToken.None));
+        var users = tree.Children(tree.Root.Id).Single(x => x.Name == "Users");
+
+        Assert.Equal(users.Id, tree.FindFolder(@"x:\users\")?.Id);
+        Assert.Equal(tree.Root.Id, tree.FindFolder(@"X:\")?.Id);
+        Assert.Null(tree.FindFolder(@"X:\Users\big.iso"));
+        Assert.Null(tree.FindFolder(@"X:\Nowhere"));
+        Assert.Null(tree.FindFolder(@"Y:\Users"));
+    }
+
+    [Fact]
     public void TheLargestFilesAreRankedAndTheBigOnesAreListedUnderTheirFolder()
     {
         var (volume, read) = Volume(Table);

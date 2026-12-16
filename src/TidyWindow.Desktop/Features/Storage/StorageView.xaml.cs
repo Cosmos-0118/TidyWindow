@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace TidyWindow.Next.Desktop;
@@ -62,6 +64,41 @@ public sealed partial class StorageView : UserControl
     {
         if (Model is { } model && Row<DriveRow>(sender) is { } drive) Run(() => model.ScanAsync(drive.Root), "reading the drive");
     }
+
+    private void CloseMapClick(object sender, RoutedEventArgs e) => Model?.CloseMap();
+
+    // A click on the empty part of the address bar (not on a folder in it) turns it into text.
+    private void AddressTapped(object sender, TappedRoutedEventArgs e)
+    {
+        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
+            if (node is Button) return;
+        if (Model is not { HasMap: true } model) return;
+        AddressBox.Text = model.CurrentPath;
+        CrumbBar.Visibility = Visibility.Collapsed;
+        AddressBox.Visibility = Visibility.Visible;
+        AddressBox.Focus(FocusState.Programmatic);
+        AddressBox.SelectAll();
+    }
+
+    private void EndAddressEdit()
+    {
+        AddressBox.Visibility = Visibility.Collapsed;
+        CrumbBar.Visibility = Visibility.Visible;
+    }
+
+    private void AddressKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            var typed = AddressBox.Text;
+            EndAddressEdit();
+            if (Model is { } model) Run(() => model.GoToPathAsync(typed), "reading the folder");
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; EndAddressEdit(); }
+    }
+
+    private void AddressLostFocus(object sender, RoutedEventArgs e) => EndAddressEdit();
 
     private void FolderClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.PickFolderAsync, "choosing a folder"); }
     private void ScanCancelled(object sender, RoutedEventArgs e) => Model?.StopScan();

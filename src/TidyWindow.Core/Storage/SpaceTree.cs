@@ -58,6 +58,21 @@ public sealed class SpaceTree
         return path;
     }
 
+    /// <summary>The folder of the map that a path names, or null when it is outside the scan or too small to have been kept.</summary>
+    public SpaceNode? FindFolder(string path)
+    {
+        var root = PathOf(Root.Id).TrimEnd('\\');
+        path = path.Trim().TrimEnd('\\');
+        if (!IsInside(path, root)) return null;
+        var node = Root;
+        foreach (var part in path[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            node = Children(node.Id).FirstOrDefault(x => !x.IsFile && x.Name.Equals(part, StringComparison.OrdinalIgnoreCase));
+            if (node is null) return null;
+        }
+        return node;
+    }
+
     /// <summary>The root and every folder down to the node, in order; the node itself is last.</summary>
     public IReadOnlyList<SpaceNode> TrailTo(int id)
     {

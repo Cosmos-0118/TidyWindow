@@ -27,6 +27,11 @@ public sealed partial class StorageViewModel
     public SmallItemsRow? SmallItems { get; private set; }
 
     public bool HasMap => tree is not null;
+    // Before a map exists the drives sit in the middle of the page; once there is one they move to the top above it.
+    public VerticalAlignment SpaceAlignment => HasMap ? VerticalAlignment.Top : VerticalAlignment.Center;
+    public Visibility PickerVisibility => HasMap ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>The full path of the folder the map is showing, for the address bar to edit.</summary>
+    public string CurrentPath => tree is null ? "" : tree.PathOf(currentId);
     public Visibility MapVisibility => HasMap ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SpaceEmptyVisibility => !HasMap && !scanning ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SmallItemsVisibility => SmallItems is null ? Visibility.Collapsed : Visibility.Visible;
@@ -73,6 +78,31 @@ public sealed partial class StorageViewModel
     {
         if (scanning) return;
         if (await pickFolder().ConfigureAwait(true) is { Length: > 0 } folder) await ScanAsync(folder).ConfigureAwait(true);
+    }
+
+    /// <summary>What was typed in the address bar: a folder of the map is gone into, any other folder is read. Nothing happens for a path that is not there.</summary>
+    public async Task GoToPathAsync(string typed)
+    {
+        var path = typed.Trim().Trim('"');
+        if (path.Length == 0 || scanning) return;
+        try { path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Length == 2 && path[1] == ':' ? path + '\\' : path)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { toasts.Show("storage-path", ToastKind.Info, "That is not a path", ToastCenter.Flat(typed)); return; }
+        if (tree?.FindFolder(path) is { } node) { Navigate(node.Id); return; }
+        if (!Directory.Exists(path)) { toasts.Show("storage-path", ToastKind.Info, "That folder is not there", path); return; }
+        await ScanAsync(path).ConfigureAwait(true);
+    }
+
+    /// <summary>Leaves the map and shows the drives again.</summary>
+    public void CloseMap()
+    {
+        if (scanning) return;
+        scanGeneration++;
+        tree = null; target = null; currentId = 0; SmallItems = null; TreemapItems = []; TreemapRemainder = 0;
+        Crumbs.Reset([]); Rows.Reset([]); Largest.Reset([]); Categories.Reset([]);
+        foreach (var row in Drives) row.IsSelected = false;
+        SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Ready", "Pick a drive or a folder to read.");
+        NotifySpace();
+        NotifyStatus();
     }
 
     public Task ScanAgainAsync() => scanning ? Task.CompletedTask : target is { } path ? ScanAsync(path) : Task.CompletedTask;
@@ -187,7 +217,7 @@ public sealed partial class StorageViewModel
 
     private void NotifySpace()
     {
-        foreach (var name in new[] { nameof(HasMap), nameof(MapVisibility), nameof(SpaceEmptyVisibility), nameof(SmallItemsVisibility), nameof(SmallItems), nameof(TreemapItems), nameof(TreemapRemainder), nameof(CanGoUp),
+        foreach (var name in new[] { nameof(HasMap), nameof(SpaceAlignment), nameof(PickerVisibility), nameof(CurrentPath), nameof(MapVisibility), nameof(SpaceEmptyVisibility), nameof(SmallItemsVisibility), nameof(SmallItems), nameof(TreemapItems), nameof(TreemapRemainder), nameof(CanGoUp),
             nameof(MapTitle), nameof(MapSubtitle), nameof(ScanOverlay), nameof(ScanText), nameof(SpaceActionLabel), nameof(CanSpaceAction), nameof(CanPickFolder) }) Changed(name);
     }
 }
