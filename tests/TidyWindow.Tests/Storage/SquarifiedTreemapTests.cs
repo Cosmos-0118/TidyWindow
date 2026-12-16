@@ -80,6 +80,16 @@ public sealed class SquarifiedTreemapTests
     }
 
     [Fact]
+    public void RemainderOnlyFolderStillDrawsAnOtherItemsTile()
+    {
+        var tile = Assert.Single(SquarifiedTreemap.Layout([], remainderBytes: 450_000_000, 800, 400));
+        Assert.True(tile.IsOther);
+        Assert.Equal(SquarifiedTreemap.OtherName, tile.Name);
+        Assert.Equal((0, 0, 800, 400), (tile.X, tile.Y, tile.Width, tile.Height));
+        Assert.Equal(1, tile.Share, 6);
+    }
+
+    [Fact]
     public void ALoneSmallItemKeepsItsNameInsteadOfBecomingOther()
     {
         var tiles = SquarifiedTreemap.Layout(Sizes(10000, 20), 0, 500, 300);
@@ -114,6 +124,44 @@ public sealed class SquarifiedTreemapTests
         Assert.Equal(FileCategory.Video, movie.Category);
         Assert.False(movie.IsFolder);
         Assert.True(tiles.Single(t => t.NodeId == 8).IsFolder);
+    }
+
+    [Fact]
+    public void OtherItemsIsAlwaysTheLastTileEvenWhenItIsTheBiggest()
+    {
+        // The leftover is far bigger than any folder, and still sits last: the far corner, never between folders.
+        var tiles = SquarifiedTreemap.Layout(Sizes(500, 400, 300, 200), remainderBytes: 5000, 800, 500);
+        Assert.True(tiles[^1].IsOther);
+        Assert.Single(tiles, t => t.IsOther);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, tiles.Take(4).Select(t => t.NodeId).ToArray());
+        Assert.Equal(800 * 500, tiles.Sum(Area), 3);
+
+        var folded = SquarifiedTreemap.Layout(Sizes([.. new long[] { 9000, 8000, 7000 }, .. Enumerable.Repeat(5L, 40)]), 0, 600, 400);
+        Assert.True(folded[^1].IsOther);
+        Assert.Equal(new[] { 1, 2, 3 }, folded.Take(3).Select(t => t.NodeId).ToArray());
+    }
+
+    [Fact]
+    public void AListThatIsAlreadyBiggestFirstLaysOutLikeTheSameListInAnyOrder()
+    {
+        var sorted = Sizes(900, 700, 700, 400, 300, 120, 90, 40, 5);
+        var shuffled = new[] { 5, 0, 7, 3, 8, 1, 6, 2, 4 }.Select(i => sorted[i]).ToList();
+        var first = SquarifiedTreemap.Layout(sorted, 30, 700, 420);
+        var second = SquarifiedTreemap.Layout(shuffled, 30, 700, 420);
+        Assert.Equal(first.Select(t => (t.Name, t.X, t.Y, t.Width, t.Height, t.IsOther)), second.Select(t => (t.Name, t.X, t.Y, t.Width, t.Height, t.IsOther)));
+        // Zero-byte entries in an otherwise sorted list are still left out.
+        Assert.Equal(first.Count, SquarifiedTreemap.Layout([.. sorted, Item(99, 0)], 30, 700, 420).Count);
+    }
+
+    [Fact]
+    public void WhatAFolderShowsOfItsContentsPassesThroughToItsTile()
+    {
+        TreemapPreview[] inside = [new("src", 600, FileCategory.Code, true), new("big.bin", 300, FileCategory.Other, false), new(SquarifiedTreemap.OtherName, 100, FileCategory.Other, false)];
+        var items = new[] { new TreemapItem(1, "project", 1000, FileCategory.Code, true, inside), new TreemapItem(2, "movie.mkv", 800, FileCategory.Video, false) };
+        var tiles = SquarifiedTreemap.Layout(items, 200, 500, 300);
+        Assert.Same(inside, tiles.Single(t => t.NodeId == 1).Preview);
+        Assert.Null(tiles.Single(t => t.NodeId == 2).Preview);
+        Assert.Null(tiles.Single(t => t.IsOther).Preview);
     }
 
     [Fact]

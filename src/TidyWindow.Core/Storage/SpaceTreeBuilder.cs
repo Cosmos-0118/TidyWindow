@@ -168,8 +168,8 @@ internal sealed class SpaceTreeBuilder
     {
         if (!IsDeclared(rootId)) Declare(rootId, folder: true);
         var count = highest + 1;
-        int[]? start = null, children = null, next = null, order = null, files = null, folders = null;
-        long[]? sumAllocated = null, sumLogical = null;
+        int[]? start = null, children = null, next = null, order = null, files = null, folders = null, folderIndex = null;
+        long[]? sumAllocated = null, sumLogical = null, folderKinds = null;
         bool[]? kept = null;
         try
         {
@@ -201,17 +201,44 @@ internal sealed class SpaceTreeBuilder
             sumAllocated = Take<long>(count, clear: false); sumLogical = Take<long>(count, clear: false);
             allocated.AsSpan(0, count).CopyTo(sumAllocated); logical.AsSpan(0, count).CopyTo(sumLogical);
             files = Take<int>(count); folders = Take<int>(count);
+
+            // What kind of file fills each folder, over every file below it and not only the ones that get listed. Folders get dense numbers so the tallies stay a small flat
+            // array (a few megabytes for a hundred thousand folders) that the same bottom-up walk fills: a file adds to its folder, a folder adds its tally to its parent.
+            folderIndex = Take<int>(count, clear: false);
+            var folderCount = 0;
+            for (var at = 0; at < reached; at++) if (kind[order[at]] == FolderKind) folderIndex[order[at]] = folderCount++;
+            folderKinds = Take<long>(folderCount * CategoryCount);
+            var categories = new long[CategoryCount];
+
             for (var at = reached - 1; at > 0; at--)
             {
                 var id = order[at]; var up = parent[id];
                 sumAllocated[up] += sumAllocated[id]; sumLogical[up] += sumLogical[id];
-                if (kind[id] == FileKind) files[up]++;
-                else { files[up] += files[id]; folders[up] += folders[id] + 1; }
+                if (kind[id] == FileKind)
+                {
+                    files[up]++;
+                    var size = sumAllocated[id];
+                    if (size > 0)
+                    {
+                        var category = (int)StorageCategories.Classify(ExtensionOf(NameOf(id)));
+                        categories[category] += size;
+                        if (kind[up] == FolderKind) folderKinds[folderIndex[up] * CategoryCount + category] += size;
+                    }
+                }
+                else
+                {
+                    files[up] += files[id]; folders[up] += folders[id] + 1;
+                    if (kind[up] == FolderKind)
+                    {
+                        var from = folderKinds.AsSpan(folderIndex[id] * CategoryCount, CategoryCount);
+                        var into = folderKinds.AsSpan(folderIndex[up] * CategoryCount, CategoryCount);
+                        for (var c = 0; c < CategoryCount; c++) into[c] += from[c];
+                    }
+                }
                 if ((at & 0xFFFF) == 0) cancellationToken.ThrowIfCancellationRequested();
             }
 
-            // One pass over the files: what each kind adds up to, the biggest files on the drive, and the ones big enough to list under their folder.
-            var categories = new long[Enum.GetValues<FileCategory>().Length];
+            // One pass over the files: the biggest files on the drive, and the ones big enough to list under their folder.
             var largest = new PriorityQueue<int, long>();
             var big = new List<int>();
             for (var at = 1; at < reached; at++)
@@ -220,7 +247,6 @@ internal sealed class SpaceTreeBuilder
                 if (kind[id] != FileKind) continue;
                 var size = sumAllocated[id];
                 if (size <= 0) continue;
-                categories[(int)StorageCategories.Classify(ExtensionOf(NameOf(id)))] += size;
                 if (largest.Count < LargestFileCount) largest.Enqueue(id, size);
                 else if (largest.TryPeek(out _, out var smallest) && size > smallest) largest.EnqueueDequeue(id, size);
                 if (size >= KeepFileBytes) big.Add(id);
@@ -260,7 +286,8 @@ internal sealed class SpaceTreeBuilder
                 if (isFile ? !keptFiles.Contains(id) : !kept[id]) continue;
                 numbers[id] = nodes.Count;
                 nodes.Add(new SpaceNode(nodes.Count, at == 0 ? -1 : numbers[parent[id]], at == 0 ? rootPath : new string(NameOf(id)), sumAllocated[id], sumLogical[id],
-                    isFile ? 0 : files[id], isFile ? 0 : folders[id], isFile, isFile ? ToTime(modified[id]) : null));
+                    isFile ? 0 : files[id], isFile ? 0 : folders[id], isFile, isFile ? ToTime(modified[id]) : null,
+                    isFile ? FileCategory.Other : DominantOf(folderKinds.AsSpan(folderIndex[id] * CategoryCount, CategoryCount), sumAllocated[id])));
             }
 
             var biggest = new List<LargestFileItem>(largest.Count);
@@ -278,8 +305,27 @@ internal sealed class SpaceTreeBuilder
         }
         finally
         {
-            Give(start); Give(children); Give(next); Give(order); Give(files); Give(folders); Give(sumAllocated); Give(sumLogical); Give(kept);
+            Give(start); Give(children); Give(next); Give(order); Give(files); Give(folders); Give(folderIndex); Give(sumAllocated); Give(sumLogical); Give(folderKinds); Give(kept);
         }
+    }
+
+    private static readonly int CategoryCount = Enum.GetValues<FileCategory>().Length;
+
+    /// <summary>
+    /// The kind that fills most of a folder, judged only among the kinds that are recognised, and only when those make up at least a quarter of the folder. A project full of build
+    /// output nobody has a name for is still a code folder; a folder that is mostly unrecognised stays <see cref="FileCategory.Other"/> instead of passing for the little it has.
+    /// </summary>
+    internal static FileCategory DominantOf(ReadOnlySpan<long> bytesByCategory, long folderBytes)
+    {
+        long known = 0, best = 0;
+        var pick = FileCategory.Other;
+        for (var c = 0; c < bytesByCategory.Length; c++)
+        {
+            if (c == (int)FileCategory.Other) continue;
+            known += bytesByCategory[c];
+            if (bytesByCategory[c] > best) { best = bytesByCategory[c]; pick = (FileCategory)c; }
+        }
+        return pick != FileCategory.Other && known > 0 && known >= (folderBytes + 3) / 4 ? pick : FileCategory.Other;
     }
 
     // The work arrays of a build are big on a whole drive and built again for every refresh, so they are borrowed instead of allocated; a borrowed array can be longer than asked.

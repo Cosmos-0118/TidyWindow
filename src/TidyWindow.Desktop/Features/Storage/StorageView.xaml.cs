@@ -12,6 +12,9 @@ public sealed partial class StorageView : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Connect();
+        // The key's colours are the map's own, so they are worked out again whenever the theme changes.
+        Loaded += (_, _) => { ThemeEngine.Changed += OnTheme; Model?.UseTheme(ThemeEngine.Effective); };
+        Unloaded += (_, _) => ThemeEngine.Changed -= OnTheme;
         Map.TileInvoked += tile => Model?.InvokeTile(tile);
         Map.TileCommand += (tile, command) =>
         {
@@ -25,15 +28,33 @@ public sealed partial class StorageView : UserControl
 
     private void Connect()
     {
-        if (Model is { } model) Map.Describe = model.DescribeTile;
+        if (Model is { } model) { Map.Describe = model.DescribeTile; model.UseTheme(ThemeEngine.Effective); SyncColourRadios(model); }
     }
+
+    private void OnTheme(AppTheme theme) => Model?.UseTheme(theme);
 
     private static void Run(Func<Task> work, string doing) => MainWindow.Open?.Run(work, doing);
 
     // The popups sit outside the page's tree, so they are handed the page's data context each time they open.
     private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private void OptionsFlyoutOpening(object? sender, object e) => OptionsPanel.DataContext = DataContext;
-    private void LegendFlyoutOpening(object? sender, object e) => LegendPanel.DataContext = DataContext;
+    private void LegendFlyoutOpening(object? sender, object e)
+    {
+        LegendPanel.DataContext = DataContext;
+        Model?.UseTheme(ThemeEngine.Effective);
+    }
+
+    private void ColorModeChecked(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<TreemapColorMode>(tag, out var next)) { model.TreemapColorMode = next; SyncColourRadios(model); }
+    }
+
+    /// <summary>The switch beside the list always shows the colouring in use, including one restored with the page.</summary>
+    private void SyncColourRadios(StorageViewModel model)
+    {
+        if (MapByTypeRadio.IsChecked != model.ColorByType) MapByTypeRadio.IsChecked = model.ColorByType;
+        if (MapByFolderRadio.IsChecked != model.ColorByFolder) MapByFolderRadio.IsChecked = model.ColorByFolder;
+    }
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
@@ -115,7 +136,10 @@ public sealed partial class StorageView : UserControl
     private void RowClick(object sender, RoutedEventArgs e)
     {
         if (Model is not { } model || Row<SpaceRow>(sender) is not { } row) return;
-        if (row.IsFolder) model.OpenNode(row.NodeId); else model.RevealNode(row.NodeId);
+        if (!row.IsFolder) { model.RevealNode(row.NodeId); return; }
+        // The list is far below the map; going into the folder shows the new map and the top of the new list instead of wherever the old scroll position falls.
+        model.OpenNode(row.NodeId);
+        SpaceScroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private void RowOpenClick(object sender, RoutedEventArgs e) { if (Row<SpaceRow>(sender) is { } row) Model?.RevealNode(row.NodeId); }

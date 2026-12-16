@@ -364,6 +364,17 @@ public sealed class SpaceScanTests : IDisposable
     [InlineData("docx", FileCategory.Document)]
     [InlineData("sys", FileCategory.System)]
     [InlineData("zzz", FileCategory.Other)]
+    [InlineData("bin", FileCategory.Other)]
+    [InlineData("ts", FileCategory.Code)]
+    [InlineData("rlib", FileCategory.Code)]
+    [InlineData("wasm", FileCategory.Code)]
+    [InlineData("toml", FileCategory.Code)]
+    [InlineData("whl", FileCategory.Archive)]
+    [InlineData("pack", FileCategory.Archive)]
+    [InlineData("tga", FileCategory.Image)]
+    [InlineData("3gp", FileCategory.Video)]
+    [InlineData("mid", FileCategory.Audio)]
+    [InlineData("tex", FileCategory.Document)]
     [InlineData("", FileCategory.Other)]
     [InlineData("averyveryverylongextension", FileCategory.Other)]
     public void ExtensionsAreClassified(string extension, FileCategory expected) => Assert.Equal(expected, StorageCategories.Classify(extension));
@@ -500,6 +511,62 @@ public sealed class SpaceScanTests : IDisposable
         var tree = new SpaceTree(Build(builder));
         var movies = tree.Children(tree.Root.Id).Single();
         Assert.Equal(FileCategory.Video, tree.CategoryOf(movies));
+    }
+
+    [Fact]
+    public void AFolderOfSmallFilesIsTintedByWhatIsInItEvenThoughNoneOfThemIsListed()
+    {
+        var builder = Builder();
+        Add(builder, 10, 0, "Developer", true); Add(builder, 11, 10, "app", true); Add(builder, 12, 10, "notes", true); Add(builder, 13, 10, "cache", true); Add(builder, 14, 10, "mixed", true);
+        var id = 100;
+        for (var i = 0; i < 30; i++) Add(builder, id++, 11, $"f{i}.rs", false, 200 * 1024);
+        for (var i = 0; i < 30; i++) Add(builder, id++, 12, $"n{i}.md", false, 100 * 1024);
+        // Mostly files nobody has a name for, with a sliver of code: it stays grey rather than passing for code.
+        for (var i = 0; i < 40; i++) Add(builder, id++, 13, $"c{i}.bin", false, 200 * 1024);
+        Add(builder, id++, 13, "tiny.rs", false, 100 * 1024);
+        // A third known is enough to name it, even when the rest is unknown.
+        for (var i = 0; i < 14; i++) Add(builder, id++, 14, $"m{i}.bin", false, 100 * 1024);
+        for (var i = 0; i < 10; i++) Add(builder, id++, 14, $"m{i}.jpg", false, 60 * 1024);
+        var result = Build(builder);
+        var tree = new SpaceTree(result);
+
+        Assert.DoesNotContain(result.Nodes, x => x.IsFile);
+        Assert.Equal(FileCategory.Code, tree.CategoryOf(result.Nodes.Single(x => x.Name == "app")));
+        Assert.Equal(FileCategory.Document, tree.CategoryOf(result.Nodes.Single(x => x.Name == "notes")));
+        Assert.Equal(FileCategory.Other, tree.CategoryOf(result.Nodes.Single(x => x.Name == "cache")));
+        Assert.Equal(FileCategory.Image, tree.CategoryOf(result.Nodes.Single(x => x.Name == "mixed")));
+        // Everything below counts for the folders above: of what is known in Developer, code is the most, and that is half of it.
+        Assert.Equal(FileCategory.Code, result.Nodes.Single(x => x.Name == "Developer").DominantCategory);
+        Assert.Equal(FileCategory.Code, result.Nodes.Single(x => x.ParentId < 0).DominantCategory);
+        // The answer rides in the node on the wire, and a node written without one still reads.
+        var back = StorageNodeCodec.Decode(StorageNodeCodec.Encode(result.Nodes));
+        Assert.Equal(result.Nodes, back);
+        Assert.Equal(FileCategory.Code, back.Single(x => x.Name == "app").DominantCategory);
+        Assert.Equal(FileCategory.Image, back.Single(x => x.Name == "mixed").DominantCategory);
+    }
+
+    [Fact]
+    public void ACodeProjectsOwnFoldersAddUpToTheProjectsColour()
+    {
+        var builder = Builder();
+        Add(builder, 10, 0, "project", true); Add(builder, 11, 10, "src", true); Add(builder, 12, 10, "target", true);
+        for (var i = 0; i < 20; i++) Add(builder, 100 + i, 11, $"a{i}.cs", false, 100 * 1024);
+        for (var i = 0; i < 20; i++) Add(builder, 200 + i, 12, $"b{i}.rlib", false, 400 * 1024);
+        var tree = new SpaceTree(Build(builder));
+        var project = tree.Children(tree.Root.Id).Single();
+        Assert.Equal(FileCategory.Code, tree.CategoryOf(project));
+        Assert.All(tree.Children(project.Id), x => Assert.Equal(FileCategory.Code, tree.CategoryOf(x)));
+    }
+
+    [Theory]
+    [InlineData(FileCategory.Video)]
+    [InlineData(FileCategory.Document)]
+    [InlineData(FileCategory.System)]
+    [InlineData(FileCategory.Other)]
+    public void AFoldersKindSurvivesTheWire(FileCategory category)
+    {
+        var nodes = new[] { new SpaceNode(0, -1, @"C:\", 10, 10, 1, 1, false, null, category), new SpaceNode(1, 0, "a.mkv", 5, 5, 0, 0, true, DateTimeOffset.UnixEpoch, FileCategory.Other) };
+        Assert.Equal(nodes, StorageNodeCodec.Decode(StorageNodeCodec.Encode(nodes)));
     }
 
     [Fact]

@@ -60,14 +60,17 @@ public static class StorageCategories
     {
         var map = new Dictionary<string, FileCategory>(StringComparer.OrdinalIgnoreCase);
         void Add(FileCategory category, string list) { foreach (var extension in list.Split(' ', StringSplitOptions.RemoveEmptyEntries)) map[extension] = category; }
-        Add(FileCategory.Video, "mp4 mkv avi mov wmv flv webm m4v mpg mpeg m2ts vob");
-        Add(FileCategory.Archive, "zip rar 7z tar gz bz2 xz zst cab tgz lz");
+        // Build output and caches (rlib, pdb, pch, node, pack...) count as what they belong to, so a project folder reads as code and not as an unknown grey.
+        Add(FileCategory.Video, "mp4 mkv avi mov wmv flv webm m4v mpg mpeg m2ts vob 3gp f4v ogv");
+        Add(FileCategory.Archive, "zip rar 7z tar gz bz2 xz zst cab tgz lz br lz4 lzma lzo whl nupkg vsix crx xpi pak asar pack");
         Add(FileCategory.DiskImage, "iso vhd vhdx vmdk vdi img wim esd qcow2 dmg");
         Add(FileCategory.App, "exe msi msix appx msixbundle appxbundle apk jar msp");
-        Add(FileCategory.Audio, "mp3 wav flac aac ogg m4a wma opus aiff");
-        Add(FileCategory.Image, "jpg jpeg png gif bmp webp tif tiff heic avif raw cr2 nef arw dng psd svg ico");
-        Add(FileCategory.Code, "cs js ts tsx jsx py java c cpp h hpp rs go json xml html css ps1 sh bat cmd sln csproj yaml yml sql php rb swift kt lua dart vue map pdb obj lib");
-        Add(FileCategory.Document, "pdf doc docx xls xlsx ppt pptx txt rtf odt ods csv md epub mobi log");
+        Add(FileCategory.Audio, "mp3 wav flac aac ogg m4a wma opus aiff alac mid midi ape mka");
+        Add(FileCategory.Image, "jpg jpeg png gif bmp webp tif tiff heic avif raw cr2 nef arw dng psd svg ico jfif jxl exr hdr tga dds ktx ktx2 ai eps fig");
+        Add(FileCategory.Code, "cs js ts tsx jsx py java c cpp h hpp rs go json xml html css ps1 sh bat cmd sln csproj yaml yml sql php rb swift kt lua dart vue map pdb obj lib "
+            + "rlib rmeta d wasm node toml ini cfg conf lock mjs cjs mts cts hxx cxx cc hh m mm s asm zig nim scala clj ex exs erl hs ml fs fsx vb groovy kts gradle cmake ninja "
+            + "exp ilk ipdb iobj pch idb tlog props targets resx xaml axaml razor cshtml blazor proto graphql gql prisma tf hcl");
+        Add(FileCategory.Document, "pdf doc docx xls xlsx ppt pptx txt rtf odt ods csv md epub mobi log tex bib rst adoc xps docm xlsm xlsb");
         Add(FileCategory.System, "sys dll mui cat mum manifest etl dmp evtx pf drv ocx cpl nls msc inf pnf");
         return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
@@ -90,7 +93,8 @@ public static class StorageText
 /// One folder or file of the scanned tree, flat so a drive of millions of files can be summarised in a few thousand of these. A folder's sizes always include everything
 /// below it, kept or not, so what the map shows adds up to what the drive holds. The root has <see cref="ParentId"/> -1 and the scanned path as its name.
 /// </summary>
-public sealed record SpaceNode(int Id, int ParentId, string Name, long AllocatedBytes, long LogicalBytes, int FileCount, int FolderCount, bool IsFile, DateTimeOffset? Modified = null);
+/// <param name="DominantCategory">For a folder: what mostly fills it, counted over every file below it (the small ones the scan does not list as nodes included). <see cref="FileCategory.Other"/> for a file, and for a folder with nothing recognisable in it.</param>
+public sealed record SpaceNode(int Id, int ParentId, string Name, long AllocatedBytes, long LogicalBytes, int FileCount, int FolderCount, bool IsFile, DateTimeOffset? Modified = null, FileCategory DominantCategory = FileCategory.Other);
 
 public sealed record LargestFileItem(string Path, string Name, string Folder, string Extension, FileCategory Category, long AllocatedBytes, long LogicalBytes, DateTimeOffset Modified);
 

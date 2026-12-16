@@ -8,6 +8,10 @@ namespace TidyWindow.Next.Desktop;
 public sealed partial class StorageViewModel
 {
     private const int CategoriesShown = 6;
+    /// <summary>The most tiles handed to the map for one folder. The rest of a bigger folder joins what is left over, so a folder of thousands of subfolders is still drawn at once.</summary>
+    internal const int MaxMapTiles = 64;
+    /// <summary>How many of the biggest folders on the map also show what is inside them, and how many things they show.</summary>
+    private const int PreviewFolders = 16, PreviewItems = 6;
     /// <summary>How many finished scans are kept to be shown again without reading anything: the drives and a few folders.</summary>
     private const int CachedScans = 8;
     private readonly Dictionary<string, CachedSpaceScan> scanCache = new(StringComparer.OrdinalIgnoreCase);
@@ -18,7 +22,10 @@ public sealed partial class StorageViewModel
     private string? target, scanNote;
     private SpaceTree? tree;
     private int currentId;
+    private SpaceTree? shownTree;
     private SpaceList list;
+    private TreemapColorMode colorMode;
+    private AppTheme? palette;
     private string scanHeading = "", scanCounter = "";
 
     public ObservableCollection<DriveRow> Drives { get; } = [];
@@ -28,6 +35,24 @@ public sealed partial class StorageViewModel
     public BulkObservableCollection<CategoryRow> Categories { get; } = new();
     public IReadOnlyList<TreemapItem> TreemapItems { get; private set; } = [];
     public long TreemapRemainder { get; private set; }
+    /// <summary>The map of the folder being looked at, in one piece, with which way the page moved to reach it. The control lays out from this once per change.</summary>
+    public TreemapSnapshot? TreemapSnapshot { get; private set; }
+
+    /// <summary>Whether tiles are tinted by the kind of file in them or one colour per folder.</summary>
+    public TreemapColorMode TreemapColorMode
+    {
+        get => colorMode;
+        set { if (Set(ref colorMode, value)) { Changed(nameof(ColorByType)); Changed(nameof(ColorByFolder)); } }
+    }
+    public bool ColorByType => colorMode == TreemapColorMode.Category;
+    public bool ColorByFolder => colorMode == TreemapColorMode.Folder;
+
+    /// <summary>The theme the colour key is drawn in. Asked again by the page whenever the theme changes.</summary>
+    internal void UseTheme(AppTheme theme)
+    {
+        palette = theme;
+        foreach (var row in Categories) row.UpdateTheme(theme);
+    }
     public SmallItemsRow? SmallItems { get; private set; }
 
     public bool HasMap => tree is not null;
@@ -178,7 +203,7 @@ public sealed partial class StorageViewModel
     {
         if (scanning) return;
         scanGeneration++;
-        tree = null; target = null; currentId = 0; SmallItems = null; TreemapItems = []; TreemapRemainder = 0;
+        tree = null; shownTree = null; target = null; currentId = 0; SmallItems = null; TreemapItems = []; TreemapRemainder = 0; TreemapSnapshot = null;
         Crumbs.Reset([]); Rows.Reset([]); Largest.Reset([]); Categories.Reset([]);
         foreach (var row in Drives) row.IsSelected = false;
         SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Ready", "Pick a drive or a folder to read.");
@@ -210,7 +235,10 @@ public sealed partial class StorageViewModel
                 ScanCounter = value.RecordsScanned > 0 ? $"{value.RecordsScanned:N0} items" : "";
             })), token).ConfigureAwait(true);
             if (current != scanGeneration) return;
-            Show(outcome);
+            // Laying a whole drive's nodes out for walking is real work; it is done off the page's thread so the progress overlay keeps moving.
+            var built = await Task.Run(() => new SpaceTree(outcome.Result), token).ConfigureAwait(true);
+            if (current != scanGeneration) return;
+            Show(outcome, built);
         }
         catch (OperationCanceledException)
         {
@@ -230,10 +258,9 @@ public sealed partial class StorageViewModel
 
     private bool IsTarget(string root) => target is not null && string.Equals(root.TrimEnd('\\'), target.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    private void Show(SpaceScanOutcome outcome)
+    private void Show(SpaceScanOutcome outcome, SpaceTree built)
     {
         var result = outcome.Result;
-        var built = new SpaceTree(result);
         Remember(target ?? result.TargetPath, built, outcome.Note);
         var summary = Present(built, outcome.Note, remembered: false);
         log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {summary} Method: {result.Method}.");
@@ -245,8 +272,10 @@ public sealed partial class StorageViewModel
         var result = built.Result;
         tree = built;
         scanNote = note;
-        Categories.Reset(result.CategoryBytes.OrderByDescending(x => x.Value).Take(CategoriesShown).Select(x => new CategoryRow(x.Key, x.Value, result.ScannedAllocatedBytes)));
+        Categories.Reset(result.CategoryBytes.OrderByDescending(x => x.Value).Take(CategoriesShown).Select(x => new CategoryRow(x.Key, x.Value, result.ScannedAllocatedBytes, palette)));
         Navigate(built.Root.Id);
+        // A new map changes more than a step into a folder does: the page's whole state is announced once.
+        NotifySpace();
         var problems = new List<string>();
         if (scanNote is not null) problems.Add(scanNote);
         if (result.AccessDeniedCount > 0) problems.Add($"{result.AccessDeniedCount:N0} folders could not be opened, so their size is missing.");
@@ -260,20 +289,67 @@ public sealed partial class StorageViewModel
     public void Navigate(int id)
     {
         if (tree?.Find(id) is not { IsFile: false } folder) return;
-        currentId = id;
+        var direction = DirectionTo(id);
+        currentId = id; shownTree = tree;
         var children = tree.Children(id);
-        TreemapItems = children.Select(x => new TreemapItem(x.Id, x.Name, x.AllocatedBytes, tree.CategoryOf(x), !x.IsFile)).ToList();
-        TreemapRemainder = tree.Remainder(id);
+
+        // The map is handed the biggest folders only; what a huge folder has beyond them is counted in what is left over, so the map still adds up to the folder.
+        var shown = Math.Min(children.Count, MaxMapTiles);
+        var items = new List<TreemapItem>(shown);
+        long beyond = 0;
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            if (i >= shown) { beyond += child.AllocatedBytes; continue; }
+            items.Add(new TreemapItem(child.Id, child.Name, child.AllocatedBytes, tree.CategoryOf(child), !child.IsFile, !child.IsFile && i < PreviewFolders ? PreviewOf(child) : null));
+        }
+        var smaller = tree.Remainder(id);
+        TreemapItems = items;
+        TreemapRemainder = smaller + beyond;
+        TreemapSnapshot = new TreemapSnapshot(id, items, TreemapRemainder, direction);
+
         var trail = tree.TrailTo(id);
         Crumbs.Reset(trail.Select((x, i) => new CrumbItem(x.Name, x.Id, i == trail.Count - 1)));
         var largest = children.Count > 0 ? children[0].AllocatedBytes : 0;
         Rows.Reset(children.Select(x => new SpaceRow(x, tree.CategoryOf(x), folder.AllocatedBytes, largest)));
-        SmallItems = TreemapRemainder > 0 ? new SmallItemsRow(TreemapRemainder, folder.AllocatedBytes) : null;
+        SmallItems = smaller > 0 ? new SmallItemsRow(smaller, folder.AllocatedBytes) : null;
         // The ranked files are the drive's biggest; inside a folder only the ones in it are shown.
         var here = tree.PathOf(id);
         Largest.Reset(tree.Result.LargestFiles.Where(x => SpaceTree.IsInside(x.Path, here)).Select(x => new LargeFileRow(x)));
-        NotifySpace();
-        NotifyStatus();
+        NotifyNavigation();
+    }
+
+    /// <summary>Which way a step went: +1 into a folder below the one shown, -1 up to one above it, 0 for anything else (a new map, another branch, the same folder again).</summary>
+    private int DirectionTo(int id)
+    {
+        if (tree is null || !ReferenceEquals(shownTree, tree) || id == currentId) return 0;
+        if (IsBelow(id, currentId)) return 1;
+        return IsBelow(currentId, id) ? -1 : 0;
+    }
+
+    /// <summary>True when <paramref name="descendant"/> is somewhere inside <paramref name="ancestor"/>.</summary>
+    private bool IsBelow(int descendant, int ancestor)
+    {
+        var steps = 0;
+        for (var node = tree?.Find(descendant); node is { ParentId: >= 0 } && steps++ < 256; node = tree!.Find(node.ParentId))
+            if (node.ParentId == ancestor) return true;
+        return false;
+    }
+
+    /// <summary>What a folder's tile shows of what is inside it: its biggest few contents, and one more block for the rest when there is any.</summary>
+    private List<TreemapPreview>? PreviewOf(SpaceNode folder)
+    {
+        var inside = tree!.Children(folder.Id);
+        if (inside.Count == 0) return null;
+        var preview = new List<TreemapPreview>(PreviewItems + 1);
+        long listed = 0;
+        for (var i = 0; i < Math.Min(inside.Count, PreviewItems); i++)
+        {
+            preview.Add(new TreemapPreview(inside[i].Name, inside[i].AllocatedBytes, tree.CategoryOf(inside[i]), !inside[i].IsFile));
+            listed += inside[i].AllocatedBytes;
+        }
+        if (folder.AllocatedBytes > listed) preview.Add(new TreemapPreview(SquarifiedTreemap.OtherName, folder.AllocatedBytes - listed, FileCategory.Other, false));
+        return preview;
     }
 
     /// <summary>Goes into a folder of the map. A file does nothing.</summary>
@@ -291,7 +367,7 @@ public sealed partial class StorageViewModel
 
     /// <summary>What a tile's tooltip says besides its size: how much is inside a folder, or when a file last changed.</summary>
     public string DescribeTile(TreemapTile tile) => tree?.Find(tile.NodeId) is not { } node || tile.IsOther ? ""
-        : node.IsFile ? (node.Modified is { } when ? $"Changed {when.ToLocalTime():d MMM yyyy}" : "") : $"{node.FileCount:N0} files · {node.FolderCount:N0} folders";
+        : node.IsFile ? (node.Modified is { } when ? $"Changed {when.ToLocalTime():d MMM yyyy}" : "") : $"{node.FileCount:N0} files, {node.FolderCount:N0} folders";
 
     public void RunTileCommand(TreemapTile tile, TreemapCommand command)
     {
@@ -307,9 +383,15 @@ public sealed partial class StorageViewModel
         if (tile.IsFolder) OpenNode(tile.NodeId); else RevealNode(tile.NodeId);
     }
 
+    /// <summary>Only what a step into another folder changes. The scan's own numbers, its status and the page's layout stay as they were, so none of that is announced (or rebuilt) on a click.</summary>
+    private void NotifyNavigation()
+    {
+        foreach (var name in new[] { nameof(CurrentPath), nameof(SmallItemsVisibility), nameof(SmallItems), nameof(TreemapItems), nameof(TreemapRemainder), nameof(TreemapSnapshot), nameof(CanGoUp), nameof(MapTitle), nameof(MapSubtitle) }) Changed(name);
+    }
+
     private void NotifySpace()
     {
-        foreach (var name in new[] { nameof(HasMap), nameof(SpaceAlignment), nameof(PickerVisibility), nameof(CurrentPath), nameof(MapVisibility), nameof(SpaceEmptyVisibility), nameof(SmallItemsVisibility), nameof(SmallItems), nameof(TreemapItems), nameof(TreemapRemainder), nameof(CanGoUp),
+        foreach (var name in new[] { nameof(HasMap), nameof(SpaceAlignment), nameof(PickerVisibility), nameof(CurrentPath), nameof(MapVisibility), nameof(SpaceEmptyVisibility), nameof(SmallItemsVisibility), nameof(SmallItems), nameof(TreemapItems), nameof(TreemapRemainder), nameof(TreemapSnapshot), nameof(CanGoUp),
             nameof(MapTitle), nameof(MapSubtitle), nameof(ScanOverlay), nameof(ScanText), nameof(SpaceActionLabel), nameof(CanSpaceAction), nameof(CanPickFolder) }) Changed(name);
     }
 }

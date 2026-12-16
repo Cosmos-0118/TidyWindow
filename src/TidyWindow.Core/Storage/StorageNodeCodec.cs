@@ -10,7 +10,10 @@ namespace TidyWindow.Next.Core;
 /// </summary>
 public static class StorageNodeCodec
 {
-    private const byte IsFileFlag = 1, HasTimeFlag = 2;
+    // The flag byte also carries a folder's dominant kind (bit 2 says there is one, bits 3 to 6 are its number), so it costs no extra byte on the wire and a batch written
+    // before it existed still reads as it did.
+    private const byte IsFileFlag = 1, HasTimeFlag = 2, HasCategoryFlag = 4;
+    private const int CategoryShift = 3, CategoryMask = 0x0F;
     /// <summary>Per node: two ids, four sizes and counts, and the flags. The name and the time come on top.</summary>
     private const int Fixed = 4 + 4 + 8 + 8 + 4 + 4 + 1;
 
@@ -29,7 +32,8 @@ public static class StorageNodeCodec
             BinaryPrimitives.WriteInt64LittleEndian(span[16..], node.LogicalBytes);
             BinaryPrimitives.WriteInt32LittleEndian(span[24..], node.FileCount);
             BinaryPrimitives.WriteInt32LittleEndian(span[28..], node.FolderCount);
-            span[32] = (byte)((node.IsFile ? IsFileFlag : 0) | (node.Modified is null ? 0 : HasTimeFlag));
+            span[32] = (byte)((node.IsFile ? IsFileFlag : 0) | (node.Modified is null ? 0 : HasTimeFlag)
+                | (node.DominantCategory == FileCategory.Other ? 0 : HasCategoryFlag | (((int)node.DominantCategory & CategoryMask) << CategoryShift)));
             var at = 33;
             var length = Encoding.UTF8.GetByteCount(node.Name);
             at += Write7Bit(span[at..], length);
@@ -67,7 +71,8 @@ public static class StorageNodeCodec
                 at += length;
                 DateTimeOffset? modified = null;
                 if ((flags & HasTimeFlag) != 0) { modified = new DateTimeOffset(BinaryPrimitives.ReadInt64LittleEndian(data[at..]), TimeSpan.Zero); at += 8; }
-                nodes.Add(new SpaceNode(id, parent, name, allocated, logical, files, folders, (flags & IsFileFlag) != 0, modified));
+                var category = (flags & HasCategoryFlag) != 0 ? (FileCategory)((flags >> CategoryShift) & CategoryMask) : FileCategory.Other;
+                nodes.Add(new SpaceNode(id, parent, name, allocated, logical, files, folders, (flags & IsFileFlag) != 0, modified, Enum.IsDefined(category) ? category : FileCategory.Other));
             }
             return nodes;
         }

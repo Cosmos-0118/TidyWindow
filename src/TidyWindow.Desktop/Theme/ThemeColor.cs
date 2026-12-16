@@ -58,6 +58,37 @@ internal readonly record struct ThemeColor(byte A, byte R, byte G, byte B)
 
     public ThemeColor WithAlpha(byte alpha) => this with { A = alpha };
 
+    /// <summary>Hue in degrees (0 to 360), saturation and lightness (0 to 1) of this colour.</summary>
+    public (double Hue, double Saturation, double Lightness) ToHsl()
+    {
+        double r = R / 255.0, g = G / 255.0, b = B / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), delta = max - min, l = (max + min) / 2;
+        if (delta < 1e-9) return (0, 0, l);
+        var s = delta / (1 - Math.Abs(2 * l - 1));
+        var h = max == r ? ((g - b) / delta) % 6 : max == g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+        return (h * 60 < 0 ? h * 60 + 360 : h * 60, Math.Clamp(s, 0, 1), l);
+    }
+
+    /// <summary>The opaque colour of a hue in degrees (any number, it wraps), a saturation and a lightness, both 0 to 1.</summary>
+    public static ThemeColor FromHsl(double hue, double saturation, double lightness)
+    {
+        hue = (hue % 360 + 360) % 360;
+        saturation = Math.Clamp(saturation, 0, 1); lightness = Math.Clamp(lightness, 0, 1);
+        var chroma = (1 - Math.Abs(2 * lightness - 1)) * saturation;
+        var x = chroma * (1 - Math.Abs(hue / 60 % 2 - 1));
+        var m = lightness - chroma / 2;
+        var (r, g, b) = (int)(hue / 60) switch { 0 => (chroma, x, 0d), 1 => (x, chroma, 0d), 2 => (0d, chroma, x), 3 => (0d, x, chroma), 4 => (x, 0d, chroma), _ => (chroma, 0d, x) };
+        static byte Channel(double v) => (byte)Math.Clamp(Math.Round(v * 255), 0, 255);
+        return new(255, Channel(r + m), Channel(g + m), Channel(b + m));
+    }
+
+    /// <summary>The distance between two hues in degrees, 0 to 180, going the short way round the wheel.</summary>
+    public static double HueDistance(double first, double second)
+    {
+        var d = Math.Abs(first - second) % 360;
+        return d > 180 ? 360 - d : d;
+    }
+
     /// <summary>The solid colour this one gives when it sits over <paramref name="background"/>.</summary>
     public ThemeColor Over(ThemeColor background) => background.Mix(this with { A = 255 }, A / 255.0) with { A = 255 };
 

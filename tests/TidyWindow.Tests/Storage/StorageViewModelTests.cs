@@ -290,6 +290,130 @@ public sealed class StorageViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TheMapIsHandedOverInOnePieceWithTheWayTheStepWent()
+    {
+        Write("big/inner/a.bin", 600 * Kb); Write("big/b.bin", 600 * Kb); Write("other/c.bin", 600 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+
+        // A new map is not a step from anywhere.
+        var first = rig.Model.TreemapSnapshot!;
+        Assert.Equal(0, first.Direction);
+        Assert.Equal(rig.Model.TreemapItems, first.Items);
+        Assert.Equal(rig.Model.TreemapRemainder, first.RemainderBytes);
+
+        var big = rig.Model.Rows.Single(x => x.Name == "big");
+        rig.Model.OpenNode(big.NodeId);
+        Assert.Equal((1, big.NodeId), (rig.Model.TreemapSnapshot!.Direction, rig.Model.TreemapSnapshot.FolderId));
+        Assert.Equal(new[] { "inner" }, rig.Model.TreemapSnapshot.Items.Select(x => x.Name).ToArray());
+
+        var inner = rig.Model.Rows.Single(x => x.Name == "inner");
+        rig.Model.OpenNode(inner.NodeId);
+        Assert.Equal(1, rig.Model.TreemapSnapshot!.Direction);
+
+        // Back up is -1, whether by the Up button or by a crumb several levels away.
+        rig.Model.GoUp();
+        Assert.Equal((-1, big.NodeId), (rig.Model.TreemapSnapshot!.Direction, rig.Model.TreemapSnapshot.FolderId));
+        rig.Model.OpenNode(inner.NodeId);
+        rig.Model.Navigate(rig.Model.Crumbs[0].NodeId);
+        Assert.Equal(-1, rig.Model.TreemapSnapshot!.Direction);
+
+        // A step sideways (a folder that is neither above nor below) and the same folder again are not a glide.
+        var other = rig.Model.Rows.Single(x => x.Name == "other");
+        rig.Model.OpenNode(big.NodeId);
+        rig.Model.Navigate(other.NodeId);
+        Assert.Equal(0, rig.Model.TreemapSnapshot!.Direction);
+        rig.Model.Navigate(other.NodeId);
+        Assert.Equal(0, rig.Model.TreemapSnapshot!.Direction);
+
+        // Coming back to a map from memory is a new map again.
+        rig.Model.CloseMap();
+        Assert.Null(rig.Model.TreemapSnapshot);
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal(0, rig.Model.TreemapSnapshot!.Direction);
+        Assert.Single(rig.Engine.Scans);
+    }
+
+    [Fact]
+    public async Task AFolderOfHundredsOfFoldersIsDrawnFromTheBiggestAndTheRestJoinsWhatIsLeftOver()
+    {
+        const int folders = 70;
+        for (var i = 0; i < folders; i++) Write($"d{i:00}/sub/f.bin", (520 + i) * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+
+        Assert.Equal(folders, rig.Model.Rows.Count);
+        Assert.Equal(StorageViewModel.MaxMapTiles, rig.Model.TreemapItems.Count);
+        Assert.Same(rig.Model.TreemapItems, rig.Model.TreemapSnapshot!.Items);
+        // The map still adds up to the folder: what was cut is in the leftover, not lost.
+        var everything = rig.Model.Rows.Sum(x => x.Node.AllocatedBytes);
+        Assert.Equal(everything, rig.Model.TreemapItems.Sum(x => x.Bytes) + rig.Model.TreemapRemainder);
+        var beyond = rig.Model.Rows.Skip(StorageViewModel.MaxMapTiles).Sum(x => x.Node.AllocatedBytes);
+        Assert.Equal(beyond, rig.Model.TreemapRemainder);
+        Assert.Equal(rig.Model.Rows.Take(StorageViewModel.MaxMapTiles).Select(x => x.NodeId), rig.Model.TreemapItems.Select(x => x.NodeId));
+        // Only the biggest folders carry a look at their contents, and it is what is in them.
+        var previewed = rig.Model.TreemapItems.Where(x => x.Preview is not null).ToList();
+        Assert.Equal(16, previewed.Count);
+        Assert.Equal(rig.Model.TreemapItems.Take(16).Select(x => x.NodeId), previewed.Select(x => x.NodeId));
+        Assert.Equal(new[] { "sub" }, previewed[0].Preview!.Select(x => x.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task GoingIntoAFolderLeavesTheStatusAndTheScanNumbersAlone()
+    {
+        Write("big/inner/a.bin", 600 * Kb); Write("big/b.bin", 600 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        var stats = rig.Model.Stats.ToList();
+        var raised = new List<string?>(); var statChanges = 0;
+        rig.Model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        rig.Model.Stats.CollectionChanged += (_, _) => statChanges++;
+
+        rig.Model.OpenNode(rig.Model.Rows.Single(x => x.Name == "big").NodeId);
+        rig.Model.GoUp();
+
+        Assert.Equal(0, statChanges);
+        Assert.Equal(stats, rig.Model.Stats.ToList());
+        Assert.DoesNotContain(raised, x => x is nameof(StorageViewModel.Status) or nameof(StorageViewModel.StatusTitle) or nameof(StorageViewModel.StatsVisibility) or nameof(StorageViewModel.HasMap) or nameof(StorageViewModel.ScanOverlay));
+        Assert.Contains(nameof(StorageViewModel.TreemapSnapshot), raised);
+        Assert.Contains(nameof(StorageViewModel.CurrentPath), raised);
+    }
+
+    [Fact]
+    public void TheMapIsTintedByKindOfFileUntilToldOtherwiseAndSwitchingTellsThePage()
+    {
+        Assert.Equal(TreemapColorMode.Category, rig.Model.TreemapColorMode);
+        Assert.True(rig.Model.ColorByType); Assert.False(rig.Model.ColorByFolder);
+        var raised = new List<string?>();
+        rig.Model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        rig.Model.TreemapColorMode = TreemapColorMode.Folder;
+        Assert.True(rig.Model.ColorByFolder); Assert.False(rig.Model.ColorByType);
+        Assert.Contains(nameof(StorageViewModel.TreemapColorMode), raised);
+        rig.Model.TreemapColorMode = TreemapColorMode.Folder;
+        Assert.Single(raised, nameof(StorageViewModel.TreemapColorMode));
+    }
+
+    [Fact]
+    public async Task TheColourKeyFollowsTheThemeWithoutReadingAnything()
+    {
+        Write("a/x.mkv", 600 * Kb); Write("a/y.zip", 300 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        var video = rig.Model.Categories.Single(x => x.Category == FileCategory.Video);
+        var dark = ThemeCatalog.All.First(x => !x.IsLight); var light = ThemeCatalog.All.First(x => x.IsLight);
+        var changed = 0;
+        video.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CategoryRow.Swatch)) changed++; };
+
+        rig.Model.UseTheme(light);
+        Assert.Equal(TreemapPalette.SwatchOf(FileCategory.Video, light).Fill, video.SwatchColor);
+        rig.Model.UseTheme(dark);
+        Assert.Equal(TreemapPalette.SwatchOf(FileCategory.Video, dark).Fill, video.SwatchColor);
+        Assert.Equal(2, changed);
+        Assert.Single(rig.Engine.Scans);
+    }
+
+    [Fact]
     public async Task ATileClickGoesIntoAFolderAndShowsAFileInExplorer()
     {
         // Only files of 10 MB or more are tiles of their own.
@@ -710,9 +834,11 @@ public sealed class StorageViewModelTests : IDisposable
     }
 
     [Fact]
-    public void TheIconsAndTonesCoverEveryKindOfFile()
+    public void TheKeyHasItsOwnColourForEveryKindOfFile()
     {
-        foreach (var category in Enum.GetValues<FileCategory>()) Assert.True(Enum.IsDefined(StorageTone.Of(category)));
-        Assert.Equal(CleanupTone.Violet, StorageTone.Of(FileCategory.Video));
+        var theme = ThemeCatalog.DefaultDark;
+        var swatches = Enum.GetValues<FileCategory>().Select(x => new CategoryRow(x, 1, 10, theme).SwatchColor).ToList();
+        Assert.Equal(swatches.Count, swatches.Distinct().Count());
+        Assert.Equal(TreemapPalette.SwatchOf(FileCategory.Video, theme).Fill, new CategoryRow(FileCategory.Video, 1, 10, theme).SwatchColor);
     }
 }

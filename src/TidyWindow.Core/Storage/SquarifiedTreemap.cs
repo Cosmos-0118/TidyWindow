@@ -1,10 +1,13 @@
 namespace TidyWindow.Next.Core;
 
-/// <summary>Something to draw as a tile: a folder or file and the bytes it takes.</summary>
-public readonly record struct TreemapItem(int NodeId, string Name, long Bytes, FileCategory Category, bool IsFolder);
+/// <summary>One thing inside a folder, shown as a small block inside the folder's own tile. A preview named <see cref="SquarifiedTreemap.OtherName"/> stands for everything else in the folder.</summary>
+public readonly record struct TreemapPreview(string Name, long Bytes, FileCategory Category, bool IsFolder);
+
+/// <summary>Something to draw as a tile: a folder or file and the bytes it takes. <paramref name="Preview"/> is what the biggest folders show of their own contents, biggest first.</summary>
+public readonly record struct TreemapItem(int NodeId, string Name, long Bytes, FileCategory Category, bool IsFolder, IReadOnlyList<TreemapPreview>? Preview = null);
 
 /// <summary>A placed tile. X, Y, Width and Height are in the units of the area given to the layout; <see cref="Share"/> is its part of everything drawn, 0 to 1.</summary>
-public sealed record TreemapTile(int NodeId, string Name, string SizeText, double Share, FileCategory Category, bool IsFolder, bool IsOther, double X, double Y, double Width, double Height);
+public sealed record TreemapTile(int NodeId, string Name, string SizeText, double Share, FileCategory Category, bool IsFolder, bool IsOther, double X, double Y, double Width, double Height, IReadOnlyList<TreemapPreview>? Preview = null);
 
 /// <summary>
 /// Lays out a treemap with the squarified algorithm (Bruls, Huizing and van Wijk): tiles are added to a row along the shorter side of the space left for as long as that makes
@@ -24,7 +27,9 @@ public static class SquarifiedTreemap
     /// <param name="minShare">The smallest part of the whole that gets a tile of its own.</param>
     public static IReadOnlyList<TreemapTile> Layout(IEnumerable<TreemapItem> items, long remainderBytes, double width, double height, int maxTiles = DefaultMaxTiles, double minShare = DefaultMinShare)
     {
-        var sorted = items.Where(x => x.Bytes > 0).OrderByDescending(x => x.Bytes).ToList();
+        // Lists that come biggest first (the page's do) are used as they are; anything else is sorted, keeping the order of equals.
+        var given = items as IReadOnlyList<TreemapItem> ?? items.ToList();
+        var sorted = IsBiggestFirst(given) ? given : given.Where(x => x.Bytes > 0).OrderByDescending(x => x.Bytes).ToList();
         var total = sorted.Sum(x => x.Bytes) + Math.Max(remainderBytes, 0);
         if (total <= 0 || width <= 0 || height <= 0) return [];
 
@@ -34,10 +39,18 @@ public static class SquarifiedTreemap
         if (shown == sorted.Count - 1 && remainderBytes <= 0) shown++;
         var otherBytes = sorted.Skip(shown).Sum(x => x.Bytes) + Math.Max(remainderBytes, 0);
 
-        var tiles = new List<(TreemapItem Item, bool Other)>(sorted.Take(shown).Select(x => (x, false)));
+        // "Other items" always goes last, so it is the tile in the far corner whatever its size, and the named folders keep their places by rank.
+        var tiles = new List<(TreemapItem Item, bool Other)>(shown + 1);
+        for (var i = 0; i < shown; i++) tiles.Add((sorted[i], false));
         if (otherBytes > 0) tiles.Add((new TreemapItem(-1, OtherName, otherBytes, FileCategory.Other, false), true));
-        tiles.Sort((a, b) => b.Item.Bytes.CompareTo(a.Item.Bytes));
         return Squarify(tiles, total, width, height);
+    }
+
+    private static bool IsBiggestFirst(IReadOnlyList<TreemapItem> items)
+    {
+        if (items.Count == 0 || items[0].Bytes <= 0) return items.Count == 0;
+        for (var i = 1; i < items.Count; i++) if (items[i].Bytes > items[i - 1].Bytes || items[i].Bytes <= 0) return false;
+        return true;
     }
 
     private static List<TreemapTile> Squarify(List<(TreemapItem Item, bool Other)> tiles, long total, double width, double height)
@@ -71,7 +84,7 @@ public static class SquarifiedTreemap
                 if (i == end - 1) length = (wide ? y + h : x + w) - at;
                 var (item, other) = tiles[i];
                 placed.Add(new TreemapTile(item.NodeId, item.Name, StorageText.Size(item.Bytes), item.Bytes / (double)total, item.Category, item.IsFolder, other,
-                    wide ? x : at, wide ? at : y, wide ? thickness : length, wide ? length : thickness));
+                    wide ? x : at, wide ? at : y, wide ? thickness : length, wide ? length : thickness, item.Preview));
                 at += length;
             }
             if (wide) { x += thickness; w -= thickness; } else { y += thickness; h -= thickness; }

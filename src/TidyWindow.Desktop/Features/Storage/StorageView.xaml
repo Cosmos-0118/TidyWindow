@@ -40,7 +40,7 @@
 
    <!-- One folder or file in the ranked list: its icon, name with a bar for its part of the folder, its share and size, and a way to see it in Explorer. -->
    <DataTemplate x:Key="SpaceRowTemplate">
-    <Grid>
+    <Grid Height="54">
      <Button Style="{StaticResource FlatRow}" Click="RowClick" AutomationProperties.Name="{Binding AutomationName}">
       <Grid Padding="16,10,56,10" ColumnSpacing="12">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="84" /></Grid.ColumnDefinitions>
@@ -67,7 +67,7 @@
 
    <!-- One of the drive's biggest files: what it is, where, when, how big, and what can be done with it. -->
    <DataTemplate x:Key="LargeFileTemplate">
-    <Grid Padding="16,10,12,10" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{Binding AutomationName}">
+    <Grid Height="56" Padding="16,10,12,10" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{Binding AutomationName}">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="84" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
       <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
@@ -124,14 +124,7 @@
    <DataTemplate x:Key="LegendRowTemplate">
     <Grid ColumnSpacing="10" Padding="0,5">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-     <Grid Width="10" Height="10" VerticalAlignment="Center">
-      <Border Visibility="{Binding PrimaryDot}" CornerRadius="3" Background="{ThemeResource AccentBrush}" />
-      <Border Visibility="{Binding GoodDot}" CornerRadius="3" Background="{ThemeResource GoodBrush}" />
-      <Border Visibility="{Binding WarnDot}" CornerRadius="3" Background="{ThemeResource WarnBrush}" />
-      <Border Visibility="{Binding InfoDot}" CornerRadius="3" Background="{ThemeResource InfoBrush}" />
-      <Border Visibility="{Binding VioletDot}" CornerRadius="3" Background="{ThemeResource VioletBrush}" />
-      <Border Visibility="{Binding MutedDot}" CornerRadius="3" Background="{ThemeResource MutedBrush}" />
-     </Grid>
+     <Border Width="12" Height="12" CornerRadius="3" BorderThickness="1" VerticalAlignment="Center" Background="{Binding Swatch}" BorderBrush="{Binding SwatchBorder}" />
      <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" />
      <TextBlock Grid.Column="2" Text="{Binding ShareText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
      <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
@@ -288,14 +281,14 @@
      </Button>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding SpaceVisibility}">
-      <Button Padding="10,7" Visibility="{Binding MapVisibility}" AutomationProperties.Name="What the colours mean" ToolTipService.ToolTip="What the colours mean">
+      <Button Padding="10,7" Visibility="{Binding MapVisibility}" AutomationProperties.Name="File types" ToolTipService.ToolTip="File types">
        <Viewbox Style="{StaticResource CueBox}" Width="16" Height="16"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Palette" /></Viewbox>
        <Button.Flyout>
         <Flyout Placement="BottomEdgeAlignedRight" Opening="LegendFlyoutOpening">
          <StackPanel x:Name="LegendPanel" MinWidth="300" MaxWidth="360" Spacing="10">
           <StackPanel Spacing="2">
-           <TextBlock Text="What the colours mean" Style="{StaticResource ItemTitle}" />
-           <TextBlock Text="Each tile on the map is coloured by the kind of file that fills most of it. Sizes are for the whole scan." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+           <TextBlock Text="File types" Style="{StaticResource ItemTitle}" />
+           <TextBlock Text="Breakdown for the whole scan." Style="{StaticResource Muted}" TextWrapping="Wrap" />
           </StackPanel>
           <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource LegendRowTemplate}" IsTabStop="False" AutomationProperties.Name="File kinds and their colours" />
          </StackPanel>
@@ -361,7 +354,7 @@
   <Grid x:Name="TabBody" Grid.Row="2">
    <!-- ============ Space Map ============ -->
    <Grid Visibility="{Binding SpaceVisibility}">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer x:Name="SpaceScroll" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Spacing="16" Padding="0,0,0,12" VerticalAlignment="{Binding SpaceAlignment}">
       <ScrollViewer HorizontalAlignment="Center" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="{Binding PickerVisibility}">
        <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,0,0,2">
@@ -396,10 +389,9 @@
         </Border>
        </Grid>
 
-       <Border Style="{StaticResource Card}" Padding="6">
-        <StackPanel Spacing="10">
-         <local:TreemapControl x:Name="Map" Height="380" Items="{Binding TreemapItems}" RemainderBytes="{Binding TreemapRemainder}" />
-        </StackPanel>
+       <!-- One recessed stage for the map, concentric with the tiles inside it: the gutters between tiles read as clean lines on it, and the glide on going into a folder stays inside it. -->
+       <Border Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="4">
+        <local:TreemapControl x:Name="Map" Height="400" Snapshot="{Binding TreemapSnapshot}" ColorMode="{Binding TreemapColorMode}" />
        </Border>
 
        <Grid>
@@ -409,11 +401,18 @@
           <RadioButton GroupName="SpaceList" Tag="Files" Checked="ListChecked" Content="Largest files" Style="{StaticResource SegmentStyle}" />
          </StackPanel>
         </Border>
+        <!-- How the map is tinted; the file-type key itself stays in the palette flyout. -->
+        <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" HorizontalAlignment="Right" Visibility="{Binding MapVisibility}">
+         <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton x:Name="MapByTypeRadio" GroupName="MapColours" Tag="Category" IsChecked="True" Checked="ColorModeChecked" Content="By file type" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="Colour tiles by file type" />
+          <RadioButton x:Name="MapByFolderRadio" GroupName="MapColours" Tag="Folder" Checked="ColorModeChecked" Content="By folder" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="Colour tiles by folder" />
+         </StackPanel>
+        </Border>
        </Grid>
 
        <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FoldersVisibility}">
         <StackPanel>
-         <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SpaceRowTemplate}" IsTabStop="False" AutomationProperties.Name="Biggest folders and files here" />
+         <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SpaceRowTemplate}" AutomationProperties.Name="Biggest folders and files here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
          <Grid Visibility="{Binding SmallItemsVisibility}">
           <Grid Padding="16,10,56,12" ColumnSpacing="12" DataContext="{Binding SmallItems}">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="84" /></Grid.ColumnDefinitions>
@@ -425,7 +424,7 @@
         </StackPanel>
        </Border>
        <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FilesVisibility}">
-        <ItemsControl ItemsSource="{Binding Largest}" ItemTemplate="{StaticResource LargeFileTemplate}" IsTabStop="False" AutomationProperties.Name="Largest files here" />
+        <ItemsRepeater ItemsSource="{Binding Largest}" ItemTemplate="{StaticResource LargeFileTemplate}" AutomationProperties.Name="Largest files here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        </Border>
       </StackPanel>
 

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
@@ -63,26 +64,41 @@ public sealed class SmallItemsRow(long bytes, long folderBytes)
     public string ShareText => folderBytes <= 0 ? "" : $"{bytes * 100d / folderBytes:0.#}%";
 }
 
-/// <summary>The colour family a kind of file is drawn in, on the map's tiles and in its key. The palette is the theme's few status colours, so several kinds share one.</summary>
-public static class StorageTone
-{
-    public static CleanupTone Of(FileCategory category) => category switch
-    {
-        FileCategory.Video => CleanupTone.Violet, FileCategory.Archive or FileCategory.DiskImage => CleanupTone.Warn, FileCategory.App or FileCategory.Code => CleanupTone.Primary,
-        FileCategory.Audio or FileCategory.Image => CleanupTone.Good, FileCategory.Document => CleanupTone.Info, _ => CleanupTone.Muted
-    };
-}
+/// <summary>
+/// What the map shows for one folder, all in one piece so the control lays it out once: the tiles, what is left over, which folder it is and which way the page moved to get there
+/// (+1 into a folder, -1 back up, 0 for a new map).
+/// </summary>
+public sealed record TreemapSnapshot(int FolderId, IReadOnlyList<TreemapItem> Items, long RemainderBytes, int Direction);
 
-public sealed class CategoryRow(FileCategory category, long bytes, long total)
+/// <summary>One kind of file in the colour key. Its swatch is the colour the map's tiles of that kind really have, so it follows the theme when the theme changes.</summary>
+public sealed class CategoryRow : ObservableState
 {
-    private Visibility Dot(CleanupTone tone) => StorageTone.Of(Category) == tone ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility PrimaryDot => Dot(CleanupTone.Primary);
-    public Visibility GoodDot => Dot(CleanupTone.Good);
-    public Visibility WarnDot => Dot(CleanupTone.Warn);
-    public Visibility InfoDot => Dot(CleanupTone.Info);
-    public Visibility VioletDot => Dot(CleanupTone.Violet);
-    public Visibility MutedDot => Dot(CleanupTone.Muted);
-    public FileCategory Category { get; } = category;
+    private readonly long bytes, total;
+    private ThemeColor color, border;
+
+    internal CategoryRow(FileCategory category, long bytes, long total, AppTheme? theme = null)
+    {
+        Category = category; this.bytes = bytes; this.total = total;
+        (color, border) = TreemapPalette.SwatchOf(category, theme ?? ThemeCatalog.DefaultDark);
+    }
+
+    /// <summary>The colour of the key's swatch: the exact resting tile fill this kind wears under the theme in use.</summary>
+    internal ThemeColor SwatchColor => color;
+
+    /// <summary>The key's swatch fill as a brush, made when the page asks for it.</summary>
+    public Brush Swatch => BrushCache.Of(color);
+
+    /// <summary>The key's swatch hairline border, matching the tile's own edge.</summary>
+    public Brush SwatchBorder => BrushCache.Of(border);
+
+    internal void UpdateTheme(AppTheme theme)
+    {
+        (color, border) = TreemapPalette.SwatchOf(Category, theme);
+        Changed(nameof(Swatch));
+        Changed(nameof(SwatchBorder));
+    }
+
+    public FileCategory Category { get; }
     public string Label => StorageCategories.Label(Category);
     public string SizeText => StorageText.Size(bytes);
     public double Percent => total <= 0 ? 0 : bytes * 100d / total;

@@ -9,6 +9,7 @@ public sealed class SpaceTree
     private readonly Dictionary<int, SpaceNode> byId;
     private readonly Dictionary<int, List<SpaceNode>> children = [];
     private readonly Dictionary<int, FileCategory> dominant = [];
+    private readonly Dictionary<int, long> remainders = [];
 
     public SpaceTree(SpaceScanResult result)
     {
@@ -34,6 +35,14 @@ public sealed class SpaceTree
             }
         }
         foreach (var (id, sums) in tally) dominant[id] = (FileCategory)Array.IndexOf(sums, sums.Max());
+
+        // What no listed child accounts for, worked out once so asking for it while walking the map costs nothing.
+        foreach (var node in result.Nodes)
+        {
+            long listed = 0;
+            if (children.TryGetValue(node.Id, out var inside)) foreach (var child in inside) listed += child.AllocatedBytes;
+            remainders[node.Id] = Math.Max(0, node.AllocatedBytes - listed);
+        }
     }
 
     public SpaceScanResult Result { get; }
@@ -45,9 +54,14 @@ public sealed class SpaceTree
     public IReadOnlyList<SpaceNode> Children(int id) => children.TryGetValue(id, out var list) ? list : [];
 
     /// <summary>The bytes of a folder that none of its listed children account for: its smaller files and tiny folders.</summary>
-    public long Remainder(int id) => byId.TryGetValue(id, out var node) ? Math.Max(0, node.AllocatedBytes - Children(id).Sum(x => x.AllocatedBytes)) : 0;
+    public long Remainder(int id) => remainders.GetValueOrDefault(id);
 
-    public FileCategory CategoryOf(SpaceNode node) => node.IsFile ? StorageCategories.Classify(Path.GetExtension(node.Name)) : dominant.GetValueOrDefault(node.Id, FileCategory.Other);
+    /// <summary>
+    /// What a node is tinted as: a file by its extension, a folder by what the scan found fills most of it. A map built by hand, or read from an older helper, has no such answer on its
+    /// folders, and falls back to the kinds of the files it does list.
+    /// </summary>
+    public FileCategory CategoryOf(SpaceNode node) => node.IsFile ? StorageCategories.Classify(Path.GetExtension(node.Name))
+        : node.DominantCategory != FileCategory.Other ? node.DominantCategory : dominant.GetValueOrDefault(node.Id, FileCategory.Other);
 
     /// <summary>The full path of a node.</summary>
     public string PathOf(int id)
@@ -85,7 +99,9 @@ public sealed class SpaceTree
     /// <summary>True when <paramref name="path"/> is the folder or something inside it. Used to show only the largest files of the folder being looked at.</summary>
     public static bool IsInside(string path, string folder)
     {
-        folder = folder.TrimEnd('\\');
-        return path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + '\\', StringComparison.OrdinalIgnoreCase);
+        // Compared in place: this runs for every one of the drive's biggest files each time a folder is opened, so it must not build a string for each.
+        var head = folder.AsSpan().TrimEnd('\\');
+        if (path.Length < head.Length || !path.AsSpan(0, head.Length).Equals(head, StringComparison.OrdinalIgnoreCase)) return false;
+        return path.Length == head.Length || path[head.Length] == '\\';
     }
 }

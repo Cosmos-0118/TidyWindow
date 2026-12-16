@@ -29,6 +29,7 @@
     <Compile Include="../../src/TidyWindow.Desktop/Features/Settings/DownloadMeter.cs" Link="Desktop/DownloadMeter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Health/HealthIconPaths.cs" Link="Desktop/HealthIconPaths.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Storage/StorageIconPaths.cs" Link="Desktop/StorageIconPaths.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Features/Storage/TreemapPalette.cs" Link="Desktop/TreemapPalette.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Storage/StorageRows.cs" Link="Desktop/StorageRows.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Storage/StorageViewModel.cs" Link="Desktop/StorageViewModel.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Features/Storage/StorageViewModel.Space.cs" Link="Desktop/StorageViewModel.Space.cs" />
