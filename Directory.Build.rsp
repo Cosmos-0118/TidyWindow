@@ -1,0 +1,4 @@
+# Applied to every MSBuild/dotnet build started in this repo.
+# Worker nodes are not kept alive after a build. A kept-alive node that is reused by the next build (or by an IDE build in the
+# same folder) was dying mid-build with MSB4166 "Child node exited prematurely", and the next build then passed.
+-nodeReuse:false

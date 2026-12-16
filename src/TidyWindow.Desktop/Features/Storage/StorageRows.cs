@@ -226,13 +226,28 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
     }
 }
 
+/// <summary>
+/// One folder the duplicate search can look in. The six personal folders are drawn as icons in the scope track and are only ever switched off; a folder added by hand is a
+/// small named pill with a way to take it off the list.
+/// </summary>
 public sealed class FolderChip(string path, string label, bool custom, Action? changed = null) : ObservableState
 {
+    private static readonly IReadOnlyDictionary<string, string> KnownIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Downloads"] = "Download", ["Documents"] = "FileText", ["Pictures"] = "Image", ["Videos"] = "Video", ["Music"] = "Music", ["Desktop"] = "Monitor"
+    };
+
     private bool selected;
     public string Path { get; } = path;
     public string Label { get; } = label;
     public bool IsCustom { get; } = custom;
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) changed?.Invoke(); } }
+    /// <summary>The personal folder's own icon (a tray for Downloads, a screen for Desktop...); a plain folder for one added by hand or one with a name that is not known.</summary>
+    public string Icon => !IsCustom && KnownIcons.TryGetValue(Label, out var icon) ? icon : "Folder";
+    public string ToolTip => $"{Label} · {Path}";
+    public string RemoveName => $"Remove {Label}";
+    public Visibility DefaultVisibility => IsCustom ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed class DuplicateFileRow(DuplicateFile file, Action changed) : ObservableState
@@ -262,6 +277,8 @@ public sealed class DuplicateGroupRow : ObservableState
     public DuplicateGroup Group { get; }
     public IReadOnlyList<DuplicateFileRow> Files { get; }
     public string Name => Group.Name;
+    /// <summary>The icon of the kind of file the copies are (a picture, a video, an archive...), the same one the Space Map's lists use.</summary>
+    public string Icon => StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(Name)));
     public string WastedText => $"{StorageText.Size(Group.WastedBytes)} wasted";
     public string DetailText => $"{Group.Files.Count} copies of {StorageText.Size(Group.Length)}";
     public bool Expanded { get => expanded; set => Set(ref expanded, value); }

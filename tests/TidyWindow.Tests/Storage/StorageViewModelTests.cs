@@ -1161,4 +1161,73 @@ public sealed class StorageViewModelTests : IDisposable
         Assert.Equal(swatches.Count, swatches.Distinct().Count());
         Assert.Equal(TreemapPalette.SwatchOf(FileCategory.Video, theme).Fill, new CategoryRow(FileCategory.Video, 1, 10, theme).SwatchColor);
     }
+
+    [Fact]
+    public void DuplicateScopeIconsAndOptionLabelsStayConsistentAndValid()
+    {
+        foreach (var kind in new[] { "Download", "FileText", "Image", "Video", "Music", "Monitor", "Folder", "FolderPlus", "Funnel", "Pin", "ChevronDown", "Check", "Close", "FolderOpen" })
+            Assert.True(StorageIconPaths.TryGet(kind, out var data) && data.Length > 0, $"Missing icon path for {kind}");
+
+        var downloads = new FolderChip(@"C:\Users\me\Downloads", "Downloads", custom: false);
+        Assert.Equal("Download", downloads.Icon);
+        Assert.Equal(@"Downloads · C:\Users\me\Downloads", downloads.ToolTip);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, downloads.DefaultVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, downloads.CustomVisibility);
+
+        var desktop = new FolderChip(@"C:\Users\me\Desktop", "Desktop", custom: false);
+        Assert.Equal("Monitor", desktop.Icon);
+
+        var custom = new FolderChip(@"D:\Archive", "Archive", custom: true);
+        Assert.Equal("Folder", custom.Icon);
+        Assert.Equal("Remove Archive", custom.RemoveName);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, custom.DefaultVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, custom.CustomVisibility);
+        Assert.Equal("≥ 64 KB", rig.Model.MinSizeLabel);
+        Assert.Equal("Oldest", rig.Model.KeepLabel);
+        rig.Model.MinSizeIndex = 1;
+        Assert.Equal("≥ 1 MB", rig.Model.MinSizeLabel);
+        rig.Model.MinSizeIndex = 2;
+        rig.Model.KeepIndex = (int)DuplicateKeep.ShortestPath;
+        Assert.Equal("≥ 10 MB", rig.Model.MinSizeLabel);
+        Assert.Equal("Shortest path", rig.Model.KeepLabel);
+    }
+
+    [Fact]
+    public async Task RemovingACustomFolderDropsItAndLeavesPersonalFoldersAlone()
+    {
+        var customPath = Path.Combine(root, "extra");
+        Directory.CreateDirectory(customPath);
+        rig.Folder = customPath;
+        await rig.Model.AddFolderAsync();
+
+        var custom = Assert.Single(rig.Model.Chips, x => x.IsCustom && string.Equals(x.Path, customPath, StringComparison.OrdinalIgnoreCase));
+        Assert.True(custom.IsSelected);
+
+        foreach (var chip in rig.Model.Chips.Where(x => !x.IsCustom)) chip.IsSelected = false;
+        Assert.True(rig.Model.CanDuplicateAction);
+
+        rig.Model.RemoveFolder(custom);
+        Assert.DoesNotContain(custom, rig.Model.Chips);
+        Assert.False(rig.Model.CanDuplicateAction);
+
+        // Personal folders cannot be removed via RemoveFolder.
+        var personal = rig.Model.Chips.FirstOrDefault(x => !x.IsCustom);
+        if (personal is not null)
+        {
+            rig.Model.RemoveFolder(personal);
+            Assert.Contains(personal, rig.Model.Chips);
+        }
+    }
+
+    [Fact]
+    public void DuplicateGroupRowUsesTheCategoryIconOfItsFileKind()
+    {
+        static DuplicateGroupRow Row(string name) => new(new DuplicateGroup("h", 1024, [new DuplicateFile($@"C:\a\{name}", 1024, DateTimeOffset.UtcNow), new DuplicateFile($@"C:\b\{name}", 1024, DateTimeOffset.UtcNow)]), () => { });
+
+        Assert.Equal("Video", Row("clip.mp4").Icon);
+        Assert.Equal("Image", Row("photo.png").Icon);
+        Assert.Equal("Archive", Row("bundle.zip").Icon);
+        Assert.Equal("FileText", Row("notes.pdf").Icon);
+        Assert.Equal("Music", Row("track.mp3").Icon);
+    }
 }

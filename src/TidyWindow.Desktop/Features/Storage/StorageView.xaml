@@ -108,6 +108,64 @@
     </Setter>
    </Style>
 
+   <!-- One segment of the duplicate search's scope track: a line icon (its name in Tag) and, for a folder added by hand, its name. Quiet when off, the row wash on hover,
+        and the same accent-tinted, accent-outlined segment as SegmentStyle when on, so a chosen folder reads at a glance without a loud fill. -->
+   <Style x:Key="ScopeToggle" TargetType="ToggleButton">
+    <Setter Property="Height" Value="28" /><Setter Property="MinWidth" Value="32" /><Setter Property="Padding" Value="0" /><Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="ToggleButton">
+       <Grid x:Name="Root" Background="Transparent" CornerRadius="6">
+        <Border x:Name="Hover" CornerRadius="6" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+        <Border x:Name="Fill" CornerRadius="6" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1" Opacity="0" IsHitTestVisible="False" />
+        <StackPanel x:Name="Inner" Orientation="Horizontal" Padding="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center">
+         <Viewbox Style="{StaticResource CueBox}" Width="15" Height="15"><Path x:Name="Glyph" Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" /></Viewbox>
+         <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        </StackPanel>
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource InkBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource InkBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource InkBrush}" /><Setter Target="Inner.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource AccentTextBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource AccentTextBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Inner.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="CheckedDisabled"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Label.Foreground" Value="{ThemeResource AccentTextBrush}" /><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- A 36px option button that sits level with the scope track: the same panel, hairline and corner, an icon, the value in a few characters, and a chevron for its menu. -->
+   <Style x:Key="PickerButton" TargetType="Button">
+    <Setter Property="Height" Value="36" /><Setter Property="Padding" Value="11,0,10,0" /><Setter Property="CornerRadius" Value="8" /><Setter Property="FontSize" Value="12" />
+    <Setter Property="Background" Value="{ThemeResource PanelBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" FontSize="{TemplateBinding FontSize}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Presenter.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
    <!-- One folder or file in the ranked list: its icon, name with a bar for its part of the folder, its share and size, and a way to see it in Explorer. -->
    <DataTemplate x:Key="SpaceRowTemplate">
     <Grid Height="54">
@@ -283,25 +341,27 @@
     </Grid>
    </DataTemplate>
 
-   <!-- One group of identical files: its name and what the extra copies waste, opening to every copy with a tick for the ones to move. -->
+   <!-- One group of identical files as one line that opens: the kind of file it is, its name, how many copies of what size, a cue when every copy is ticked, and what the extra copies waste.
+        Underneath, every copy with a tick for the ones to move, a quiet Keep on the one that stays, and a way to see it in Explorer. -->
    <DataTemplate x:Key="GroupTemplate">
+    <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
     <Grid>
-     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="GroupToggled" ToggleAutomationName="{Binding AutomationName}" HeaderPadding="14,10" HeaderMinHeight="56" DrawerPadding="10,6" ChevronToolTip="Show the copies">
+     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="GroupToggled" ToggleAutomationName="{Binding AutomationName}" HeaderPadding="14,10" HeaderMinHeight="58" DrawerPadding="10,6" ChevronToolTip="Show the copies">
       <local:ExpandableRow.Header>
-       <Grid ColumnSpacing="12">
+       <Grid ColumnSpacing="14">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Width="30" Height="30" CornerRadius="7" Background="{ThemeResource BadgeBrush}" VerticalAlignment="Center">
-         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Copy" /></Viewbox>
+        <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center">
+         <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
         </Border>
         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-         <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
-         <TextBlock Text="{Binding DetailText}" Style="{StaticResource RowSub}" />
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+         <TextBlock Text="{Binding DetailText}" Style="{StaticResource RowSub}" Typography.NumeralAlignment="Tabular" />
         </StackPanel>
-        <Grid Grid.Column="2" Visibility="{Binding WholeGroupVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Every copy is ticked: none would stay where it is." AutomationProperties.Name="Every copy is ticked">
+        <Grid Grid.Column="2" Width="16" Visibility="{Binding WholeGroupVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Every copy is ticked: none would stay where it is." AutomationProperties.Name="Every copy is ticked">
          <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
         </Grid>
         <Border Grid.Column="3" Background="{ThemeResource WarnSoftBrush}" CornerRadius="9" Padding="9,2" VerticalAlignment="Center">
-         <TextBlock Text="{Binding WastedText}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+         <TextBlock Text="{Binding WastedText}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" Typography.NumeralAlignment="Tabular" />
         </Border>
        </Grid>
       </local:ExpandableRow.Header>
@@ -309,15 +369,20 @@
        <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" AutomationProperties.Name="Copies of this file">
         <ItemsControl.ItemTemplate>
          <DataTemplate>
-          <Grid Padding="8,5" ColumnSpacing="10">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="86" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Grid MinHeight="36" Padding="6,2,2,2" ColumnSpacing="10">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="92" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
-           <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
-           <Border Grid.Column="2" Visibility="{Binding KeepVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
-            <TextBlock Text="Keep" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" />
+           <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
+           <Border Grid.Column="2" Visibility="{Binding KeepVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="9" Padding="6,1,8,1" VerticalAlignment="Center" ToolTipService.ToolTip="This copy stays where it is">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+             <Viewbox Style="{StaticResource CueBox}" Width="10" Height="10"><Path Style="{StaticResource GoodStroke}" StrokeThickness="3" local:StorageIcon.Kind="Check" /></Viewbox>
+             <TextBlock Text="Keep" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
+            </StackPanel>
            </Border>
-           <TextBlock Grid.Column="3" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
-           <Button Grid.Column="4" Style="{StaticResource IconButton}" Click="FileOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer"><FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+           <TextBlock Grid.Column="3" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
+           <Button Grid.Column="4" Click="FileOpenClick" Style="{StaticResource GhostIcon}" Width="28" Height="28" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+            <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox>
+           </Button>
           </Grid>
          </DataTemplate>
         </ItemsControl.ItemTemplate>
@@ -551,52 +616,86 @@
    </Grid>
 
    <!-- ============ Duplicates ============ -->
-   <Grid Visibility="{Binding DuplicatesVisibility}">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-     <StackPanel Spacing="14" Padding="0,0,0,12">
-      <Grid ColumnSpacing="12">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" IsEnabled="{Binding CanChangeDuplicateOptions}">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <ItemsControl ItemsSource="{Binding Chips}" IsTabStop="False" AutomationProperties.Name="Folders to look in">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate><DataTemplate>
-           <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="12,6" FontSize="12" Content="{Binding Label}" ToolTipService.ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Label}" />
-          </DataTemplate></ItemsControl.ItemTemplate>
-         </ItemsControl>
-         <Button Click="AddDuplicateFolderClick" Padding="12,6" FontSize="12" Content="+ Folder…" AutomationProperties.Name="Add a folder to look in" />
-        </StackPanel>
-       </ScrollViewer>
-       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-        <TextBlock Text="At least" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-        <ComboBox ItemsSource="{Binding MinSizeNames}" SelectedIndex="{Binding MinSizeIndex, Mode=TwoWay}" IsEnabled="{Binding CanChangeDuplicateOptions}" MinWidth="92" AutomationProperties.Name="Smallest file to compare" />
-        <ComboBox ItemsSource="{Binding KeepNames}" SelectedIndex="{Binding KeepIndex, Mode=TwoWay}" IsEnabled="{Binding CanChangeDuplicateOptions}" MinWidth="168" AutomationProperties.Name="Which copy to keep" />
+   <Grid Visibility="{Binding DuplicatesVisibility}" RowSpacing="12">
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+
+    <!-- Where to look and how, on one 36px line. Left: one recessed scope track, a line icon per personal folder (tinted when it is searched, its name and path on hover), any folder
+         added by hand as a small named pill with its own remove, and a folder-plus at the end. Right: the two options, each an icon and its value with a menu behind it. -->
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Border Height="36" HorizontalAlignment="Left" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3,0">
+      <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" VerticalAlignment="Center" IsEnabled="{Binding CanChangeDuplicateOptions}">
+       <StackPanel Orientation="Horizontal" Spacing="2">
+        <ItemsControl ItemsSource="{Binding Chips}" IsTabStop="False" AutomationProperties.Name="Folders to look in">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         <ItemsControl.ItemTemplate><DataTemplate>
+          <Grid>
+           <ToggleButton Style="{StaticResource ScopeToggle}" Visibility="{Binding DefaultVisibility}" Width="32" Tag="{Binding Icon}" IsChecked="{Binding IsSelected, Mode=TwoWay}" ToolTipService.ToolTip="{Binding ToolTip}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Path}" />
+           <Grid Visibility="{Binding CustomVisibility}">
+            <ToggleButton Style="{StaticResource ScopeToggle}" Tag="Folder" Padding="9,0,28,0" IsChecked="{Binding IsSelected, Mode=TwoWay}" ToolTipService.ToolTip="{Binding ToolTip}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Path}">
+             <TextBlock Text="{Binding Label}" Margin="7,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </ToggleButton>
+            <Button Click="RemoveDuplicateFolderClick" Style="{StaticResource GhostIcon}" Width="20" Height="20" CornerRadius="5" HorizontalAlignment="Right" Margin="0,0,4,0" ToolTipService.ToolTip="{Binding RemoveName}" AutomationProperties.Name="{Binding RemoveName}">
+             <Viewbox Style="{StaticResource CueBox}" Width="10" Height="10"><Path Style="{StaticResource CueStroke}" StrokeThickness="2.5" local:StorageIcon.Kind="Close" /></Viewbox>
+            </Button>
+           </Grid>
+          </Grid>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Width="1" Height="16" Margin="4,0" Background="{ThemeResource LineBrush}" VerticalAlignment="Center" />
+        <Button Click="AddDuplicateFolderClick" Style="{StaticResource GhostIcon}" Width="28" Height="28" ToolTipService.ToolTip="Add a folder…" AutomationProperties.Name="Add a folder to look in">
+         <Viewbox Style="{StaticResource CueBox}" Width="15" Height="15"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox>
+        </Button>
        </StackPanel>
-      </Grid>
-
-      <!-- What is held in the undo folder from here and from the largest-files list, with the two things to do about it. -->
-      <Border Visibility="{Binding HeldVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
-       <Grid ColumnSpacing="12">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{Binding HeldText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="2" Click="UndoHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Put the last moved files back" />
-        <Button Grid.Column="3" Click="EmptyHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Empty now" AutomationProperties.Name="Delete the held files for good" />
-       </Grid>
-      </Border>
-
-      <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" Visibility="{Binding GroupsVisibility}" IsTabStop="False" AutomationProperties.Name="Groups of identical files">
-       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      </ItemsControl>
-
-      <StackPanel Visibility="{Binding DuplicatesEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
-       <local:EmptyStateIcon Kind="Copy" />
-       <TextBlock Text="{Binding DuplicatesEmptyTitle}" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="{Binding DuplicatesEmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" />
-      </StackPanel>
+      </ScrollViewer>
+     </Border>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Button Style="{StaticResource PickerButton}" IsEnabled="{Binding CanChangeDuplicateOptions}" ToolTipService.ToolTip="{Binding MinSizeTip}" AutomationProperties.Name="{Binding MinSizeTip}">
+       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Funnel" /></Viewbox>
+        <TextBlock Text="{Binding MinSizeLabel}" FontWeight="Medium" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+        <Viewbox Style="{StaticResource CueBox}" Width="10" Height="10"><Path Style="{StaticResource CueStroke}" StrokeThickness="2" local:StorageIcon.Kind="ChevronDown" /></Viewbox>
+       </StackPanel>
+       <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight" Opening="MinSizeMenuOpening" /></Button.Flyout>
+      </Button>
+      <Button Style="{StaticResource PickerButton}" IsEnabled="{Binding CanChangeDuplicateOptions}" ToolTipService.ToolTip="{Binding KeepTip}" AutomationProperties.Name="{Binding KeepTip}">
+       <StackPanel Orientation="Horizontal" Spacing="8">
+        <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Pin" /></Viewbox>
+        <TextBlock Text="{Binding KeepLabel}" FontWeight="Medium" VerticalAlignment="Center" />
+        <Viewbox Style="{StaticResource CueBox}" Width="10" Height="10"><Path Style="{StaticResource CueStroke}" StrokeThickness="2" local:StorageIcon.Kind="ChevronDown" /></Viewbox>
+       </StackPanel>
+       <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight" Opening="KeepMenuOpening" /></Button.Flyout>
+      </Button>
      </StackPanel>
-    </ScrollViewer>
-    <local:LoadingOverlay IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
+    </Grid>
+
+    <!-- What is held in the undo folder from here and from the largest-files list, with the two things to do about it. -->
+    <Border Grid.Row="1" Visibility="{Binding HeldVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
+     <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="{Binding HeldText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="2" Click="UndoHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Put the last moved files back" />
+      <Button Grid.Column="3" Click="EmptyHeldClick" IsEnabled="{Binding CanUndoHeld}" Padding="12,5" FontSize="12" Content="Empty now" AutomationProperties.Name="Delete the held files for good" />
+     </Grid>
+    </Border>
+
+    <Grid Grid.Row="2">
+     <!-- One card, one line per group, each opening underneath: the same list as Virtual Disks, virtualized so a search that finds thousands of groups does not stall the page. -->
+     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding GroupsVisibility}">
+      <StackPanel Padding="0,0,0,12">
+       <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
+        <ItemsRepeater ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" AutomationProperties.Name="Groups of identical files"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
+     <StackPanel Visibility="{Binding DuplicatesEmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+      <local:EmptyStateIcon Kind="Copy" />
+      <TextBlock Text="{Binding DuplicatesEmptyTitle}" Style="{StaticResource EmptyTitle}" />
+      <TextBlock Text="{Binding DuplicatesEmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" />
+     </StackPanel>
+    </Grid>
+    <local:LoadingOverlay Grid.RowSpan="3" IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
    </Grid>
   </Grid>
  </Grid>

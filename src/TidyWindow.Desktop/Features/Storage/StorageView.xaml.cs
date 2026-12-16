@@ -185,4 +185,29 @@ public sealed partial class StorageView : UserControl
     private void EmptyHeldClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.EmptyHeldAsync, "emptying the undo folder"); }
     private void GroupToggled(object sender, RoutedEventArgs e) { if (Row<DuplicateGroupRow>(sender) is { } group) group.Expanded = !group.Expanded; }
     private void FileOpenClick(object sender, RoutedEventArgs e) { if (Row<DuplicateFileRow>(sender) is { } file) Model?.Reveal(file.Path, isFile: true); }
+    private void RemoveDuplicateFolderClick(object sender, RoutedEventArgs e) { if (Row<FolderChip>(sender) is { } chip) Model?.RemoveFolder(chip); }
+
+    // The two option buttons open a plain menu of their choices, the current one marked, built when it opens so it always matches the model.
+    private void MinSizeMenuOpening(object sender, object e)
+    {
+        if (sender is MenuFlyout menu && Model is { } model) FillChoices(menu, model.MinSizeNames.Select(x => "≥ " + x).ToList(), model.MinSizeIndex, i => model.MinSizeIndex = i);
+    }
+
+    private void KeepMenuOpening(object sender, object e)
+    {
+        if (sender is MenuFlyout menu && Model is { } model) FillChoices(menu, model.KeepNames, model.KeepIndex, i => model.KeepIndex = i);
+    }
+
+    private static void FillChoices(MenuFlyout menu, IReadOnlyList<string> names, int chosen, Action<int> choose)
+    {
+        menu.Items.Clear();
+        var group = "choices-" + menu.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        for (var i = 0; i < names.Count; i++)
+        {
+            var index = i;
+            var item = new RadioMenuFlyoutItem { Text = names[i], GroupName = group, IsChecked = i == chosen };
+            item.Click += (_, _) => choose(index);
+            menu.Items.Add(item);
+        }
+    }
 }

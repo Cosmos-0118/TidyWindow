@@ -28,6 +28,12 @@ public static class StorageIconPaths
         ["Ubuntu"] = "M5.38,7.5 A8,8 0 0 1 11.41,4.02 M19.2,8.52 A8,8 0 0 1 19.2,15.48 M11.41,19.98 A8,8 0 0 1 5.38,16.5 M6,12 A2,2 0 1 1 2,12 A2,2 0 1 1 6,12 Z M18,5.07 A2,2 0 1 1 14,5.07 A2,2 0 1 1 18,5.07 Z M18,18.93 A2,2 0 1 1 14,18.93 A2,2 0 1 1 18,18.93 Z",
         // A container ship: a hull carrying two rows of stacked containers, the way Docker carries them.
         ["Docker"] = "M2,13 H22 L19.5,19 A2,2 0 0 1 17.7,20 H6.3 A2,2 0 0 1 4.5,19 Z M5,13 V9 H17 V13 M9,9 V13 M13,9 V13 M9,9 V5 H17 V9 M13,5 V9",
+        // A tray with an arrow coming down into it. For the Downloads folder.
+        ["Download"] = "M21,15 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V15 M7,10 L12,15 L17,10 M12,15 V3",
+        // A funnel with a rounded spout. For the smallest size of file a search compares.
+        ["Funnel"] = "M10,20 A1,1 0 0 0 10.553,20.895 L12.553,21.895 A1,1 0 0 0 14,21 V14 A2,2 0 0 1 14.517,12.659 L21.74,4.67 A1,1 0 0 0 21,3 H3 A1,1 0 0 0 2.258,4.67 L9.483,12.659 A2,2 0 0 1 10,14 Z",
+        // A push pin. For which copy of a duplicate stays where it is.
+        ["Pin"] = "M12,17 V22 M9,10.76 A2,2 0 0 1 7.89,12.55 L6.11,13.45 A2,2 0 0 0 5,15.24 V16 A1,1 0 0 0 6,17 H18 A1,1 0 0 0 19,16 V15.24 A2,2 0 0 0 17.89,13.45 L16.11,12.55 A2,2 0 0 1 15,10.76 V7 A1,1 0 0 1 16,6 A2,2 0 0 0 16,2 H8 A2,2 0 0 0 8,6 A1,1 0 0 1 9,7 Z",
     };
 
     /// <summary>The path data for an icon name: this page's own icons first, then the Fixes page's.</summary>

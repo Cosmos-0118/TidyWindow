@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -182,4 +183,116 @@ internal static class StorageWin32
     /// <summary>The identity of an open file: the drive's serial number and the file's index on it. Two names of one file (hard links) share it, and no two files do.</summary>
     public static (uint Volume, ulong Index, uint Links)? Identity(SafeFileHandle file) =>
         GetFileInformationByHandle(file, out var information) ? (information.VolumeSerial, ((ulong)information.IndexHigh << 32) | information.IndexLow, information.Links) : null;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumeInformationW(string root, IntPtr volumeName, uint volumeNameSize, out uint serial, out uint maxComponent, out uint flags, IntPtr fileSystemName, uint fileSystemNameSize);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, ref byte input, uint inputSize, ref byte output, uint outputSize, out uint returned, IntPtr overlapped);
+
+    /// <summary>One entry of a folder with what a duplicate search needs: size, both times, and the file's index on its volume (0 when the listing cannot say).</summary>
+    public delegate void IdEntryHandler(ReadOnlySpan<char> name, uint attributes, long size, long written, long changed, long fileId);
+
+    private const int FileDirectoryInformationClass = 1, FileIdFullDirectoryInformationClass = 38;
+
+    /// <summary>
+    /// Lists a folder the way <see cref="ListSized"/> does (whole pages of entries, no handle per file) and hands over each file's size, last-write and change time, and its index on the
+    /// volume, so that two names of one file can be told apart from two copies without opening anything. A file system that cannot give the index is listed without it (0), and one that
+    /// cannot be listed this way at all is listed with <c>FindFirstFileEx</c> (the change time is then the write time). Returns 0 when it was listed, or the Windows error number.
+    /// </summary>
+    public static int ListWithIds(string directory, IdEntryHandler handler)
+    {
+        var path = directory.StartsWith(@"\\", StringComparison.Ordinal) ? directory : @"\\?\" + directory;
+        using var folder = CreateFileW(path, ListDirectory, 7, IntPtr.Zero, 3, BackupSemantics, IntPtr.Zero);
+        if (!folder.IsInvalid)
+        {
+            var error = ListNt(folder, withIds: true, handler, out var unsupported);
+            if (!unsupported) return error;
+            error = ListNt(folder, withIds: false, handler, out unsupported);
+            if (!unsupported) return error;
+        }
+        return List(directory, (name, attributes, size, written) => handler(name, attributes, size, written, written, 0));
+    }
+
+    /// <summary>
+    /// Reads a folder's pages with one information class: 38 (name, sizes, times and file index) or 1 (the same without the index). <paramref name="unsupported"/> is set when the
+    /// file system refused the class before anything was listed, so that the caller can try the next way.
+    /// </summary>
+    private static int ListNt(SafeFileHandle folder, bool withIds, IdEntryHandler handler, out bool unsupported)
+    {
+        unsupported = false;
+        var informationClass = withIds ? FileIdFullDirectoryInformationClass : FileDirectoryInformationClass;
+        var nameAt = withIds ? 80 : 64;
+        var buffer = ArrayPool<byte>.Shared.Rent(ListBuffer);
+        try
+        {
+            for (var restart = (byte)1; ; restart = 0)
+            {
+                var status = NtQueryDirectoryFile(folder, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out _, ref buffer[0], ListBuffer, informationClass, 0, IntPtr.Zero, restart);
+                if (status is StatusNoMoreFiles or StatusNoSuchFile) return 0;
+                if (status < 0)
+                {
+                    if (restart == 1 && Unsupported(status)) { unsupported = true; return 0; }
+                    return (int)RtlNtStatusToDosError(status);
+                }
+                for (var at = 0; ;)
+                {
+                    var entry = buffer.AsSpan(at);
+                    var next = (int)BinaryPrimitives.ReadUInt32LittleEndian(entry);
+                    var nameLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(entry[60..]);
+                    var name = MemoryMarshal.Cast<byte, char>(entry.Slice(nameAt, nameLength));
+                    if (name is not ("." or ".." or ""))
+                    {
+                        var written = BinaryPrimitives.ReadInt64LittleEndian(entry[24..]);
+                        handler(name, BinaryPrimitives.ReadUInt32LittleEndian(entry[56..]), BinaryPrimitives.ReadInt64LittleEndian(entry[40..]), written,
+                            BinaryPrimitives.ReadInt64LittleEndian(entry[32..]), withIds ? BinaryPrimitives.ReadInt64LittleEndian(entry[72..]) : 0);
+                    }
+                    if (next == 0) break;
+                    at += next;
+                }
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    private static readonly ConcurrentDictionary<string, uint> VolumeSerials = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, bool?> SolidState = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The serial number of the volume a path is on (the same number <see cref="Identity"/> reports for its files), 0 when Windows will not say. Asked once per drive.</summary>
+    public static uint VolumeSerial(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root)) return 0;
+        return VolumeSerials.GetOrAdd(root, static drive =>
+        {
+            var asked = drive.EndsWith('\\') ? drive : drive + '\\';
+            return GetVolumeInformationW(asked, IntPtr.Zero, 0, out var serial, out _, out _, IntPtr.Zero, 0) ? serial : 0;
+        });
+    }
+
+    /// <summary>
+    /// Whether the drive a path is on has no seek penalty (a flash drive: true) or does (a spinning disk: false). Null when it cannot be told, such as on a network share, which callers should
+    /// treat as fast. Needs no elevation. Asked once per drive.
+    /// </summary>
+    public static bool? IsSsd(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (root is not { Length: >= 2 } || root[1] != ':' || !char.IsAsciiLetter(root[0])) return null;
+        return SolidState.GetOrAdd(root, static drive => QuerySeekPenalty(drive[0]));
+    }
+
+    private static bool? QuerySeekPenalty(char letter)
+    {
+        const uint QueryProperty = 0x002d1400, SeekPenaltyProperty = 7, StandardQuery = 0;
+        using var device = CreateFileW(@"\\.\" + letter + ":", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (device.IsInvalid) return null;
+        // STORAGE_PROPERTY_QUERY (property id, query type, one spare byte, padded to 12) in; DEVICE_SEEK_PENALTY_DESCRIPTOR (version, size, a BOOLEAN, padded to 12) out.
+        Span<byte> query = stackalloc byte[12];
+        Span<byte> answer = stackalloc byte[12];
+        query.Clear();
+        answer.Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(query, SeekPenaltyProperty);
+        BinaryPrimitives.WriteUInt32LittleEndian(query[4..], StandardQuery);
+        if (!DeviceIoControl(device, QueryProperty, ref MemoryMarshal.GetReference(query), 12, ref MemoryMarshal.GetReference(answer), 12, out var returned, IntPtr.Zero) || returned < 9) return null;
+        return answer[8] == 0;
+    }
 }

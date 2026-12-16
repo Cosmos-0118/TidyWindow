@@ -7,6 +7,7 @@ namespace TidyWindow.Next.Desktop;
 // The Duplicates tab: files that are exact copies, and moving the extra copies to the undo folder. Also holds the undo folder's strip, which the largest-files list shares.
 public sealed partial class StorageViewModel
 {
+    private static readonly string[] ShortKeepNames = ["Oldest", "Newest", "Shortest path"];
     private CancellationTokenSource? findWork;
     private bool finding, holding, foundOnce, bulk;
     private int minSizeIndex, keepIndex;
@@ -22,8 +23,13 @@ public sealed partial class StorageViewModel
     public IReadOnlyList<string> KeepNames { get; } = ["Keep oldest", "Keep newest", "Keep shortest path"];
     public BulkObservableCollection<DuplicateGroupRow> Groups { get; } = new();
 
-    public int MinSizeIndex { get => minSizeIndex; set => Set(ref minSizeIndex, Math.Clamp(value, 0, MinSizeNames.Count - 1)); }
-    public int KeepIndex { get => keepIndex; set { if (Set(ref keepIndex, Math.Clamp(value, 0, KeepNames.Count - 1))) SelectExtras(); } }
+    public int MinSizeIndex { get => minSizeIndex; set { if (Set(ref minSizeIndex, Math.Clamp(value, 0, MinSizeNames.Count - 1))) { Changed(nameof(MinSizeLabel)); Changed(nameof(MinSizeTip)); } } }
+    public int KeepIndex { get => keepIndex; set { if (Set(ref keepIndex, Math.Clamp(value, 0, KeepNames.Count - 1))) { Changed(nameof(KeepLabel)); Changed(nameof(KeepTip)); SelectExtras(); } } }
+    /// <summary>The two option buttons beside the folders say only the value; the words for what it means are in their tooltips.</summary>
+    public string MinSizeLabel => $"≥ {MinSizeNames[minSizeIndex]}";
+    public string MinSizeTip => $"Only compare files of {MinSizeNames[minSizeIndex]} or more";
+    public string KeepLabel => ShortKeepNames[keepIndex];
+    public string KeepTip => $"{KeepNames[keepIndex]}: that copy stays unticked in every group";
     private DuplicateKeep KeepRule => (DuplicateKeep)keepIndex;
 
     public string FindHeading { get => findHeading; private set => Set(ref findHeading, value); }
@@ -58,6 +64,13 @@ public sealed partial class StorageViewModel
         var chip = Chips.FirstOrDefault(x => string.Equals(x.Path, folder, StringComparison.OrdinalIgnoreCase));
         if (chip is null) Chips.Add(chip = new FolderChip(folder, System.IO.Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } name ? name : folder, custom: true, ChipChanged));
         return chip;
+    }
+
+    /// <summary>Takes a folder that was added by hand off the list. The personal folders stay; they are only switched off.</summary>
+    public void RemoveFolder(FolderChip chip)
+    {
+        if (finding || holding || !chip.IsCustom) return;
+        if (Chips.Remove(chip)) ChipChanged();
     }
 
     public async Task AddFolderAsync()
