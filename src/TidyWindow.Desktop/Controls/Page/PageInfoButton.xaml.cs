@@ -58,16 +58,28 @@ public sealed partial class PageInfoButton : UserControl
 
         Show(HeadingBlock, Heading);
         Show(SummaryBlock, Summary);
+        SummaryBlock.Style = (Style)(Has(Heading) ? Application.Current.Resources["PopoverBody"] : Resources["SummaryHeadline"]);
         Show(SectionTitleBlock, SectionTitle);
         Show(SectionNoteBlock, SectionNote);
-        if (SectionBlock is not null) SectionBlock.Visibility = section ? Visibility.Visible : Visibility.Collapsed;
         Show(NoteText, Note);
-        if (NoteDivider is not null) NoteDivider.Visibility = (Has(Summary) || section || extra) ? Visibility.Visible : Visibility.Collapsed;
-        if (NoteBlock is not null) NoteBlock.Visibility = Has(Note) ? Visibility.Visible : Visibility.Collapsed;
-        if (ExtraHost is not null)
-        {
-            ExtraHost.Content = extra ? ExtraContent : null;
-            ExtraHost.Visibility = extra ? Visibility.Visible : Visibility.Collapsed;
-        }
+
+        // The bands stack with a hairline between them; the first one showing has nothing above it, so it gets no line.
+        var primary = Has(Heading) || Has(Summary);
+        var shown = primary;
+        PrimaryBand.Visibility = primary ? Visibility.Visible : Visibility.Collapsed;
+        shown = Band(SectionBlock, section, shown);
+        ExtraBand.Visibility = extra ? Visibility.Visible : Visibility.Collapsed;
+        ExtraBand.Padding = new Thickness(16, shown ? 0 : 12, 16, 12);
+        ExtraHost.Content = extra ? ExtraContent : null;
+        shown |= extra;
+        Band(NoteBlock, Has(Note), shown);
+    }
+
+    /// <summary>Shows or hides a band, and gives it a hairline on top only when something is already showing above it. Returns whether anything is showing now.</summary>
+    private static bool Band(Border band, bool on, bool somethingAbove)
+    {
+        band.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        band.BorderThickness = somethingAbove ? new Thickness(0, 1, 0, 0) : new Thickness(0);
+        return somethingAbove || on;
     }
 }

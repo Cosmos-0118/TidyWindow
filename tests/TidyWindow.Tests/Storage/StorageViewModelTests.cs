@@ -387,6 +387,63 @@ public sealed class StorageViewModelTests : IDisposable
     }
 
     [Fact]
+    public void TheStatusDetailFallsBackToTheStatusWhileNoStatsRepeatItsNumbers()
+    {
+        rig.Model.Open();
+        Assert.Empty(rig.Model.Stats);
+        Assert.Equal(rig.Model.Status, rig.Model.StatusDetail);
+    }
+
+    [Fact]
+    public async Task AFinishedScanDetailNamesThePlaceInsteadOfRepeatingTheNumbersTheStatsShow()
+    {
+        Write("big/inner/a.bin", 300 * Kb); Write("big/b.bin", 200 * Kb); Write("small/s.bin", 10 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+
+        Assert.Equal(root, rig.Model.StatusDetail);
+        Assert.Contains("3 files", rig.Model.Status);
+        Assert.DoesNotContain("files", rig.Model.StatusDetail);
+        Assert.NotEmpty(rig.Model.Stats);
+
+        rig.Model.CloseMap();
+        await rig.Model.OpenTargetAsync(root);
+        Assert.Equal($"{root} · As last read. Scan again to check for changes.", rig.Model.StatusDetail);
+        Assert.Contains("Scan again", rig.Model.Status);
+    }
+
+    [Fact]
+    public async Task GoingIntoAFolderDoesNotTellThePageTheStatusDetailChanged()
+    {
+        Write("big/inner/a.bin", 600 * Kb); Write("big/b.bin", 600 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        await rig.Model.ScanAsync(root);
+        var detail = rig.Model.StatusDetail;
+        var raised = new List<string?>();
+        rig.Model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        rig.Model.OpenNode(rig.Model.Rows.Single(x => x.Name == "big").NodeId);
+        rig.Model.GoUp();
+
+        Assert.DoesNotContain(nameof(StorageViewModel.StatusDetail), raised);
+        Assert.Equal(detail, rig.Model.StatusDetail);
+    }
+
+    [Fact]
+    public async Task AScanTellsThePageTheStatusDetailChangedAlongsideTheStatus()
+    {
+        Write("a/a.bin", 100 * Kb);
+        rig.Engine.OnScan = path => Walk(path);
+        var raised = new List<string?>();
+        rig.Model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        await rig.Model.ScanAsync(root);
+
+        Assert.Contains(nameof(StorageViewModel.Status), raised);
+        Assert.Contains(nameof(StorageViewModel.StatusDetail), raised);
+    }
+
+    [Fact]
     public void TheMapIsTintedByKindOfFileUntilToldOtherwiseAndSwitchingTellsThePage()
     {
         Assert.Equal(TreemapColorMode.Category, rig.Model.TreemapColorMode);

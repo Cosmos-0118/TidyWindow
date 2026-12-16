@@ -457,30 +457,10 @@
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
       </Grid>
       <Button.Flyout>
-       <Flyout Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening">
-        <StackPanel x:Name="StatusPanel" MinWidth="300" MaxWidth="380" Spacing="12">
-         <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
-           <Grid Width="16" Height="16">
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:StorageIcon.Kind="CircleCheck" /></Viewbox>
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
-           </Grid>
-          </Border>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-           <TextBlock Text="{Binding StatusTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
-           <TextBlock Text="{Binding Status}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
-          </StackPanel>
-         </Grid>
-         <ItemsControl ItemsSource="{Binding Stats}" Visibility="{Binding StatsVisibility}" IsTabStop="False">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate><DataTemplate>
-           <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" MinWidth="88">
-            <StackPanel Spacing="2"><TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" /></StackPanel>
-           </Border>
-          </DataTemplate></ItemsControl.ItemTemplate>
-         </ItemsControl>
+       <Flyout Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+        <StackPanel x:Name="StatusPanel">
+         <local:PopoverHeader Tone="{Binding StatusTone}" Title="{Binding StatusTitle}" Subtitle="{Binding StatusDetail}" />
+         <local:PopoverStatStrip ItemsSource="{Binding Stats}" Visibility="{Binding StatsVisibility}" />
         </StackPanel>
        </Flyout>
       </Button.Flyout>
@@ -493,13 +473,12 @@
       <Button Padding="10,7" Visibility="{Binding MapVisibility}" AutomationProperties.Name="File types" ToolTipService.ToolTip="File types">
        <Viewbox Style="{StaticResource CueBox}" Width="16" Height="16"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Palette" /></Viewbox>
        <Button.Flyout>
-        <Flyout Placement="BottomEdgeAlignedRight" Opening="LegendFlyoutOpening">
-         <StackPanel x:Name="LegendPanel" MinWidth="300" MaxWidth="360" Spacing="10">
-          <StackPanel Spacing="2">
-           <TextBlock Text="File types" Style="{StaticResource ItemTitle}" />
-           <TextBlock Text="Breakdown for the whole scan." Style="{StaticResource Muted}" TextWrapping="Wrap" />
-          </StackPanel>
-          <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource LegendRowTemplate}" IsTabStop="False" AutomationProperties.Name="File kinds and their colours" />
+        <Flyout Placement="BottomEdgeAlignedRight" Opening="LegendFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+         <StackPanel x:Name="LegendPanel">
+          <local:PopoverHeader Title="File types" Subtitle="Breakdown for the whole scan." />
+          <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,8,16,10">
+           <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource LegendRowTemplate}" IsTabStop="False" AutomationProperties.Name="File kinds and their colours" />
+          </Border>
          </StackPanel>
         </Flyout>
        </Button.Flyout>
@@ -513,10 +492,19 @@
       <Button Padding="10,7" AutomationProperties.Name="Compact options" ToolTipService.ToolTip="Options">
        <FontIcon Glyph="&#xE713;" FontSize="12" />
        <Button.Flyout>
-        <Flyout Placement="BottomEdgeAlignedRight" Opening="OptionsFlyoutOpening">
-         <StackPanel x:Name="OptionsPanel" MinWidth="280" Spacing="6">
-          <ToggleSwitch IsOn="{Binding TrimFirst, Mode=TwoWay}" OnContent="Trim before compact" OffContent="Trim before compact" Header="Trim before compact" />
-          <TextBlock Text="Asks Linux to hand its free space back first, so more is given back." Style="{StaticResource Muted}" />
+        <Flyout Placement="BottomEdgeAlignedRight" Opening="OptionsFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+         <StackPanel x:Name="OptionsPanel">
+          <Border Padding="16,12,16,10" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,0,0,1">
+           <TextBlock Text="Compact options" Style="{StaticResource PopoverSectionLabel}" />
+          </Border>
+          <Grid Padding="16,12,16,14" ColumnSpacing="16">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <StackPanel Spacing="3">
+            <TextBlock Text="Trim before compact" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="Asks Linux to hand its free space back first, so more is given back." Style="{StaticResource PopoverBody}" FontSize="12" />
+           </StackPanel>
+           <ToggleSwitch Grid.Column="1" IsOn="{Binding TrimFirst, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Trim before compact" />
+          </Grid>
          </StackPanel>
         </Flyout>
        </Button.Flyout>

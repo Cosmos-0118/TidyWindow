@@ -153,7 +153,8 @@ public sealed partial class StorageViewModel
             ShowGroups(result.Groups);
             var summary = result.Groups.Count == 0 ? "No duplicates were found." : $"{result.Groups.Count:N0} {(result.Groups.Count == 1 ? "group" : "groups")}, {StorageText.Size(result.WastedBytes)} wasted by the extra copies.";
             var skipped = result.Unreadable > 0 ? $" {result.Unreadable:N0} files could not be read and were left out." : "";
-            SetStatus(StorageTab.Duplicates, result.Unreadable > 0 ? CleanupTone.Warn : CleanupTone.Good, result.Unreadable > 0 ? "Needs a look" : "Search finished", summary + skipped);
+            SetStatus(StorageTab.Duplicates, result.Unreadable > 0 ? CleanupTone.Warn : CleanupTone.Good, result.Unreadable > 0 ? "Needs a look" : "Search finished", summary + skipped,
+                result.Groups.Count > 0 ? "Exact copies across selected folders." + skipped : null);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Duplicate search finished", $"{summary} {result.FilesChecked:N0} files looked at in {result.Elapsed.TotalSeconds:0.0} s.");
         }
         catch (OperationCanceledException) { SetStatus(StorageTab.Duplicates, CleanupTone.Warn, "Search stopped", "The search was stopped before it finished."); }
@@ -275,7 +276,8 @@ public sealed partial class StorageViewModel
         heldRows = batches.Select(x => new HeldBatchRow(x, openHeld.Contains(x.Id))).ToList();
         UndoList.Sync(GroupHeld(heldRows), HeldKey);
         SetStatus(StorageTab.Undo, CleanupTone.Info, heldFiles == 0 ? "Nothing held" : "Held for 14 days",
-            heldFiles == 0 ? "Files you move from duplicates or the largest-files list wait here for 14 days." : $"{UndoSummary}. Undo puts a batch back. Empty now deletes them.");
+            heldFiles == 0 ? "Files you move from duplicates or the largest-files list wait here for 14 days." : $"{UndoSummary}. Undo puts a batch back. Empty now deletes them.",
+            heldFiles == 0 ? null : "Undo puts a batch back. Empty now deletes them.");
         foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoSummary), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
     }
 

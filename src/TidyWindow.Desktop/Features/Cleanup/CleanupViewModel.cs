@@ -203,6 +203,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     // How the last clean ended, so the status icon can say it in colour: green when it all worked, amber when it was stopped, declined or skipped files.
     private bool statusWarn, afterClean;
     private string outcomeNote = "", lastCleanDetail = "";
+    private IReadOnlyList<StatItem> lastCleanRows = [];
     private string status = "Scan to see what can be cleaned";
 
     public ObservableCollection<CleanupGroup> Groups { get; } = [];
@@ -305,14 +306,17 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     public Visibility StatusInfoVisibility => StatusTone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusGoodVisibility => StatusTone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusWarnVisibility => StatusTone == CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
-    public string StatFound => ByteSize.Format(foundBytes);
-    public string StatSelected => selectedCount.ToString("N0");
-    public string StatFree => ByteSize.Format(selectedBytes);
+    /// <summary>The numbers in the status popup, one label / value row each.</summary>
+    public IReadOnlyList<StatItem> Stats => [new("Found", ByteSize.Format(foundBytes)), new("Selected", selectedCount == 1 ? "1 item" : $"{selectedCount:N0} items"), new("To free", ByteSize.Format(selectedBytes))];
     public Visibility SummaryVisibility => scanned && Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>What the last clean did, kept for the status popup instead of a banner. Empty until a clean has run since the last fresh scan.</summary>
+    /// <summary>What the last clean did, kept for the status popup instead of a banner: rows when it finished or stopped part way, otherwise a title and a line. Empty until a
+    /// clean has run since the last fresh scan.</summary>
+    public IReadOnlyList<StatItem> LastCleanStats => lastCleanRows;
     public string LastCleanTitle => outcomeNote;
     public string LastCleanDetail => lastCleanDetail;
     public Visibility LastCleanVisibility => outcomeNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LastCleanTitleVisibility => outcomeNote.Length > 0 && lastCleanRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LastCleanDetailVisibility => lastCleanDetail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool ScanOverlay => scanning && Groups.Count == 0;
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoVisibility => UndoText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -341,7 +345,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
 
     private void NotifyStatus()
     {
-        foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatFound), nameof(StatSelected), nameof(StatFree), nameof(SummaryVisibility), nameof(LastCleanTitle), nameof(LastCleanDetail), nameof(LastCleanVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(Stats), nameof(SummaryVisibility), nameof(LastCleanStats), nameof(LastCleanTitle), nameof(LastCleanDetail), nameof(LastCleanVisibility), nameof(LastCleanTitleVisibility), nameof(LastCleanDetailVisibility) }) Changed(name);
     }
 
     private void RowChanged(CleanupRow row)
@@ -513,7 +517,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     {
         if (estimating) await StopEstimateAsync();
         if (Busy || lifetime.IsCancellationRequested) return;
-        if (!keepOutcome) { statusWarn = false; afterClean = false; outcomeNote = ""; lastCleanDetail = ""; }
+        if (!keepOutcome) { statusWarn = false; afterClean = false; outcomeNote = ""; lastCleanDetail = ""; lastCleanRows = []; }
         var current = ++generation;
         work?.Dispose(); work = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = work.Token;
@@ -668,12 +672,12 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         }
         catch (OperationCanceledException)
         {
-            outcomeNote = "Cleaning stopped"; lastCleanDetail = "Anything already removed stays removed."; statusWarn = true;
+            outcomeNote = "Cleaning stopped"; lastCleanDetail = "Anything already removed stays removed."; lastCleanRows = []; statusWarn = true;
             toasts.Show("clean", ToastKind.Info, "Cleaning stopped", "Anything already removed stays removed.");
         }
         catch (Exception ex)
         {
-            outcomeNote = "Cleaning could not finish"; lastCleanDetail = ToastPolicy.Brief(ex.Message); statusWarn = true;
+            outcomeNote = "Cleaning could not finish"; lastCleanDetail = ToastPolicy.Brief(ex.Message); lastCleanRows = []; statusWarn = true;
             toasts.Show("clean", ToastKind.Warning, "Cleaning could not finish", ToastPolicy.Brief(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Cleanup could not finish", ex.Message);
         }
@@ -748,7 +752,18 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         var missed = result.Denied + result.Failed;
         if (missed > 0) parts.Add($"{missed:N0} could not be removed");
         var detail = string.Join(" · ", parts) + (resultNotes.Count > 0 ? "\n" + string.Join("\n", resultNotes) : "");
-        lastCleanDetail = detail;
+        // The popup shows the same facts as rows rather than one dotted sentence; only Windows' own notes stay as text under them.
+        static string Files(int n) => n == 1 ? "1 file" : $"{n:N0} files";
+        var rows = new List<StatItem>();
+        if (result.Stopped) rows.Add(new("Result", "Stopped part way", Warn: true));
+        if (declined) rows.Add(new("Windows areas", "Not cleaned", Warn: true));
+        rows.Add(new("Freed", ByteSize.Format(result.FreedBytes)));
+        if (result.HeldBytes > 0) rows.Add(new("Held for undo", ByteSize.Format(result.HeldBytes)));
+        rows.Add(new(result.Stopped ? "Ran for" : "Took", took));
+        if (result.InUse > 0) rows.Add(new("In use, skipped", Files(result.InUse)));
+        if (missed > 0) rows.Add(new("Not removed", Files(missed), Warn: true));
+        lastCleanRows = rows;
+        lastCleanDetail = string.Join("\n", resultNotes);
         var kind = result.Stopped ? ToastKind.Info : declined || missed > 0 ? ToastKind.Warning : ToastKind.Success;
         toasts.Show("clean", kind, Headline(result, declined), detail, result.HeldBytes > 0 ? "Undo" : "", result.HeldBytes > 0 ? UndoAsync : null, 14);
     }

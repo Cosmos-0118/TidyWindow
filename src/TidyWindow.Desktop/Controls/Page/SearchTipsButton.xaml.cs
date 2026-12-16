@@ -58,28 +58,39 @@ public sealed partial class SearchTipsButton : UserControl
     private void Build()
     {
         var guide = Guide switch { "Repairs" => Repairs, "Crashes" => Crashes, _ => Files };
-        var mono = (FontFamily)Application.Current.Resources["MonoFont"];
+        var resources = Application.Current.Resources;
+        var title = (Style)resources["PopoverTitle"];
+        var body = (Style)resources["PopoverBody"];
+        var label = (Style)resources["PopoverSectionLabel"];
+        var code = (Style)resources["PopoverCode"];
+        var band = (Style)resources["PopoverBand"];
+        var footer = (Style)resources["PopoverFooterBand"];
 
         // One column width for every group, sized to the longest example, so the descriptions line up from top to bottom.
         var typeWidth = guide.Groups.SelectMany(g => g.Tips).Max(t => t.Type.Length) * 7.4 + 16;
 
+        // Full-width bands, as in the other popups: the heading, the groups under a hairline, then an optional recessed footer. Every colour comes from a style,
+        // so the bands follow a theme change and High Contrast by themselves.
         Body.Children.Clear();
-        Body.Children.Add(new TextBlock { Text = "Search tips", Style = (Style)Application.Current.Resources["ItemTitle"] });
-        Body.Children.Add(new TextBlock { Text = guide.Intro, Style = (Style)Application.Current.Resources["Muted"] });
+        var header = new StackPanel { Spacing = 3, Padding = new Thickness(16, 14, 16, 12) };
+        header.Children.Add(new TextBlock { Text = "Search tips", Style = title });
+        header.Children.Add(new TextBlock { Text = guide.Intro, Style = body });
+        Body.Children.Add(header);
 
+        var groups = new StackPanel { Spacing = 12 };
         foreach (var group in guide.Groups)
         {
             var section = new StackPanel { Spacing = 6 };
-            section.Children.Add(new TextBlock { Text = group.Title, Style = (Style)Application.Current.Resources["GroupLabel"] });
+            section.Children.Add(new TextBlock { Text = group.Title, Style = label });
 
-            var rows = new Grid { RowSpacing = 6, ColumnSpacing = 12 };
+            var rows = new Grid { RowSpacing = 5, ColumnSpacing = 12 };
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(typeWidth) });
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             for (var i = 0; i < group.Tips.Length; i++)
             {
                 rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var type = new TextBlock { Text = group.Tips[i].Type, FontFamily = mono, FontSize = 12, FontWeight = FontWeights.SemiBold, IsTextSelectionEnabled = true, Foreground = (Brush)Application.Current.Resources["InkBrush"] };
-                var does = new TextBlock { Text = group.Tips[i].Does, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["MutedBrush"] };
+                var type = new TextBlock { Text = group.Tips[i].Type, Style = code };
+                var does = new TextBlock { Text = group.Tips[i].Does, Style = body };
                 Grid.SetRow(type, i);
                 Grid.SetRow(does, i);
                 Grid.SetColumn(does, 1);
@@ -87,13 +98,11 @@ public sealed partial class SearchTipsButton : UserControl
                 rows.Children.Add(does);
             }
             section.Children.Add(rows);
-            Body.Children.Add(section);
+            groups.Children.Add(section);
         }
+        Body.Children.Add(new Border { Style = band, Padding = new Thickness(16, 12, 16, 14), Child = groups });
 
-        if (guide.Footer is { } footer)
-        {
-            Body.Children.Add(new Border { Height = 1, Background = (Brush)Application.Current.Resources["LineBrush"] });
-            Body.Children.Add(new TextBlock { Text = footer, Style = (Style)Application.Current.Resources["Muted"], FontSize = 12 });
-        }
+        if (guide.Footer is { } note)
+            Body.Children.Add(new Border { Style = footer, Child = new TextBlock { Text = note, Style = (Style)resources["PopoverFootnote"] } });
     }
 }

@@ -8,6 +8,7 @@
     <ResourceDictionary Source="ms-appx:///Styles/ScrollStyles.xaml" />
     <ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" />
     <ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" />
+    <ResourceDictionary Source="ms-appx:///Styles/PopoverStyles.xaml" />
    </ResourceDictionary.MergedDictionaries>
    <!-- Every colour in the app comes from here. The Light and Default dictionaries carry the same keys (Light holds GitHub Light, Default holds Tokyo Night,
         so even a first frame is themed) and ThemeEngine replaces the colour inside each brush when a theme is applied. ThemeResourceMap lists the keys and a

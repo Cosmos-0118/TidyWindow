@@ -68,7 +68,8 @@ public sealed partial class StorageViewModel
             var running = found.Count(x => x.IsRunning);
             if (!keepStatus)
                 SetStatus(StorageTab.VirtualDisks, CleanupTone.Good, "Disks found", found.Count == 0 ? "No WSL or Docker disks were found on this PC."
-                    : $"{found.Count} {(found.Count == 1 ? "disk" : "disks")} found, taking {DisksOnDriveText}." + (running > 0 ? " Running ones are read when they stop." : ""));
+                    : $"{found.Count} {(found.Count == 1 ? "disk" : "disks")} found, taking {DisksOnDriveText}." + (running > 0 ? " Running ones are read when they stop." : ""),
+                    found.Count == 0 ? null : "WSL and Docker virtual disks." + (running > 0 ? " Running ones are read when they stop." : ""));
         }
         catch (OperationCanceledException) { }
         finally { discovering = false; NotifyDisks(); NotifyBusy(); }

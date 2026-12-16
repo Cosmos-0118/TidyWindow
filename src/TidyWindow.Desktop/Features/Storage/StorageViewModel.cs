@@ -31,6 +31,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     // What each tab says about itself in the status popup, by tab: how it ended, in colour, and in words.
     private readonly CleanupTone[] tones = [CleanupTone.Info, CleanupTone.Info, CleanupTone.Info, CleanupTone.Info];
     private readonly string[] titles = ["Space map", "Virtual disks", "Duplicates", "Undo"];
+    private readonly string?[] statusDetails = new string?[4];
     private readonly string[] statuses = ["Pick a drive or a folder to see where the space went.", "Looking for WSL and Docker disks…", "Pick folders, then find duplicates.", "Files moved from Storage Lens wait here for 14 days."];
 
     /// <param name="pickFolder">Asks the person for a folder; null when they cancel.</param>
@@ -83,21 +84,23 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     public CleanupTone StatusTone => tones[(int)tab];
     public string StatusTitle => titles[(int)tab];
     public string Status => statuses[(int)tab];
+    /// <summary>What the status popup says under its title. When the stat strip already shows the numbers, this is the part of <see cref="Status"/> that is not repeated there.</summary>
+    public string StatusDetail => string.IsNullOrWhiteSpace(statusDetails[(int)tab]) ? Status : statusDetails[(int)tab]!;
     public Visibility StatusInfoVisibility => StatusTone is CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusGoodVisibility => StatusTone is CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusWarnVisibility => StatusTone is CleanupTone.Warn ? Visibility.Visible : Visibility.Collapsed;
     public ObservableCollection<StatItem> Stats { get; } = [];
     public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    private void SetStatus(StorageTab which, CleanupTone tone, string title, string text)
+    private void SetStatus(StorageTab which, CleanupTone tone, string title, string text, string? detail = null)
     {
-        tones[(int)which] = tone; titles[(int)which] = title; statuses[(int)which] = text;
+        tones[(int)which] = tone; titles[(int)which] = title; statuses[(int)which] = text; statusDetails[(int)which] = detail;
         if (which == tab) NotifyStatus();
     }
 
     private void NotifyStatus()
     {
-        foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(Status), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(StatusTone), nameof(StatusTitle), nameof(Status), nameof(StatusDetail), nameof(StatusInfoVisibility), nameof(StatusGoodVisibility), nameof(StatusWarnVisibility) }) Changed(name);
         var stats = tab switch { StorageTab.SpaceMap => SpaceStats(), StorageTab.VirtualDisks => DiskStats(), StorageTab.Duplicates => DuplicateStats(), _ => UndoStats() };
         Stats.Clear();
         foreach (var stat in stats) Stats.Add(stat);

@@ -315,7 +315,8 @@ public sealed class DuplicateGroupRow : ObservableState
     public string AutomationName => $"{Name}, {WastedText}";
 }
 
-public sealed record StatItem(string Label, string Value);
+/// <summary>One label / value row in a popup. <paramref name="Warn"/> paints the value in the warning colour, for a number that needs a look.</summary>
+public sealed record StatItem(string Label, string Value, bool Warn = false);
 
 /// <summary>The label above one day of the Undo tab, with how much is under it.</summary>
 public sealed record HeldDateHeader(string Label, int Count, string Size)

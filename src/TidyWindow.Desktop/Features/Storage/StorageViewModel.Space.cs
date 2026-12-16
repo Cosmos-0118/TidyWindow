@@ -370,7 +370,10 @@ public sealed partial class StorageViewModel
         if (result.AccessDeniedCount > 0) problems.Add($"{result.AccessDeniedCount:N0} folders could not be opened, so their size is missing.");
         var summary = remembered ? $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, as last read. Scan again to check for changes."
             : $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, read in {TookText(result.Elapsed)}.";
-        SetStatus(StorageTab.SpaceMap, problems.Count > 0 ? CleanupTone.Warn : CleanupTone.Good, problems.Count > 0 ? "Needs a look" : "Scan finished", string.Join(" ", problems.Prepend(summary)));
+        // The stat strip already shows the size, the file count and the time, so the popup only adds where it looked and anything that went wrong.
+        var detail = problems.Count > 0 ? $"{result.TargetPath} · {string.Join(" ", problems)}"
+            : remembered ? $"{result.TargetPath} · As last read. Scan again to check for changes." : result.TargetPath;
+        SetStatus(StorageTab.SpaceMap, problems.Count > 0 ? CleanupTone.Warn : CleanupTone.Good, problems.Count > 0 ? "Needs a look" : "Scan finished", string.Join(" ", problems.Prepend(summary)), detail);
         return summary;
     }
 
