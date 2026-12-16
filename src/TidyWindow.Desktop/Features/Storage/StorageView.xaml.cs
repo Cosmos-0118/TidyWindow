@@ -33,6 +33,7 @@ public sealed partial class StorageView : UserControl
     // The popups sit outside the page's tree, so they are handed the page's data context each time they open.
     private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private void OptionsFlyoutOpening(object? sender, object e) => OptionsPanel.DataContext = DataContext;
+    private void LegendFlyoutOpening(object? sender, object e) => LegendPanel.DataContext = DataContext;
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {

@@ -86,6 +86,7 @@ public sealed class CategoryRow(FileCategory category, long bytes, long total)
     public string Label => StorageCategories.Label(Category);
     public string SizeText => StorageText.Size(bytes);
     public double Percent => total <= 0 ? 0 : bytes * 100d / total;
+    public string ShareText => total <= 0 ? "" : Percent < 0.1 ? "<0.1%" : $"{Percent:0.#}%";
 }
 
 public sealed class LargeFileRow(LargestFileItem item)
