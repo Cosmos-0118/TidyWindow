@@ -72,8 +72,18 @@ public static class InstalledViews
         : WithoutUpdates(updated) with
         {
             Publisher = updated.Publisher ?? previous.Publisher, InstallLocation = updated.InstallLocation ?? previous.InstallLocation, DisplayIcon = updated.DisplayIcon ?? previous.DisplayIcon,
-            PackageFamilyName = updated.PackageFamilyName ?? previous.PackageFamilyName, UpdateUrl = updated.UpdateUrl ?? previous.UpdateUrl
+            PackageFamilyName = updated.PackageFamilyName ?? previous.PackageFamilyName, UpdateUrl = updated.UpdateUrl ?? previous.UpdateUrl,
+            // The id the row was listed under before stays tied to it, so a later read that lists the program by its registry id again still finds this row.
+            MergedIds = KeptIds(previous, updated)
         };
+
+    /// <summary>The ids a row keeps after an update. The previous list itself when nothing changed, so doing it again leaves the row equal to itself.</summary>
+    private static IReadOnlyList<string>? KeptIds(ManagedPackage previous, ManagedPackage updated)
+    {
+        var merged = ManagedPackage.MergeIds(updated.Id, (updated.MergedIds ?? []).Concat(previous.MergedIds ?? []).Append(previous.Id));
+        if (merged is not null && previous.MergedIds is { } same && same.SequenceEqual(merged)) return same;
+        return merged;
+    }
 
     /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
     public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
@@ -142,6 +152,22 @@ public static class InstalledViews
         }
         Pass(x => x.Key, x => x.Key, StringComparer.Ordinal);
         // The first answer names a program by its registry id and WinGet's names it by its package id; the row carries the one it was matched to.
+        // A row remembers the ids it was folded together from (registry id -> package id -> registry id), which holds even when no catalog id was ever verified.
+        void PassMany(Func<ManagedPackage, IEnumerable<string>?> incomingKeys, Func<ManagedPackage, IEnumerable<string>?> previousKeys)
+        {
+            var lookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var p = 0; p < previous.Count; p++)
+                if (!taken[p] && previousKeys(previous[p]) is { } keys)
+                    foreach (var key in keys) lookup.TryAdd(key, p);
+            for (var i = 0; i < incoming.Count; i++)
+            {
+                if (result[i] >= 0 || incomingKeys(incoming[i]) is not { } keys) continue;
+                foreach (var key in keys)
+                    if (lookup.TryGetValue(key, out var p) && !taken[p]) { result[i] = p; taken[p] = true; break; }
+            }
+        }
+        PassMany(x => new[] { x.Id }, x => x.MergedIds);
+        PassMany(x => x.MergedIds, x => new[] { x.Id });
         Pass(x => x.Id, x => x.CatalogId, StringComparer.OrdinalIgnoreCase);
         Pass(x => x.CatalogId, x => x.Id, StringComparer.OrdinalIgnoreCase);
         // A Store app updated through the msstore source is listed by its Store product id instead of its MSIX id (and the other way round): its package family name, or the product id the row knew, is the same.
