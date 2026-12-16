@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <!-- One look for every small popup (status, info, tips, options). The presenter has no padding of its own so each popup can be built from full-width bands:
+      a header, then sections split by quiet hairlines, then an optional recessed footer. Only existing theme brushes are used, so every theme, live theme
+      switching and High Contrast keep working without any extra plumbing. -->
+
+ <Style x:Key="PopoverPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+  <Setter Property="Padding" Value="0" />
+  <Setter Property="CornerRadius" Value="10" />
+  <Setter Property="Background" Value="{ThemeResource ElevatedBrush}" />
+  <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" />
+  <Setter Property="BorderThickness" Value="1" />
+  <Setter Property="MinWidth" Value="312" />
+  <Setter Property="MaxWidth" Value="376" />
+  <Setter Property="UseLayoutRounding" Value="True" />
+  <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+ </Style>
+
+ <!-- For popups that carry more text: the search guides and the package detail. -->
+ <Style x:Key="PopoverPresenterWideStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource PopoverPresenterStyle}">
+  <Setter Property="MinWidth" Value="340" />
+  <Setter Property="MaxWidth" Value="456" />
+ </Style>
+
+ <Style x:Key="PopoverTitle" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+  <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="19" />
+ </Style>
+ <Style x:Key="PopoverBody" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="12.5" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" />
+  <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="18" />
+ </Style>
+ <Style x:Key="PopoverSectionLabel" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+ </Style>
+ <!-- The two sides of a PopoverStatStrip row: a muted label on the left, the value right-aligned in ink. -->
+ <Style x:Key="PopoverRowLabel" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="12.5" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="LineHeight" Value="18" />
+ </Style>
+ <Style x:Key="PopoverRowValue" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="12.5" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+  <Setter Property="LineHeight" Value="18" /><Setter Property="TextAlignment" Value="Right" /><Setter Property="HorizontalAlignment" Value="Stretch" />
+  <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="IsTextSelectionEnabled" Value="True" />
+ </Style>
+ <Style x:Key="PopoverRowValueWarn" TargetType="TextBlock" BasedOn="{StaticResource PopoverRowValue}">
+  <Setter Property="Foreground" Value="{ThemeResource WarnBrush}" />
+ </Style>
+ <Style x:Key="PopoverFootnote" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="11.5" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" />
+  <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="16" />
+ </Style>
+ <Style x:Key="PopoverIconStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+  <Setter Property="StrokeThickness" Value="1.75" />
+ </Style>
+
+ <!-- A search example or other literal text a person can type. -->
+ <Style x:Key="PopoverCode" TargetType="TextBlock">
+  <Setter Property="FontFamily" Value="{StaticResource MonoFont}" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
+  <Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="IsTextSelectionEnabled" Value="True" />
+ </Style>
+
+ <!-- Bands built from code: a section under a hairline, and a recessed footer. -->
+ <Style x:Key="PopoverBand" TargetType="Border">
+  <Setter Property="BorderBrush" Value="{ThemeResource LineSubtleBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" />
+ </Style>
+ <Style x:Key="PopoverFooterBand" TargetType="Border" BasedOn="{StaticResource PopoverBand}">
+  <Setter Property="Background" Value="{ThemeResource TrayBrush}" /><Setter Property="Padding" Value="16,10,16,11" />
+ </Style>
+</ResourceDictionary>

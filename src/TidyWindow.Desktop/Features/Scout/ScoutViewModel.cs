@@ -199,6 +199,8 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public string InfoSummary => query.Length > 0 && Status.Length > 0 ? Status : InfoTitle;
     /// <summary>The button turns amber when results come from a stand-in, the index is not ready, something failed, or the ranking only looked at the top candidates.</summary>
     public bool InfoWarns => Error.Length > 0 || UsedFolder && usingFallback || !Indexed || last is { Limited: true } && query.Length > 0;
+    /// <summary>The tone name the popup header understands: Warn or Info.</summary>
+    public string InfoTone => InfoWarns ? "Warn" : "Info";
     public Visibility InfoCalmVisibility => InfoWarns ? Visibility.Collapsed : Visibility.Visible;
     public Visibility InfoWarnVisibility => InfoWarns ? Visibility.Visible : Visibility.Collapsed;
     private bool HasResult => query.Length > 0 && last is not null && Error.Length == 0;
@@ -223,7 +225,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public Visibility IndexVisibility => Indexed ? Visibility.Visible : Visibility.Collapsed;
     private static readonly string[] InfoProperties =
     [
-        nameof(InfoTitle), nameof(InfoStatus), nameof(InfoSummary), nameof(InfoWarns), nameof(InfoCalmVisibility), nameof(InfoWarnVisibility), nameof(MetricsVisibility), nameof(MatchesLine),
+        nameof(InfoTitle), nameof(InfoStatus), nameof(InfoSummary), nameof(InfoWarns), nameof(InfoTone), nameof(InfoCalmVisibility), nameof(InfoWarnVisibility), nameof(MetricsVisibility), nameof(MatchesLine),
         nameof(BreakdownLine), nameof(BreakdownVisibility), nameof(SpeedLine), nameof(SpeedVisibility), nameof(OrderLine), nameof(OrderVisibility), nameof(SkippedLine), nameof(SkippedVisibility),
         nameof(IndexLine), nameof(FastSortLine), nameof(IndexVisibility)
     ];

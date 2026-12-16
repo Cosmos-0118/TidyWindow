@@ -16,35 +16,22 @@
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
       </Grid>
       <Button.Flyout>
-       <Flyout x:Name="StatusFlyout" Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening">
-        <StackPanel x:Name="StatusPanel" MinWidth="300" MaxWidth="380" Spacing="12">
-         <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
-           <Grid Width="16" Height="16">
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
-            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
-           </Grid>
-          </Border>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-           <TextBlock Text="{Binding StatusTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
-           <TextBlock Text="{Binding Status}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+       <Flyout x:Name="StatusFlyout" Placement="BottomEdgeAlignedRight" Opening="StatusFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+        <StackPanel x:Name="StatusPanel">
+         <local:PopoverHeader Tone="{Binding StatusTone}" Title="{Binding StatusTitle}" Subtitle="{Binding Status}" />
+         <local:PopoverStatStrip ItemsSource="{Binding Stats}" Visibility="{Binding SummaryVisibility}" />
+         <StackPanel Visibility="{Binding LastCleanVisibility}">
+          <local:PopoverStatStrip Title="Last clean" ItemsSource="{Binding LastCleanStats}" />
+          <!-- A clean that stopped or failed has no numbers to show, only what happened. -->
+          <StackPanel Visibility="{Binding LastCleanTitleVisibility}" Spacing="3" Padding="16,11,16,13" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
+           <TextBlock Text="Last clean" Style="{StaticResource PopoverSectionLabel}" Margin="0,0,0,5" />
+           <TextBlock Text="{Binding LastCleanTitle}" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
           </StackPanel>
-         </Grid>
-         <Grid ColumnSpacing="8" Visibility="{Binding SummaryVisibility}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatFound}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="Found" Style="{StaticResource Muted}" /></StackPanel></Border>
-          <Border Grid.Column="1" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatSelected}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="Selected" Style="{StaticResource Muted}" /></StackPanel></Border>
-          <Border Grid.Column="2" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8"><StackPanel Spacing="2"><TextBlock Text="{Binding StatFree}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" /><TextBlock Text="To free" Style="{StaticResource Muted}" /></StackPanel></Border>
-         </Grid>
-         <TextBlock Text="Items marked Review or Needs admin are not selected until you tick them." Style="{StaticResource Muted}" Visibility="{Binding SummaryVisibility}" />
-         <StackPanel Spacing="6" Visibility="{Binding LastCleanVisibility}">
-          <Border Height="1" Background="{ThemeResource LineBrush}" />
-          <TextBlock Text="Last clean" Style="{StaticResource GroupLabel}" />
-          <TextBlock Text="{Binding LastCleanTitle}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
-          <TextBlock Text="{Binding LastCleanDetail}" Style="{StaticResource Muted}" IsTextSelectionEnabled="True" />
+          <TextBlock Text="{Binding LastCleanDetail}" Visibility="{Binding LastCleanDetailVisibility}" Style="{StaticResource PopoverBody}" FontSize="12" Margin="16,-6,16,13" IsTextSelectionEnabled="True" />
          </StackPanel>
+         <Border Visibility="{Binding SummaryVisibility}" Padding="16,10,16,12" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
+          <TextBlock Text="Items marked Review or Needs admin stay unticked until you choose them." Style="{StaticResource PopoverFootnote}" />
+         </Border>
         </StackPanel>
        </Flyout>
       </Button.Flyout>

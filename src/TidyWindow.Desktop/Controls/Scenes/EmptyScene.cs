@@ -4,7 +4,7 @@ namespace TidyWindow.Next.Desktop;
 public enum EmptyScene
 {
     Sweep, Clear, Restart, Shelf, Undo, Crate, Scout, Search, Trouble,
-    Queue, Clean, Startup, Parcel, Updates, Wrench, Debloat, Sliders, Sleep, Shield, Page,
+    Queue, Clean, Startup, Parcel, Updates, Wrench, Debloat, Sliders, Sleep, Shield, Page, Storage, Layers, Copy,
 }
 
 /// <summary>The icon's colour. The tile behind it stays neutral, so colour only shows up when it means something (all good, or needs attention).</summary>
@@ -66,6 +66,12 @@ public static class EmptySceneArt
         [EmptyScene.Shield] = ("M20,13 C20,18 16.5,20.5 12.34,21.95 A1,1 0 0 1 11.67,21.94 C7.5,20.5 4,18 4,13 V6 A1,1 0 0 1 5,5 C7,5 9.5,3.8 11.24,2.28 A1.17,1.17 0 0 1 12.76,2.28 C14.51,3.81 17,5 19,5 A1,1 0 0 1 20,6 Z M9,12 L11,14 L15,10", EmptyTone.Good, EmptyMotion.None),
         // file-text
         [EmptyScene.Page] = ("M15,2 H6 A2,2 0 0 0 4,4 V20 A2,2 0 0 0 6,22 H18 A2,2 0 0 0 20,20 V7 Z M14,2 V6 A2,2 0 0 0 16,8 H20 M16,13 H8 M16,17 H8 M10,9 H8", EmptyTone.Neutral, EmptyMotion.None),
+        // hard-drive
+        [EmptyScene.Storage] = ("M22,12 H2 M5.45,5.11 L2,12 V18 A2,2 0 0 0 4,20 H20 A2,2 0 0 0 22,18 V12 L18.55,5.11 A2,2 0 0 0 16.76,4 H7.24 A2,2 0 0 0 5.45,5.11 Z M6,16 H6.01 M10,16 H10.01", EmptyTone.Neutral, EmptyMotion.None),
+        // layers
+        [EmptyScene.Layers] = ("M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17", EmptyTone.Neutral, EmptyMotion.None),
+        // copy
+        [EmptyScene.Copy] = ("M10,8 H20 A2,2 0 0 1 22,10 V20 A2,2 0 0 1 20,22 H10 A2,2 0 0 1 8,20 V10 A2,2 0 0 1 10,8 Z M4,16 C2.9,16 2,15.1 2,14 V4 C2,2.9 2.9,2 4,2 H14 C15.1,2 16,2.9 16,4", EmptyTone.Neutral, EmptyMotion.None),
     };
 
     public static string PathOf(EmptyScene scene) => All[scene].Path;

@@ -85,9 +85,11 @@ public sealed class DriftViewModel : ObservableState
     public Visibility NoteInfoVisibility => HasNote && !NoteWarns ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoteWarnVisibility => HasNote && NoteWarns ? Visibility.Visible : Visibility.Collapsed;
     public string NoteTitle => NoteWarns ? "Needs a look" : "Done";
+    /// <summary>The tone name the popup header understands: Warn or Info.</summary>
+    public string NoteTone => NoteWarns ? "Warn" : "Info";
     private void NotifyNote()
     {
-        foreach (var name in new[] { nameof(NoteVisibility), nameof(NoteInfoVisibility), nameof(NoteWarnVisibility), nameof(NoteTitle) }) Changed(name);
+        foreach (var name in new[] { nameof(NoteVisibility), nameof(NoteInfoVisibility), nameof(NoteWarnVisibility), nameof(NoteTitle), nameof(NoteTone) }) Changed(name);
     }
     public string UpdateNotice { get => updateNotice; private set { if (Set(ref updateNotice, value)) Changed(nameof(UpdateVisibility)); } }
     public Visibility MessageVisibility => message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

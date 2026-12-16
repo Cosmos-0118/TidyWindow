@@ -39,6 +39,9 @@
      <Button x:Name="CleanupNav" Style="{StaticResource NavButton}" Click="CleanupClick" AutomationProperties.Name="Cleanup">
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74D;" FontSize="15" /><TextBlock x:Name="CleanupLabel" Text="Cleanup" FontSize="13" /></StackPanel>
      </Button>
+     <Button x:Name="StorageNav" Style="{StaticResource NavButton}" Click="StorageClick" AutomationProperties.Name="Storage Lens">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xEDA2;" FontSize="15" /><TextBlock x:Name="StorageLabel" Text="Storage Lens" FontSize="13" /></StackPanel>
+     </Button>
      <Button x:Name="PathsNav" Style="{StaticResource NavButton}" Click="PathsClick" AutomationProperties.Name="Path Doctor">
       <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="15" /><TextBlock x:Name="PathsLabel" Text="Path Doctor" FontSize="13" /></StackPanel>
      </Button>
@@ -139,7 +142,7 @@
              </StackPanel>
              <Button Grid.Column="2" Margin="16,0,0,0" Visibility="{Binding StatusTextVisibility}" Background="Transparent" Padding="0,4" MinWidth="0" MinHeight="0" VerticalAlignment="Center" HorizontalAlignment="Left" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Status details"><Button.Template><ControlTemplate TargetType="Button"><Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"><ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" /><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.65" /></VisualState.Setters></VisualState><VisualState x:Name="Disabled" /></VisualStateGroup></VisualStateManager.VisualStateGroups></Grid></ControlTemplate></Button.Template>
               <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="Medium" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" />
-              <Button.Flyout><Flyout><ScrollViewer MaxHeight="220" MaxWidth="420"><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" /></ScrollViewer></Flyout></Button.Flyout>
+             <Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource PopoverPresenterWideStyle}"><ScrollViewer Padding="16,13,16,14" MaxHeight="240"><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12.5" LineHeight="18" Foreground="{ThemeResource InkBrush}" /></ScrollViewer></Flyout></Button.Flyout>
              </Button>
              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
               <Button Visibility="{Binding BucketsToggleVisibility}" Click="BucketsToggleClick" Padding="12,6" AutomationProperties.Name="{Binding BucketsName}" ToolTipService.ToolTip="Choose which app lists Scoop searches">
@@ -472,43 +475,35 @@
           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
          </Grid>
          <Button.Flyout>
-          <Flyout x:Name="ScoutInfoFlyout" Placement="BottomEdgeAlignedRight" Opening="ScoutInfoFlyoutOpening">
-           <StackPanel x:Name="ScoutInfoPanel" MinWidth="300" MaxWidth="380" Spacing="12">
-            <Grid ColumnSpacing="12">
-             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-             <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
-              <Grid Width="16" Height="16">
-               <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
-               <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+          <Flyout x:Name="ScoutInfoFlyout" Placement="BottomEdgeAlignedRight" Opening="ScoutInfoFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+           <StackPanel x:Name="ScoutInfoPanel">
+            <local:PopoverHeader Tone="{Binding InfoTone}" Title="{Binding InfoTitle}" Subtitle="{Binding InfoStatus}" />
+            <Border Visibility="{Binding MetricsVisibility}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,13">
+             <StackPanel Spacing="6">
+              <TextBlock Text="This search" Style="{StaticResource PopoverSectionLabel}" />
+              <TextBlock Text="{Binding MatchesLine}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BreakdownLine}" Visibility="{Binding BreakdownVisibility}" Style="{StaticResource PopoverBody}" FontSize="12" />
+              <Grid ColumnSpacing="12" Margin="0,2,0,0" Visibility="{Binding SpeedVisibility}">
+               <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+               <TextBlock Text="Speed" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding SpeedLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
               </Grid>
-             </Border>
-             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="{Binding InfoTitle}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding InfoStatus}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+              <Grid ColumnSpacing="12" Margin="0,2,0,0" Visibility="{Binding OrderVisibility}">
+               <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+               <TextBlock Text="Order" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding OrderLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+              </Grid>
+              <TextBlock Text="{Binding SkippedLine}" Visibility="{Binding SkippedVisibility}" Style="{StaticResource PopoverFootnote}" />
              </StackPanel>
-            </Grid>
-            <StackPanel Spacing="6" Visibility="{Binding MetricsVisibility}">
-             <Border Height="1" Background="{ThemeResource LineBrush}" />
-             <TextBlock Text="This search" Style="{StaticResource GroupLabel}" />
-             <TextBlock Text="{Binding MatchesLine}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
-             <TextBlock Text="{Binding BreakdownLine}" Visibility="{Binding BreakdownVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-             <Grid ColumnSpacing="12" Visibility="{Binding SpeedVisibility}">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <TextBlock Text="Speed" Style="{StaticResource Muted}" /><TextBlock Grid.Column="1" Text="{Binding SpeedLine}" FontSize="13" Foreground="{ThemeResource InkBrush}" />
-             </Grid>
-             <Grid ColumnSpacing="12" Visibility="{Binding OrderVisibility}">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <TextBlock Text="Order" Style="{StaticResource Muted}" /><TextBlock Grid.Column="1" Text="{Binding OrderLine}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
-             </Grid>
-             <TextBlock Text="{Binding SkippedLine}" Visibility="{Binding SkippedVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-            </StackPanel>
-            <StackPanel Spacing="6" Visibility="{Binding IndexVisibility}">
-             <Border Height="1" Background="{ThemeResource LineBrush}" />
-             <TextBlock Text="Index" Style="{StaticResource GroupLabel}" />
-             <TextBlock Text="{Binding IndexLine}" FontSize="13" Foreground="{ThemeResource InkBrush}" />
-             <TextBlock Text="{Binding FastSortLine}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Text="{Binding Notice}" Visibility="{Binding NoticeVisibility}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+            </Border>
+            <Border Visibility="{Binding IndexVisibility}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,13">
+             <StackPanel Spacing="4">
+              <TextBlock Text="Index" Style="{StaticResource PopoverSectionLabel}" />
+              <TextBlock Text="{Binding IndexLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding FastSortLine}" Style="{StaticResource PopoverBody}" FontSize="12" />
+             </StackPanel>
+            </Border>
+            <Border Visibility="{Binding NoticeVisibility}" Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,10,16,11">
+             <TextBlock Text="{Binding Notice}" Style="{StaticResource PopoverFootnote}" />
+            </Border>
            </StackPanel>
           </Flyout>
          </Button.Flyout>

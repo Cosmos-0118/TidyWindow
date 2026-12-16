@@ -1,0 +1,22 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.PopoverHeader"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ IsTabStop="False" HorizontalContentAlignment="Stretch">
+ <!-- The top of a popup: a small tone icon level with the title, and an optional muted line under the title. Nothing is bound here: the properties are pushed into the
+      named elements from code, so the popup's own data context keeps feeding the bindings that set them. Only the visibility of the four icons changes with the tone,
+      so each icon's {ThemeResource} colour repaints by itself on a theme change and in High Contrast. -->
+ <Grid x:Name="Root" Padding="16,14,16,13" ColumnSpacing="10" RowSpacing="2" UseLayoutRounding="True">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+  <!-- 16 px tall, centred on the title's 19 px first line. -->
+  <Grid x:Name="BadgeHost" Width="16" Height="16" VerticalAlignment="Top" Margin="0,1.5,0,0" Visibility="Collapsed">
+   <Viewbox x:Name="InfoBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+   <Viewbox x:Name="GoodBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+   <Viewbox x:Name="WarnBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+   <Viewbox x:Name="ErrorBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource ErrorBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+  </Grid>
+  <TextBlock x:Name="TitleBlock" Grid.Column="1" Style="{StaticResource PopoverTitle}" />
+  <TextBlock x:Name="SubtitleBlock" Grid.Column="1" Grid.Row="1" Style="{StaticResource PopoverBody}" Visibility="Collapsed" />
+ </Grid>
+</UserControl>

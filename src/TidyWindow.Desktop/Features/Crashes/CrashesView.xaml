@@ -204,7 +204,7 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="560" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <TextBox x:Name="SearchBox" PlaceholderText="Search: an app, an error, or app:chrome kind:hang since:7d" MaxLength="200" TextChanged="QueryChanged" AutomationProperties.Name="Search crashes" VerticalAlignment="Center" />
     <local:SearchTipsButton Grid.Column="1" Guide="Crashes" />
-    <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+    <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
       <RadioButton GroupName="CrashRange" Tag="Day" Checked="RangeChecked" Content="24 h" Style="{StaticResource SegmentStyle}" />
       <RadioButton GroupName="CrashRange" Tag="Week" Checked="RangeChecked" Content="7 days" Style="{StaticResource SegmentStyle}" />
@@ -216,14 +216,14 @@
    <Grid ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <TextBlock Text="{Binding Understood}" Visibility="{Binding UnderstoodVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-    <Border Grid.Column="1" Visibility="{Binding FilterVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+    <Border Grid.Column="1" Visibility="{Binding FilterVisibility}" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
       <RadioButton GroupName="CrashFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
       <RadioButton GroupName="CrashFilter" Tag="Crashes" Checked="FilterChecked" Content="Crashes" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only programs that closed unexpectedly" />
       <RadioButton GroupName="CrashFilter" Tag="Hangs" Checked="FilterChecked" Content="Not responding" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only programs that froze" />
      </StackPanel>
     </Border>
-    <Border Grid.Column="2" Visibility="{Binding SortVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+    <Border Grid.Column="2" Visibility="{Binding SortVisibility}" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
       <RadioButton GroupName="CrashSort" Tag="Most" IsChecked="True" Checked="SortChecked" Content="Most" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Most problems first" />
       <RadioButton GroupName="CrashSort" Tag="Recent" Checked="SortChecked" Content="Recent" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Most recent first" />

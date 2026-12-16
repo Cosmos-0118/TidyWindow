@@ -107,20 +107,6 @@ public sealed partial class RepairView : UserControl
         return await dialog.ShowGatedAsync() == ContentDialogResult.Primary;
     }
 
-    // The whole row is the target, not only the small box.
-    private void RowTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-    {
-        if (e.OriginalSource is DependencyObject source && FindParent<CheckBox>(source) is not null) return;
-        if ((sender as FrameworkElement)?.DataContext is RepairRow { Finding.CanFix: true } row) row.IsSelected = !row.IsSelected;
-    }
-
-    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
-    {
-        for (var node = child; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
-            if (node is T found) return found;
-        return null;
-    }
-
     private async void RemoveProgramClick(object sender, RoutedEventArgs e)
     {
         if (Model is not { } model || (sender as FrameworkElement)?.DataContext is not ProgramRow row) return;

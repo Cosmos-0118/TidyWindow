@@ -14,6 +14,7 @@ namespace Microsoft.UI
 namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
+    public enum VerticalAlignment { Top, Center, Bottom, Stretch }
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom)
     {
         public Thickness(double uniform) : this(uniform, uniform, uniform, uniform) { }
@@ -25,4 +26,16 @@ namespace Microsoft.UI.Xaml.Media
 {
     public abstract class Brush { }
     public sealed class SolidColorBrush(Windows.UI.Color color) : Brush { public Windows.UI.Color Color { get; } = color; }
+    public sealed class GradientStop { public Windows.UI.Color Color { get; set; } public double Offset { get; set; } }
+    public sealed class LinearGradientBrush : Brush
+    {
+        public Windows.Foundation.Point StartPoint { get; set; }
+        public Windows.Foundation.Point EndPoint { get; set; }
+        public List<GradientStop> GradientStops { get; } = [];
+    }
+}
+
+namespace Windows.Foundation
+{
+    public readonly record struct Point(double X, double Y);
 }

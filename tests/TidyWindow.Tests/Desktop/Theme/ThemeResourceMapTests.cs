@@ -65,7 +65,8 @@ public sealed class ThemeResourceMapTests
     {
         var app = XDocument.Load(Path.Combine(Repository(), "src", "TidyWindow.Desktop", "App.xaml"));
         var declared = Dictionary(app, name).Elements().ToDictionary(e => (string)e.Attribute(X + "Key")!, e => (string?)e.Attribute("Color"));
-        foreach (var resource in ThemeResourceMap.For(light ? ThemeCatalog.DefaultLight : ThemeCatalog.DefaultDark).Where(r => r.Key is "TrayBrush" or "RowExpandedBrush" or "LineSubtleBrush" or "CodeWellBrush"))
+        foreach (var resource in ThemeResourceMap.For(light ? ThemeCatalog.DefaultLight : ThemeCatalog.DefaultDark).Where(r => r.Key is "TrayBrush" or "RowExpandedBrush" or "LineSubtleBrush" or "CodeWellBrush"
+            or "SegmentTrackBrush" or "SegmentSelectedBrush" or "SegmentSelectedBorderBrush" or "SegmentSelectedForegroundBrush"))
             Assert.Equal(resource.Color.Hex, declared[resource.Key]);
     }
 
@@ -83,6 +84,20 @@ public sealed class ThemeResourceMapTests
     }
 
     [Fact]
+    public void SegmentSurfacesAreSolidAndTheOpenSegmentStandsOffItsTrack()
+    {
+        foreach (var theme in ThemeCatalog.All)
+        {
+            Assert.All(new[] { theme.SegmentTrack, theme.SegmentSelected, theme.SegmentSelectedBorder }, c => Assert.Equal(255, c.A));
+            Assert.NotEqual(theme.SegmentSelected, theme.SegmentTrack);
+            Assert.True(theme.SegmentSelected.Luminance > theme.SegmentTrack.Luminance, $"{theme.Id}: open segment should lift brighter than its track");
+            Assert.NotEqual(theme.SegmentSelected, theme.SegmentSelectedBorder);
+        }
+        var keys = ThemeResourceMap.For(ThemeCatalog.DefaultDark).Select(r => r.Key).ToHashSet();
+        Assert.All(new[] { "SegmentTrackBrush", "SegmentSelectedBrush", "SegmentSelectedBorderBrush", "SegmentSelectedForegroundBrush" }, k => Assert.Contains(k, keys));
+    }
+
+    [Fact]
     public void HighContrastKeepsEveryOwnKeyAndNoStockOnes()
     {
         var app = XDocument.Load(Path.Combine(Repository(), "src", "TidyWindow.Desktop", "App.xaml"));
@@ -93,7 +108,8 @@ public sealed class ThemeResourceMapTests
             "InkBrush", "MutedBrush", "DimBrush", "AccentBrush", "AccentHoverBrush", "AccentForegroundBrush", "AccentTextBrush", "AccentSoftBrush", "PrimaryFillBrush", "PrimaryFillHoverBrush",
             "PrimaryTextBrush", "GoodBrush", "GoodSoftBrush", "WarnBrush", "WarnSoftBrush", "ErrorBrush", "ErrorSoftBrush", "InfoBrush", "InfoSoftBrush", "VioletBrush", "VioletSoftBrush",
             "NavHoverBrush", "NavHoverForeground", "ScrollThumbBrush", "ScrollThumbHoverBrush", "LoadingTintColor", "LoadingFallbackColor", "LoadingAccentStart", "LoadingAccentEnd",
-            "LoadingGoldBrush", "LoadingQuietBrush", "ToggleSwitchFillOn", "ToggleSwitchKnobFillOn", "TrayBrush", "RowExpandedBrush", "LineSubtleBrush", "CodeWellBrush"
+            "LoadingGoldBrush", "LoadingQuietBrush", "ToggleSwitchFillOn", "ToggleSwitchKnobFillOn", "TrayBrush", "RowExpandedBrush", "LineSubtleBrush", "CodeWellBrush",
+            "SegmentTrackBrush", "SegmentSelectedBrush", "SegmentSelectedBorderBrush", "SegmentSelectedForegroundBrush"
         ];
         Assert.All(own, k => Assert.Contains(k, contrast));
         // Windows draws stock controls in high contrast itself.

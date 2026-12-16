@@ -90,7 +90,7 @@
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search tweaks" TextChanged="QueryChanged" AutomationProperties.Name="Search tweaks" VerticalAlignment="Center" />
-   <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+   <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="TuneFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
      <RadioButton GroupName="TuneFilter" Tag="On" Checked="FilterChecked" Content="On" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is already on" />
@@ -131,7 +131,6 @@
        </Button>
       </Grid>
      </Border>
-     <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" TextWrapping="NoWrap" />
       <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
        <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TuneRowTemplate}" AutomationProperties.Name="Tweaks"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>

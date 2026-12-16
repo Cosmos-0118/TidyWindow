@@ -7,8 +7,8 @@
  <Button x:Name="TipsButton" Padding="10,7" Background="Transparent" AutomationProperties.Name="Search tips" ToolTipService.ToolTip="Search tips">
   <FontIcon Glyph="&#xE897;" FontSize="14" />
   <Button.Flyout>
-   <Flyout x:Name="TipsFlyout" Placement="BottomEdgeAlignedRight" Opening="FlyoutOpening">
-    <StackPanel x:Name="Body" Spacing="14" MaxWidth="460" />
+   <Flyout x:Name="TipsFlyout" Placement="BottomEdgeAlignedRight" Opening="FlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterWideStyle}">
+    <StackPanel x:Name="Body" />
    </Flyout>
   </Button.Flyout>
  </Button>

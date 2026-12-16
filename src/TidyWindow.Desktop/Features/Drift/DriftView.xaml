@@ -40,20 +40,16 @@
       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
      </Grid>
      <Button.Flyout>
-      <Flyout x:Name="NoteFlyout" Placement="BottomEdgeAlignedRight" Opening="NoteFlyoutOpening">
-       <StackPanel x:Name="NotePanel" MinWidth="300" MaxWidth="380" Spacing="12">
-        <Grid ColumnSpacing="12">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-         <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
-          <Grid Width="16" Height="16">
-           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
-           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
-          </Grid>
-         </Border>
-         <TextBlock Grid.Column="1" Text="{Binding NoteTitle}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-        </Grid>
-        <TextBlock Text="{Binding Message}" Visibility="{Binding MessageVisibility}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding Problems}" Visibility="{Binding ProblemsVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+      <Flyout x:Name="NoteFlyout" Placement="BottomEdgeAlignedRight" Opening="NoteFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+       <StackPanel x:Name="NotePanel">
+        <local:PopoverHeader Tone="{Binding NoteTone}" Title="{Binding NoteTitle}" Subtitle="{Binding Message}" SubtitleSelectable="True" />
+        <Border Visibility="{Binding ProblemsVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,11,16,12">
+         <Grid ColumnSpacing="9">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Viewbox Width="14" Height="14" VerticalAlignment="Top" Margin="0,2,0,0" UseLayoutRounding="True"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+          <TextBlock Grid.Column="1" Text="{Binding Problems}" FontSize="12" LineHeight="17" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+         </Grid>
+        </Border>
        </StackPanel>
       </Flyout>
      </Button.Flyout>

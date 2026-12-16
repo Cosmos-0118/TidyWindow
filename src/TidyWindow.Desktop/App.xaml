@@ -8,6 +8,7 @@
     <ResourceDictionary Source="ms-appx:///Styles/ScrollStyles.xaml" />
     <ResourceDictionary Source="ms-appx:///Styles/ListStyles.xaml" />
     <ResourceDictionary Source="ms-appx:///Styles/PageStyles.xaml" />
+    <ResourceDictionary Source="ms-appx:///Styles/PopoverStyles.xaml" />
    </ResourceDictionary.MergedDictionaries>
    <!-- Every colour in the app comes from here. The Light and Default dictionaries carry the same keys (Light holds GitHub Light, Default holds Tokyo Night,
         so even a first frame is themed) and ThemeEngine replaces the colour inside each brush when a theme is applied. ThemeResourceMap lists the keys and a
@@ -56,6 +57,10 @@
      <SolidColorBrush x:Key="RowExpandedBrush" Color="#F2F4F7" />
      <SolidColorBrush x:Key="LineSubtleBrush" Color="#E1E6EB" />
      <SolidColorBrush x:Key="CodeWellBrush" Color="#FFFFFF" />
+     <SolidColorBrush x:Key="SegmentTrackBrush" Color="#F1F4F6" />
+     <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#FFFFFF" />
+     <SolidColorBrush x:Key="SegmentSelectedBorderBrush" Color="#C2C9CF" />
+     <SolidColorBrush x:Key="SegmentSelectedForegroundBrush" Color="#1F2328" />
      <Color x:Key="LoadingTintColor">#FFFFFF</Color>
      <Color x:Key="LoadingFallbackColor">#E6FFFFFF</Color>
      <Color x:Key="LoadingAccentStart">#0969DA</Color>
@@ -303,6 +308,10 @@
      <SolidColorBrush x:Key="RowExpandedBrush" Color="#212436" />
      <SolidColorBrush x:Key="LineSubtleBrush" Color="#262A3E" />
      <SolidColorBrush x:Key="CodeWellBrush" Color="#151620" />
+     <SolidColorBrush x:Key="SegmentTrackBrush" Color="#1D202E" />
+     <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#313A56" />
+     <SolidColorBrush x:Key="SegmentSelectedBorderBrush" Color="#4B5470" />
+     <SolidColorBrush x:Key="SegmentSelectedForegroundBrush" Color="#D5DCF8" />
      <Color x:Key="LoadingTintColor">#1A1B26</Color>
      <Color x:Key="LoadingFallbackColor">#E61A1B26</Color>
      <Color x:Key="LoadingAccentStart">#7AA2F7</Color>
@@ -532,6 +541,8 @@
      <SolidColorBrush x:Key="HeaderCountBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
      <SolidColorBrush x:Key="TrayBrush" Color="{ThemeResource SystemColorWindowColor}" /><SolidColorBrush x:Key="RowExpandedBrush" Color="{ThemeResource SystemColorWindowColor}" />
      <SolidColorBrush x:Key="LineSubtleBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="CodeWellBrush" Color="{ThemeResource SystemColorWindowColor}" />
+     <SolidColorBrush x:Key="SegmentTrackBrush" Color="{ThemeResource SystemColorWindowColor}" /><SolidColorBrush x:Key="SegmentSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+     <SolidColorBrush x:Key="SegmentSelectedBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="SegmentSelectedForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
      <!-- Switches use the system highlight colours. -->
      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
      <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}" /><SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{ThemeResource SystemColorHighlightColor}" />
@@ -595,9 +606,9 @@
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="Button">
-       <Grid x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+       <Grid x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" UseLayoutRounding="True">
         <Border x:Name="Hover" Background="{ThemeResource NavHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <Border Width="3" Height="16" CornerRadius="2" Margin="2,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{TemplateBinding BorderBrush}" />
+        <Border Width="3" Height="16" CornerRadius="2" Margin="2,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{TemplateBinding BorderBrush}" UseLayoutRounding="True" />
         <ContentPresenter x:Name="ContentPresenter" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw">
          <ContentPresenter.RenderTransform><TranslateTransform x:Name="Shift" /></ContentPresenter.RenderTransform>
         </ContentPresenter>

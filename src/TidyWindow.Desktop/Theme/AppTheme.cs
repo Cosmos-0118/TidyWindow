@@ -89,6 +89,18 @@ internal sealed record AppTheme
     /// <summary>The inset well behind multi-line monospace values (services, commands, registry paths). On light themes it is the paper tone inside the tinted <see cref="Tray"/>; on dark ones it is the deepest step.</summary>
     public ThemeColor CodeWell => DeriveCodeWell(Input, Canvas, IsLight);
 
+    /// <summary>The recessed, fully opaque well a segmented switcher sits in.</summary>
+    public ThemeColor SegmentTrack => IsLight ? Panel.Mix(Hover, 0.45) : Panel.Mix(Canvas, 0.35);
+
+    /// <summary>The open segment: an opaque, elevated pill that stands off <see cref="SegmentTrack"/> without a neon edge.</summary>
+    public ThemeColor SegmentSelected => IsLight ? Canvas.Mix(ThemeColor.FromRgb(0xFFFFFF), 0.5) : Reach(Elevated.Mix(Active, 0.50).Mix(Accent, 0.10), TextContrast, Canvas, TextPrimary);
+
+    /// <summary>A quiet, opaque hairline round the open segment.</summary>
+    public ThemeColor SegmentSelectedBorder => IsLight ? Border.Mix(TextPrimary, 0.08) : SegmentSelected.Mix(TextPrimary, 0.16);
+
+    /// <summary>The ink of the open segment.</summary>
+    public ThemeColor SegmentSelectedForeground => TextPrimary;
+
     private static ThemeColor DeriveTray(ThemeColor panel, ThemeColor canvas, ThemeColor elevated, bool light) => light ? panel.Mix(elevated, 0.35) : panel.Mix(canvas, 0.58);
 
     private static ThemeColor DeriveCodeWell(ThemeColor input, ThemeColor canvas, bool light) => light ? canvas.Mix(input, 0.5) : input.Mix(canvas, 0.35);

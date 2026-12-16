@@ -79,6 +79,15 @@ public sealed class ThemeCatalogTests
         Assert.All(new[] { t.Canvas, t.Panel, t.Elevated, t.Sidebar, t.TitleBar, t.Input }, c => Assert.Equal(255, c.A));
     }
 
+    [Theory, MemberData(nameof(Ids))]
+    public void TheOpenSegmentIsSolidReadableAndStandsOffItsTrack(string id)
+    {
+        var t = ThemeCatalog.Find(id)!;
+        Assert.All(new[] { t.SegmentTrack, t.SegmentSelected, t.SegmentSelectedBorder }, c => Assert.Equal(255, c.A));
+        Assert.NotEqual(t.SegmentSelected, t.SegmentTrack);
+        Assert.True(ThemeColor.Contrast(t.SegmentSelectedForeground, t.SegmentSelected) >= 4.5, $"{id}: text on the open segment");
+    }
+
     [Fact]
     public void ErrorIsRedAndNotTheOldBrown()
     {

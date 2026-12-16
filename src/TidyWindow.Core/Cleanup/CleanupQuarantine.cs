@@ -3,7 +3,15 @@ using System.Text.Json;
 
 namespace TidyWindow.Next.Core;
 
-public sealed record HeldBatch(string Id, DateTimeOffset Created, int Files, long Bytes);
+/// <summary>One file still in a held batch, and where it is put back.</summary>
+public sealed record HeldFile(string Original, long Length);
+
+/// <param name="Source">What held these files: null for a cleanup, "duplicates" for the duplicate finder, "storage" for a file from the largest-files list. Batches from before this existed have none, which reads as a cleanup.</param>
+public sealed record HeldBatch(string Id, DateTimeOffset Created, int Files, long Bytes, string? Source = null)
+{
+    /// <summary>The files still held, in the order they were moved.</summary>
+    public IReadOnlyList<HeldFile> Items { get; init; } = [];
+}
 public sealed record RestoreResult(int Restored, int Conflicts, int Missing);
 
 /// <summary>
@@ -19,14 +27,14 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
 
     public string Folder { get; } = folder;
 
-    public Batch Begin()
+    public Batch Begin(string? source = null)
     {
         var id = $"{clock():yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..24];
-        return new Batch(id, Path.Combine(Folder, id), clock());
+        return new Batch(id, Path.Combine(Folder, id), clock(), source);
     }
 
-    /// <summary>The newest batch that still has files to restore.</summary>
-    public HeldBatch? Latest() => List().OrderByDescending(x => x.Created).FirstOrDefault();
+    /// <summary>The newest batch from <paramref name="source"/> (null: a cleanup) that still has files to restore.</summary>
+    public HeldBatch? Latest(string? source = null) => List().Where(x => x.Source == source).OrderByDescending(x => x.Created).FirstOrDefault();
 
     public IReadOnlyList<HeldBatch> List()
     {
@@ -40,7 +48,10 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
                 if (manifest is null) continue;
                 // Only files that are still held count: a batch whose files have gone has nothing left to put back.
                 var held = manifest.Entries.Where(x => File.Exists(x.Stored)).ToList();
-                if (held.Count > 0) batches.Add(new HeldBatch(Path.GetFileName(directory), manifest.Created, held.Count, held.Sum(x => x.Length)));
+                if (held.Count > 0) batches.Add(new HeldBatch(Path.GetFileName(directory), manifest.Created, held.Count, held.Sum(x => x.Length), manifest.Source)
+                {
+                    Items = held.Select(x => new HeldFile(x.Original, x.Length)).ToList()
+                });
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -95,6 +106,17 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
         return purged;
     }
 
+    /// <summary>
+    /// Permanently removes one held batch now, for someone who wants the space back before the 14 days are over. This cannot be undone. A name that is not one of the folder's own
+    /// batch names is refused, so it can never reach outside the undo folder.
+    /// </summary>
+    public bool DeleteBatch(string id)
+    {
+        if (id.Length == 0 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) return false;
+        var directory = Path.Combine(Folder, id);
+        return Directory.Exists(directory) && TryDelete(directory);
+    }
+
     private static bool TryDelete(string directory)
     {
         try { Directory.Delete(directory, true); return true; }
@@ -114,9 +136,9 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
     }
 
     public sealed record Entry(string Original, string Stored, long Length);
-    public sealed record Manifest(DateTimeOffset Created, List<Entry> Entries);
+    public sealed record Manifest(DateTimeOffset Created, List<Entry> Entries, string? Source = null);
 
-    public sealed class Batch(string id, string directory, DateTimeOffset created)
+    public sealed class Batch(string id, string directory, DateTimeOffset created, string? source = null)
     {
         private readonly ConcurrentBag<Entry> held = [];
         public string Id { get; } = id;
@@ -152,7 +174,7 @@ public sealed class CleanupQuarantine(string folder, Func<DateTimeOffset>? clock
         public void Commit()
         {
             if (held.IsEmpty) { TryDelete(directory); return; }
-            try { Write(directory, new Manifest(created, held.ToList())); }
+            try { Write(directory, new Manifest(created, held.ToList(), source)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }

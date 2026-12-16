@@ -100,10 +100,10 @@ public static class HealthMotion
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var compositor = visual.Compositor;
-            // A glyph in a hidden bar has no size yet, so its set size gives the centre to turn about.
-            var width = element.ActualWidth > 0 ? element.ActualWidth : double.IsNaN(element.Width) ? 0 : element.Width;
-            var height = element.ActualHeight > 0 ? element.ActualHeight : double.IsNaN(element.Height) ? 0 : element.Height;
-            visual.CenterPoint = new Vector3((float)width / 2, (float)height / 2, 0);
+            // The glyph may not be laid out yet (first visit starts the spin before layout), so a fixed centre would be (0,0)
+            // and the icon would orbit its top-left corner. Bind the centre to the visual's size so it follows layout.
+            var centre = compositor.CreateExpressionAnimation("this.Target.Size / 2");
+            visual.StartAnimation("CenterPoint.XY", centre);
             var spin = compositor.CreateScalarKeyFrameAnimation();
             spin.InsertKeyFrame(0, 0);
             spin.InsertKeyFrame(1, 360, compositor.CreateLinearEasingFunction());

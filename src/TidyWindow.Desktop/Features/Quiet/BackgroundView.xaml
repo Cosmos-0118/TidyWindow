@@ -105,7 +105,7 @@
    <Button Grid.Column="2" Click="TurnOffSafeClick" IsEnabled="{Binding CanTurnOffSafe}" Visibility="{Binding SafeVisibility}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn off safe items" ToolTipService.ToolTip="Turns off everything in this list that is allowed to run and not marked Careful. You see the list first.">
     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE73E;" FontSize="12" /><TextBlock Text="{Binding SafeLabel}" FontSize="12" /></StackPanel>
    </Button>
-   <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+   <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="BackgroundFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
      <RadioButton GroupName="BackgroundFilter" Tag="Running" Checked="FilterChecked" Content="Running" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is running this minute" />

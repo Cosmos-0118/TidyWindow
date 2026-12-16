@@ -42,7 +42,7 @@
     "packages": ["Packages"],
     "repair": ["Repair", "Icons"],
     "system": ["Startup", "Background", "Lab", "Health", "Unstick", "Tune", "Drift"],
-    "files": ["Cleanup", "Scout", "Paths", "Debloat"],
+    "files": ["Cleanup", "Scout", "Paths", "Debloat", "Storage"],
     "app": ["Infrastructure", "Crashes", "Terminal", "Updates", "Desktop", "Fixes"]
   },
 
@@ -63,6 +63,7 @@
     "Repair": { "dependsOn": ["Infrastructure", "Packages", "Fixes", "Icons", "Startup", "Scout"], "testsUse": ["Infrastructure"] },
     "Scout": { "source": ["src/TidyWindow.Core/Scout/**", "src/TidyWindow.SearchHost/**"], "dependsOn": ["Packages", "Repair"] },
     "Startup": { "source": ["src/TidyWindow.Core/Startup/**", "src/TidyWindow.Guard/**"], "dependsOn": ["Infrastructure", "Packages", "Icons", "Repair", "Cleanup"] },
+    "Storage": { "source": ["src/TidyWindow.Core/Storage/**", "src/TidyWindow.Desktop/Features/Storage/**"], "dependsOn": ["Infrastructure", "Cleanup"] },
     "Terminal": { "dependsOn": ["Packages"] },
     "Tune": { "dependsOn": ["Infrastructure"] },
     "Unstick": { "dependsOn": ["Cleanup", "Fixes", "Lab", "Packages", "Paths", "Tune"] },
