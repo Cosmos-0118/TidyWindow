@@ -171,9 +171,9 @@ public sealed class CleanupGroup(string name) : ObservableState
         for (var i = 0; i < Rows.Count; i++) { Rows[i].IsFirst = i == 0; Rows[i].IsLast = i == Rows.Count - 1; }
         Changed(nameof(TotalText)); Changed(nameof(CountText));
     }
-    public CleanupTone Tone => Name switch { "Windows" or "Browsers" => CleanupTone.Info, "Apps" => CleanupTone.Violet, "Games" => CleanupTone.Good, "Developer" => CleanupTone.Warn, _ => CleanupTone.Muted };
+    public CleanupTone Tone => Name switch { "Windows" or "Browsers" => CleanupTone.Info, "Apps" => CleanupTone.Violet, "Games" => CleanupTone.Good, "Developer" or "Projects" => CleanupTone.Warn, _ => CleanupTone.Muted };
     /// <summary>Lucide vector icon from <see cref="FixIconPaths"/> that says what the group cleans.</summary>
-    public string Icon => Name switch { "Windows" => "Monitor", "Browsers" => "Globe", "Apps" => "AppGrid", "Games" => "Gamepad", "Developer" => "Code", _ => "FolderOpen" };
+    public string Icon => Name switch { "Windows" => "Monitor", "Browsers" => "Globe", "Apps" => "AppGrid", "Games" => "Gamepad", "Developer" => "Code", "Projects" => "Package", _ => "FolderOpen" };
     public Visibility InfoTile => Tone == CleanupTone.Info ? Visibility.Visible : Visibility.Collapsed;
     public Visibility VioletTile => Tone == CleanupTone.Violet ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GoodTile => Tone == CleanupTone.Good ? Visibility.Visible : Visibility.Collapsed;
@@ -183,7 +183,7 @@ public sealed class CleanupGroup(string name) : ObservableState
 
 public sealed class CleanupViewModel : ObservableState, IDisposable
 {
-    private static readonly string[] GroupOrder = ["Windows", "Browsers", "Apps", "Games", "Developer", "Files"];
+    private static readonly string[] GroupOrder = ["Windows", "Browsers", "Apps", "Games", "Developer", "Projects", "Files"];
     private readonly IReadOnlyList<CleanupRule> rules;
     private readonly CleanupScanner scanner;
     private readonly CleanupCleaner cleaner;
@@ -207,13 +207,54 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private string status = "Scan to see what can be cleaned";
 
     public ObservableCollection<CleanupGroup> Groups { get; } = [];
+    /// <param name="pickFolder">Asks the person for a folder (null when they cancel). Without it, project folders cannot be added.</param>
+    /// <param name="projectFoldersFilePath">Where the project folders are kept between runs; when it is not given they last until the window closes.</param>
+    /// <param name="context">The machine facts that decide which folders may be added; the real ones unless a test supplies its own.</param>
     public CleanupViewModel(IReadOnlyList<CleanupRule> rules, CleanupScanner scanner, CleanupCleaner cleaner, CleanupQuarantine quarantine, SystemCleanLauncher system, ActivityLog log, Action<Action> post, ToastCenter toasts,
-        IProcessMonitor? processMonitor = null)
+        IProcessMonitor? processMonitor = null, Func<Task<string?>>? pickFolder = null, string? projectFoldersFilePath = null, CleanupContext? context = null)
     {
         this.rules = rules; this.scanner = scanner; this.cleaner = cleaner; this.quarantine = quarantine; this.system = system; this.log = log; this.post = post; this.toasts = toasts;
         this.processMonitor = processMonitor;
+        this.pickFolder = pickFolder;
+        projectFolders = new ProjectFolderList(new ProjectArtifactDiscovery(context ?? CleanupContext.Current), projectFoldersFilePath,
+            reason => log.Write(ActivityLevel.Warning, ActivityArea.App, "The project folders added to Cleanup could not be saved", reason));
+        projectFolders.Load();
         AdminPrompts.Changed += PromptHintsChanged;
     }
+
+    // ---- Project folders: the person's own code folders, searched for proven build caches ----
+
+    private readonly ProjectFolderList projectFolders;
+    private readonly Func<Task<string?>>? pickFolder;
+
+    /// <summary>The folders added for scanning, in full form, without repeats or folders inside one another.</summary>
+    public ObservableCollection<string> ProjectFolders => projectFolders.Folders;
+    public string ProjectFoldersLabel => ProjectFolders.Count == 0 ? "Project folders" : $"Project folders ({ProjectFolders.Count})";
+    public bool HasProjectFolders => ProjectFolders.Count > 0;
+    /// <summary>The list is only changed between scans, so a scan or clean never works from a list that moves under it.</summary>
+    public bool CanManageProjectFolders => !Busy;
+
+    /// <summary>
+    /// Asks for a folder and adds it. Null when it was added or the person cancelled; otherwise a sentence saying why it was not (or what was merged), for the window to show beside the list.
+    /// A folder that holds folders already added replaces them, since scanning the outer one covers the inner ones.
+    /// </summary>
+    public async Task<string?> AddProjectFolderAsync()
+    {
+        if (pickFolder is null || Busy) return null;
+        var picked = await pickFolder().ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(picked)) return null;
+        var message = projectFolders.Add(picked, out var added);
+        if (added) ProjectFoldersChanged();
+        return message;
+    }
+
+    /// <summary>Takes a folder off the list. Only the scanning stops: nothing on the disk is touched.</summary>
+    public void RemoveProjectFolder(string path)
+    {
+        if (!Busy && projectFolders.Remove(path)) ProjectFoldersChanged();
+    }
+
+    private void ProjectFoldersChanged() { Changed(nameof(ProjectFoldersLabel)); Changed(nameof(HasProjectFolders)); }
 
     // ---- Apps opening and closing, live ----
 
@@ -338,7 +379,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanStop), nameof(CanScanOrStop), nameof(CanClean), nameof(CanEstimate), nameof(EstimateLabel), nameof(ScanLabel), nameof(CleanLabel), nameof(ScanOverlay), nameof(EmptyVisibility), nameof(CleaningVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanStop), nameof(CanScanOrStop), nameof(CanClean), nameof(CanEstimate), nameof(EstimateLabel), nameof(ScanLabel), nameof(CleanLabel), nameof(ScanOverlay), nameof(EmptyVisibility), nameof(CleaningVisibility), nameof(CanManageProjectFolders) }) Changed(name);
         NotifyStatus();
         UpdateFollowing();
     }
@@ -553,7 +594,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         try
         {
             var progress = new Reporter(batcher.Enqueue);
-            var findings = await scanner.ScanAsync(rules, progress, token);
+            var findings = await scanner.ScanAsync(rules, progress, token, ProjectFolders.ToArray());
             await FlushLastAsync();
             if (current != generation) return;
             scanned = true;

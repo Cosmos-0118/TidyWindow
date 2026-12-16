@@ -388,6 +388,9 @@ public static partial class CleanupPaths
             for (var i = 0; i < Roots.Length; i++) Roots[i] = Roots[i].Where(root => !drop.Contains((i, root))).ToArray();
         }
 
+        /// <summary>Whether a folder is, lies inside, or holds a folder that a rule of the catalog already cleans whole. Project folders use it so nothing is counted or removed twice.</summary>
+        public bool Overlaps(string folder) => Covered(folder) || kept.Any(parent => IsInside(parent, folder));
+
         /// <summary>Whether the folder is, or lies inside, a folder that is already cleaned whole.</summary>
         private bool Covered(string root)
         {

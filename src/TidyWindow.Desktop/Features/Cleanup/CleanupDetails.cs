@@ -26,6 +26,8 @@ public static class CleanupDetails
             : new("Eye", "Review first", "Look at what it is before you tick it. It is never ticked for you.", CleanupTone.Warn));
         if (rule.Quarantine)
             facts.Add(new("Cleanup", "Undoable", "Files are held for 14 days, so you can put them back from this page.", CleanupTone.Muted));
+        if (rule.RemoveRoot)
+            facts.Add(new("Package", "Made again by your next build", "Only build output that was proven rebuildable is listed, and the folders go once they are empty. Source files, Git-tracked files and virtual environments are never touched.", CleanupTone.Muted));
         if (rule.IsSystemAction)
             facts.Add(new("Shield", "Done by Windows", AdminPrompts.WillAsk ? "Windows' own tools do this clean. Ticking it asks for administrator permission." : "Windows' own tools do this clean.", CleanupTone.Muted));
         else if (finding.NeedsAdmin)

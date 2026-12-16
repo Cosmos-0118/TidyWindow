@@ -13,14 +13,16 @@ namespace TidyWindow.Next.Core;
 /// </summary>
 public sealed class CleanupScanner(CleanupContext context)
 {
-    public async Task<IReadOnlyList<CleanupFinding>> ScanAsync(IReadOnlyList<CleanupRule> rules, IProgress<CleanupFinding>? progress = null, CancellationToken cancellationToken = default)
+    /// <param name="projectFolders">Folders the person added for their own code. Each is searched for build outputs that are proven rebuildable (see <see cref="ProjectArtifactDiscovery"/>), one rule per project, found beside the catalog's rules and added after them.</param>
+    public async Task<IReadOnlyList<CleanupFinding>> ScanAsync(IReadOnlyList<CleanupRule> rules, IProgress<CleanupFinding>? progress = null, CancellationToken cancellationToken = default, IReadOnlyList<string>? projectFolders = null)
     {
         var findings = new CleanupFinding?[rules.Count];
-        await Task.Run(() => Scan(rules, findings, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
-        return findings.Select((finding, index) => finding ?? new CleanupFinding(rules[index], [], 0, 0, 0, false)).ToArray();
+        var projects = new ConcurrentQueue<CleanupFinding>();
+        await Task.Run(() => Scan(rules, findings, projects, projectFolders, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return findings.Select((finding, index) => finding ?? new CleanupFinding(rules[index], [], 0, 0, 0, false)).Concat(projects.OrderBy(x => x.Rule.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
     }
 
-    private void Scan(IReadOnlyList<CleanupRule> rules, CleanupFinding?[] findings, IProgress<CleanupFinding>? progress, CancellationToken cancellationToken)
+    private void Scan(IReadOnlyList<CleanupRule> rules, CleanupFinding?[] findings, ConcurrentQueue<CleanupFinding> projects, IReadOnlyList<string>? projectFolders, IProgress<CleanupFinding>? progress, CancellationToken cancellationToken)
     {
         var load = CleanupLoad.ForContext(context);
         var workers = Math.Max(1, load.Workers);
@@ -39,9 +41,16 @@ public sealed class CleanupScanner(CleanupContext context)
         void Post(Work work) { Interlocked.Increment(ref outstanding); if (!queue.Writer.TryWrite(work)) Release(); }
         void Fail(Exception ex) { errors.Enqueue(ex); try { stopSource.Cancel(); } catch (ObjectDisposedException) { } }
         void Report(int index, CleanupFinding finding) { findings[index] = finding; progress?.Report(finding); }
-        CleanupFinding Finish(int index, RuleState state)
+        // A rule's last piece is done: its finding goes to its place in the catalog, or (a project rule, which has no place there) to the extra findings.
+        void ReportDone(RuleState state)
         {
-            var rule = rules[index];
+            var finding = Finish(state);
+            if (state.Index >= 0) findings[state.Index] = finding; else projects.Enqueue(finding);
+            progress?.Report(finding);
+        }
+        CleanupFinding Finish(RuleState state)
+        {
+            var rule = state.Rule;
             var active = state.Files > 0 && rule.Processes.Any(running.Value.Contains);
             return new CleanupFinding(rule, state.Roots, state.Bytes, state.Files, state.Unreadable, active, NeedsAdmin: rule.Admin && !context.IsAdministrator, Locations: state.Locations());
         }
@@ -63,7 +72,7 @@ public sealed class CleanupScanner(CleanupContext context)
             var state = work.State;
             var top = work.Folder is null;
             var folder = work.Folder ?? state.RootAt(work.Slot);
-            var subfolders = top && rules[work.Rule].Recurse ? new List<string>() : null;
+            var subfolders = top && state.Rule.Recurse ? new List<string>() : null;
             var tally = new Tally(folder, state.Filter, recurse: !top, subfolders, token);
             tally.Run();
             state.Add(tally, work.Slot, top ? null : folder);
@@ -71,9 +80,9 @@ public sealed class CleanupScanner(CleanupContext context)
             {
                 // Counted before they are queued, so the rule cannot look finished while they are waiting.
                 Interlocked.Add(ref state.Pending, subfolders.Count);
-                foreach (var sub in subfolders) Post(new Work(work.Rule, state, work.Slot, sub));
+                foreach (var sub in subfolders) Post(new Work(state, work.Slot, sub));
             }
-            if (state.Complete()) Report(work.Rule, Finish(work.Rule, state));
+            if (state.Complete()) ReportDone(state);
         }
 
         void Worker()
@@ -138,9 +147,9 @@ public sealed class CleanupScanner(CleanupContext context)
             foreach (var index in scanned)
             {
                 var discovering = plan.DiscoverRules.Contains(index);
-                var state = states[index] = new RuleState(plan.Roots[index], new CleanupFilter(rules[index], now), discovering);
-                if (state.Pending == 0) { Report(index, Finish(index, state)); continue; }
-                for (var slot = 0; slot < state.RootCount; slot++) Post(new Work(index, state, slot, null));
+                var state = states[index] = new RuleState(rules[index], index, plan.Roots[index], new CleanupFilter(rules[index], now), discovering);
+                if (state.Pending == 0) { ReportDone(state); continue; }
+                for (var slot = 0; slot < state.RootCount; slot++) Post(new Work(state, slot, null));
             }
 
             for (var i = 0; i < workers; i++) tasks.Add(Task.Factory.StartNew(Worker, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
@@ -158,9 +167,27 @@ public sealed class CleanupScanner(CleanupContext context)
                         if (state is null) continue;
                         var added = plan.AddDiscovered(index, found);
                         var first = state.AddRoots(added);
-                        for (var slot = first; slot < first + added.Length; slot++) Post(new Work(index, state, slot, null));
+                        for (var slot = first; slot < first + added.Length; slot++) Post(new Work(state, slot, null));
                         // The search's own hold on the rule is let go once its folders are queued.
-                        if (state.Complete()) Report(index, Finish(index, state));
+                        if (state.Complete()) ReportDone(state);
+                    }
+                });
+            }
+
+            if (projectFolders is { Count: > 0 })
+            {
+                // The person's own project folders are searched beside everything else, on half the workers like the Chromium search; each project's build outputs are scanned as soon as it is found.
+                Spawn(() =>
+                {
+                    var found = new ProjectArtifactDiscovery(context).Discover(projectFolders, Math.Max(1, workers / 2), background, token);
+                    foreach (var project in found)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        // A folder a catalog rule already cleans whole is counted there; counting it here as well would count (and clean) its files twice.
+                        var roots = project.Roots.Where(root => !plan.Overlaps(root)).ToArray();
+                        if (roots.Length == 0) continue;
+                        var state = new RuleState(project.Rule, -1, roots, new CleanupFilter(project.Rule, now), discovering: false);
+                        for (var slot = 0; slot < state.RootCount; slot++) Post(new Work(state, slot, null));
                     }
                 });
             }
@@ -183,7 +210,7 @@ public sealed class CleanupScanner(CleanupContext context)
     }
 
     /// <summary>A walk of one folder: a root's own files (<paramref name="Folder"/> null) or one of its top-level subfolders.</summary>
-    private sealed record Work(int Rule, RuleState State, int Slot, string? Folder);
+    private sealed record Work(RuleState State, int Slot, string? Folder);
 
     private sealed class RuleState
     {
@@ -194,10 +221,14 @@ public sealed class CleanupScanner(CleanupContext context)
         public int Unreadable;
         public int Pending;
         public CleanupFilter Filter { get; }
+        public CleanupRule Rule { get; }
+        /// <summary>Where the rule's finding goes in the catalog's list; -1 for a project rule, which is not in it.</summary>
+        public int Index { get; }
 
         /// <param name="discovering">The rule still has folders coming from the Chromium search; it counts one extra piece of work until they have been added.</param>
-        public RuleState(string[] roots, CleanupFilter filter, bool discovering)
+        public RuleState(CleanupRule rule, int index, string[] roots, CleanupFilter filter, bool discovering)
         {
+            Rule = rule; Index = index;
             Filter = filter;
             foreach (var root in roots) slots.Add(new Slot(root));
             Pending = roots.Length + (discovering ? 1 : 0);

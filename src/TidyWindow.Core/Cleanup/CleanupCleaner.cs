@@ -30,6 +30,8 @@ public sealed class CleanupCleaner(CleanupContext context, CleanupQuarantine? qu
         var protectedPaths = CleanupPaths.Protected(context);
         var units = new List<Unit>();
         var recycleBins = new List<CleanupFinding>();
+        // Build outputs that go whole: once every file in them is gone the folder itself is removed too (only whole-folder rules that hold nothing back).
+        var emptiedRoots = new List<(CleanupRule Rule, string Root)>();
 
         foreach (var finding in findings)
         {
@@ -49,6 +51,7 @@ public sealed class CleanupCleaner(CleanupContext context, CleanupQuarantine? qu
                 // The scan may be minutes old: confirm the folder is still a real, allowed folder before touching it.
                 if (!CleanupPaths.IsSafeRoot(root, rule, protectedPaths) || !CleanupPaths.IsPlainFolder(root)) continue;
                 own.Add(new Unit(finding, state, root, i, root, filter, Recurse: false));
+                if (rule.RemoveRoot && !rule.Quarantine && rule.Masks.Length == 0 && rule.MinAgeDays == 0) emptiedRoots.Add((rule, root));
                 if (rule.Recurse)
                     foreach (var folder in TopFolders(root)) own.Add(new Unit(finding, state, root, i, folder, filter, Recurse: true));
             }
@@ -70,6 +73,9 @@ public sealed class CleanupCleaner(CleanupContext context, CleanupQuarantine? qu
                 if (Interlocked.Decrement(ref unit.State.Pending) == 0) progress?.Report(new CleanupProgress(unit.Finding.Rule.Name, Interlocked.Read(ref totals.Freed), Volatile.Read(ref totals.Removed)));
                 return scope;
             }, scope => scope.Dispose());
+            // A root is only removed when it is empty, so a folder where a file was in use or protected stays exactly as it is.
+            foreach (var (rule, root) in emptiedRoots)
+                if (CleanupPaths.IsSafeRoot(root, rule, protectedPaths) && CleanupPaths.IsPlainFolder(root)) CleanupIo.TryRemoveDirectory(root);
             // The Recycle Bin is emptied by Windows in one call that cannot be interrupted, so it goes last: a stop never has to wait for it.
             foreach (var finding in recycleBins)
             {
