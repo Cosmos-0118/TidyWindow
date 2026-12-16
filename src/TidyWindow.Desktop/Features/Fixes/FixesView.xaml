@@ -212,14 +212,14 @@
   <Grid Grid.Row="1" ColumnSpacing="10">
    <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" PlaceholderText="Search every tab: printer, wifi, no sound, slow update…" TextChanged="QueryChanged" AutomationProperties.Name="Search fixes in all tabs" VerticalAlignment="Center" />
-   <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+   <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="FixRisk" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show all fixes" />
      <RadioButton GroupName="FixRisk" Tag="Safe" Checked="FilterChecked" Content="Safe" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show only safe fixes" ToolTipService.ToolTip="Only fixes without a trade-off" />
      <RadioButton GroupName="FixRisk" Tag="Careful" Checked="FilterChecked" Content="Careful" Style="{StaticResource SegmentStyle}" Padding="12,5" AutomationProperties.Name="Show only careful fixes" ToolTipService.ToolTip="Only fixes with a trade-off, which ask before they run" />
     </StackPanel>
    </Border>
-   <Border Grid.Column="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+   <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="FixLayout" Tag="Cards" IsChecked="True" Checked="LayoutChecked" Style="{StaticResource SegmentStyle}" Padding="9,6" AutomationProperties.Name="Compact cards" ToolTipService.ToolTip="Cards">
       <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cards" /></Viewbox>

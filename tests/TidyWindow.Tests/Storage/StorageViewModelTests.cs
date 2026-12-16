@@ -1230,7 +1230,7 @@ public sealed class StorageViewModelTests : IDisposable
 
         var downloads = new FolderChip(@"C:\Users\me\Downloads", "Downloads", custom: false);
         Assert.Equal("Download", downloads.Icon);
-        Assert.Equal(@"Downloads · C:\Users\me\Downloads", downloads.ToolTip);
+        Assert.Equal(@"C:\Users\me\Downloads", downloads.ToolTip);
         Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, downloads.DefaultVisibility);
         Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, downloads.CustomVisibility);
 
@@ -1277,6 +1277,75 @@ public sealed class StorageViewModelTests : IDisposable
             rig.Model.RemoveFolder(personal);
             Assert.Contains(personal, rig.Model.Chips);
         }
+    }
+
+    [Fact]
+    public async Task TheFoldersButtonNamesWhatIsSearchedAndFollowsEveryChange()
+    {
+        var model = rig.Model;
+        var changed = new List<string?>();
+        ((System.ComponentModel.INotifyPropertyChanged)model).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        var alpha = Path.Combine(root, "alpha"); var beta = Path.Combine(root, "beta");
+        Directory.CreateDirectory(alpha); Directory.CreateDirectory(beta);
+        foreach (var chip in model.Chips) chip.IsSelected = false;
+        Assert.Equal(0, model.SelectedFolderCount);
+        Assert.Equal("No folders", model.FoldersLabel);
+        Assert.Equal($"0 of {model.Chips.Count} included", model.FoldersSummary);
+        Assert.Equal("No folders selected — choose at least one folder to search", model.FoldersTip);
+        Assert.Equal("Folders to look in: No folders", model.FoldersAutomationName);
+        Assert.Equal("Select all", model.ToggleAllFoldersLabel);
+
+        rig.Folder = alpha;
+        await model.AddFolderAsync();
+        Assert.Equal(1, model.SelectedFolderCount);
+        Assert.Equal("alpha", model.FoldersLabel);
+        Assert.Equal($"1 of {model.Chips.Count} included", model.FoldersSummary);
+        Assert.Equal("Looking in alpha", model.FoldersTip);
+        Assert.Equal("Folders to look in: alpha", model.FoldersAutomationName);
+        Assert.Contains(nameof(StorageViewModel.FoldersLabel), changed);
+        Assert.Contains(nameof(StorageViewModel.FoldersSummary), changed);
+        Assert.Contains(nameof(StorageViewModel.FoldersTip), changed);
+        Assert.Contains(nameof(StorageViewModel.ToggleAllFoldersLabel), changed);
+
+        rig.Folder = beta;
+        await model.AddFolderAsync();
+        Assert.Equal(2, model.SelectedFolderCount);
+        Assert.Equal("2 folders", model.FoldersLabel);
+        Assert.Equal("Looking in alpha, beta", model.FoldersTip);
+
+        var beforeRemove = model.Chips.Count;
+        model.RemoveFolder(model.Chips.Single(x => x.IsCustom && x.Label == "beta"));
+        Assert.Equal(beforeRemove - 1, model.Chips.Count);
+        Assert.Equal("alpha", model.FoldersLabel);
+        Assert.Equal($"1 of {model.Chips.Count} included", model.FoldersSummary);
+    }
+
+    [Fact]
+    public async Task ToggleAllFoldersSwitchesEverythingOnThenOffAndAnnouncesOnce()
+    {
+        var model = rig.Model;
+        var custom = Path.Combine(root, "extra");
+        Directory.CreateDirectory(custom);
+        rig.Folder = custom;
+        await model.AddFolderAsync();
+        model.Chips.First().IsSelected = false;
+
+        var count = 0;
+        ((System.ComponentModel.INotifyPropertyChanged)model).PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StorageViewModel.FoldersLabel)) count++; };
+        Assert.Equal("Select all", model.ToggleAllFoldersLabel);
+        model.ToggleAllFolders();
+        Assert.All(model.Chips, x => Assert.True(x.IsSelected));
+        Assert.Equal("Clear all", model.ToggleAllFoldersLabel);
+        Assert.Equal($"{model.Chips.Count} of {model.Chips.Count} included", model.FoldersSummary);
+        Assert.Equal(1, count);
+
+        model.ToggleAllFolders();
+        Assert.All(model.Chips, x => Assert.False(x.IsSelected));
+        Assert.Equal("No folders", model.FoldersLabel);
+        Assert.Equal("Select all", model.ToggleAllFoldersLabel);
+        Assert.False(model.CanDuplicateAction);
+        Assert.Equal(2, count);
     }
 
     [Fact]

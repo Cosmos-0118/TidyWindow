@@ -60,6 +60,10 @@ internal static class ThemeResourceMap
         Brush(t.RowExpanded, "RowExpandedBrush");
         Brush(t.LineSubtle, "LineSubtleBrush");
         Brush(t.CodeWell, "CodeWellBrush");
+        Brush(t.SegmentTrack, "SegmentTrackBrush");
+        Brush(t.SegmentSelected, "SegmentSelectedBrush");
+        Brush(t.SegmentSelectedBorder, "SegmentSelectedBorderBrush");
+        Brush(t.SegmentSelectedForeground, "SegmentSelectedForegroundBrush");
         Colour(t.LoadingTint, "LoadingTintColor");
         Colour(t.LoadingFallback, "LoadingFallbackColor");
         Colour(t.LoadingAccentStart, "LoadingAccentStart");

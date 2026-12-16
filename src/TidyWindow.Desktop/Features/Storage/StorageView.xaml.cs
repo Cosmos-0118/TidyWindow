@@ -48,6 +48,7 @@ public sealed partial class StorageView : UserControl
     // The popups sit outside the page's tree, so they are handed the page's data context each time they open.
     private void StatusFlyoutOpening(object? sender, object e) => StatusPanel.DataContext = DataContext;
     private void OptionsFlyoutOpening(object? sender, object e) => OptionsPanel.DataContext = DataContext;
+    private void FoldersFlyoutOpening(object? sender, object e) => FoldersPanel.DataContext = DataContext;
     private void LegendFlyoutOpening(object? sender, object e)
     {
         LegendPanel.DataContext = DataContext;
@@ -189,7 +190,13 @@ public sealed partial class StorageView : UserControl
     }
 
     private void DuplicatesCancelled(object sender, RoutedEventArgs e) => Model?.StopDuplicates();
-    private void AddDuplicateFolderClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.AddFolderAsync, "choosing a folder"); }
+    private void AddDuplicateFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model) return;
+        FoldersFlyout.Hide(); // a light-dismiss popup must not be open while the Win32 folder picker is
+        Run(model.AddFolderAsync, "choosing a folder");
+    }
+    private void ToggleAllFoldersClick(object sender, RoutedEventArgs e) => Model?.ToggleAllFolders();
     private void QuarantineClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.QuarantineAsync, "moving duplicates to the undo folder"); }
     private void EmptyHeldClick(object sender, RoutedEventArgs e) { if (Model is { } model) Run(model.EmptyHeldAsync, "emptying the undo folder"); }
     private void UndoBatchClick(object sender, RoutedEventArgs e) { if (Model is { } model && Row<HeldBatchRow>(sender) is { } row) Run(() => model.UndoBatchAsync(row.Batch), "putting files back"); }

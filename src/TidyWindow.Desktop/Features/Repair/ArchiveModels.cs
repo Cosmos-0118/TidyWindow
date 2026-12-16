@@ -123,8 +123,13 @@ public sealed class QuarantineRow : ObservableState
     public string Kind => Item.Kind == QuarantineKind.Folder ? "Folder" : "Shortcut";
     public string When => Item.Created.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
     public string Detail => $"{Kind} · {Item.Created.ToLocalTime():h:mm tt} · {Item.Title}";
+    public string Time => Item.Created.ToLocalTime().ToString("h:mm tt");
+    /// <summary>Where it was, shortened in the middle so it fits one line; the whole path is the tip and an opened row's first line.</summary>
+    public string CompactOriginal => PathText.Compact(Item.Original);
     public long Bytes => bytes;
     public string Size => bytes <= 0 ? "" : Format(bytes);
+    public Visibility SizeVisibility => bytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ExpiresVisibility => ExpiresText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     // A shortcut in the all-users Start menu or the Public Desktop needs the helper to put back just as a folder in Program Files does.
     private bool Machine => RepairService.NeedsAdmin(Item);
     public Visibility AdminVisibility => Machine ? Visibility.Visible : Visibility.Collapsed;
@@ -166,7 +171,7 @@ public sealed class QuarantineRow : ObservableState
 
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) changed?.Invoke(); } }
 
-    public void SetBytes(long value) { bytes = value; Entry = BuildEntry(); Changed(nameof(Size)); Changed(nameof(Bytes)); Changed(nameof(Lines)); }
+    public void SetBytes(long value) { bytes = value; Entry = BuildEntry(); Changed(nameof(Size)); Changed(nameof(SizeVisibility)); Changed(nameof(Bytes)); Changed(nameof(Lines)); }
 
     private ArchiveEntry BuildEntry() => new(Item.Title, Item.Name, Item.Original, Item.Created, Item.Kind == QuarantineKind.Folder ? ArchiveKinds.Folder : ArchiveKinds.Shortcut, bytes, Machine);
 

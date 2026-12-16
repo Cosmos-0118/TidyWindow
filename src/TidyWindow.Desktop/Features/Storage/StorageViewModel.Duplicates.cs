@@ -51,7 +51,6 @@ public sealed partial class StorageViewModel
 
     public string UndoTabTitle => heldRows.Count > 0 ? $"Undo ({heldRows.Count:N0})" : "Undo";
     public string UndoSummary => heldFiles == 0 ? "" : $"{heldFiles:N0} {(heldFiles == 1 ? "file" : "files")} · {StorageText.Size(heldBytes)} held for 14 days";
-    public Visibility UndoSummaryVisibility => heldFiles > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoEmptyVisibility => heldFiles == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool CanEmptyHeld => heldFiles > 0 && !Busy && !finding;
     public bool CanChangeHeld => !Busy && !finding;
@@ -64,7 +63,39 @@ public sealed partial class StorageViewModel
         yield return new StatItem("Wasted", StorageText.Size(Groups.Sum(x => x.Group.WastedBytes)));
     }
 
-    private void ChipChanged() => Changed(nameof(CanDuplicateAction));
+    /// <summary>How many of the folders are switched on, and the words the Folders button and its flyout say about it.</summary>
+    public int SelectedFolderCount => Chips.Count(x => x.IsSelected);
+    public string FoldersLabel => SelectedFolderCount switch
+    {
+        0 => "No folders",
+        1 => Chips.First(x => x.IsSelected).Label,
+        var count => $"{count} folders"
+    };
+    public string FoldersSummary => $"{SelectedFolderCount} of {Chips.Count} included";
+    public string FoldersTip => SelectedFolderCount == 0
+        ? "No folders selected — choose at least one folder to search"
+        : "Looking in " + string.Join(", ", Chips.Where(x => x.IsSelected).Select(x => x.Label));
+    public string FoldersAutomationName => $"Folders to look in: {FoldersLabel}";
+    public string ToggleAllFoldersLabel => Chips.Count > 0 && Chips.All(x => x.IsSelected) ? "Clear all" : "Select all";
+
+    private bool chipBatch;
+
+    private void ChipChanged()
+    {
+        if (chipBatch) return;
+        foreach (var name in new[] { nameof(CanDuplicateAction), nameof(SelectedFolderCount), nameof(FoldersLabel), nameof(FoldersSummary), nameof(FoldersTip), nameof(FoldersAutomationName), nameof(ToggleAllFoldersLabel) }) Changed(name);
+    }
+
+    /// <summary>Switches every folder on, or all of them off when they are all on already. The change is announced once, after the last folder.</summary>
+    public void ToggleAllFolders()
+    {
+        if (finding || holding) return;
+        var select = !Chips.All(x => x.IsSelected);
+        chipBatch = true;
+        try { foreach (var chip in Chips) chip.IsSelected = select; }
+        finally { chipBatch = false; }
+        ChipChanged();
+    }
 
     private FolderChip ChipFor(string folder)
     {
@@ -245,7 +276,7 @@ public sealed partial class StorageViewModel
         UndoList.Sync(GroupHeld(heldRows), HeldKey);
         SetStatus(StorageTab.Undo, CleanupTone.Info, heldFiles == 0 ? "Nothing held" : "Held for 14 days",
             heldFiles == 0 ? "Files you move from duplicates or the largest-files list wait here for 14 days." : $"{UndoSummary}. Undo puts a batch back. Empty now deletes them.");
-        foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoSummary), nameof(UndoSummaryVisibility), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
+        foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoSummary), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
     }
 
     private IEnumerable<StatItem> UndoStats()
@@ -338,7 +369,8 @@ public sealed partial class StorageViewModel
     private void NotifyDuplicates()
     {
         foreach (var name in new[] { nameof(DuplicateOverlay), nameof(CanChangeDuplicateOptions), nameof(DuplicateActionLabel), nameof(CanDuplicateAction), nameof(DuplicatesEmptyVisibility), nameof(DuplicatesEmptyTitle), nameof(DuplicatesEmptyText),
-            nameof(GroupsVisibility), nameof(QuarantineLabel), nameof(CanQuarantine) }) Changed(name);
+            nameof(GroupsVisibility), nameof(QuarantineLabel), nameof(CanQuarantine),
+            nameof(SelectedFolderCount), nameof(FoldersLabel), nameof(FoldersSummary), nameof(FoldersTip), nameof(FoldersAutomationName), nameof(ToggleAllFoldersLabel) }) Changed(name);
         NotifyStatus();
     }
 }

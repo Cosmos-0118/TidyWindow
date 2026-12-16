@@ -78,7 +78,7 @@
    <!-- A test under the running screen; the one running now is lit. -->
    <DataTemplate x:Key="ChipTemplate">
     <Grid>
-     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource AccentSoftBrush}" CornerRadius="8" />
+     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource SegmentSelectedBorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" CornerRadius="7" UseLayoutRounding="True" />
      <StackPanel Orientation="Horizontal" Spacing="7" Padding="12,6" Opacity="{Binding Fade}">
       <FontIcon Glyph="{Binding Glyph}" FontSize="13" VerticalAlignment="Center" />
       <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />
@@ -134,7 +134,7 @@
        <TextBlock Text="{Binding Title}" Style="{StaticResource RowSub}" MaxLines="1" />
       </StackPanel>
       <TextBlock Grid.Column="1" Text="{Binding Memory}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-      <Border Grid.Column="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+      <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
        <StackPanel Orientation="Horizontal" Spacing="2">
         <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsEase, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="EaseClick" Content="Ease" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Others get the processor first" AutomationProperties.Name="Ease this app" />
         <RadioButton GroupName="{Binding GroupName}" IsChecked="{Binding IsNormal, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="NormalClick" Content="Normal" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="As Windows started it" AutomationProperties.Name="Normal priority for this app" />

@@ -69,7 +69,7 @@
   </Grid>
 
   <!-- Tabs: Overview, Commands, Output -->
-  <Border Grid.Row="1" HorizontalAlignment="Left" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3">
+  <Border Grid.Row="1" HorizontalAlignment="Left" Style="{StaticResource SegmentTrack}">
    <StackPanel Orientation="Horizontal" Spacing="2">
     <RadioButton x:Name="OverviewTab" GroupName="FixDialogTabs" Tag="Overview" Content="Overview" Checked="TabChecked" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="Overview" />
     <RadioButton x:Name="CommandsTab" GroupName="FixDialogTabs" Tag="Commands" Content="{Binding CommandsTabLabel}" Checked="TabChecked" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="{Binding CommandsTabLabel}" />

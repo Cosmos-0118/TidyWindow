@@ -244,8 +244,11 @@ public sealed class FolderChip(string path, string label, bool custom, Action? c
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) changed?.Invoke(); } }
     /// <summary>The personal folder's own icon (a tray for Downloads, a screen for Desktop...); a plain folder for one added by hand or one with a name that is not known.</summary>
     public string Icon => !IsCustom && KnownIcons.TryGetValue(Label, out var icon) ? icon : "Folder";
-    public string ToolTip => $"{Label} · {Path}";
+    /// <summary>The full path, shown on hover. The list itself only shows the folder's name.</summary>
+    public string ToolTip => Path;
     public string RemoveName => $"Remove {Label}";
+    /// <summary>Room at the right of a folder added by hand for its remove button, which sits over the row.</summary>
+    public Thickness TrailingInset => IsCustom ? new Thickness(0, 0, 36, 0) : new Thickness(0);
     public Visibility DefaultVisibility => IsCustom ? Visibility.Collapsed : Visibility.Visible;
     public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
 }
@@ -336,9 +339,23 @@ public sealed class HeldBatchRow : ObservableState
     public string Icon => StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(Files.Count > 0 ? Files[0].Name : "")));
     public string Time => Created.ToLocalTime().ToString("h:mm tt");
     public string When => Created.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
-    public string Sub => Files.Count <= 1 ? $"{Kind} · {Time}" : $"{Files.Count:N0} files · {Kind} · {Time}";
-    public string Where => Files.Count == 1 ? Files[0].Folder : "";
-    public Visibility WhereVisibility => Where.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The folder a single file was taken from, or what a move of several files has in common, shortened to fit one quiet line.</summary>
+    public string CompactLocation
+    {
+        get
+        {
+            if (Files.Count == 0) return "";
+            if (Files.Count == 1) return PathText.Compact(Files[0].Folder);
+            var folders = Folders;
+            return folders.Count == 1 ? $"{Files.Count:N0} files in {PathText.Compact(folders[0])}" : $"{Files.Count:N0} files from {folders.Count:N0} folders";
+        }
+    }
+
+    /// <summary>The whole folder for the tip on the shortened line.</summary>
+    public string FullLocationTip => Files.Count == 0 ? "" : Files.Count == 1 ? Files[0].Folder : Folders.Count == 1 ? Folders[0] : CompactLocation;
+
+    private IReadOnlyList<string> Folders => Files.Select(x => x.Folder).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public string Size => StorageText.Size(Bytes);
 
     public string ExpiresText

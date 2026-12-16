@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop">
 
    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
 
@@ -11,14 +12,16 @@
    <Style x:Key="HeaderTabStyle" TargetType="RadioButton">
     <Setter Property="Padding" Value="14,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="30" /><Setter Property="FontSize" Value="12.5" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="UseSystemFocusVisuals" Value="True" />
     <!-- The open tab's tint. PageHeader clears it and slides its own pill under the tabs instead; where it cannot (high contrast) this fill is the marker. -->
-    <Setter Property="Background" Value="{ThemeResource AccentSoftBrush}" />
+    <Setter Property="Background" Value="{ThemeResource SegmentSelectedBrush}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource SegmentSelectedBorderBrush}" />
+    <Setter Property="UseLayoutRounding" Value="True" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="RadioButton">
-       <Grid Background="Transparent" CornerRadius="7" MinHeight="{TemplateBinding MinHeight}" VerticalAlignment="Center">
-        <Border x:Name="Hover" CornerRadius="7" Background="{ThemeResource RowHoverBrush}" Opacity="0" />
-        <Border x:Name="Fill" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding Background}" BorderThickness="1" Opacity="0" />
+       <Grid Background="Transparent" MinHeight="{TemplateBinding MinHeight}" VerticalAlignment="Center" UseLayoutRounding="True">
+        <Border x:Name="Hover" CornerRadius="7" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
+        <Border x:Name="Fill" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
         <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
@@ -29,7 +32,7 @@
          </VisualStateGroup>
          <VisualStateGroup x:Name="CheckStates">
           <VisualState x:Name="Unchecked" />
-          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Hover.Opacity" Value="0" /><Setter Target="Content.Foreground" Value="{ThemeResource AccentTextBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Hover.Opacity" Value="0" /><Setter Target="Content.Foreground" Value="{ThemeResource SegmentSelectedForegroundBrush}" /></VisualState.Setters></VisualState>
           <VisualState x:Name="Indeterminate" />
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
@@ -46,15 +49,21 @@
     <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextLineBounds" Value="Tight" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
+   <!-- The recessed, opaque well a segmented switcher (SegmentStyle buttons) sits in. The 8px radius less the 3px padding gives the segments a concentric 5px. -->
+   <Style x:Key="SegmentTrack" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource SegmentTrackBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="3" /><Setter Property="BackgroundSizing" Value="OuterBorderEdge" /><Setter Property="UseLayoutRounding" Value="True" />
+   </Style>
+
    <!-- The small All / On / Off switcher. -->
    <Style x:Key="SegmentStyle" TargetType="RadioButton">
-    <Setter Property="Padding" Value="14,5" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="FontSize" Value="12" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Padding" Value="14,5" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="FontSize" Value="12" /><Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="UseLayoutRounding" Value="True" />
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="RadioButton">
-       <Grid Background="Transparent" CornerRadius="6">
-        <Border x:Name="Hover" CornerRadius="6" Background="{ThemeResource RowHoverBrush}" Opacity="0" />
-        <Border x:Name="Fill" CornerRadius="6" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1" Opacity="0" />
+       <Grid Background="Transparent" UseLayoutRounding="True">
+        <Border x:Name="Hover" CornerRadius="5" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
+        <Border x:Name="Fill" CornerRadius="5" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource SegmentSelectedBorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
         <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
@@ -65,7 +74,7 @@
          </VisualStateGroup>
          <VisualStateGroup x:Name="CheckStates">
           <VisualState x:Name="Unchecked" />
-          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource AccentTextBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Fill.Opacity" Value="1" /><Setter Target="Hover.Opacity" Value="0" /><Setter Target="Content.Foreground" Value="{ThemeResource SegmentSelectedForegroundBrush}" /></VisualState.Setters></VisualState>
           <VisualState x:Name="Indeterminate" />
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
@@ -92,5 +101,51 @@
    </Style>
    <Style x:Key="CueBox" TargetType="Viewbox">
     <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
+   </Style>
+
+   <!-- A 30px button that only holds an icon: nothing of its own until the pointer is over it, then the row wash every list in the app uses. Dims when it cannot be used. -->
+   <Style x:Key="GhostIcon" TargetType="Button">
+    <Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Wash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.55" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- The same 30px button, drawn as the trash can: it washes to the error colour and turns its stroke red when the pointer is over it, so the one destructive icon in the row says so before it is pressed. -->
+   <Style x:Key="DangerGhostIcon" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Wash" Background="{ThemeResource ErrorSoftBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <Viewbox Style="{StaticResource CueBox}" IsHitTestVisible="False"><Path x:Name="Glyph" Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Trash" /></Viewbox>
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource ErrorBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource ErrorBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
    </Style>
 </ResourceDictionary>

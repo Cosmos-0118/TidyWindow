@@ -21,6 +21,7 @@
     <Compile Include="../../src/TidyWindow.Desktop/Shell/CloseNotice.cs" Link="Desktop/CloseNotice.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/ObservableState.cs" Link="Desktop/ObservableState.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Common/BrushCache.cs" Link="Desktop/BrushCache.cs" />
+    <Compile Include="../../src/TidyWindow.Desktop/Common/PathText.cs" Link="Desktop/PathText.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastItem.cs" Link="Desktop/ToastItem.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/Toasts/ToastCenter.cs" Link="Desktop/ToastCenter.cs" />
     <Compile Include="../../src/TidyWindow.Desktop/Shell/IWindowsNotifications.cs" Link="Desktop/IWindowsNotifications.cs" />

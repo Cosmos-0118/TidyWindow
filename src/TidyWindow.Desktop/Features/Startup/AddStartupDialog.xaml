@@ -44,7 +44,7 @@
 
     <StackPanel Spacing="8">
      <TextBlock Text="What do you want to start?" Style="{StaticResource FieldLabel}" />
-     <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
+     <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
       <StackPanel Orientation="Horizontal" Spacing="2">
        <RadioButton GroupName="AddSource" Tag="App" IsChecked="True" Checked="SourceChecked" Content="Installed app" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Pick from the apps installed on this PC" />
        <RadioButton GroupName="AddSource" Tag="Program" Checked="SourceChecked" Content="Program or file" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="A program, a shortcut, or any file" />

@@ -19,6 +19,18 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
     public Visibility AdminVisibility => Finding.NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReviewVisibility => Finding.Level == RepairLevel.Review ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Title}. {Detail}";
+
+    private bool expanded;
+    public bool Expanded { get => expanded; set { if (Set(ref expanded, value)) Changed(nameof(ToggleName)); } }
+    public string ToggleName => expanded ? $"Hide details of {Title}" : $"Show details of {Title}";
+    /// <summary>What the technical line in the opened row is: a registry key, a place on disk, or otherwise just details.</summary>
+    public string EvidenceLabel => Finding.Kind switch
+    {
+        RepairKind.BrokenEntry or RepairKind.BundleRecord => "Registry key",
+        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles => "Location",
+        _ => "Details"
+    };
+    public string EvidenceDisplay => string.IsNullOrWhiteSpace(Evidence) ? "No additional technical details." : Evidence;
 }
 
 /// <summary>What happened to one thing in the last repair, with every step that was tried on the way.</summary>

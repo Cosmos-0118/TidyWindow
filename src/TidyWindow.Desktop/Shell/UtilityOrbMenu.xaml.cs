@@ -103,7 +103,7 @@ public sealed partial class UtilityOrbMenu : UserControl
         Restyle();
     }
 
-    /// <summary>The theme's brushes for the page that is open: the soft fill, the primary text and the accent. In high contrast the shell passes no fill and the text colour for both.</summary>
+    /// <summary>The theme's brushes for the page that is open: the soft fill, the primary text and the accent. Only high contrast uses them: otherwise the orb draws its open look from the theme itself (see <see cref="Mark"/>).</summary>
     internal void UpdateThemeChrome(Brush selected, Brush primary, Brush accent)
     {
         selectedBrush = selected; primaryBrush = primary; accentBrush = accent;
@@ -229,32 +229,56 @@ public sealed partial class UtilityOrbMenu : UserControl
     private void Restyle()
     {
         Mark(OrbButton, state.IsOpen || activeItem is not null);
-        foreach (var chip in chips) Mark(chip.Button, chip.Item == activeItem || chip.Item == RadialItem.Updates && UpdateAccented);
+        foreach (var chip in chips) Mark(chip.Button, chip.Item == activeItem);
     }
 
-    private void Mark(Button button, bool active)
+    // Two looks, both drawn from the theme so no page colour is needed:
+    //  - the open page: the pill lifts a step toward the text colour, with a firmer hairline, primary text and an accent icon. No tint, so it never turns muddy against the other pills.
+    //  - an update waiting or downloading: the pill keeps its resting fill; only its edge takes a measured accent, and its icon and dot carry the rest.
+    // High contrast keeps the person's own colours (the shell's brushes).
+    private void Mark(Button button, bool page)
     {
-        if (active && ReferenceEquals(button, UpdatesButton) && UpdateAccented)
+        var update = ReferenceEquals(button, UpdatesButton) && UpdateAccented;
+        var icon = ChipIcon(button);
+        if (SystemUi.HighContrast)
         {
-            // Before the shell has handed over its brushes (and in high contrast it hands over none for the fill), the theme's own accent colours stand in.
-            var theme = ThemeEngine.Effective;
-            button.Background = selectedBrush ?? BrushCache.Of(theme.AccentSoft);
-            button.BorderBrush = accentBrush ?? BrushCache.Of(theme.Accent);
-            button.Foreground = primaryBrush ?? BrushCache.Of(theme.TextPrimary);
+            if (page && selectedBrush is not null && primaryBrush is not null && accentBrush is not null)
+            {
+                button.Background = selectedBrush;
+                button.BorderBrush = accentBrush;
+                button.Foreground = primaryBrush;
+            }
+            else ClearLook(button, icon);
+            return;
         }
-        else if (active && selectedBrush is not null && primaryBrush is not null && accentBrush is not null)
+        var theme = ThemeEngine.Effective;
+        if (page)
         {
-            button.Background = selectedBrush;
-            button.BorderBrush = accentBrush;
-            button.Foreground = primaryBrush;
+            button.Background = BrushCache.Of(theme.Elevated.Mix(theme.TextPrimary, 0.10));
+            button.BorderBrush = BrushCache.Of(theme.Elevated.Mix(theme.TextPrimary, 0.30));
+            button.Foreground = BrushCache.Of(theme.TextPrimary);
+            if (icon is not null) icon.Foreground = BrushCache.Of(theme.AccentText);
         }
-        else
+        else if (update)
         {
             button.ClearValue(Control.BackgroundProperty);
-            button.ClearValue(Control.BorderBrushProperty);
-            button.ClearValue(Control.ForegroundProperty);
+            button.BorderBrush = BrushCache.Of(theme.Elevated.Mix(theme.Accent, 0.50));
+            button.Foreground = BrushCache.Of(theme.TextPrimary);
         }
+        else ClearLook(button, icon);
     }
+
+    private static void ClearLook(Button button, FontIcon? icon)
+    {
+        button.ClearValue(Control.BackgroundProperty);
+        button.ClearValue(Control.BorderBrushProperty);
+        button.ClearValue(Control.ForegroundProperty);
+        icon?.ClearValue(IconElement.ForegroundProperty);
+    }
+
+    /// <summary>The chip's own icon (a FontIcon directly in its content), or null for the round orb and for the Updates chip, whose icon is set by its state.</summary>
+    private static FontIcon? ChipIcon(Button button) =>
+        button.Content is Grid grid ? grid.Children.OfType<FontIcon>().FirstOrDefault() : null;
 
     private void OrbIconResized(object sender, SizeChangedEventArgs e) =>
         iconVisual.CenterPoint = new Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);

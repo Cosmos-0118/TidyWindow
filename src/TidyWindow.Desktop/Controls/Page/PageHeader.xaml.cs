@@ -152,8 +152,8 @@ public sealed partial class PageHeader : UserControl
         TabIndicator.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
         foreach (var tab in hookedTabs)
         {
-            if (highContrast) tab.ClearValue(Control.BackgroundProperty);
-            else tab.Background = BrushCache.Transparent;
+            if (highContrast) { tab.ClearValue(Control.BackgroundProperty); tab.ClearValue(Control.BorderBrushProperty); }
+            else { tab.Background = BrushCache.Transparent; tab.BorderBrush = BrushCache.Transparent; }
         }
     }
 
@@ -172,8 +172,8 @@ public sealed partial class PageHeader : UserControl
                 return;
             }
             var origin = tab.TransformToVisual(TabsInner).TransformPoint(new Windows.Foundation.Point(0, 0));
-            nextX = (float)origin.X;
-            nextWidth = tab.ActualWidth;
+            nextX = MathF.Round((float)origin.X);
+            nextWidth = Math.Round(tab.ActualWidth);
         }
         catch (ArgumentException) { return; } // not in the visual tree (yet)
         var glide = animate && pillTab is not null && !ReferenceEquals(pillTab, tab) && SystemUi.AnimationsEnabled && !SystemUi.HighContrast;
