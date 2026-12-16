@@ -199,7 +199,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private long generation;
     private bool scanning, cleaning, scanned, measuringAdmin, estimating;
     private long selectedBytes, foundBytes;
-    private int selectedCount, selectedAdmin;
+    private int selectedCount;
     // How the last clean ended, so the status icon can say it in colour: green when it all worked, amber when it was stopped, declined or skipped files.
     private bool statusWarn, afterClean;
     private string outcomeNote = "", lastCleanDetail = "";
@@ -219,7 +219,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         projectFolders = new ProjectFolderList(new ProjectArtifactDiscovery(context ?? CleanupContext.Current), projectFoldersFilePath,
             reason => log.Write(ActivityLevel.Warning, ActivityArea.App, "The project folders added to Cleanup could not be saved", reason));
         projectFolders.Load();
-        AdminPrompts.Changed += PromptHintsChanged;
     }
 
     // ---- Project folders: the person's own code folders, searched for proven build caches ----
@@ -302,9 +301,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         processMonitor?.WatchPids(this, watch.Take(64).ToList());
     }
 
-    // The note about Windows asking for permission is left out while the administrator session is running, and comes back when it stops.
-    private void PromptHintsChanged() => post(() => { Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility)); });
-
     private string cleanStep = "", cleanHint = "", cleanElapsed = "0:00";
     private double cleanValue;
     private bool cleanIndeterminate, progressShown;
@@ -362,8 +358,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UndoVisibility => UndoText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string UndoText { get; private set; } = "";
-    public string AdminNote => selectedAdmin == 0 || !AdminPrompts.WillAsk ? "" : $"{selectedAdmin} selected {(selectedAdmin == 1 ? "item needs" : "items need")} administrator permission. Windows asks when you tick one, to measure it, and once more when you clean.";
-    public Visibility AdminVisibility => selectedAdmin > 0 && AdminPrompts.WillAsk ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Names of selected items that cannot be undone and are not plain caches; empty when the clean needs no confirmation.</summary>
     public string ConfirmText
@@ -401,9 +395,9 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private void Recount()
     {
         var chosen = SelectedRows().ToList();
-        selectedBytes = chosen.Sum(x => x.Bytes); selectedCount = chosen.Count; selectedAdmin = chosen.Count(x => x.NeedsAdmin);
+        selectedBytes = chosen.Sum(x => x.Bytes); selectedCount = chosen.Count;
         foundBytes = Groups.SelectMany(x => x.Rows).Sum(x => x.Bytes);
-        Changed(nameof(CanClean)); Changed(nameof(CleanLabel)); Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility));
+        Changed(nameof(CanClean)); Changed(nameof(CleanLabel));
         NotifyStatus();
     }
 
@@ -562,10 +556,10 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         var current = ++generation;
         work?.Dispose(); work = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = work.Token;
-        scanning = true; selectedBytes = 0; selectedCount = 0; selectedAdmin = 0;
+        scanning = true; selectedBytes = 0; selectedCount = 0;
         Groups.Clear();
         Status = "Scanning…";
-        Notify(); Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility));
+        Notify();
         // Findings arrive from worker threads, several within a few milliseconds. They are collected and applied together every ~50 ms, so the list, each touched
         // group's total and the selection summary are updated once per batch instead of once per finding.
         var batcher = new CleanupFindingBatcher();
@@ -615,7 +609,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
             if (current == generation)
             {
                 scanning = false; RefreshUndo(); Notify();
-                Changed(nameof(AdminNote)); Changed(nameof(AdminVisibility));
             }
         }
     }
@@ -839,7 +832,6 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     public void Cancel() { work?.Cancel(); }
     public void Dispose()
     {
-        AdminPrompts.Changed -= PromptHintsChanged;
         processSubscription?.Dispose();
         processSubscription = null;
         lifetime.Cancel();

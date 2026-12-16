@@ -53,13 +53,6 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
   <StackPanel Grid.Row="1" Spacing="10">
-   <Border Visibility="{Binding AdminVisibility}" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10">
-    <Grid ColumnSpacing="12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE83D;" FontSize="16" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="{Binding AdminNote}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-    </Grid>
-   </Border>
    <Border Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding CleaningVisibility}">
     <StackPanel Spacing="10">
      <Grid ColumnSpacing="12">
