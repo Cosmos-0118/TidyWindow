@@ -89,9 +89,21 @@ public sealed class RegistryRepair : IKeyEditor
 
     private const string RunKeys = @"SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Run(?:Once)?";
     private const string AppCompatStore = @"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store";
+    // The enabled/disabled notes Windows keeps for startup entries: one value per entry, left behind when the entry is removed.
+    private const string StartupApproved = @"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\(?:Run|Run32|StartupFolder)";
+    private const string AppPaths = @"SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\App Paths";
 
     // Keys the system keeps whether or not they hold anything: removing the last value of one leaves the key, as Windows made it.
-    private static readonly Regex Permanent = new(@"^(?:HKCU|HKLM|HKU\\[^\\]+)\\(?:" + RunKeys + "|" + AppCompatStore + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Permanent = new(@"^(?:HKCU|HKLM|HKU\\[^\\]+)\\(?:" + RunKeys + "|" + AppCompatStore + "|" + StartupApproved + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // A browser's list of helper programs it may start for an extension (native messaging hosts): one key per host, under a browser's or a program's own key.
+    // Only the host's own key is ever listed; the browser's key and the list itself stay out of reach.
+    private static IEnumerable<Regex> HostRules(string hive) =>
+    [
+        Rule(hive + @"\\SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Edge\\NativeMessagingHosts\\[^\\]+"),
+        Rule(hive + @"\\SOFTWARE\\(?:WOW6432Node\\)?" + Program + @"\\NativeMessagingHosts\\[^\\]+"),
+        Rule(hive + @"\\SOFTWARE\\(?:WOW6432Node\\)?" + Program + @"\\[^\\]+\\NativeMessagingHosts\\[^\\]+")
+    ];
 
     private static IEnumerable<Regex> UserRules(string hive) =>
     [
@@ -101,6 +113,8 @@ public sealed class RegistryRepair : IKeyEditor
         Rule(hive + @"\\SOFTWARE\\Classes\\Installer\\(?:Products|Features|UpgradeCodes|Patches)\\" + Packed),
         Rule(hive + @"\\" + Regex.Escape(Installer) + @"\\UpgradeCodes\\" + Packed),
         Rule(hive + @"\\SOFTWARE\\Classes\\Installer\\Dependencies\\[^\\]+(?:\\Dependents\\[^\\]+)?"),
+        Rule(hive + @"\\" + AppPaths + @"\\[^\\]+"),
+        .. HostRules(hive),
         .. LeftoverKeyRules(hive, virtualStore: true)
     ];
 
@@ -121,6 +135,8 @@ public sealed class RegistryRepair : IKeyEditor
         Rule(@"HKLM\\SOFTWARE\\Classes\\Installer\\Dependencies\\[^\\]+(?:\\Dependents\\[^\\]+)?"),
         Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\InProgress"),
         Rule(@"HKLM\\" + Regex.Escape(Installer) + @"\\Rollback"),
+        Rule(@"HKLM\\" + AppPaths + @"\\[^\\]+"),
+        .. HostRules("HKLM"),
         .. LeftoverKeyRules("HKLM", virtualStore: false)
     ];
 
@@ -141,7 +157,11 @@ public sealed class RegistryRepair : IKeyEditor
     ];
 
     // A startup entry a removed program left: one value of the list every program shares. It can be taken out (and put back from the copy), never written.
-    private static IEnumerable<(Regex Path, Regex Name)> MachineRemovableRules() => [(Rule(@"HKLM\\" + RunKeys), Rule(@"[^\\]+"))];
+    private static IEnumerable<(Regex Path, Regex Name)> MachineRemovableRules() =>
+    [
+        (Rule(@"HKLM\\" + RunKeys), Rule(@"[^\\]+")),
+        (Rule(@"HKLM\\" + StartupApproved), Rule(@"[^\\]+"))
+    ];
 
     private static IEnumerable<(Regex Path, Regex Name)> UserValueRules(string hive) =>
     [
@@ -154,6 +174,7 @@ public sealed class RegistryRepair : IKeyEditor
     private static IEnumerable<(Regex Path, Regex Name)> UserRemovableRules(string hive) =>
     [
         (Rule(hive + @"\\" + RunKeys), Rule(@"[^\\]+")),
+        (Rule(hive + @"\\" + StartupApproved), Rule(@"[^\\]+")),
         // The note Windows keeps about a program it ran with compatibility settings: named by the program's full path, which is why the name may hold backslashes.
         (Rule(hive + @"\\" + AppCompatStore), Rule(".+"))
     ];

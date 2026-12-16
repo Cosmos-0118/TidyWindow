@@ -57,6 +57,9 @@ public static class ShortcutPlaces
 
         Add(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutArea.StartMenu, false);
         Add(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), ShortcutArea.StartMenu, true);
+        // A program may also put its folder straight under Start Menu (beside Programs), which Windows lists too. Programs and Startup stay roots of their own, so nothing is read twice.
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), ShortcutArea.StartMenu, false);
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), ShortcutArea.StartMenu, true);
         Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutArea.Desktop, false);
         Add(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), ShortcutArea.Desktop, true);
         // A OneDrive that was removed leaves its Desktop folder behind, still browsable and still indexed by Windows Search.
@@ -70,6 +73,23 @@ public static class ShortcutPlaces
 
     public static bool Under(string path, string root) =>
         path.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a path is, or is inside, a deeper root that is listed in its own right (Programs inside Start Menu): a walk of the outer root leaves it to the inner one.</summary>
+    public static bool InNestedRoot(string path, ShortcutRoot outer, IReadOnlyList<ShortcutRoot> roots) =>
+        roots.Any(x => x.Path.Length > outer.Path.Length && Under(x.Path, outer.Path) && (string.Equals(path.TrimEnd('\\'), x.Path, StringComparison.OrdinalIgnoreCase) || Under(path, x.Path)));
+
+    /// <summary>Whether this folder is one Windows keeps whether or not it holds anything: a Start menu root, Programs, or Startup (the account's or all users'). These are never removed.</summary>
+    public static bool IsSystemFolder(string path)
+    {
+        var trimmed = path.TrimEnd('\\');
+        bool Is(Environment.SpecialFolder folder)
+        {
+            var known = Environment.GetFolderPath(folder);
+            return known.Length > 0 && string.Equals(known.TrimEnd('\\'), trimmed, StringComparison.OrdinalIgnoreCase);
+        }
+        return Is(Environment.SpecialFolder.Programs) || Is(Environment.SpecialFolder.CommonPrograms) || Is(Environment.SpecialFolder.StartMenu) || Is(Environment.SpecialFolder.CommonStartMenu)
+            || Is(Environment.SpecialFolder.Startup) || Is(Environment.SpecialFolder.CommonStartup) || Roots().Any(x => string.Equals(x.Path, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 /// <summary>
@@ -113,6 +133,7 @@ public sealed class FileShortcutEditor(Func<string, bool> allowed) : IShortcutEd
     {
         var info = new DirectoryInfo(full);
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("That folder is a link to somewhere else, so it was left alone.");
+        if (ShortcutPlaces.IsSystemFolder(full)) throw new IOException($"{Path.GetFileName(full)} is a folder Windows keeps, so it was left alone.");
         var found = Directory.EnumerateFileSystemEntries(full).ToList();
         if (found.Any(x => !Ignorable.Contains(Path.GetFileName(x), StringComparer.OrdinalIgnoreCase) || Directory.Exists(x))) throw new IOException($"{Path.GetFileName(full)} is not empty.");
         var backups = new List<ShortcutBackup>();

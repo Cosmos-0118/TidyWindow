@@ -174,6 +174,8 @@ public static partial class InstallRepair
         {
             var root = RootOf(folder.Path);
             if (root is null || string.Equals(folder.Path.TrimEnd('\\'), root.Path, StringComparison.OrdinalIgnoreCase) || IsProtectedFolder(Path.GetFileName(folder.Path.TrimEnd('\\')))) continue;
+            // A folder that is itself a root, or holds one (Programs and Startup inside Start Menu), stays whether or not it is empty.
+            if (roots.Any(x => string.Equals(x.Path, folder.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || ShortcutPlaces.Under(x.Path, folder.Path))) continue;
             var filesGone = folder.Files.All(x => broken.ContainsKey(x) || Ignorable.Contains(Path.GetFileName(x), StringComparer.OrdinalIgnoreCase));
             if (filesGone && folder.Folders.All(folderSet.Contains)) { folderSet.Add(folder.Path); removedFolders.Add(folder.Path); }
         }

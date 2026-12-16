@@ -39,7 +39,7 @@ public sealed class LeftoverRow : ObservableState
         _ => "Registry"
     };
 
-    public string Where => Finding.Area switch
+    public string Where => Finding is { Kind: LeftoverKind.RegistryKey, Area: LeftoverArea.RegistrySoftware } && SpecialKey(Finding.Path) is { } special ? special : Finding.Area switch
     {
         LeftoverArea.ProgramFiles => "Program files",
         LeftoverArea.AppDataRoaming => "AppData · Roaming",
@@ -53,16 +53,23 @@ public sealed class LeftoverRow : ObservableState
         _ => "Registry · Compatibility"
     };
 
+    // The two software keys that are not a program's own settings: a browser helper registration and a program's "start it by name" entry.
+    private static string? SpecialKey(string path) =>
+        path.Contains(@"\NativeMessagingHosts\", StringComparison.OrdinalIgnoreCase) ? "Registry · Browser helper"
+        : path.Contains(@"\App Paths\", StringComparison.OrdinalIgnoreCase) ? "Registry · App Paths" : null;
+
     public string Detail => Finding.Kind == LeftoverKind.Folder && Finding.FileCount > 0 ? $"{Where} · {Finding.FileCount:N0} {(Finding.FileCount == 1 ? "file" : "files")}" : Where;
     public string PathText => Finding.ValueName is { Length: > 0 } name ? $"{Finding.Path}  →  {name}" : Finding.Path;
     public string Why => Finding.Signals.Count == 0 ? "No reason recorded." : Finding.Why.Length > 0 ? Finding.Why : "Matched by where it is.";
     public string SizeText => Finding.Kind == LeftoverKind.Folder && Finding.SizeBytes > 0 ? StorageText.Size(Finding.SizeBytes) : "";
     public Visibility SizeVisibility => SizeText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public bool IsUncertain => Finding.Confidence == LeftoverConfidence.Low;
+    public Visibility UncertainVisibility => IsUncertain ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReviewVisibility => Finding.Confidence == LeftoverConfidence.High ? Visibility.Collapsed : Visibility.Visible;
     public Visibility AdminVisibility => Finding.NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
     public bool CanOpen => Finding.Kind is LeftoverKind.Folder or LeftoverKind.Shortcut;
     public Visibility OpenVisibility => CanOpen ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"{Title}. {Kind}. {Detail}";
+    public string AutomationName => IsUncertain ? $"{Title}. Uncertain. {Kind}. {Detail}" : $"{Title}. {Kind}. {Detail}";
     public string ToggleName => expanded ? $"Hide details of {Title}" : $"Show details of {Title}";
 }
 
@@ -137,7 +144,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public BulkObservableCollection<LeftoverResultRow> SweepResults { get; } = new();
 
     public string LeftoverQuery { get => query; set { if (Set(ref query, value)) Changed(nameof(CanSweepApp)); } }
-    public bool ShowLowConfidence { get => showLow; set { if (Set(ref showLow, value)) Rebuild(); } }
+    public bool ShowLowConfidence { get => showLow; set { if (Set(ref showLow, value)) ApplyLowConfidence(); } }
 
     public bool Scanning => scanning;
     public bool Sweeping => sweeping;
@@ -157,6 +164,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public string LeftoversTabTitle => ShownCount > 0 ? $"Leftovers ({ShownCount:N0})" : "Leftovers";
     public int LowCount => all.Count(x => x.Confidence == LeftoverConfidence.Low);
     public string ShowUncertainText => $"Show uncertain ({LowCount:N0})";
+    public string UncertainButtonText => $"Uncertain ({LowCount:N0})";
     public Visibility ShowUncertainVisibility => LowCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private bool HasSummary => summaryOpen && SweepResults.Count > 0;
@@ -194,10 +202,12 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         Rebuild();
     }
 
+    private static string GroupNameOf(LeftoverFinding finding) => finding.AppName.Length > 0 ? finding.AppName : "Other";
+
     private void Rebuild()
     {
         rebuilding = true;
-        var kept = all.Where(Shown).GroupBy(x => x.AppName.Length > 0 ? x.AppName : "Other", StringComparer.OrdinalIgnoreCase)
+        var kept = all.Where(Shown).GroupBy(GroupNameOf, StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x.Any(y => y.Confidence == LeftoverConfidence.High) ? 0 : 1).ThenBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase);
         var keepTicks = Groups.SelectMany(x => x.Rows).ToDictionary(x => x.Finding.Id, x => x.IsSelected);
         Groups.Clear();
@@ -217,20 +227,82 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         Notify();
     }
 
-    private void RowChanged()
+    // Toggle uncertain rows in place so existing High/Review groups and visual containers are never torn down and recreated.
+    private void ApplyLowConfidence()
+    {
+        rebuilding = true;
+        var touched = new List<LeftoverGroup>();
+        if (showLow)
+        {
+            foreach (var set in all.Where(x => x.Confidence == LeftoverConfidence.Low).GroupBy(GroupNameOf, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var existing = Groups.FirstOrDefault(g => string.Equals(g.Name, set.Key, StringComparison.OrdinalIgnoreCase));
+                var group = existing ?? new LeftoverGroup(set.Key, _ => RowChanged());
+                foreach (var finding in set.OrderByDescending(x => x.Score).ThenByDescending(x => x.SizeBytes))
+                {
+                    if (group.Rows.Any(r => r.Finding.Id == finding.Id)) continue;
+                    group.Rows.Add(new LeftoverRow(finding, RowChanged));
+                }
+                if (existing is null)
+                {
+                    var index = 0;
+                    while (index < Groups.Count && (Groups[index].Rows.Any(r => r.Finding.Confidence == LeftoverConfidence.High)
+                        || StringComparer.CurrentCultureIgnoreCase.Compare(Groups[index].Name, group.Name) < 0))
+                        index++;
+                    Groups.Insert(index, group);
+                }
+                else touched.Add(existing);
+            }
+        }
+        else
+        {
+            for (var i = Groups.Count - 1; i >= 0; i--)
+            {
+                var group = Groups[i];
+                var removed = false;
+                for (var j = group.Rows.Count - 1; j >= 0; j--)
+                {
+                    if (group.Rows[j].Finding.Confidence == LeftoverConfidence.Low)
+                    {
+                        group.Rows.RemoveAt(j);
+                        removed = true;
+                    }
+                }
+                if (!removed) continue;
+                if (group.Rows.Count == 0) Groups.RemoveAt(i);
+                else touched.Add(group);
+            }
+        }
+        rebuilding = false;
+        UpdateSelection(touched);
+        foreach (var name in new[] { nameof(LeftoversTabTitle), nameof(ShownCount), nameof(ResultsVisibility), nameof(IdleVisibility), nameof(EmptyVisibility), nameof(LoadingOverlay) }) Changed(name);
+    }
+
+    private void RowChanged() => UpdateSelection(Groups);
+
+    private void UpdateSelection(IEnumerable<LeftoverGroup> refresh)
     {
         if (rebuilding) return;
-        var chosen = Groups.SelectMany(x => x.Rows).Where(x => x.IsSelected).ToList();
-        selectedCount = chosen.Count;
-        selectedBytes = chosen.Where(x => x.Finding.Kind == LeftoverKind.Folder).Sum(x => x.Finding.SizeBytes);
-        foreach (var group in Groups) if (!group.Updating) group.Refresh();
+        var count = 0;
+        long bytes = 0;
+        foreach (var group in Groups)
+            foreach (var row in group.Rows)
+                if (row.IsSelected)
+                {
+                    count++;
+                    if (row.Finding.Kind == LeftoverKind.Folder) bytes += row.Finding.SizeBytes;
+                }
+        selectedCount = count;
+        selectedBytes = bytes;
+        foreach (var group in refresh) if (!group.Updating) group.Refresh();
         foreach (var name in new[] { nameof(CanSweep), nameof(SweepLabel), nameof(SelectedLeftoverCount), nameof(SelectedBytes), nameof(SelectedLeftoverSizeText) }) Changed(name);
     }
 
     private void Notify()
     {
         foreach (var name in new[] { nameof(Busy), nameof(Scanning), nameof(Sweeping), nameof(Scanned), nameof(CanScan), nameof(CanSweepApp), nameof(CanSweep), nameof(ScanLabel), nameof(SweepLabel), nameof(LeftoversTabTitle), nameof(ShownCount),
-            nameof(LowCount), nameof(ShowUncertainText), nameof(ShowUncertainVisibility), nameof(ResultsVisibility), nameof(IdleVisibility), nameof(EmptyVisibility), nameof(LoadingOverlay), nameof(SweepOverlay),
+            nameof(LowCount), nameof(ShowUncertainText), nameof(UncertainButtonText), nameof(ShowUncertainVisibility), nameof(ResultsVisibility), nameof(IdleVisibility), nameof(EmptyVisibility), nameof(LoadingOverlay), nameof(SweepOverlay),
             nameof(NoticeText), nameof(NoticeVisibility), nameof(SummaryText), nameof(SummaryVisibility), nameof(RecentVisibility) }) Changed(name);
     }
 

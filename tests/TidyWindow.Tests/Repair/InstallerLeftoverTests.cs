@@ -677,6 +677,29 @@ public sealed class InstallerLeftoverTests : IDisposable
         Assert.Equal([Studio(pc)], WindowsInstallSystem.OrphanStudioFolders(PcEnv(pc), []));
     }
 
+    [Fact]
+    public void StalePerUserInstanceMetadataNeverRegistersALiveInstance()
+    {
+        var pc = Pc("vs6");
+        Record(MachinePackages(pc), "54c2c78c", State(Studio(pc, "Insiders")));
+        // The per-user folder keeps what the installer never deletes on uninstall: a bare {} and an update date.
+        Record(UserPackages(pc), "0dbc7732", "{}");
+        Record(UserPackages(pc), "5e9e934b", "{ \"updateDate\": \"2026-10-29\" }");
+        var records = WindowsInstallSystem.VisualStudioRecords([MachinePackages(pc)], [UserPackages(pc)]);
+        Assert.NotNull(records);
+        Assert.True(records.HasInstance("54c2c78c"));
+        Assert.False(records.HasInstance("0dbc7732"));
+        Assert.False(records.HasInstance("5e9e934b"));
+        Assert.False(records.Names(Studio(pc)));
+
+        // A per-user state that names an installation path still counts as a record of that folder, but never of the instance id.
+        Record(UserPackages(pc), "a5374e87", State(Studio(pc)));
+        records = WindowsInstallSystem.VisualStudioRecords([MachinePackages(pc)], [UserPackages(pc)]);
+        Assert.NotNull(records);
+        Assert.False(records.HasInstance("a5374e87"));
+        Assert.True(records.Names(Studio(pc)));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -1,7 +1,10 @@
 namespace TidyWindow.Next.Core;
 
-/// <summary>One program that is installed (a list entry, a Windows Installer product or a Store app), reduced to the names a leftover could be mistaken for.</summary>
-public sealed record ActiveApp(string Name, string NameCompact, string PublisherCompact, string LeafCompact, string Key, string ProductCode);
+/// <summary>
+/// One program that is installed (a list entry, a Windows Installer product or a Store app), reduced to the names a leftover could be mistaken for.
+/// <see cref="NameWithoutPublisherCompact"/> is the name with a leading publisher dropped ("Microsoft Visual Studio Code" → "visualstudiocode"), or empty when there is none.
+/// </summary>
+public sealed record ActiveApp(string Name, string NameCompact, string PublisherCompact, string LeafCompact, string Key, string ProductCode, string NameWithoutPublisherCompact = "");
 
 /// <summary>
 /// Everything that is in use on the PC, built once per scan: installed programs (hidden ones too), Windows Installer products, Store apps, running programs, services, shortcuts that still work
@@ -29,20 +32,34 @@ public sealed class InstalledFootprintIndex
         {
             if (ignore?.Invoke(entry) == true) continue;
             if (entry.Name.Length > 0 || entry.InstallLocation.Length > 0)
-                apps.Add(new(entry.Name, LeftoverMatcher.Compact(entry.Name), LeftoverMatcher.PublisherCompact(entry.Publisher), LeftoverMatcher.Compact(LeftoverMatcher.LeafOf(entry.InstallLocation)), entry.Key, LeftoverMatcher.GuidOf(entry.KeyName)));
+                apps.Add(Make(entry.Name, entry.Publisher, LeftoverMatcher.Compact(LeftoverMatcher.LeafOf(entry.InstallLocation)), entry.Key, LeftoverMatcher.GuidOf(entry.KeyName)));
             Add(entry.InstallLocation, $"{Label(entry.Name)} is installed here");
             AddFile(entry.DisplayIcon, $"{Label(entry.Name)} is installed here");
             AddFile(entry.UninstallString, $"{Label(entry.Name)} is installed here");
         }
         foreach (var product in footprint.Products)
-            apps.Add(new(product.Name, LeftoverMatcher.Compact(product.Name), LeftoverMatcher.PublisherCompact(product.Publisher), "", "", LeftoverMatcher.GuidOf(product.Code)));
+            apps.Add(Make(product.Name, product.Publisher, "", "", LeftoverMatcher.GuidOf(product.Code)));
         foreach (var package in footprint.Packages)
         {
-            apps.Add(new(package.DisplayName, LeftoverMatcher.Compact(package.DisplayName), LeftoverMatcher.PublisherCompact(package.Publisher), LeftoverMatcher.Compact(package.Name), package.FullName, ""));
+            apps.Add(Make(package.DisplayName, package.Publisher, LeftoverMatcher.Compact(package.Name), package.FullName, ""));
             Add(package.InstallLocation, $"{Label(package.DisplayName)} is a Store app installed here");
         }
         foreach (var file in footprint.ProcessFiles) AddFile(file, "A program running from here is open right now", parent: true);
-        foreach (var file in footprint.ServiceFiles) AddFile(file, "A Windows service runs from here");
+        foreach (var file in footprint.ServiceFiles)
+        {
+            AddFile(file, "A Windows service runs from here");
+            if (LeftoverSafety.FileIn(file, system.Expand) is { } servicePath && system.FileExists(servicePath))
+            {
+                var stem = LeftoverMatcher.StemOf(servicePath);
+                var folder = Path.GetFileName(Path.GetDirectoryName(servicePath) ?? "");
+                var stemCompact = LeftoverMatcher.Compact(stem);
+                var folderCompact = LeftoverMatcher.Compact(folder);
+                if (stemCompact.Length >= 4 && !LeftoverMatcher.IsGeneric(stemCompact))
+                    apps.Add(new(stem, stemCompact, "", folderCompact, "", ""));
+                else if (folderCompact.Length >= 4 && !LeftoverMatcher.IsGeneric(folderCompact))
+                    apps.Add(new(folder, folderCompact, "", folderCompact, "", ""));
+            }
+        }
         foreach (var link in footprint.Shortcuts)
         {
             if (link.Unreadable || link.ShellTarget || link.Unparsed || link.Target.Length == 0) continue;
@@ -50,6 +67,20 @@ public sealed class InstalledFootprintIndex
             if (target is not null && (system.FileExists(target) || system.FolderExists(target))) AddFile(target, "A working shortcut points here");
         }
         foreach (var folder in footprint.PathFolders) Add(folder, "A folder on PATH");
+        // A Steam game with a manifest, a Scoop app, a Chocolatey package: installed, though no list entry says so. Its name and its folder are in use.
+        foreach (var managed in footprint.Managed ?? [])
+        {
+            var compact = LeftoverMatcher.Compact(managed.Name);
+            if (managed.Name.Length > 0) apps.Add(new(managed.Name, compact, "", LeftoverMatcher.Compact(LeftoverMatcher.LeafOf(managed.Folder)), "", ""));
+            Add(managed.Folder, $"{Label(managed.Name)} is installed here by {managed.Source}");
+        }
+    }
+
+    private static ActiveApp Make(string name, string publisher, string leafCompact, string key, string productCode)
+    {
+        var compact = LeftoverMatcher.Compact(name);
+        var publisherCompact = LeftoverMatcher.PublisherCompact(publisher);
+        return new(name, compact, publisherCompact, leafCompact, key, productCode, LeftoverMatcher.WithoutPublisher(compact, publisherCompact));
     }
 
     private static string Label(string name) => name.Length == 0 ? "A program" : name;
@@ -131,7 +162,7 @@ public sealed class InstalledFootprintIndex
         {
             if (own?.Invoke(app) == true) continue;
             if (app.NameCompact.Length == 0) continue;
-            var same = app.NameCompact == compact || app.LeafCompact == compact;
+            var same = app.NameCompact == compact || app.LeafCompact == compact || (app.NameWithoutPublisherCompact.Length >= 4 && app.NameWithoutPublisherCompact == compact);
             var overlap = compact.Length >= 5 && app.NameCompact.Length >= 5 && (app.NameCompact.Contains(compact, StringComparison.Ordinal) || compact.Contains(app.NameCompact, StringComparison.Ordinal));
             if (same || overlap) found.Add(app);
         }
@@ -143,5 +174,6 @@ public sealed class InstalledFootprintIndex
         publisherCompact.Length >= 3 && apps.Any(x => own?.Invoke(x) != true && x.PublisherCompact == publisherCompact);
 
     /// <summary>Whether a program called this is installed or has a Store package right now.</summary>
-    public bool IsInstalled(string compact) => compact.Length >= 4 && apps.Any(x => x.NameCompact == compact || x.LeafCompact == compact);
+    public bool IsInstalled(string compact) =>
+        compact.Length >= 4 && apps.Any(x => x.NameCompact == compact || x.LeafCompact == compact || (x.NameWithoutPublisherCompact.Length >= 4 && x.NameWithoutPublisherCompact == compact));
 }

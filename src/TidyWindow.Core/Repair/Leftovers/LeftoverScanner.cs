@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TidyWindow.Next.Core;
 
@@ -24,6 +25,28 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
     [
         @"HKCU\SOFTWARE", @"HKLM\SOFTWARE", @"HKLM\SOFTWARE\WOW6432Node",
         @"HKCU\SOFTWARE\Classes\VirtualStore\MACHINE\SOFTWARE", @"HKCU\SOFTWARE\Classes\VirtualStore\MACHINE\SOFTWARE\WOW6432Node"
+    ];
+    private const string StartupApproved = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+    private const string MuiCache = @"HKCU\SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
+    private const string AppPaths = @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+    // How far a key is looked through for a value that names something that is there: levels, subkeys in one key, and keys in all, past which the key counts as in use.
+    private const int LiveDepth = 6, MaxSubKeys = 64, MaxLiveKeys = 800, MaxInferred = 60;
+
+    // Places a program does not live in: Windows, Store apps, scratch and download folders, OneDrive, installer caches, and TidyWindow.
+    private static readonly HashSet<string> NotAnInstall = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "WindowsApps", "SystemApps", "Temp", "Downloads", "OneDrive", "Package Cache", "SquirrelTemp", "Documents", "Desktop"
+    };
+
+    private static readonly Regex BuildOutput = new(@"\\(?:bin\\(?:debug|release)|target|artifacts|worktrees)(?:\\|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SteamGame = new(@"^(?<lib>[A-Za-z]:\\.*?)\\steamapps\\common\\(?<game>[^\\]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex PackageFamily = new(@"_[a-z0-9]{13}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex StartupSuffix = new(@"(?<=[a-z0-9])(?:UI|Stable)$", RegexOptions.CultureInvariant);
+
+    // Startup entries that belong to Windows, to the hardware's own software, or to Microsoft: never judged.
+    private static readonly string[] SystemStartupNames =
+    [
+        "securityhealth", "onedrive", "windowsdefender", "windowssecurity", "windows", "microsoft", "msedge", "rtk", "realtek", "intel", "amd", "nvidia", "nvbackend", "igfx", "ctfmon"
     ];
 
     private DateTimeOffset Now => (clock ?? (() => DateTimeOffset.Now))();
@@ -96,6 +119,12 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
         public readonly string AppName = appName;
         public readonly List<ConfidenceSignal> Signals = [];
         public bool Capped, Former, Vendor, Absorbed;
+        /// <summary>The only evidence is a name (a startup entry or a note Windows kept), so this is never more than Review.</summary>
+        public bool HardCapped;
+        /// <summary>A key that holds, or has under it, a value naming something that is there is in use: never offered.</summary>
+        public bool GuardLive;
+        /// <summary>Allowed by RegistryRepair's own narrow rules (App Paths, browser helpers) rather than by the program-key name check.</summary>
+        public bool RuleOnly;
         public bool ShortcutMachine;
         public string Key => $"{(int)Kind}|{Path.ToLowerInvariant()}|{Value?.ToLowerInvariant()}";
 
@@ -116,6 +145,11 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
         private readonly Dictionary<string, FolderFacts?> facts = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IReadOnlyList<string>> children = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IReadOnlyList<string>> keys = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, IReadOnlyList<RegistryText>> registryValues = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, IReadOnlyList<string>> valuePaths = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> liveKeys = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (string Compact, string Spaced, string Plain)> prepared = new(StringComparer.OrdinalIgnoreCase);
+        private int liveBudget;
         private InstalledFootprintIndex index = null!;
         private UninstalledAppFingerprint? app;
         private AppTokens tokens = new([], "", "", "");
@@ -138,6 +172,69 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
         {
             if (!keys.TryGetValue(key, out var value)) keys[key] = value = Pc.RegistrySubKeys(key);
             return value;
+        }
+
+        // The values of a key, read once per scan: several apps are tried against the same keys.
+        private IReadOnlyList<RegistryText> Values(string key)
+        {
+            if (!registryValues.TryGetValue(key, out var value)) registryValues[key] = value = Pc.RegistryValues(key);
+            return value;
+        }
+
+        // The full paths a key's values name (a file or a command line), expanded; values that are not paths are left out.
+        private IReadOnlyList<string> ValuePaths(string key)
+        {
+            if (valuePaths.TryGetValue(key, out var cached)) return cached;
+            var paths = new List<string>();
+            foreach (var value in Values(key))
+            {
+                var data = value.Data.AsSpan().Trim();
+                if (data.Length < 4) continue;
+                var rooted = data[1] == ':' || (data[0] == '"' && data.Length > 3 && data[2] == ':') || data[0] == '%';
+                if (rooted && LeftoverSafety.FileIn(value.Data, Pc.Expand) is { } file) paths.Add(file);
+            }
+            valuePaths[key] = paths;
+            return paths;
+        }
+
+        // A name reduced the ways matching asks for it, once per name.
+        private (string Compact, string Spaced, string Plain) Prepared(string name)
+        {
+            if (!prepared.TryGetValue(name, out var value)) prepared[name] = value = (LeftoverMatcher.Compact(name), LeftoverMatcher.Spaced(name), LeftoverMatcher.PublisherCompact(name));
+            return value;
+        }
+
+        private bool IsPublisherName(string name)
+        {
+            if (tokens.Publisher.Length < 3) return false;
+            var p = Prepared(name);
+            return LeftoverMatcher.IsPublisher(p.Compact, p.Plain, tokens.Publisher);
+        }
+
+        // Whether this key, or anything under it, has a value that names a file or folder that is there. Such a key is in use, so it is never offered whatever else it says.
+        // A key too big to look through counts as in use.
+        private bool HoldsLive(string key)
+        {
+            liveBudget = MaxLiveKeys;
+            return HoldsLive(key, LiveDepth);
+        }
+
+        private bool HoldsLive(string key, int levels)
+        {
+            var cacheKey = key + "|" + levels;
+            if (liveKeys.TryGetValue(cacheKey, out var known)) return known;
+            var live = --liveBudget < 0;
+            if (!live)
+                foreach (var file in ValuePaths(key))
+                    if (!LeftoverSafety.IsRoot(file) && (Pc.FileExists(file) || Pc.FolderExists(file))) { live = true; break; }
+            if (!live)
+            {
+                var inner = SubKeys(key);
+                if (inner.Count > 0 && (levels <= 1 || inner.Count > MaxSubKeys)) live = true;
+                else foreach (var child in inner) if (HoldsLive(key + "\\" + child, levels - 1)) { live = true; break; }
+            }
+            liveKeys[cacheKey] = live;
+            return live;
         }
 
         private IEnumerable<(string Root, LeftoverArea Area)> FolderRoots()
@@ -171,7 +268,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             var own = footprint.Entries.Where(OwnEntry).ToList();
             if (own.Any(Alive)) return [];
             index = new(footprint, Pc, entry => own.Contains(entry));
-            if (index.Apps.Any(x => tokens.Compact.Length >= 4 && x.NameCompact == tokens.Compact)) return [];
+            if (index.Apps.Any(x => tokens.Compact.Length >= 4 && (x.NameCompact == tokens.Compact || (x.NameWithoutPublisherCompact.Length >= 4 && x.NameWithoutPublisherCompact == tokens.Compact)))) return [];
 
             InstallFolder();
             Roots();
@@ -208,9 +305,12 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
         private bool IsOwn(ActiveApp active) =>
             app is not null && ((app.UninstallKey.Length > 0 && string.Equals(active.Key, app.UninstallKey, StringComparison.OrdinalIgnoreCase)) || (tokens.ProductCode.Length > 0 && active.ProductCode == tokens.ProductCode));
 
+        // Names alone are the evidence for an app inferred from a startup entry or from a note Windows kept, so what such a sweep finds is only ever offered for review.
+        private bool HardCap => correlating && app is { } inferred && (inferred.Id.StartsWith("tomb:", StringComparison.Ordinal) || inferred.Id.StartsWith("startup:", StringComparison.Ordinal));
+
         private Candidate Folder(string path, LeftoverArea? area = null)
         {
-            var candidate = new Candidate(LeftoverKind.Folder, area ?? AreaOf(path), path, null, app?.Name ?? Path.GetFileName(path));
+            var candidate = new Candidate(LeftoverKind.Folder, area ?? AreaOf(path), path, null, app?.Name ?? Path.GetFileName(path)) { Capped = correlating, HardCapped = correlating };
             found.Add(candidate);
             return candidate;
         }
@@ -223,34 +323,38 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             candidate.Add(8, "The folder the app was installed in is still there");
         }
 
-        private void Roots()
+        private void Roots(bool dataOnly = false)
         {
             foreach (var (root, area) in FolderRoots())
             {
                 var rootPath = LeftoverSafety.Norm(root);
                 if (rootPath is null) continue;
+                // A program's data sits in AppData or ProgramData either straight under the root or one level down, inside a vendor's folder, so those are always looked into.
+                var dataRoot = area is LeftoverArea.AppDataRoaming or LeftoverArea.AppDataLocal or LeftoverArea.AppDataLocalLow or LeftoverArea.ProgramData;
+                if (dataOnly && !dataRoot) continue;
                 foreach (var folder in Folders(rootPath))
                 {
                     var name = Path.GetFileName(folder);
                     if (LeftoverSafety.IsProtectedFolderName(name)) continue;
                     var signals = MatchName(name);
                     if (signals.Count > 0) { var c = Folder(folder, area); foreach (var s in signals) c.Add(s); }
-                    if (tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(name, tokens.Publisher))
+                    var publisher = IsPublisherName(name);
+                    if (!publisher && !dataRoot) continue;
+                    var inside = Folders(folder);
+                    var matched = 0;
+                    foreach (var inner in inside)
                     {
-                        var inside = Folders(folder);
-                        var matched = 0;
-                        foreach (var inner in inside)
-                        {
-                            var innerSignals = MatchName(Path.GetFileName(inner));
-                            if (innerSignals.Count == 0 || LeftoverSafety.IsProtectedFolderName(Path.GetFileName(inner))) continue;
-                            var c = Folder(inner, area);
-                            foreach (var s in innerSignals) c.Add(s);
-                            c.Add(4, "Inside the publisher's folder");
-                            matched++;
-                        }
-                        // Nothing else of the publisher's is in its folder: the folder goes too, so no empty vendor folder is left behind.
-                        if (matched > 0 && matched == inside.Count) Folder(folder, area).Add(4, "The publisher's folder, with nothing else in it");
+                        var innerName = Path.GetFileName(inner);
+                        if (LeftoverSafety.IsProtectedFolderName(innerName)) continue;
+                        var innerSignals = MatchName(innerName);
+                        if (innerSignals.Count == 0) continue;
+                        var c = Folder(inner, area);
+                        foreach (var s in innerSignals) c.Add(s);
+                        if (publisher) c.Add(4, "Inside the publisher's folder");
+                        matched++;
                     }
+                    // Nothing else of the publisher's is in its folder: the folder goes too, so no empty vendor folder is left behind.
+                    if (publisher && matched > 0 && matched == inside.Count) Folder(folder, area).Add(4, "The publisher's folder, with nothing else in it");
                 }
             }
         }
@@ -260,7 +364,8 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
         {
             var signals = new List<ConfidenceSignal>();
             if (tokens.ProductCode.Length > 0 && LeftoverMatcher.GuidOf(name) == tokens.ProductCode) signals.Add(new(10, "Named after the app's product code"));
-            if (LeftoverMatcher.BestMatch(name, tokens) is { } match) signals.Add(match.Signal);
+            var reduced = Prepared(name);
+            if (LeftoverMatcher.BestMatch(reduced.Compact, reduced.Spaced, tokens) is { } match) signals.Add(match.Signal);
             return signals;
         }
 
@@ -298,7 +403,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                     if (LeftoverSafety.IsProtectedKeyName(name)) continue;
                     var key = baseKey + "\\" + name;
                     var signals = MatchName(name);
-                    var publisher = tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(name, tokens.Publisher);
+                    var publisher = IsPublisherName(name);
                     var refersToFolder = location is not null && ValuesReach(key);
                     if (signals.Count > 0 || refersToFolder)
                     {
@@ -306,51 +411,46 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                         foreach (var s in signals) c.Add(s);
                         if (refersToFolder) c.Add(6, "A value in it points into the folder the app was installed in");
                     }
-                    if (publisher || signals.Count > 0 || location is not null)
+                    // One level down is always looked into: HKCU\SOFTWARE\Epic Games\EpicGamesLauncher belongs to the app called Epic Games Launcher whoever its publisher is.
+                    var inside = SubKeys(key);
+                    var matched = 0;
+                    foreach (var inner in inside)
                     {
-                        var inside = SubKeys(key);
-                        var matched = 0;
-                        foreach (var inner in inside)
-                        {
-                            if (LeftoverSafety.IsProtectedKeyName(inner)) continue;
-                            var innerKey = key + "\\" + inner;
-                            var innerSignals = MatchName(inner);
-                            var innerRefers = location is not null && ValuesReach(innerKey);
-                            if (innerSignals.Count == 0 && !innerRefers) continue;
-                            var c = Key(innerKey);
-                            foreach (var s in innerSignals) c.Add(s);
-                            if (innerRefers) c.Add(6, "A value in it points into the folder the app was installed in");
-                            if (publisher) c.Add(4, "Inside the publisher's key");
-                            matched++;
-                        }
-                        if (publisher && matched > 0 && matched == inside.Count) Key(key).Add(4, "The publisher's key, with nothing else in it");
+                        if (LeftoverSafety.IsProtectedKeyName(inner)) continue;
+                        var innerKey = key + "\\" + inner;
+                        var innerSignals = MatchName(inner);
+                        var innerRefers = location is not null && ValuesReach(innerKey);
+                        if (innerSignals.Count == 0 && !innerRefers) continue;
+                        var c = Key(innerKey);
+                        foreach (var s in innerSignals) c.Add(s);
+                        if (innerRefers) c.Add(6, "A value in it points into the folder the app was installed in");
+                        if (publisher) c.Add(4, "Inside the publisher's key");
+                        matched++;
                     }
+                    if (publisher && matched > 0 && matched == inside.Count) Key(key).Add(4, "The publisher's key, with nothing else in it");
                 }
             }
         }
 
         private Candidate Key(string key)
         {
-            var candidate = new Candidate(LeftoverKind.RegistryKey, LeftoverArea.RegistrySoftware, key, null, app?.Name ?? key[(key.LastIndexOf('\\') + 1)..]);
+            var candidate = new Candidate(LeftoverKind.RegistryKey, LeftoverArea.RegistrySoftware, key, null, app?.Name ?? key[(key.LastIndexOf('\\') + 1)..]) { Capped = correlating, HardCapped = HardCap, GuardLive = correlating };
             found.Add(candidate);
             return candidate;
         }
 
         private bool ValuesReach(string key)
         {
-            foreach (var value in Pc.RegistryValues(key))
-            {
-                if (value.Data.Length < 4) continue;
-                var file = LeftoverSafety.FileIn(value.Data, Pc.Expand);
-                if (file is not null && location is not null && (LeftoverSafety.Same(file, location) || LeftoverSafety.Under(file, location))) return true;
-            }
+            if (location is null) return false;
+            foreach (var file in ValuePaths(key))
+                if (LeftoverSafety.Same(file, location) || LeftoverSafety.Under(file, location)) return true;
             return false;
         }
 
         private void StartupValues()
         {
             foreach (var key in RunKeys)
-                foreach (var value in Pc.RegistryValues(key))
+                foreach (var value in Values(key))
                 {
                     var signals = new List<ConfidenceSignal>();
                     var file = LeftoverSafety.FileIn(value.Data, Pc.Expand);
@@ -359,7 +459,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                     if (signals.Count == 0) continue;
                     AddValue(key, value.Name, LeftoverArea.RegistryStartup, signals);
                 }
-            foreach (var value in Pc.RegistryValues(AppCompatStore))
+            foreach (var value in Values(AppCompatStore))
             {
                 var file = LeftoverSafety.FileIn(value.Name, Pc.Expand);
                 if (file is null || location is null || !(LeftoverSafety.Same(file, location) || LeftoverSafety.Under(file, location))) continue;
@@ -369,7 +469,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
 
         private void AddValue(string key, string name, LeftoverArea area, IEnumerable<ConfidenceSignal> signals)
         {
-            var candidate = new Candidate(LeftoverKind.RegistryValue, area, key, name, app?.Name ?? name);
+            var candidate = new Candidate(LeftoverKind.RegistryValue, area, key, name, app?.Name ?? name) { Capped = correlating, HardCapped = HardCap };
             foreach (var signal in signals) candidate.Add(signal);
             found.Add(candidate);
         }
@@ -395,61 +495,82 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             var correlated = new List<UninstalledAppFingerprint>();
             DeadSoftwareKeys(correlated);
             DeadStartupValues();
+            StartupApprovedOrphans(correlated);
             EmptyProgramFolders();
-            DeadProgramShortcuts();
+            DeadProgramShortcuts(correlated);
             var results = Finish().ToList();
             found.Clear();
+            // What Windows kept about programs that ran from places that are gone (compatibility notes, cached names) leads to the data those programs left.
+            correlated.AddRange(Tombstones());
             correlating = true;
-            foreach (var inferred in correlated) { results.AddRange(ForCorrelated(inferred)); found.Clear(); }
-            return Distinct(results);
+            // What was found by its own path stands as it is: the sweeps that follow only add what the paths could not show.
+            var direct = results.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+            var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var inferred in correlated)
+            {
+                if (!tried.Add(LeftoverMatcher.Compact(inferred.Name) + "|" + inferred.InstallLocation)) continue;
+                results.AddRange(ForCorrelated(inferred).Where(x => !direct.Contains(x.Id)));
+                found.Clear();
+            }
+            return DropRedundantChildren(Distinct(results));
         }
+
+        // When one pass found a parent key or folder and another found a child inside it at the same or weaker confidence, keep the outer one so the list does not show both.
+        private static IReadOnlyList<LeftoverFinding> DropRedundantChildren(IReadOnlyList<LeftoverFinding> items) =>
+            [.. items.Where(item => !(item.Kind is LeftoverKind.RegistryKey or LeftoverKind.Folder && item.ValueName is null
+                && items.Any(other => other.Id != item.Id && other.Kind == item.Kind && other.ValueName is null
+                    && other.Confidence <= item.Confidence && LeftoverSafety.Under(item.Path, other.Path))))];
 
         private bool correlating;
 
-        // The same targeted sweep, for an app inferred from a dead key: capped at Review unless the match is exact and nothing disagrees.
+        // The same targeted sweep, for an app inferred from a dead key, a broken shortcut, a startup entry or a note Windows kept: capped at Review unless the match is exact and nothing disagrees.
         private IReadOnlyList<LeftoverFinding> ForCorrelated(UninstalledAppFingerprint inferred)
         {
             app = inferred;
             tokens = LeftoverMatcher.TokensOf(inferred);
             location = LeftoverSafety.Norm(inferred.InstallLocation);
             if (!tokens.HasNames || index.IsInstalled(tokens.Compact)) return [];
-            foreach (var (root, area) in FolderRoots().Where(x => x.Area is LeftoverArea.AppDataRoaming or LeftoverArea.AppDataLocal or LeftoverArea.AppDataLocalLow or LeftoverArea.ProgramData))
-            {
-                var rootPath = LeftoverSafety.Norm(root);
-                if (rootPath is null) continue;
-                foreach (var folder in Folders(rootPath))
-                {
-                    var name = Path.GetFileName(folder);
-                    if (LeftoverSafety.IsProtectedFolderName(name)) continue;
-                    var signals = MatchName(name);
-                    if (signals.Count == 0) continue;
-                    var c = Folder(folder, area);
-                    c.Capped = true;
-                    foreach (var s in signals) c.Add(s);
-                    c.Add(0, $"The registry still points at the missing {Path.GetFileName(location)} folder");
-                }
-            }
+            var tombstone = inferred.Id.StartsWith("tomb:", StringComparison.Ordinal);
+            var why = location is null ? "Windows still lists a startup entry for it" : tombstone ? $"Windows still remembers the missing {Path.GetFileName(location)} program" : $"The registry still points at the missing {Path.GetFileName(location)} folder";
+            var before = found.Count;
+            Roots(dataOnly: true);
+            foreach (var candidate in found.Skip(before)) candidate.Add(0, why);
+            SoftwareKeys();
+            StartupValues();
             return Finish();
         }
 
         private void DeadSoftwareKeys(List<UninstalledAppFingerprint> correlated)
         {
             foreach (var baseKey in SoftwareBases)
+            {
+                DeadHosts(baseKey + @"\Microsoft\Edge");
                 foreach (var name in SubKeys(baseKey))
                 {
                     if (LeftoverSafety.IsProtectedKeyName(name)) continue;
                     var key = baseKey + "\\" + name;
                     Dead(key, name, "", correlated);
+                    DeadHosts(key);
                     foreach (var inner in SubKeys(key))
-                        if (!LeftoverSafety.IsProtectedKeyName(inner)) Dead(key + "\\" + inner, inner, name, correlated);
+                    {
+                        if (LeftoverSafety.IsProtectedKeyName(inner)) continue;
+                        var innerKey = key + "\\" + inner;
+                        Dead(innerKey, inner, name, correlated);
+                        DeadHosts(innerKey);
+                    }
                 }
+            }
+            DeadAppPaths();
         }
 
+        // A program's key whose own values name a folder of the program that is gone. The seven values programs use for their folder are judged wherever the folder was;
+        // any other value only counts when it names a program's folder in Program Files, the per-user Programs folder or AppData\Local.
         private void Dead(string key, string leaf, string vendor, List<UninstalledAppFingerprint> correlated)
         {
-            foreach (var value in Pc.RegistryValues(key))
+            foreach (var value in Values(key))
             {
-                if (!DeadPathValues.Contains(value.Name, StringComparer.OrdinalIgnoreCase) || value.Data.Length < 4) continue;
+                if (value.Data.Length < 4) continue;
+                var named = DeadPathValues.Contains(value.Name, StringComparer.OrdinalIgnoreCase);
                 var text = Pc.Expand(value.Data.Trim());
                 // A list of paths, a pattern or a variable that did not expand names nothing certain.
                 if (text.Contains('%') || text.Contains('*') || text.Contains('?') || text.Contains(';')) continue;
@@ -460,8 +581,12 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                 if (folder is null || Base(folder) || !Pc.DriveAvailable(folder)) continue;
                 if (Pc.FolderExists(folder) || Pc.FileExists(file) || (isFile ? Pc.FolderExists(file) : false)) continue;
                 if (index.Blocks(folder) || LeftoverSafety.Under(folder, LeftoverSafety.Norm(roots.Windows))) continue;
+                if (!named && (NotInstalledThere(file) || !InProgramFolder(folder))) continue;
                 if (index.IsInstalled(LeftoverMatcher.Compact(leaf))) continue;
+                // Whatever in the key, or under it, still names something that is there means the key is in use.
+                if (HoldsLive(key)) return;
                 var candidate = Key(key);
+                candidate.GuardLive = true;
                 candidate.Add(4, $"Points to {folder}, which no longer exists");
                 if (LeftoverMatcher.Compact(leaf) == LeftoverMatcher.Compact(Path.GetFileName(folder)) && LeftoverMatcher.Compact(leaf).Length >= 4) candidate.Add(6, "Named after the missing folder");
                 correlated.Add(new("dead:" + key, leaf, vendor, folder, "", "", "", "", "", isFile ? [LeftoverMatcher.StemOf(file)] : [], DateTimeOffset.MinValue));
@@ -469,10 +594,269 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             }
         }
 
+        // Whether a folder is a program's own: inside Program Files, the per-user Programs folder, or AppData\Local\<App>.
+        private bool InProgramFolder(string folder)
+        {
+            if (roots.ProgramFiles.Any(x => LeftoverSafety.Under(folder, LeftoverSafety.Norm(x))) || LeftoverSafety.Under(folder, LeftoverSafety.Norm(roots.LocalPrograms))) return true;
+            var local = LeftoverSafety.Norm(roots.AppDataLocal);
+            return LeftoverSafety.Under(folder, local) && folder[(local!.Length + 1)..].Split('\\')[0] is { Length: > 0 } app && !LeftoverSafety.IsProtectedFolderName(app);
+        }
+
+        // The file a path value names when it is certainly gone: a full path of the kind asked for, its drive there, and nothing at that place.
+        // Windows' own places and Store apps' (which a normal account cannot list) are never judged.
+        private string? DeadFile(string? data, string extension)
+        {
+            if (string.IsNullOrWhiteSpace(data)) return null;
+            var text = Pc.Expand(data.Trim());
+            if (text.Contains('%') || text.Contains('*') || text.Contains('?') || text.Contains(';')) return null;
+            var file = LeftoverSafety.FileIn(text, Pc.Expand) ?? LeftoverSafety.Norm(text);
+            if (file is null || file.Length < 5 || file[1] != ':' || !string.Equals(Path.GetExtension(file), extension, StringComparison.OrdinalIgnoreCase)) return null;
+            if (file.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) || file.Contains(@"\SystemApps\", StringComparison.OrdinalIgnoreCase)) return null;
+            if (LeftoverSafety.Under(file, LeftoverSafety.Norm(roots.Windows)) || !Pc.DriveAvailable(file)) return null;
+            return Pc.FileExists(file) || Pc.FolderExists(file) ? null : file;
+        }
+
+        // <holder>\NativeMessagingHosts\<host> whose manifest (its default value) is a file that is gone: the browser would start a helper that no longer exists.
+        private void DeadHosts(string holder)
+        {
+            if (!SubKeys(holder).Contains("NativeMessagingHosts", StringComparer.OrdinalIgnoreCase)) return;
+            var hosts = holder + @"\NativeMessagingHosts";
+            foreach (var host in SubKeys(hosts))
+            {
+                var key = hosts + "\\" + host;
+                if (host.StartsWith("com.microsoft.", StringComparison.OrdinalIgnoreCase)) continue;
+                if (DeadFile(Values(key).FirstOrDefault(x => x.Name.Length == 0)?.Data, ".json") is not { } manifest || HoldsLive(key)) continue;
+                // A helper's file that went missing from the folder of a program that is still installed is that program's to put back.
+                if (Path.GetDirectoryName(manifest) is not { } folder || index.Blocks(folder) || MicrosoftOwned(manifest)) continue;
+                var candidate = Key(key);
+                candidate.RuleOnly = true;
+                candidate.GuardLive = true;
+                candidate.Add(6, $"The browser helper it names ({Path.GetFileName(manifest)}) no longer exists");
+            }
+        }
+
+        // Microsoft's and Windows' own programs and helpers are never judged here, whatever their registrations say.
+        private static bool MicrosoftOwned(string path) =>
+            path.Split('\\', StringSplitOptions.RemoveEmptyEntries).Any(x => x.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) || x.StartsWith("Windows", StringComparison.OrdinalIgnoreCase));
+
+        // App Paths\<program>.exe whose default value is a program that is gone: Windows would still offer to start it by name.
+        private void DeadAppPaths()
+        {
+            if (Pc.InstallerBusy()) return;
+            foreach (var hive in new[] { "HKCU", "HKLM" })
+                foreach (var sub in new[] { AppPaths, AppPaths.Replace(@"SOFTWARE\", @"SOFTWARE\WOW6432Node\", StringComparison.Ordinal) })
+                {
+                    var holder = hive + "\\" + sub;
+                    foreach (var exe in SubKeys(holder))
+                    {
+                        if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        var key = holder + "\\" + exe;
+                        if (DeadFile(Values(key).FirstOrDefault(x => x.Name.Length == 0)?.Data, ".exe") is not { } file) continue;
+                        if (Path.GetDirectoryName(file) is not { } folder || index.Blocks(folder) || MicrosoftOwned(file)) continue;
+                        if (Pc.FolderExists(folder) && Facts(folder) is not { Complete: true, HasExecutables: false }) continue;
+                        if (index.IsInstalled(LeftoverMatcher.Compact(Path.GetFileNameWithoutExtension(exe))) || HoldsLive(key)) continue;
+                        var candidate = Key(key);
+                        candidate.RuleOnly = true;
+                        candidate.GuardLive = true;
+                        candidate.Add(6, $"Windows is set to start {exe} from a place where it no longer exists");
+                    }
+                }
+        }
+
+        // The "enabled or disabled" notes Windows keeps for startup entries, kept after the entry itself was removed. Names of apps that are installed, and Windows' own, are never judged.
+        private void StartupApprovedOrphans(List<UninstalledAppFingerprint> correlated)
+        {
+            if (Pc.InstallerBusy()) return;
+            var runNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var run in RunKeys) foreach (var value in Values(run)) runNames.Add(value.Name);
+            var startup = new[]
+            {
+                Path.Combine(roots.AppDataRoaming, "Microsoft", "Windows", "Start Menu", "Programs", "Startup"),
+                Path.Combine(roots.ProgramData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
+            };
+            foreach (var hive in new[] { "HKCU", "HKLM" })
+                foreach (var kind in new[] { "Run", "Run32", "StartupFolder" })
+                {
+                    var key = $@"{hive}\{StartupApproved}\{kind}";
+                    foreach (var value in Values(key))
+                    {
+                        var name = value.Name;
+                        if (name.Length == 0 || IsSystemStartup(name)) continue;
+                        var present = kind == "StartupFolder"
+                            ? startup.Any(x => Pc.FileExists(Path.Combine(x, name)) || Pc.FolderExists(Path.Combine(x, name)))
+                            : runNames.Contains(name);
+                        if (present) continue;
+                        var clean = StartupAppName(name);
+                        var compact = LeftoverMatcher.Compact(clean);
+                        if (index.IsInstalled(compact) || index.IsInstalled(LeftoverMatcher.Compact(name)) || index.Similar(compact).Count > 0 || HasProgramFolder(compact)) continue;
+                        AddValue(key, name, LeftoverArea.RegistryStartup, [new(6, "Windows still remembers a startup choice for an entry that is gone")]);
+                        correlated.Add(new("startup:" + name, clean, "", "", "", "", "", "", "", [], DateTimeOffset.MinValue));
+                    }
+                }
+        }
+
+        // Whether a folder called this (or whose name this one begins with), with programs in it, is in Program Files, the Programs folder or AppData, also one vendor folder down:
+        // the app is there whether or not any list says so.
+        private bool HasProgramFolder(string compact)
+        {
+            if (compact.Length < 4) return false;
+            bool Holds(string folder)
+            {
+                var name = Prepared(Path.GetFileName(folder)).Compact;
+                return (name == compact || (name.Length >= 8 && compact.StartsWith(name, StringComparison.Ordinal))) && Facts(folder) is { } look && (look.HasExecutables || !look.Complete);
+            }
+            foreach (var (root, area) in FolderRoots())
+            {
+                if (LeftoverSafety.Norm(root) is not { } rootPath) continue;
+                foreach (var folder in Folders(rootPath))
+                {
+                    if (Holds(folder)) return true;
+                    if (area != LeftoverArea.ProgramFiles && !LeftoverSafety.IsProtectedFolderName(Path.GetFileName(folder)) && Folders(folder).Any(Holds)) return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsSystemStartup(string name)
+        {
+            var compact = name.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant();
+            return SystemStartupNames.Any(x => compact.StartsWith(x, StringComparison.Ordinal)) || PackageFamily.IsMatch(name) || name.Contains("TidyWindow", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // "NortonUI.exe" is Norton's, "Discord.lnk" is Discord's: the name of the app the entry started.
+        private static string StartupAppName(string name)
+        {
+            var text = name.Trim();
+            foreach (var extension in new[] { ".exe", ".lnk", ".url" })
+                if (text.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) { text = text[..^extension.Length]; break; }
+            var trimmed = StartupSuffix.Replace(text, "");
+            return trimmed.Length >= 5 ? trimmed : text;
+        }
+
+        // ---- Tombstones: what Windows remembers of programs that ran from places that are gone ----
+
+        private static bool NotInstalledThere(string file) =>
+            file.Split('\\', StringSplitOptions.RemoveEmptyEntries).Any(x => NotAnInstall.Contains(x) || x.Contains("TidyWindow", StringComparison.OrdinalIgnoreCase)) || BuildOutput.IsMatch(file);
+
+        // The apps behind the compatibility notes (full paths of programs that were run) whose own folder is gone, named as well as Windows' cached names for them allow.
+        private List<UninstalledAppFingerprint> Tombstones()
+        {
+            var inferred = new Dictionary<string, UninstalledAppFingerprint>(StringComparer.OrdinalIgnoreCase);
+            void Offer(UninstalledAppFingerprint? candidate)
+            {
+                if (candidate is null) return;
+                if (inferred.TryGetValue(candidate.Id, out var known))
+                    inferred[candidate.Id] = known with { Publisher = known.Publisher.Length > 0 ? known.Publisher : candidate.Publisher, ExecutableNames = [.. known.ExecutableNames.Union(candidate.ExecutableNames, StringComparer.OrdinalIgnoreCase)] };
+                else if (inferred.Count < MaxInferred) inferred[candidate.Id] = candidate;
+            }
+
+            var friendly = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var company = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var value in Values(MuiCache))
+            {
+                const string nameSuffix = ".FriendlyAppName", companySuffix = ".ApplicationCompany";
+                if (value.Name.EndsWith(nameSuffix, StringComparison.OrdinalIgnoreCase) && LeftoverSafety.Norm(value.Name[..^nameSuffix.Length]) is { } named) friendly[named] = value.Data;
+                else if (value.Name.EndsWith(companySuffix, StringComparison.OrdinalIgnoreCase) && LeftoverSafety.Norm(value.Name[..^companySuffix.Length]) is { } owned) company[owned] = value.Data;
+            }
+
+            foreach (var value in Values(AppCompatStore))
+            {
+                if (LeftoverSafety.Norm(Pc.Expand(value.Name)) is not { Length: >= 5 } file || file[1] != ':') continue;
+                Offer(InferApp(file, "tomb:", friendly.GetValueOrDefault(file, ""), company.GetValueOrDefault(file, "")));
+            }
+
+            // A game folder Steam no longer has a manifest for, and which holds no program: what is left of an uninstalled game.
+            foreach (var common in footprint.SteamCommon ?? [])
+                foreach (var game in Folders(common))
+                {
+                    var name = Path.GetFileName(game);
+                    if (name.Equals("Steamworks Shared", StringComparison.OrdinalIgnoreCase) || index.Blocks(game) || index.IsInstalled(LeftoverMatcher.Compact(name))) continue;
+                    if (Facts(game) is not { Complete: true, HasExecutables: false, FileCount: > 0 }) continue;
+                    Offer(new("tomb:" + game.ToLowerInvariant(), name, "", game, "", "", "", "", "", [], DateTimeOffset.MinValue));
+                }
+            return [.. inferred.Values];
+        }
+
+        // The program a dead path belonged to, when the path was in a real install place (Program Files, the per-user Programs folder, AppData\Local, Common Files, a Steam library),
+        // the program's own folder is gone (or holds nothing that runs), nothing installed uses that folder, and nothing installed goes by its name. Null otherwise.
+        private UninstalledAppFingerprint? InferApp(string file, string idPrefix, string friendly, string company)
+        {
+            if (NotInstalledThere(file) || LeftoverSafety.Under(file, LeftoverSafety.Norm(roots.Windows)) || !Pc.DriveAvailable(file)) return null;
+            string root, name, vendor = "";
+            if (SteamGame.Match(file) is { Success: true } steam)
+            {
+                name = steam.Groups["game"].Value;
+                root = steam.Groups["lib"].Value + @"\steamapps\common\" + name;
+            }
+            else if (!ProgramRoot(file, out root, out name, out vendor)) return null;
+            if (name.Length == 0 || LeftoverSafety.IsProtectedFolderName(name) || LeftoverMatcher.IsGeneric(LeftoverMatcher.Compact(name))) return null;
+            if (Pc.FolderExists(root) && Facts(root) is not { Complete: true, HasExecutables: false }) return null;
+            if (index.Blocks(root)) return null;
+            if (index.IsInstalled(LeftoverMatcher.Compact(name)) || (friendly.Length > 0 && index.IsInstalled(LeftoverMatcher.Compact(friendly)))) return null;
+            // The name Windows cached for the program is used when it is the same name in fuller words ("Epic Games Launcher" for "Epic Games").
+            var display = name;
+            var nameCompact = LeftoverMatcher.Compact(name);
+            var friendlyCompact = LeftoverMatcher.Compact(friendly);
+            if (friendlyCompact.Length > nameCompact.Length && friendlyCompact.StartsWith(nameCompact, StringComparison.Ordinal) && !LeftoverMatcher.IsGeneric(friendlyCompact)) display = friendly;
+            var stem = LeftoverMatcher.StemOf(file);
+            IReadOnlyList<string> exes = IsHelperExecutable(stem) ? [] : [stem];
+            return new(idPrefix + root.ToLowerInvariant(), display, company.Length > 0 ? company : vendor, root, "", "", "", "", "", exes, DateTimeOffset.MinValue);
+        }
+
+        // An installer, uninstaller or bundled redistributable helper (EasyAntiCheat_Setup, InstallChainer, unins000) is not the app's own name and must not match shared components.
+        private static bool IsHelperExecutable(string stem) =>
+            stem.Length == 0
+            || stem.StartsWith("unins", StringComparison.OrdinalIgnoreCase)
+            || stem.Contains("uninstall", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("_setup", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("-setup", StringComparison.OrdinalIgnoreCase)
+            || stem.Contains("installer", StringComparison.OrdinalIgnoreCase)
+            || stem.Contains("chainer", StringComparison.OrdinalIgnoreCase)
+            || stem.Contains("redist", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("setup", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("updater", StringComparison.OrdinalIgnoreCase);
+
+        // The program's own folder for a path under an install place: Program Files\<App>, Program Files\<Vendor>\<App>, Common Files\<Vendor>, Programs\<App> or AppData\Local\<App>.
+        private bool ProgramRoot(string file, out string root, out string name, out string vendor)
+        {
+            root = name = vendor = "";
+            static bool AppLike(string segment) => LeftoverMatcher.Compact(segment) is { Length: >= 3 } compact && !LeftoverMatcher.IsGeneric(compact);
+            foreach (var program in roots.ProgramFiles.Select(LeftoverSafety.Norm).Append(LeftoverSafety.Norm(roots.LocalPrograms)))
+            {
+                if (program is null || !LeftoverSafety.Under(file, program)) continue;
+                var dirs = file[(program.Length + 1)..].Split('\\').SkipLast(1).ToArray();
+                if (dirs.Length == 0) return false;
+                if (dirs[0].Equals("Common Files", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (dirs.Length < 2 || Shared(dirs[1])) return false;
+                    root = Path.Combine(program, dirs[0], dirs[1]);
+                    name = dirs[1];
+                    return true;
+                }
+                if (Shared(dirs[0])) return false;
+                var first = Path.Combine(program, dirs[0]);
+                if (dirs.Length > 1 && AppLike(dirs[1]) && (!Pc.FolderExists(first) || !Pc.FolderExists(Path.Combine(first, dirs[1]))))
+                {
+                    vendor = dirs[0];
+                    name = dirs[1];
+                    root = Path.Combine(first, dirs[1]);
+                }
+                else { name = dirs[0]; root = first; }
+                return true;
+            }
+            var local = LeftoverSafety.Norm(roots.AppDataLocal);
+            if (local is null || !LeftoverSafety.Under(file, local)) return false;
+            var below = file[(local.Length + 1)..].Split('\\').SkipLast(1).ToArray();
+            if (below.Length == 0 || LeftoverSafety.IsProtectedFolderName(below[0])) return false;
+            name = below[0];
+            root = Path.Combine(local, name);
+            return true;
+        }
+
         private void DeadStartupValues()
         {
             foreach (var key in RunKeys)
-                foreach (var value in Pc.RegistryValues(key))
+                foreach (var value in Values(key))
                 {
                     var file = LeftoverSafety.FileIn(value.Data, Pc.Expand);
                     if (file is null || file.Length < 5 || file[1] != ':' || value.Data.Contains('%') && file.Contains('%')) continue;
@@ -513,7 +897,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             else candidate.Add(2, "Holds no programs, and no installed app uses it");
         }
 
-        private void DeadProgramShortcuts()
+        private void DeadProgramShortcuts(List<UninstalledAppFingerprint> correlated)
         {
             var programRoots = roots.ProgramFiles.Select(LeftoverSafety.Norm).Append(LeftoverSafety.Norm(roots.LocalPrograms)).Where(x => x is not null).ToList();
             foreach (var root in Pc.ShortcutRoots())
@@ -525,6 +909,8 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                     var candidate = new Candidate(LeftoverKind.Shortcut, LeftoverArea.Shortcuts, link.Path, null, Path.GetFileNameWithoutExtension(link.Path)) { ShortcutMachine = root.Machine };
                     candidate.Add(6, "Points into a Program Files folder that no longer exists");
                     found.Add(candidate);
+                    // The program the shortcut started: what it left in AppData and the registry goes by its name.
+                    if (InferApp(target, "link:", "", "") is { } inferred) correlated.Add(inferred);
                 }
         }
 
@@ -536,7 +922,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
             foreach (var candidate in found)
             {
                 if (!merged.TryGetValue(candidate.Key, out var existing)) merged[candidate.Key] = candidate;
-                else { foreach (var signal in candidate.Signals) existing.Add(signal); existing.Former |= candidate.Former; existing.Capped &= candidate.Capped; }
+                else { foreach (var signal in candidate.Signals) existing.Add(signal); existing.Former |= candidate.Former; existing.Capped &= candidate.Capped; existing.HardCapped |= candidate.HardCapped; existing.GuardLive |= candidate.GuardLive; existing.RuleOnly &= candidate.RuleOnly; }
             }
             var kept = merged.Values.Where(Allowed).ToList();
             kept = Nest(kept);
@@ -550,6 +936,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                 if (score <= -2) continue;
                 var confidence = score >= 6 ? LeftoverConfidence.High : score >= 2 ? LeftoverConfidence.Review : LeftoverConfidence.Low;
                 if (candidate.Capped && confidence == LeftoverConfidence.High && !(candidate.Signals.Any(x => x.Score >= 5) && candidate.Signals.All(x => x.Score >= 0))) confidence = LeftoverConfidence.Review;
+                if (candidate.HardCapped && confidence == LeftoverConfidence.High) confidence = LeftoverConfidence.Review;
                 results.Add(Build(candidate, look, score, confidence));
             }
             return Order(results);
@@ -578,7 +965,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                     if (look is null || index.FolderVeto(candidate.Path, look) is not null) return false;
                     if (RepairFolders.Classify(candidate.Path, Pc.Env) == FolderKind.None) return false;
                     var leaf = Path.GetFileName(candidate.Path);
-                    if (app is not null && tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(leaf, tokens.Publisher) && LeftoverMatcher.Compact(leaf) != tokens.Compact)
+                    if (app is not null && tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(leaf, tokens.Publisher) && !IsAppName(leaf))
                     {
                         candidate.Vendor = true;
                         if (index.OtherAppBy(tokens.Publisher, IsOwn)) return false;
@@ -588,10 +975,12 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                 case LeftoverKind.RegistryKey:
                 {
                     var isUninstall = candidate.Area == LeftoverArea.RegistryUninstall;
-                    if (!isUninstall && InstalledFootprintIndex.KeyVeto(candidate.Path) is not null) return false;
+                    // A rule-only key (App Paths, a browser's helper) sits under Microsoft or a browser's key: only RegistryRepair's narrow rules decide it, and TidyWindow's own keys never.
+                    if (!isUninstall && (candidate.RuleOnly ? candidate.Path.Contains("TidyWindow", StringComparison.OrdinalIgnoreCase) : InstalledFootprintIndex.KeyVeto(candidate.Path) is not null)) return false;
                     if (!Pc.RegistryKeyExists(candidate.Path) || !KeyAllowed(candidate.Path)) return false;
+                    if (candidate.GuardLive && HoldsLive(candidate.Path)) return false;
                     var leaf = candidate.Path[(candidate.Path.LastIndexOf('\\') + 1)..];
-                    if (!isUninstall && app is not null && tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(leaf, tokens.Publisher) && LeftoverMatcher.Compact(leaf) != tokens.Compact)
+                    if (!isUninstall && app is not null && tokens.Publisher.Length >= 3 && LeftoverMatcher.IsPublisher(leaf, tokens.Publisher) && !IsAppName(leaf))
                     {
                         candidate.Vendor = true;
                         if (index.OtherAppBy(tokens.Publisher, IsOwn)) return false;
@@ -599,10 +988,17 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                     return true;
                 }
                 case LeftoverKind.RegistryValue:
-                    return candidate.Value is { Length: > 0 } name && ValueAllowed(candidate.Path, name) && Pc.RegistryValues(candidate.Path).Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+                    return candidate.Value is { Length: > 0 } name && ValueAllowed(candidate.Path, name) && Values(candidate.Path).Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
                 default:
                     return Pc.ShortcutRoots().Any(x => ShortcutPlaces.Under(candidate.Path, x.Path)) && Pc.FileExists(candidate.Path);
             }
+        }
+
+        // A name that is one of the app's own (its name, its install folder's name) is not the publisher's even when the publisher goes by the same word.
+        private bool IsAppName(string name)
+        {
+            var compact = LeftoverMatcher.Compact(name);
+            return compact == tokens.Compact || tokens.Names.Any(x => x.Compact == compact);
         }
 
         private static bool KeyAllowed(string key) => key.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase) ? RegistryRepair.Machine.IsAllowed(key) : RegistryRepair.User.IsAllowed(key);
@@ -638,7 +1034,7 @@ public sealed class LeftoverScanner(ILeftoverSystem system, Func<DateTimeOffset>
                 var loose = look.ChildFiles.Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase) && !x.EndsWith("thumbs.db", StringComparison.OrdinalIgnoreCase));
                 return !loose.Any() && look.ChildFolders.All(direct.Contains);
             }
-            var values = Pc.RegistryValues(parent.Path).Where(x => x.Name.Length > 0 || x.Data.Length > 0);
+            var values = Values(parent.Path).Where(x => x.Name.Length > 0 || x.Data.Length > 0);
             return !values.Any() && SubKeys(parent.Path).All(x => direct.Contains(parent.Path + "\\" + x));
         }
 

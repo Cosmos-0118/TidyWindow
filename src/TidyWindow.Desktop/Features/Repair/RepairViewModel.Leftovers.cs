@@ -14,7 +14,7 @@ public sealed partial class RepairViewModel
 
     private LeftoversViewModel Build()
     {
-        var scanner = leftoverScanner ?? new LeftoverScanner(new WindowsLeftoverSystem(system));
+        var scanner = leftoverScanner ?? new LeftoverScanner(new WindowsLeftoverSystem(system, new WindowsAppxInventory()));
         var store = recentUninstalls ?? new RecentUninstallStore(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "recent-uninstalls.json"));
         leftovers = new LeftoversViewModel(scanner, store, log, toasts, (findings, title, token, progress) => service.SweepLeftoversAsync(findings, title, token, progress), batch => UndoAsync(batch));
         leftovers.PropertyChanged += (_, e) =>

@@ -28,6 +28,10 @@ internal sealed class FakeLeftoverPc : ILeftoverSystem
     public List<AppxPackageInfo> Packages = [];
     public List<string> Processes = [], Services = [], PathFolders = [];
     public List<ShortcutFile> ShortcutList = [];
+    public List<ManagedApp> Managed = [];
+    public List<string> SteamCommon = [];
+    public List<ShortcutRoot> ExtraRoots = [];
+    public Dictionary<string, int> ValueReads = new(StringComparer.OrdinalIgnoreCase);
     public bool Busy;
     public int Scans;
 
@@ -92,14 +96,20 @@ internal sealed class FakeLeftoverPc : ILeftoverSystem
     public IReadOnlyList<string> RegistrySubKeys(string key) =>
         [.. keys.Where(x => x.StartsWith(key + "\\", StringComparison.OrdinalIgnoreCase) && x.IndexOf('\\', key.Length + 1) < 0).Select(x => x[(key.Length + 1)..])];
 
-    public IReadOnlyList<RegistryText> RegistryValues(string key) => values.TryGetValue(key, out var list) ? list : [];
+    public IReadOnlyList<RegistryText> RegistryValues(string key)
+    {
+        ValueReads[key] = ValueReads.GetValueOrDefault(key) + 1;
+        return values.TryGetValue(key, out var list) ? list : [];
+    }
+
     public bool RegistryKeyExists(string key) => keys.Contains(key);
-    public ActiveFootprint Footprint() => new(Entries, Products, Packages, Processes, Services, ShortcutList, PathFolders);
+    public ActiveFootprint Footprint() => new(Entries, Products, Packages, Processes, Services, ShortcutList, PathFolders, Managed, SteamCommon);
     public bool FileExists(string path) => files.ContainsKey(path);
     public bool FolderExists(string path) => dirs.Contains(path.TrimEnd('\\'));
     public bool DriveAvailable(string path) => Path.GetPathRoot(path) is { Length: >= 2 } root && Drives.Contains(root[..2]);
-    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => [UserMenu, CommonMenu];
-    public IReadOnlyList<ShortcutFile> ShortcutsIn(ShortcutRoot root) => [.. ShortcutList.Where(x => ShortcutPlaces.Under(x.Path, root.Path))];
+    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => [UserMenu, CommonMenu, .. ExtraRoots];
+    public IReadOnlyList<ShortcutFile> ShortcutsIn(ShortcutRoot root) =>
+        [.. ShortcutList.Where(x => ShortcutPlaces.Under(x.Path, root.Path) && !ShortcutPlaces.InNestedRoot(x.Path, root, ShortcutRoots()))];
     public string Expand(string text) => Regex.Replace(text, "%([^%]+)%", m => Vars.GetValueOrDefault(m.Groups[1].Value, m.Value));
     public bool InstallerBusy() => Busy;
     public void BeginScan() => Scans++;
@@ -749,7 +759,9 @@ public sealed class LeftoverSweepTests(ITestOutputHelper output)
             else if (x.Kind == LeftoverKind.RegistryKey)
             {
                 Assert.True((x.Path.StartsWith("HKLM") ? RegistryRepair.Machine : RegistryRepair.User).IsAllowed(x.Path), x.Path);
-                if (x.Area == LeftoverArea.RegistrySoftware) Assert.Null(InstalledFootprintIndex.KeyVeto(x.Path));
+                // A browser's helper or an App Paths entry sits under Microsoft or a browser's key: those are decided by RegistryRepair's own narrow rules, which IsAllowed already checked.
+                var byRule = Regex.IsMatch(x.Path, @"\\NativeMessagingHosts\\[^\\]+$|\\Microsoft\\Windows\\CurrentVersion\\App Paths\\[^\\]+$", RegexOptions.IgnoreCase);
+                if (x.Area == LeftoverArea.RegistrySoftware && !byRule) Assert.Null(InstalledFootprintIndex.KeyVeto(x.Path));
                 Assert.DoesNotContain("TidyWindow", x.Path, StringComparison.OrdinalIgnoreCase);
             }
             else if (x.Kind == LeftoverKind.RegistryValue) Assert.True((x.Path.StartsWith("HKLM") ? RegistryRepair.Machine : RegistryRepair.User).IsValueRemovable(x.Path, x.ValueName!), x.Path);

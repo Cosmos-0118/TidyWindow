@@ -44,9 +44,17 @@ public sealed record FolderFacts(string Path, long SizeBytes, int FileCount, boo
 
 public sealed record RegistryText(string Name, string Data);
 
-/// <summary>Everything that is in use on the PC right now, read once per scan. Whatever it names is never flagged.</summary>
+/// <summary>A program that is installed without a list entry of its own: a Steam game (one with a real manifest), a Scoop app or a Chocolatey package. <see cref="Folder"/> is where it lives, when known.</summary>
+public sealed record ManagedApp(string Name, string Source, string Folder = "");
+
+/// <summary>
+/// Everything that is in use on the PC right now, read once per scan. Whatever it names is never flagged.
+/// <paramref name="Managed"/> are the programs a launcher or package manager keeps (Steam games, Scoop apps, Chocolatey packages); left out, none are known.
+/// <paramref name="SteamCommon"/> are the <c>steamapps\common</c> folders of the Steam libraries, where a game's files live whether or not Steam still lists the game.
+/// </summary>
 public sealed record ActiveFootprint(IReadOnlyList<UninstallEntry> Entries, IReadOnlyList<MsiProduct> Products, IReadOnlyList<AppxPackageInfo> Packages, IReadOnlyList<string> ProcessFiles,
-    IReadOnlyList<string> ServiceFiles, IReadOnlyList<ShortcutFile> Shortcuts, IReadOnlyList<string> PathFolders)
+    IReadOnlyList<string> ServiceFiles, IReadOnlyList<ShortcutFile> Shortcuts, IReadOnlyList<string> PathFolders, IReadOnlyList<ManagedApp>? Managed = null,
+    IReadOnlyList<string>? SteamCommon = null)
 {
     public static ActiveFootprint None { get; } = new([], [], [], [], [], [], []);
 }

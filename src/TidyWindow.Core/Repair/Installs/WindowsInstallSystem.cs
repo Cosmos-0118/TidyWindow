@@ -571,12 +571,23 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         var machine = machinePackages.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => Path.Combine(x, "_Instances")).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
         if (machine.Count == 0) return null;
         var records = new StudioInstances();
-        foreach (var instances in machine.Concat(userPackages.Select(x => Path.Combine(x, "_Instances")).Where(Directory.Exists)))
+        foreach (var instances in machine)
             try
             {
                 foreach (var folder in Directory.EnumerateDirectories(instances)) records.AddInstance(Path.GetFileName(folder));
                 foreach (var file in Directory.EnumerateFiles(instances, "state*.json", SearchOption.AllDirectories))
                     records.Add(File.ReadAllText(file), InstanceOf(instances, file));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        // The per-user folder is update metadata the installer never cleans up on uninstall: a folder name there proves no instance is live, and a file with no installation path says nothing.
+        foreach (var instances in userPackages.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => Path.Combine(x, "_Instances")).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(instances, "state*.json", SearchOption.AllDirectories))
+                {
+                    var text = File.ReadAllText(file);
+                    if (text.Contains("installationPath", StringComparison.OrdinalIgnoreCase)) records.Add(text);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         return records;
@@ -605,13 +616,14 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     public IReadOnlyList<ShortcutFile> Shortcuts()
     {
         var paths = new List<string>();
-        foreach (var root in ShortcutPlaces.Roots())
+        var roots = ShortcutPlaces.Roots();
+        foreach (var root in roots)
         {
             try
             {
                 // Only the Start menu has program folders worth walking into; the others hold the shortcuts themselves.
                 var options = root.Area == ShortcutArea.StartMenu ? Everything : new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
-                paths.AddRange(Directory.EnumerateFiles(root.Path, "*", options).Where(x => x.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".url", StringComparison.OrdinalIgnoreCase)));
+                paths.AddRange(Directory.EnumerateFiles(root.Path, "*", options).Where(x => (x.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) && !ShortcutPlaces.InNestedRoot(x, root, roots)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
@@ -621,18 +633,19 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     public IReadOnlyList<ShortcutFolder> ShortcutFolders()
     {
         var found = new List<ShortcutFolder>();
-        void Walk(string folder, int depth)
+        var roots = ShortcutPlaces.Roots();
+        void Walk(ShortcutRoot root, string folder, int depth)
         {
             try
             {
                 if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return;
                 var children = Directory.EnumerateDirectories(folder).ToList();
                 found.Add(new(folder, Directory.EnumerateFiles(folder).ToList(), children));
-                if (depth < 8) foreach (var child in children) Walk(child, depth + 1);
+                if (depth < 8) foreach (var child in children.Where(x => !ShortcutPlaces.InNestedRoot(x, root, roots))) Walk(root, child, depth + 1);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
-        foreach (var root in ShortcutPlaces.Roots().Where(x => x.Area == ShortcutArea.StartMenu)) Walk(root.Path, 0);
+        foreach (var root in roots.Where(x => x.Area == ShortcutArea.StartMenu)) Walk(root, root.Path, 0);
         return found;
     }
 

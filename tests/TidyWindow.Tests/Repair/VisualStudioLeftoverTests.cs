@@ -129,6 +129,34 @@ public sealed class VisualStudioLeftoverTests : IDisposable
     // ---- An instance folder that is gone ----
 
     [Fact]
+    public void StalePerUserInstanceFoldersNeverKeepADeadEntryAlive()
+    {
+        // The live PC's shape: the machine records name only the Insiders instance; the per-user folder still holds an id for every instance ever installed.
+        var machine = Path.Combine(folder, "ProgramData", "Packages");
+        var user = Path.Combine(folder, "Local", "Packages");
+        void Record(string packages, string id, string json)
+        {
+            var instance = Path.Combine(packages, "_Instances", id);
+            Directory.CreateDirectory(instance);
+            File.WriteAllText(Path.Combine(instance, "state.json"), json);
+        }
+        Record(machine, "54c2c78c", "{ \"installationPath\": " + System.Text.Json.JsonSerializer.Serialize(Insiders) + " }");
+        Record(user, "0dbc7732", "{}");
+        Record(user, "5e9e934b", "{ \"updateDate\": \"2026-10-29\" }");
+        Record(user, "a5374e87", "{}");
+
+        var pc = Live();
+        pc.Studio = WindowsInstallSystem.VisualStudioRecords([machine], [user]);
+        pc.Programs.Add(Studio("0dbc7732", Community));
+        pc.Programs.Add(Studio("5e9e934b", Community));
+        pc.Programs.Add(Studio("a5374e87", Community));
+
+        var findings = Findings(pc);
+        Assert.Equal(3, findings.Count(x => x.Kind == RepairKind.BrokenEntry));
+        Assert.All(findings, x => Assert.DoesNotContain("54c2c78c", x.Title + x.Detail + x.Evidence, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void AnEntryWhoseInstanceFolderIsGoneAndUnknownToTheInstallerIsAnOrphanEvenThoughTheSharedInstallerStillRuns()
     {
         var pc = Live();

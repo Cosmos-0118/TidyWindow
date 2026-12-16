@@ -275,4 +275,39 @@ public sealed class LeftoversViewModelTests : IDisposable
         Assert.Null(await model.SweepAsync(CancellationToken.None, null));
         Assert.Empty(swept);
     }
+
+    [Fact]
+    public void TogglingUncertainInsertsAndRemovesOnlyLowRowsWithoutRebuildingExistingGroups()
+    {
+        var model = Model();
+        model.Load([.. Mixed(), Item("Foo", LeftoverConfidence.Low, @"HKCU\SOFTWARE\Foo\Weak", kind: LeftoverKind.RegistryKey)]);
+        Assert.Equal("Uncertain (2)", model.UncertainButtonText);
+
+        var existingGroup = Assert.Single(model.Groups);
+        var existingRows = existingGroup.Rows.ToList();
+        existingRows[0].Expanded = true;
+
+        model.ShowLowConfidence = true;
+
+        Assert.Equal(2, model.Groups.Count);
+        Assert.Same(existingGroup, model.Groups[0]);
+        for (var i = 0; i < existingRows.Count; i++) Assert.Same(existingRows[i], existingGroup.Rows[i]);
+        Assert.True(existingRows[0].Expanded);
+        var addedInFoo = existingGroup.Rows[^1];
+        Assert.True(addedInFoo.IsUncertain);
+        Assert.Equal(Visibility.Visible, addedInFoo.UncertainVisibility);
+        Assert.Contains("Uncertain", addedInFoo.AutomationName);
+        Assert.Equal(Visibility.Collapsed, existingRows[0].UncertainVisibility);
+
+        // Ticking an uncertain row counts while shown and drops cleanly when hidden again.
+        addedInFoo.IsSelected = true;
+        Assert.Equal(3, model.SelectedLeftoverCount);
+
+        model.ShowLowConfidence = false;
+
+        Assert.Single(model.Groups);
+        Assert.Same(existingGroup, model.Groups[0]);
+        Assert.Equal(3, existingGroup.Rows.Count);
+        Assert.Equal(2, model.SelectedLeftoverCount);
+    }
 }

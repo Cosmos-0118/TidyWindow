@@ -27,6 +27,9 @@ public static partial class LeftoverMatcher
         "microsoft", "office", "document", "documents", "download", "downloads", "image", "images", "photo", "photos", "docs", "doc", "help", "support", "package", "packages", "package cache"
     };
 
+    // Words that end a product's name for its kind or channel ("Epic Games Launcher", "Opera GX Stable"), though its folders and keys go by the name before them.
+    private static readonly HashSet<string> SuffixWords = new(StringComparer.OrdinalIgnoreCase) { "launcher", "stable", "beta", "nightly", "canary", "browser", "updater" };
+
     // Words a product name carries that no folder is named for.
     private static readonly string[] NoiseWords =
     [
@@ -37,7 +40,7 @@ public static partial class LeftoverMatcher
 
     [GeneratedRegex(@"\([^)]*\)|\[[^\]]*\]")]
     private static partial Regex Brackets();
-    [GeneratedRegex(@"(?<![A-Za-z0-9])v?\d+(?:\.\d+)+(?:[-+][A-Za-z0-9.]+)?(?![A-Za-z0-9])|(?<![A-Za-z0-9])v\d+(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:19|20)\d{2}(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])v?\d+(?:\.\d+)+(?:[-+][A-Za-z0-9.]+)?(?![A-Za-z0-9])|(?<![A-Za-z0-9])v\d+(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:19|20)\d{2}(?![A-Za-z0-9])|(?<=[A-Za-z])v?\d+(?:\.\d+)+(?![A-Za-z0-9])|(?<=[A-Za-z])(?:19|20)\d{2}(?:\.\d+)*(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex Versions();
     [GeneratedRegex(@"[^A-Za-z0-9+#]+")]
     private static partial Regex Separators();
@@ -73,6 +76,21 @@ public static partial class LeftoverMatcher
         return string.Concat(words);
     }
 
+    // Publishers whose name leads their products' names though the list entry's publisher may be spelled differently ("Microsoft Corporation", "Google LLC", "Adobe Inc.").
+    private static readonly string[] LeadingPublishers = ["microsoft", "google", "adobe"];
+
+    /// <summary>
+    /// The compact name with its leading publisher taken off ("microsoftvisualstudiocode" → "visualstudiocode"), or "" when it does not lead with one or what would be left is under four letters.
+    /// The publisher is the entry's own, or one of the few that put their name first on every product.
+    /// </summary>
+    public static string WithoutPublisher(string nameCompact, string publisherCompact)
+    {
+        if (publisherCompact.Length >= 3 && nameCompact.StartsWith(publisherCompact, StringComparison.Ordinal) && nameCompact.Length - publisherCompact.Length >= 4) return nameCompact[publisherCompact.Length..];
+        foreach (var lead in LeadingPublishers)
+            if (nameCompact.StartsWith(lead, StringComparison.Ordinal) && nameCompact.Length - lead.Length >= 4) return nameCompact[lead.Length..];
+        return "";
+    }
+
     public static bool IsGeneric(string compact) => compact.Length == 0 || Generic.Contains(compact) || compact.All(char.IsDigit);
 
     /// <summary>The names a folder, key or shortcut of this app could carry. Names that would match anything (short or generic ones) are never among them.</summary>
@@ -93,6 +111,13 @@ public static partial class LeftoverMatcher
         }
 
         Add(app.Name, TokenSource.Name);
+        // "Epic Games Launcher" leaves "Epic Games" behind, "Opera GX Stable" leaves "Opera GX": the name without its channel or kind word is a spelling of its own.
+        var words = Spaced(app.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        for (var trimmed = 0; trimmed < 2 && words.Count > 1 && SuffixWords.Contains(words[^1]); trimmed++)
+        {
+            words.RemoveAt(words.Count - 1);
+            Add(string.Join(' ', words), TokenSource.Name);
+        }
         var nameCompact = Compact(app.Name);
         if (publisher.Length >= 3 && nameCompact.StartsWith(publisher, StringComparison.Ordinal) && nameCompact.Length - publisher.Length >= 5)
         {
@@ -120,11 +145,12 @@ public static partial class LeftoverMatcher
     private static bool IsVersionLike(string text) => Versions().Replace(text, "").Trim(' ', '-', '_', '.').Length == 0;
 
     /// <summary>The best way a folder or key called <paramref name="candidate"/> matches one of the app's names, or null.</summary>
-    public static (NameToken Token, ConfidenceSignal Signal)? BestMatch(string candidate, AppTokens tokens)
+    public static (NameToken Token, ConfidenceSignal Signal)? BestMatch(string candidate, AppTokens tokens) => BestMatch(Compact(candidate), Spaced(candidate), tokens);
+
+    /// <summary>The same, for a name already reduced to <paramref name="compact"/> and <paramref name="spaced"/>, so a scan that tries many apps against the same names reduces each name once.</summary>
+    public static (NameToken Token, ConfidenceSignal Signal)? BestMatch(string compact, string spaced, AppTokens tokens)
     {
-        var compact = Compact(candidate);
-        if (compact.Length <= 3 && !IsExactInstallFolder(candidate, tokens)) return null;
-        var spaced = Spaced(candidate);
+        if (compact.Length <= 3 && !IsExactInstallFolder(compact, tokens)) return null;
         (NameToken, ConfidenceSignal)? best = null;
         void Offer(NameToken token, ConfidenceSignal signal)
         {
@@ -142,8 +168,8 @@ public static partial class LeftoverMatcher
         return best;
     }
 
-    private static bool IsExactInstallFolder(string candidate, AppTokens tokens) =>
-        tokens.Names.Any(x => x.Source == TokenSource.InstallFolder && x.Compact == Compact(candidate));
+    private static bool IsExactInstallFolder(string compact, AppTokens tokens) =>
+        tokens.Names.Any(x => x.Source == TokenSource.InstallFolder && x.Compact == compact);
 
     private static bool ContainsWholeWord(string haystack, string needle)
     {
@@ -153,11 +179,13 @@ public static partial class LeftoverMatcher
     }
 
     /// <summary>Whether a folder or key is named after the publisher (the vendor level of Vendor\App).</summary>
-    public static bool IsPublisher(string candidate, string publisherCompact)
+    public static bool IsPublisher(string candidate, string publisherCompact) =>
+        publisherCompact.Length >= 3 && IsPublisher(Compact(candidate), PublisherCompact(candidate), publisherCompact);
+
+    /// <summary>The same, for a name already reduced to its <paramref name="compact"/> form and its <paramref name="plain"/> (company words dropped) form.</summary>
+    public static bool IsPublisher(string compact, string plain, string publisherCompact)
     {
         if (publisherCompact.Length < 3) return false;
-        var compact = Compact(candidate);
-        var plain = PublisherCompact(candidate);
         return compact == publisherCompact || plain == publisherCompact || (publisherCompact.Length >= 6 && Distance(compact, publisherCompact, 1) <= 1);
     }
 

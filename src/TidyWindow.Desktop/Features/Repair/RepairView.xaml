@@ -170,6 +170,9 @@
      </StackPanel>
      <!-- The Leftovers tab's own pair, in the same places: look first, then sweep what is ticked. -->
      <StackPanel x:Name="LeftoverActions" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Visibility="Collapsed" DataContext="{Binding Leftovers}">
+      <ToggleButton IsChecked="{Binding ShowLowConfidence, Mode=TwoWay}" Visibility="{Binding ShowUncertainVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="{Binding ShowUncertainText}" ToolTipService.ToolTip="Show or hide uncertain matches that are only a guess. They are never ticked automatically.">
+       <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7BA;" FontSize="12" /><TextBlock Text="{Binding UncertainButtonText}" FontSize="12" /></StackPanel>
+      </ToggleButton>
       <Button Click="ScanLeftoversClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Scan for leftovers">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
       </Button>
@@ -306,12 +309,11 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <StackPanel Spacing="10" Margin="0,8,0,0">
      <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <TextBox x:Name="LeftoverQueryBox" PlaceholderText="Sweep a removed app by name…" TextChanged="LeftoverQueryChanged" KeyDown="LeftoverQueryKeyDown" AutomationProperties.Name="Name of a removed app to sweep for" />
       <Button Grid.Column="1" Click="SweepAppClick" IsEnabled="{Binding CanSweepApp}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Sweep the app named" ToolTipService.ToolTip="Look for what an app you removed left behind. An app that is still installed is never swept.">
        <TextBlock Text="Sweep app" FontSize="12" />
       </Button>
-      <CheckBox Grid.Column="2" IsChecked="{Binding ShowLowConfidence, Mode=TwoWay}" Visibility="{Binding ShowUncertainVisibility}" Content="{Binding ShowUncertainText}" FontSize="12" MinWidth="0" AutomationProperties.Name="Show uncertain matches" ToolTipService.ToolTip="Also list matches that are only a guess. They are never ticked." />
      </Grid>
      <Grid ColumnSpacing="10" Visibility="{Binding RecentVisibility}">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -374,7 +376,7 @@
              <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="Why this was found">
               <local:ExpandableRow.Header>
                <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="70" /><ColumnDefinition Width="*" /><ColumnDefinition Width="84" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="70" /><ColumnDefinition Width="*" /><ColumnDefinition Width="84" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
                 <Border Grid.Column="1" Background="{ThemeResource BadgeBrush}" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="{Binding Kind}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
                 <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
@@ -382,8 +384,11 @@
                  <TextBlock Text="{Binding Finding.Path}" Style="{StaticResource RowSub}" FontFamily="{StaticResource MonoFont}" FontSize="11" local:TrimTip.Enabled="True" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding SizeText}" Visibility="{Binding SizeVisibility}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
+                <Border Grid.Column="4" Visibility="{Binding UncertainVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource WarnBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center" ToolTipService.ToolTip="Uncertain match: weak or generic signal. Check carefully before ticking.">
+                 <TextBlock Text="Uncertain" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+                </Border>
                 <!-- Fixed cue slots so Review and Admin line up down the list. -->
-                <Grid Grid.Column="4" ColumnSpacing="6" VerticalAlignment="Center">
+                <Grid Grid.Column="5" ColumnSpacing="6" VerticalAlignment="Center">
                  <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
                  <Grid Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Review: look at what it is before you tick it." AutomationProperties.Name="Review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
                  <Grid Grid.Column="1" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>

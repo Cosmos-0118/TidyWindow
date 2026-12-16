@@ -168,8 +168,35 @@ public sealed class WindowsLeftoverSystem(IInstallSystem install, IAppxInventory
     public ActiveFootprint Footprint()
     {
         lock (gate) { if (footprint is not null) return footprint; }
-        var built = new ActiveFootprint(Safe(install.Entries), Safe(install.Products), Safe(() => appx?.Read() ?? []), RunningFiles(), ServiceFiles(), AllShortcuts(), PathFolders());
+        var libraries = ManagedAppReader.SteamLibraries(SteamRoots());
+        var managed = new List<ManagedApp>();
+        managed.AddRange(ManagedAppReader.Steam(libraries));
+        managed.AddRange(ManagedAppReader.Scoop(Candidates("SCOOP", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop"), "SCOOP_GLOBAL", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "scoop"))));
+        managed.AddRange(ManagedAppReader.Chocolatey(Candidates("ChocolateyInstall", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "chocolatey"))));
+        var built = new ActiveFootprint(Safe(install.Entries), Safe(install.Products), Safe(() => appx?.Read() ?? []), RunningFiles(), ServiceFiles(), AllShortcuts(), PathFolders(), managed, ManagedAppReader.SteamCommonFolders(libraries));
         lock (gate) return footprint ??= built;
+    }
+
+    // Each argument is an environment variable's name (its folder is used) or a rooted folder, as given; the usual one follows the variable that may move it.
+    private static IEnumerable<string> Candidates(params string[] variablesAndFolders)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var text in variablesAndFolders)
+        {
+            var value = Path.IsPathRooted(text) ? text : Environment.GetEnvironmentVariable(text);
+            if (!string.IsNullOrWhiteSpace(value) && seen.Add(value)) yield return value;
+        }
+    }
+
+    // Where Steam says it is installed (the account's and the machine's key), and where it usually is.
+    private IEnumerable<string> SteamRoots()
+    {
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? path) { if (!string.IsNullOrWhiteSpace(path)) roots.Add(path.Replace('/', '\\')); }
+        Add(RegistryValues(@"HKCU\SOFTWARE\Valve\Steam").FirstOrDefault(x => x.Name.Equals("SteamPath", StringComparison.OrdinalIgnoreCase))?.Data);
+        Add(RegistryValues(@"HKLM\SOFTWARE\WOW6432Node\Valve\Steam").FirstOrDefault(x => x.Name.Equals("InstallPath", StringComparison.OrdinalIgnoreCase))?.Data);
+        if (Env("ProgramFiles(x86)") is { Length: > 0 } x86) Add(Path.Combine(x86, "Steam"));
+        return roots;
     }
 
     private static IReadOnlyList<T> Safe<T>(Func<IReadOnlyList<T>> read)
@@ -233,7 +260,8 @@ public sealed class WindowsLeftoverSystem(IInstallSystem install, IAppxInventory
         try
         {
             var options = new EnumerationOptions { RecurseSubdirectories = root.Area == ShortcutArea.StartMenu, MaxRecursionDepth = 8, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            paths.AddRange(Directory.EnumerateFiles(root.Path, "*", options).Where(x => x.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".url", StringComparison.OrdinalIgnoreCase)));
+            var all = install.ShortcutRoots();
+            paths.AddRange(Directory.EnumerateFiles(root.Path, "*", options).Where(x => (x.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) && !ShortcutPlaces.InNestedRoot(x, root, all)));
         }
         catch (Exception ex) when (IsReadFailure(ex)) { }
         var read = paths.Count == 0 ? [] : ShortcutReader.ReadAll(paths);
