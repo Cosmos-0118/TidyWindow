@@ -27,8 +27,11 @@ public static class VhdxDiscovery
 {
     public sealed record Candidate(string Path, string Name, VhdxKind Kind, string? Distro);
 
-    /// <summary>A WSL distribution as the registry keeps it.</summary>
-    public sealed record Distribution(string Name, string BasePath, int Version, string? VhdFileName);
+    /// <summary>A WSL distribution as the registry keeps it. <paramref name="RegistryKey"/> is the name of its subkey (a GUID) under <see cref="LxssKey"/>.</summary>
+    public sealed record Distribution(string Name, string BasePath, int Version, string? VhdFileName, string? RegistryKey = null);
+
+    /// <summary>Where WSL keeps its registrations, under the current user.</summary>
+    internal const string LxssKey = @"Software\Microsoft\Windows\CurrentVersion\Lxss";
 
     private static readonly string[] DockerFolders = ["disk", "data", "main", "distro"];
     private static readonly string[] DockerProcesses = ["Docker Desktop", "com.docker.backend"];
@@ -41,8 +44,10 @@ public static class VhdxDiscovery
         {
             var key = CanonicalPath.Normalize(candidate.Path);
             if (key.Length == 0 || !exists(candidate.Path)) return;
-            // A Docker disk is also a registered distribution; the Docker name says more.
-            if (!found.TryGetValue(key, out var seen) || (seen.Kind != VhdxKind.Docker && candidate.Kind == VhdxKind.Docker)) found[key] = candidate;
+            // A Docker disk is also a registered distribution; the Docker name says more, and the distribution's name is kept so the disk can be unregistered.
+            if (!found.TryGetValue(key, out var seen)) found[key] = candidate;
+            else if (seen.Kind != VhdxKind.Docker && candidate.Kind == VhdxKind.Docker) found[key] = candidate with { Distro = candidate.Distro ?? seen.Distro };
+            else if (seen.Kind == VhdxKind.Docker && seen.Distro is null && candidate.Distro is not null) found[key] = seen with { Distro = candidate.Distro };
         }
         if (!string.IsNullOrEmpty(localAppData))
         {
@@ -68,13 +73,13 @@ public static class VhdxDiscovery
         if (!OperatingSystem.IsWindows()) return distributions;
         try
         {
-            using var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
+            using var root = Registry.CurrentUser.OpenSubKey(LxssKey);
             if (root is null) return distributions;
             foreach (var name in root.GetSubKeyNames())
             {
                 using var key = root.OpenSubKey(name);
                 if (key?.GetValue("DistributionName") is string distro && key.GetValue("BasePath") is string basePath)
-                    distributions.Add(new Distribution(distro, basePath, key.GetValue("Version") is int version ? version : 1, key.GetValue("VhdFileName") as string));
+                    distributions.Add(new Distribution(distro, basePath, key.GetValue("Version") is int version ? version : 1, key.GetValue("VhdFileName") as string, name));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }

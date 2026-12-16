@@ -38,6 +38,76 @@
     <Setter Property="Padding" Value="7" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
+   <!-- A 30px button that only holds an icon: nothing of its own until the pointer is over it, then the row wash every list in the app uses. Dims when it cannot be used. -->
+   <Style x:Key="GhostIcon" TargetType="Button">
+    <Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Wash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.55" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- The same 30px button, drawn as the trash can: it washes to the error colour and turns its stroke red when the pointer is over it, so the one destructive icon in the row says so before it is pressed. -->
+   <Style x:Key="DangerGhostIcon" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="Wash" Background="{ThemeResource ErrorSoftBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <Viewbox Style="{StaticResource CueBox}" IsHitTestVisible="False"><Path x:Name="Glyph" Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Trash" /></Viewbox>
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource ErrorBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Glyph.Stroke" Value="{ThemeResource ErrorBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- A button with a cost: the error colour on its own soft tint, filling a little on hover. -->
+   <Style x:Key="DangerButton" TargetType="Button">
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource ErrorBrush}" /><Setter Property="Padding" Value="10,6" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Chrome" CornerRadius="6" Background="{ThemeResource ErrorSoftBrush}" BorderBrush="{ThemeResource ErrorBrush}" BorderThickness="1">
+        <Border x:Name="Tint" Background="{ThemeResource ErrorBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Tint.Opacity" Value="0.14" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Tint.Opacity" Value="0.26" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Chrome.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
    <!-- One folder or file in the ranked list: its icon, name with a bar for its part of the folder, its share and size, and a way to see it in Explorer. -->
    <DataTemplate x:Key="SpaceRowTemplate">
     <Grid Height="54">
@@ -131,57 +201,86 @@
     </Grid>
    </DataTemplate>
 
-   <!-- One disk: its icon (with a dot while it runs), what it is, where, the bar of what is inside against what the file takes, and what can be done. -->
+   <!-- One disk as one line that opens. The line: a kind icon, what it is in two short lines, a quiet cue when it runs or needs a look, what it takes (and what could be freed), and three icon buttons.
+        The path, the sizes and what is inside open underneath as facts, with the same actions in words. -->
    <DataTemplate x:Key="DiskTemplate">
-    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10" AutomationProperties.Name="{Binding AutomationName}">
-     <Grid ColumnSpacing="14">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <Grid Width="40" Height="40" VerticalAlignment="Top">
-       <Border CornerRadius="9" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}">
-        <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
-       </Border>
-       <Ellipse Width="9" Height="9" Fill="{ThemeResource GoodBrush}" Stroke="{ThemeResource PanelBrush}" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0"
-        Visibility="{Binding RunningVisibility}" ToolTipService.ToolTip="Running now" />
-      </Grid>
-      <StackPanel Grid.Column="1" Spacing="8">
-       <StackPanel Spacing="2">
-        <Grid ColumnSpacing="8">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" />
-         <Border Grid.Column="1" Background="{ThemeResource BadgeBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" Visibility="{Binding VirtualVisibility}">
-          <TextBlock Text="{Binding VirtualText}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
-         </Border>
-        </Grid>
-        <TextBlock Text="{Binding KindText}" Style="{StaticResource RowSub}" />
-        <TextBlock Text="{Binding Path}" Style="{StaticResource RowSub}" Foreground="{ThemeResource DimBrush}" local:TrimTip.Enabled="True" />
-       </StackPanel>
+    <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
+    <Grid>
+     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="DiskToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="64" ChevronToolTip="Show details">
+      <local:ExpandableRow.Header>
        <Grid ColumnSpacing="14">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <StackPanel Spacing="1" MinWidth="92">
-         <TextBlock Text="{Binding OnDiskText}" FontSize="18" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
-         <TextBlock Text="on this drive" Style="{StaticResource RowSub}" />
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" MinWidth="140" /><ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center">
+         <Viewbox Style="{StaticResource CueBox}" Width="18" Height="18"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="{Binding Icon}" /></Viewbox>
+        </Border>
+
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+         <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
-         <local:HealthMeter Percent="{Binding UsedPercent}" Height="8" Background="{ThemeResource WarnSoftBrush}" Fill="{ThemeResource InfoBrush}" />
-         <Grid ColumnSpacing="14">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" Spacing="6"><Ellipse Width="7" Height="7" Fill="{ThemeResource InfoBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding UsedText}" Style="{StaticResource RowSub}" /></StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"><Ellipse Width="7" Height="7" Fill="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding ReclaimText}" Style="{StaticResource RowSub}" /></StackPanel>
-         </Grid>
+
+        <!-- Two fixed 16px cue slots, so the icons sit on one vertical line down the list: the bolt while it runs, the warning when there is something to know. -->
+        <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
+         <local:RunningBolt Grid.Column="0" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" ToolTipService.ToolTip="Running now" AutomationProperties.Name="Running now" />
+         <Grid Grid.Column="1" Visibility="{Binding NoteVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" AutomationProperties.Name="{Binding Note}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox></Grid>
+        </Grid>
+
+        <!-- What it takes. Only a disk with something to give back gets the amber figure and the thin bar (blue: what the guest uses, amber: what could be freed); every other disk gets one quiet word. -->
+        <StackPanel Grid.Column="3" MinWidth="140" Spacing="3" VerticalAlignment="Center">
+         <TextBlock Text="{Binding OnDiskText}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" />
+         <StackPanel Spacing="4" Visibility="{Binding ReclaimBadgeVisibility}">
+          <TextBlock Text="{Binding ReclaimBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" TextAlignment="Right" />
+          <local:HealthMeter Style="{StaticResource Meter}" Percent="{Binding UsedPercent}" Height="4" Background="{ThemeResource WarnSoftBrush}" Visibility="{Binding BarVisibility}" />
+         </StackPanel>
+         <TextBlock Text="{Binding QuietText}" Style="{StaticResource RowSub}" TextAlignment="Right" Visibility="{Binding QuietVisibility}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+         <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="{Binding CompactTip}" AutomationProperties.Name="Compact disk">
+          <Grid>
+           <Border Width="24" Height="24" CornerRadius="6" Background="{ThemeResource WarnSoftBrush}" Visibility="{Binding ReclaimBadgeVisibility}" IsHitTestVisible="False" />
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding ReclaimBadgeVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Compress" /></Viewbox>
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding QuietVisibility}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox>
+          </Grid>
+         </Button>
+         <Button Click="OpenDiskFolderClick" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+          <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox>
+         </Button>
+         <Button Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerGhostIcon}" ToolTipService.ToolTip="Delete instance and virtual disk…" AutomationProperties.Name="Delete instance and virtual disk" />
         </StackPanel>
        </Grid>
-       <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-      </StackPanel>
-      <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Top">
-       <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" HorizontalAlignment="Stretch" Padding="14,7" AutomationProperties.Name="Compact this disk">
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox><TextBlock Text="Compact" FontSize="12" /></StackPanel>
-       </Button>
-       <Button Click="OpenDiskFolderClick" HorizontalAlignment="Stretch" Padding="14,7" AutomationProperties.Name="Open the disk's folder">
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Open folder" FontSize="12" /></StackPanel>
-       </Button>
-      </StackPanel>
-     </Grid>
-    </Border>
+      </local:ExpandableRow.Header>
+      <local:ExpandableRow.Details>
+       <StackPanel>
+        <local:FactList ItemsSource="{Binding Facts}" />
+        <!-- The actions sit under the facts, set apart by a hairline. -->
+        <Border Margin="0,10,0,0" Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+           <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Padding="10,6" FontSize="12" ToolTipService.ToolTip="{Binding CompactTip}" AutomationProperties.Name="Compact this disk">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox><TextBlock Text="Compact" FontSize="12" /></StackPanel>
+           </Button>
+           <Button Click="OpenDiskFolderClick" Padding="10,6" FontSize="12" AutomationProperties.Name="Open the disk's folder">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox><TextBlock Text="Open folder" FontSize="12" /></StackPanel>
+           </Button>
+           <Button Click="CopyDiskPathClick" Padding="10,6" FontSize="12" ToolTipService.ToolTip="Copies the full path of the disk file" AutomationProperties.Name="Copy path">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Copy" /></Viewbox><TextBlock Text="Copy path" FontSize="12" /></StackPanel>
+           </Button>
+          </StackPanel>
+          <Button Grid.Column="1" Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerButton}" ToolTipService.ToolTip="Permanently deletes the instance and its virtual disk. You are asked first." AutomationProperties.Name="Delete instance and virtual disk">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource ErrorBrush}" local:StorageIcon.Kind="Trash" /></Viewbox><TextBlock Text="Delete…" FontSize="12" /></StackPanel>
+          </Button>
+         </Grid>
+        </Border>
+       </StackPanel>
+      </local:ExpandableRow.Details>
+     </local:ExpandableRow>
+    </Grid>
    </DataTemplate>
 
    <!-- One group of identical files: its name and what the extra copies waste, opening to every copy with a tick for the ones to move. -->
@@ -332,22 +431,22 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
 
-  <!-- While a disk is being compacted: what step it is on and how long it has taken. It cannot be stopped part-way. -->
-  <Border Grid.Row="1" Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding CompactingVisibility}">
+  <!-- While a disk is being compacted or deleted: what step it is on and how long it has taken. Neither can be stopped part-way. -->
+  <Border Grid.Row="1" Style="{StaticResource Card}" BorderBrush="{ThemeResource InfoBrush}" Padding="16,14" Visibility="{Binding DiskActivityVisibility}">
    <StackPanel Spacing="10">
     <Grid ColumnSpacing="12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <StackPanel Orientation="Horizontal" Spacing="10">
       <ProgressRing IsActive="True" Width="18" Height="18" VerticalAlignment="Center" Foreground="{ThemeResource InfoBrush}" />
-      <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap"><Run Text="Compacting " /><Run Text="{Binding CompactName}" /><Run Text=" · " /><Run Text="{Binding CompactStep}" /></TextBlock>
+      <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap"><Run Text="{Binding DiskActivityVerb}" /><Run Text="{Binding DiskActivityName}" /><Run Text=" · " /><Run Text="{Binding DiskActivityStep}" /></TextBlock>
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
       <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
-      <TextBlock Text="{Binding CompactElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
+      <TextBlock Text="{Binding DiskActivityElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
      </StackPanel>
     </Grid>
     <ProgressBar IsIndeterminate="True" Foreground="{ThemeResource InfoBrush}" />
-    <TextBlock Text="Keep TidyWindow open. WSL is stopped meanwhile, and the disk is only smaller when this finishes." Style="{StaticResource Muted}" FontSize="12" />
+    <TextBlock Text="{Binding DiskActivityNote}" Style="{StaticResource Muted}" FontSize="12" />
    </StackPanel>
   </Border>
 
@@ -437,20 +536,17 @@
    <Grid Visibility="{Binding DisksVisibility}">
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Spacing="16" Padding="0,0,0,12">
-      <Grid ColumnSpacing="10" Visibility="{Binding DisksSummaryVisibility}">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" MaxWidth="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksCountText}" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="Found" Style="{StaticResource Muted}" /></StackPanel></Border>
-       <Border Grid.Column="1" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksOnDriveText}" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="On this drive" Style="{StaticResource Muted}" /></StackPanel></Border>
-       <Border Grid.Column="2" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"><StackPanel Spacing="2"><TextBlock Text="{Binding DisksFreeableText}" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" /><TextBlock Text="Could be freed" Style="{StaticResource Muted}" /></StackPanel></Border>
-      </Grid>
-      <ItemsControl ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource DiskTemplate}" IsTabStop="False" AutomationProperties.Name="Virtual disks" />
-      <StackPanel Visibility="{Binding DisksEmptyVisibility}" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
-       <local:EmptyStateIcon Kind="Layers" />
-       <TextBlock Text="No WSL or Docker disks found" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="Disks of WSL 2 and Docker Desktop show up here by themselves. Add any other .vhdx file by hand." Style="{StaticResource Muted}" TextAlignment="Center" />
-      </StackPanel>
+      <!-- One card, one line per disk, each opening underneath: the same list as Startup and Quiet Windows. Counts and totals live in the status icon at the top. -->
+      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True" Visibility="{Binding DisksListVisibility}">
+       <ItemsRepeater ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource DiskTemplate}" AutomationProperties.Name="Virtual disks"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+      </Border>
      </StackPanel>
     </ScrollViewer>
+    <StackPanel Visibility="{Binding DisksEmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+     <local:EmptyStateIcon Kind="Layers" />
+     <TextBlock Text="No WSL or Docker disks found" Style="{StaticResource EmptyTitle}" />
+     <TextBlock Text="Disks of WSL 2 and Docker Desktop show up here by themselves. Add any other .vhdx file by hand." Style="{StaticResource Muted}" TextAlignment="Center" />
+    </StackPanel>
     <local:LoadingOverlay IsActive="{Binding DiskOverlay}" Text="Looking for WSL and Docker disks…" />
    </Grid>
 

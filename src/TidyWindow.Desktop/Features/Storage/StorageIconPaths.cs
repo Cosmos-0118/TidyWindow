@@ -22,6 +22,12 @@ public static class StorageIconPaths
         ["File"] = "M15,2 H6 A2,2 0 0 0 4,4 V20 A2,2 0 0 0 6,22 H18 A2,2 0 0 0 20,20 V7 Z M14,2 V6 A2,2 0 0 0 16,8 H20",
         ["Trash"] = "M3,6 H21 M19,6 V20 A2,2 0 0 1 17,22 H7 A2,2 0 0 1 5,20 V6 M8,6 V4 A2,2 0 0 1 10,2 H14 A2,2 0 0 1 16,4 V6 M10,11 V17 M14,11 V17",
         ["Compress"] = "M4,14 H10 V20 M20,10 H14 V4 M14,10 L21,3 M3,21 L10,14",
+        // A terminal window: its frame, the title-bar line, and a prompt with its cursor, on whole-unit coordinates so the 2-unit strokes sit on the pixel grid. For a WSL distribution.
+        ["Wsl"] = "M4,3 H20 A2,2 0 0 1 22,5 V19 A2,2 0 0 1 20,21 H4 A2,2 0 0 1 2,19 V5 A2,2 0 0 1 4,3 Z M2,8 H22 M7,12 L10,15 L7,18 M12,18 H17",
+        // The circle of friends: a ring of three arcs, each gap holding one of three round heads placed 120 degrees apart (left, upper right, lower right). For an Ubuntu distribution.
+        ["Ubuntu"] = "M5.38,7.5 A8,8 0 0 1 11.41,4.02 M19.2,8.52 A8,8 0 0 1 19.2,15.48 M11.41,19.98 A8,8 0 0 1 5.38,16.5 M6,12 A2,2 0 1 1 2,12 A2,2 0 1 1 6,12 Z M18,5.07 A2,2 0 1 1 14,5.07 A2,2 0 1 1 18,5.07 Z M18,18.93 A2,2 0 1 1 14,18.93 A2,2 0 1 1 18,18.93 Z",
+        // A container ship: a hull carrying two rows of stacked containers, the way Docker carries them.
+        ["Docker"] = "M2,13 H22 L19.5,19 A2,2 0 0 1 17.7,20 H6.3 A2,2 0 0 1 4.5,19 Z M5,13 V9 H17 V13 M9,9 V13 M13,9 V13 M9,9 V5 H17 V9 M13,5 V9",
     };
 
     /// <summary>The path data for an icon name: this page's own icons first, then the Fixes page's.</summary>

@@ -116,29 +116,114 @@ public sealed class LargeFileRow(LargestFileItem item)
     public string AutomationName => $"{Name}, {SizeText}, in {Folder}";
 }
 
-public sealed class DiskRow(VhdxDisk disk) : ObservableState
+/// <summary>One line of a disk's details: a label, a value, and whether the value is a path or a name (set in monospace). Same shape as the Startup page's facts, for <c>FactList</c>.</summary>
+public sealed record DiskFact(string Label, string Value, bool Mono)
 {
+    public Visibility PlainVisibility => Mono ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility InlineVisibility => Mono ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Nothing about a disk is a multi-line value, so the recessed code well is never used.</summary>
+    public Visibility BlockVisibility => Visibility.Collapsed;
+}
+
+/// <summary>
+/// One virtual disk as a list row. The line says what it is (an icon and two short lines), whether it needs a look (a quiet cue), how much it takes and whether that could shrink, and
+/// has the three things to do with it. Everything else (the path, the sizes, what is inside) opens underneath as facts.
+/// </summary>
+/// <param name="canMutate">Whether a disk may be compacted or deleted right now: not while another disk is being worked on or looked for.</param>
+public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : ObservableState
+{
+    private bool expanded;
+    private IReadOnlyList<DiskFact>? facts;
+
     public VhdxDisk Disk { get; } = disk;
     public string Name => Disk.Name;
     public string Path => Disk.Path;
     public bool IsRunning => Disk.IsRunning;
-    public string Icon => Disk.Kind switch { VhdxKind.Docker => "Box", VhdxKind.Wsl => "Terminal", _ => "HardDrive" };
+    /// <summary>The icon of the kind of disk: Docker's, Ubuntu's own mark for Ubuntu, the Linux terminal for the other distributions, and a drive for a disk added by hand.</summary>
+    public string Icon => Disk.Kind switch
+    {
+        VhdxKind.Docker => "Docker",
+        VhdxKind.Wsl when Disk.Name.StartsWith("Ubuntu", StringComparison.OrdinalIgnoreCase) => "Ubuntu",
+        VhdxKind.Wsl => "Wsl",
+        _ => "HardDrive"
+    };
     public string KindText => Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => "WSL 2", _ => "Virtual disk" };
+    /// <summary>The second line: what it is, and the size it may grow to. No path, which is in the details.</summary>
+    public string Subtitle => Disk.VirtualBytes > 0 ? $"{KindText} · {StorageText.Size(Disk.VirtualBytes)} max" : KindText;
     public string OnDiskText => StorageText.Size(Disk.HostOnDiskBytes);
-    public string VirtualText => Disk.VirtualBytes > 0 ? $"Up to {StorageText.Size(Disk.VirtualBytes)}" : "";
-    /// <summary>A big file system counts the tables it sets aside for later as used, so on a mostly empty disk this can be more than the file holds; the words say so rather than leave the two numbers disagreeing.</summary>
-    public string UsedText => Disk.GuestUsedBytes is not { } used ? "Inside: unknown"
-        : used > Disk.HostOnDiskBytes ? $"{StorageText.Size(used)} counted as used inside, with space set aside" : $"{StorageText.Size(used)} used inside";
-    public string ReclaimText => Disk.HasGuestInfo ? (Disk.EstimatedReclaimableBytes > 0 ? $"About {StorageText.Size(Disk.EstimatedReclaimableBytes)} can be freed" : "Nothing much to free") : "";
     public string Note => Disk.Note ?? "";
     public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RunningVisibility => IsRunning ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility VirtualVisibility => VirtualText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility BarVisibility => Disk.HasGuestInfo && Disk.HostOnDiskBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>The bar is the file on the drive: the part the guest really uses, then what could be given back.</summary>
+
+    public bool HasReclaimable => Disk.EstimatedReclaimableBytes > 0;
+    /// <summary>What compacting could give back, in a few characters.</summary>
+    public string ReclaimBadgeText => $"~{StorageText.Size(Disk.EstimatedReclaimableBytes)} freeable";
+    public Visibility ReclaimBadgeVisibility => HasReclaimable ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The bar only shows when there is something to free: the part of the file the guest uses, against the track of what could be given back.</summary>
+    public Visibility BarVisibility => HasReclaimable && Disk.HostOnDiskBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
     public double UsedPercent => Disk.GuestUsedBytes is { } used && Disk.HostOnDiskBytes > 0 ? Math.Clamp(used * 100d / Disk.HostOnDiskBytes, 0, 100) : 0;
-    public bool CanCompact => Disk.HostOnDiskBytes > 0 && !Disk.HasParent;
+    /// <summary>What stands where the bar would be when there is nothing to free, in one quiet word.</summary>
+    public string QuietText => Disk.HasGuestInfo ? "Compact" : Disk.IsSparse ? "Sparse" : "On disk";
+    public Visibility QuietVisibility => HasReclaimable ? Visibility.Collapsed : Visibility.Visible;
+
+    private bool CanMutate => canMutate?.Invoke() ?? true;
+    public bool CanCompact => Disk.HostOnDiskBytes > 0 && !Disk.HasParent && CanMutate;
+    public bool CanDelete => CanMutate;
+    public string CompactTip => Disk.HasParent ? "Cannot compact a differencing disk" : HasReclaimable ? $"Compact disk (~{StorageText.Size(Disk.EstimatedReclaimableBytes)} can be freed)" : "Compact disk";
     public string AutomationName => $"{Name}, {OnDiskText} on disk";
+    public string DetailsName => $"Details of {Name}";
+
+    /// <summary>Short target filename for the delete confirmation card, with the full path in its tooltip.</summary>
+    public string FileName => System.IO.Path.GetFileName(Disk.Path) is { Length: > 0 } file ? file : Disk.Path;
+
+    /// <summary>One-line summary for the delete confirmation dialog.</summary>
+    public string DeleteSummaryText => Disk.Kind switch
+    {
+        VhdxKind.Wsl => $"Unregisters {Disk.Distro ?? Name} from WSL and permanently removes its virtual disk. This cannot be undone.",
+        VhdxKind.Docker => "Deletes this Docker Desktop disk along with all local images, containers, and volumes. This cannot be undone.",
+        _ => "Detaches and permanently deletes this virtual disk file. This cannot be undone." + (Disk.HasParent ? " Its parent disk is untouched." : "")
+    };
+
+    /// <summary>Short running-state notice shown only when the instance is currently active.</summary>
+    public string? DeleteRunningNotice => !IsRunning ? null
+        : Disk.Kind == VhdxKind.Docker ? "Docker Desktop is running — quit it from the tray first."
+        : $"Running now — {Name} will be stopped first.";
+
+    public bool Expanded { get => expanded; set => Set(ref expanded, value); }
+    public IReadOnlyList<DiskFact> Facts => facts ??= BuildFacts();
+
+    /// <summary>Tells the line to look again at whether it may be compacted or deleted, after the page started or finished something.</summary>
+    public void RefreshState()
+    {
+        Changed(nameof(CanCompact));
+        Changed(nameof(CanDelete));
+    }
+
+    private IReadOnlyList<DiskFact> BuildFacts()
+    {
+        var list = new List<DiskFact>
+        {
+            new("Type", Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => "WSL 2 distribution", _ => "Custom virtual disk" }, false)
+        };
+        if (Disk.Distro is { Length: > 0 } distro) list.Add(new DiskFact("Distribution", distro, true));
+        // A disk added by hand has no way to say whether something is running on it, so only the two kinds that do show a status.
+        if (Disk.Kind != VhdxKind.Custom) list.Add(new DiskFact("Status", IsRunning ? "Running" : "Stopped", false));
+        list.Add(new DiskFact("Location", Disk.Path, true));
+        var sparse = Disk.IsSparse && Disk.HostApparentBytes > 0 && Disk.HostApparentBytes != Disk.HostOnDiskBytes ? $" (sparse · {StorageText.Size(Disk.HostApparentBytes)} logical)" : "";
+        list.Add(new DiskFact("Size on drive", OnDiskText + sparse, false));
+        if (Disk.VirtualBytes > 0) list.Add(new DiskFact("Virtual limit", StorageText.Size(Disk.VirtualBytes), false));
+        if (Disk.GuestUsedBytes is { } used)
+        {
+            // A big file system counts the tables it sets aside for later as used, so on a mostly empty disk this can be more than the file holds; the words say so rather than leave the two numbers disagreeing.
+            list.Add(new DiskFact("Inside disk", used > Disk.HostOnDiskBytes ? $"{StorageText.Size(used)} reserved by ext4 (sparse on drive — already compact)"
+                : Disk.EstimatedReclaimableBytes > 0 ? $"{StorageText.Size(used)} used · about {StorageText.Size(Disk.EstimatedReclaimableBytes)} can be freed" : $"{StorageText.Size(used)} used · already compact", false));
+            // The note is also shown on its own, since it is not what "Inside disk" says.
+            if (Note.Length > 0) list.Add(new DiskFact("Note", Note, false));
+        }
+        // With nothing read from inside, the note is the reason why, and it stands in that place.
+        else if (Note.Length > 0) list.Add(new DiskFact("Inside disk", Note, false));
+        return list;
+    }
 }
 
 public sealed class FolderChip(string path, string label, bool custom, Action? changed = null) : ObservableState

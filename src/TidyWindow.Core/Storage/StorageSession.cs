@@ -4,7 +4,7 @@ namespace TidyWindow.Next.Core;
 
 /// <summary>
 /// The app side of the Storage page's administrator helper: starts it once through the Windows permission prompt, then sends it one request at a time over a private pipe. A scan or a
-/// compaction answers over time (progress, then the result), so a request may run for as long as the helper keeps reporting; one that goes quiet is stopped. Stopping a scan closes
+/// compaction or deletion answers over time (progress, then the result), so a request may run for as long as the helper keeps reporting; one that goes quiet is stopped. Stopping a scan closes
 /// the helper, which ends the scan with it; the next one asks again, quietly when the administrator session is on.
 /// </summary>
 /// <param name="launch">Starts the helper with the name of the pipe; the task ends when it exits. Throws <see cref="OperationCanceledException"/> if permission is declined.</param>
@@ -69,6 +69,22 @@ public sealed class StorageSession(Func<string, Task> launch, TimeSpan? quiet = 
             }
         }, CancellationToken.None);
         return reply.Compacted ?? throw new IOException(reply.Error ?? "The disk could not be compacted.");
+    });
+
+    /// <summary>Detaches a virtual disk Windows holds and deletes its file. It cannot be stopped part-way, like compacting.</summary>
+    /// <exception cref="IOException">The helper could not do it; the message says why.</exception>
+    public Task DeleteVhdxAsync(string path, IProgress<string>? steps) => Task.Run(() =>
+    {
+        var reply = Talk(new StorageRequest("delete-vhdx", Path: path), message =>
+        {
+            switch (message.Kind)
+            {
+                case "step" when message.Step is { } step: steps?.Report(step); return null;
+                case "deleted" or "error": return message;
+                default: return null;
+            }
+        }, CancellationToken.None);
+        if (reply.Kind != "deleted" || !reply.Ok) throw new IOException(reply.Error ?? "The disk could not be deleted.");
     });
 
     private StorageMessage Talk(StorageRequest request, Func<StorageMessage, StorageMessage?> handle, CancellationToken cancellationToken)

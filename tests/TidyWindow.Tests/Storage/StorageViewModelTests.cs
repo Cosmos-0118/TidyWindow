@@ -31,6 +31,8 @@ public sealed class StorageViewModelTests : IDisposable
         public List<DriveSummary> DriveList = [new(@"C:\", "Windows", "NTFS", 1000, 400, true), new(@"D:\", "", "exFAT", 500, 250, true)];
         public Func<string, Task<SpaceScanOutcome>> OnScan = _ => throw new InvalidOperationException("no scan expected");
         public Func<VhdxCompactRequest, Task<VhdxCompactResult>> OnCompact = _ => throw new InvalidOperationException("no compact expected");
+        public Func<VhdxDeleteRequest, Task<VhdxDeleteResult>> OnDelete = _ => throw new InvalidOperationException("no delete expected");
+        public readonly List<VhdxDeleteRequest> Deletes = [];
         public List<VhdxDisk> DiskList = [];
         public readonly List<string> Scans = [], CustomAtLookups = [];
         public readonly List<VhdxCompactRequest> Compacts = [];
@@ -42,6 +44,7 @@ public sealed class StorageViewModelTests : IDisposable
         public Task<SpaceScanOutcome> ScanAsync(string path, IProgress<SpaceScanProgress> progress, CancellationToken token) { Scans.Add(path); progress.Report(new SpaceScanProgress("Reading", 5, 10, 1)); return OnScan(path); }
         public Task<IReadOnlyList<VhdxDisk>> DisksAsync(IEnumerable<string> custom, CancellationToken token) { DiskLookups++; CustomAtLookups.AddRange(custom); return Task.FromResult<IReadOnlyList<VhdxDisk>>(DiskList.ToList()); }
         public Task<VhdxCompactResult> CompactAsync(VhdxCompactRequest request, IProgress<string> steps) { Compacts.Add(request); steps.Report("Compacting"); return OnCompact(request); }
+        public Task<VhdxDeleteResult> DeleteDiskAsync(VhdxDeleteRequest request, IProgress<string> steps) { Deletes.Add(request); steps.Report("Removing"); return OnDelete(request); }
         public Task<DuplicateScanResult> FindDuplicatesAsync(DuplicateOptions options, IProgress<DuplicateProgress> progress, CancellationToken token) { Searches.Add(options); return new DuplicateScanner(UndoFolder is null ? [] : [UndoFolder]).ScanAsync(options, progress, token); }
     }
 
@@ -52,16 +55,19 @@ public sealed class StorageViewModelTests : IDisposable
         public readonly ToastCenter Toasts;
         public readonly StorageViewModel Model;
         public readonly List<(string Title, string Body, string Yes)> Asked = [];
+        public readonly List<string> DeleteAsked = [];
         public readonly List<ProcessStartInfo> Started = [];
         public bool Answer = true;
         public string? Folder, File;
 
-        public Rig(string undoFolder)
+        /// <param name="deleteDialog">Whether deleting a disk is asked in a dialog of its own, as the real window does, or with the plain yes/no question.</param>
+        public Rig(string undoFolder, bool deleteDialog = true)
         {
             Undo = new CleanupQuarantine(undoFolder);
             Engine.UndoFolder = undoFolder;
             Toasts = new ToastCenter(action => action(), new ActivityLog());
-            Model = new StorageViewModel(Engine, Undo, new ActivityLog(), action => action(), Toasts, () => Task.FromResult(Folder), _ => Task.FromResult(File), (title, body, yes) => { Asked.Add((title, body, yes)); return Task.FromResult(Answer); }, Started.Add);
+            Model = new StorageViewModel(Engine, Undo, new ActivityLog(), action => action(), Toasts, () => Task.FromResult(Folder), _ => Task.FromResult(File), (title, body, yes) => { Asked.Add((title, body, yes)); return Task.FromResult(Answer); }, Started.Add,
+                deleteDialog ? row => { DeleteAsked.Add(row.Name); return Task.FromResult(Answer); } : null);
         }
 
         public IEnumerable<string> ToastTitles => Toasts.Items.Select(x => x.Title);
@@ -549,11 +555,13 @@ public sealed class StorageViewModelTests : IDisposable
 
         var disk = rig.Model.Disks[0];
         Assert.Equal("Ubuntu", disk.Name);
-        Assert.Equal("Terminal", disk.Icon);
-        Assert.Equal("Box", rig.Model.Disks[1].Icon);
+        Assert.Equal("Ubuntu", disk.Icon);
+        Assert.Equal("Docker", rig.Model.Disks[1].Icon);
         Assert.Equal("9.31 GB", disk.OnDiskText);
         Assert.Equal(40, disk.UsedPercent, 3);
-        Assert.Contains("can be freed", disk.ReclaimText);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, disk.ReclaimBadgeVisibility);
+        Assert.EndsWith("freeable", disk.ReclaimBadgeText);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, rig.Model.DisksListVisibility);
         Assert.Equal(CleanupTone.Good, rig.Model.StatusTone);
         Assert.Equal("2 disks", rig.Model.DisksCountText);
     }
@@ -665,6 +673,318 @@ public sealed class StorageViewModelTests : IDisposable
         await rig.Model.AddDiskAsync();
         Assert.Equal(new[] { rig.File, rig.File }, rig.Engine.CustomAtLookups.ToArray());
         Assert.Equal(2, rig.Engine.DiskLookups);
+    }
+
+    // ---- A disk as a list row ----
+
+    private static VhdxDisk Plain(string name, VhdxKind kind = VhdxKind.Wsl, string? distro = null, long onDisk = 10_000_000_000, long? used = 4_000_000_000, long reclaim = 5_500_000_000, long virtualBytes = 256L << 30,
+        long apparent = -1, bool sparse = true, bool hasParent = false, string? note = null, bool running = false) =>
+        new(@"C:\x\" + name + ".vhdx", name, kind, distro, running, apparent < 0 ? onDisk : apparent, onDisk, sparse, virtualBytes, 1 << 20, hasParent, 100, 1000, used, used is null ? null : 100_000_000_000, reclaim, note);
+
+    [Theory]
+    [InlineData("Ubuntu", VhdxKind.Wsl, "Ubuntu")]
+    [InlineData("Ubuntu-22.04", VhdxKind.Wsl, "Ubuntu")]
+    [InlineData("ubuntu", VhdxKind.Wsl, "Ubuntu")]
+    [InlineData("Debian", VhdxKind.Wsl, "Wsl")]
+    [InlineData("archlinux", VhdxKind.Wsl, "Wsl")]
+    [InlineData("Docker Desktop", VhdxKind.Docker, "Docker")]
+    [InlineData("Ubuntu backup", VhdxKind.Custom, "HardDrive")]
+    public void EveryKindOfDiskHasItsOwnIconAndEachOneIsDrawable(string name, VhdxKind kind, string icon)
+    {
+        var row = new DiskRow(Plain(name, kind));
+        Assert.Equal(icon, row.Icon);
+        Assert.True(StorageIconPaths.TryGet(row.Icon, out var data));
+        Assert.StartsWith("M", data);
+    }
+
+    [Fact]
+    public void TheNewIconsAreOnTheGridWithOnlyAbsoluteCommands()
+    {
+        foreach (var name in new[] { "Wsl", "Ubuntu", "Docker" })
+        {
+            var data = StorageIconPaths.All[name];
+            Assert.Matches("^[MLHVACQZ0-9., -]+$", data);
+            // Every segment starts with a move and every number is on the 24-unit grid, so it is valid geometry whatever draws it.
+            Assert.StartsWith("M", data);
+            foreach (System.Text.RegularExpressions.Match number in System.Text.RegularExpressions.Regex.Matches(data, @"-?\d+(\.\d+)?"))
+                Assert.InRange(double.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture), 0, 24);
+            // Each arc has seven numbers (radii, rotation, two flags and the end point); a stray one would give a path that does not parse.
+            foreach (System.Text.RegularExpressions.Match arc in System.Text.RegularExpressions.Regex.Matches(data, @"A([^MLHVACQZ]*)"))
+                Assert.Equal(7, arc.Groups[1].Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Length);
+        }
+    }
+
+    [Fact]
+    public void ARowSaysWhatItIsInTwoShortLinesWithNoPathOrSlop()
+    {
+        var wsl = new DiskRow(Plain("Ubuntu", distro: "Ubuntu"));
+        Assert.Equal("WSL 2 · " + StorageText.Size(256L << 30) + " max", wsl.Subtitle);
+        Assert.Equal("Docker Desktop · " + StorageText.Size(256L << 30) + " max", new DiskRow(Plain("d", VhdxKind.Docker)).Subtitle);
+        Assert.Equal("Virtual disk · " + StorageText.Size(256L << 30) + " max", new DiskRow(Plain("c", VhdxKind.Custom)).Subtitle);
+        // An unreadable disk has no limit to show, and then nothing about one is shown.
+        Assert.Equal("Virtual disk", new DiskRow(Plain("c", VhdxKind.Custom, virtualBytes: 0)).Subtitle);
+        Assert.DoesNotContain(@"C:\x", wsl.Subtitle);
+    }
+
+    [Fact]
+    public void OnlyADiskWithSomethingToFreeShowsTheAmberFigureAndTheBar()
+    {
+        var freeable = new DiskRow(Plain("Ubuntu", distro: "Ubuntu"));
+        Assert.True(freeable.HasReclaimable);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, freeable.ReclaimBadgeVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, freeable.BarVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, freeable.QuietVisibility);
+        Assert.Equal("~" + StorageText.Size(5_500_000_000) + " freeable", freeable.ReclaimBadgeText);
+        Assert.Contains("can be freed", freeable.CompactTip);
+
+        var compact = new DiskRow(Plain("Ubuntu", reclaim: 0));
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, compact.ReclaimBadgeVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, compact.BarVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, compact.QuietVisibility);
+        Assert.Equal("Compact", compact.QuietText);
+        Assert.Equal("Compact disk", compact.CompactTip);
+        Assert.Equal("Sparse", new DiskRow(Plain("Ubuntu", used: null, reclaim: 0)).QuietText);
+        Assert.Equal("On disk", new DiskRow(Plain("Ubuntu", used: null, reclaim: 0, sparse: false)).QuietText);
+        Assert.Equal("Cannot compact a differencing disk", new DiskRow(Plain("Child", VhdxKind.Custom, hasParent: true, used: null, reclaim: 0)).CompactTip);
+    }
+
+    [Fact]
+    public void TheFactsAreInOrderAndSayWhatIsInsideInPlainWords()
+    {
+        var row = new DiskRow(Plain("Ubuntu", distro: "Ubuntu"));
+        Assert.Equal(["Type", "Distribution", "Status", "Location", "Size on drive", "Virtual limit", "Inside disk"], row.Facts.Select(x => x.Label).ToArray());
+        Assert.Equal("WSL 2 distribution", row.Facts[0].Value);
+        Assert.Equal("Ubuntu", row.Facts[1].Value);
+        Assert.True(row.Facts[1].Mono);
+        Assert.Equal("Stopped", row.Facts[2].Value);
+        Assert.Equal((@"C:\x\Ubuntu.vhdx", true), (row.Facts[3].Value, row.Facts[3].Mono));
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, row.Facts[3].InlineVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, row.Facts[3].PlainVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, row.Facts[3].BlockVisibility);
+        Assert.Equal("9.31 GB", row.Facts[4].Value);
+        Assert.Equal(StorageText.Size(256L << 30), row.Facts[5].Value);
+        Assert.Equal($"{StorageText.Size(4_000_000_000)} used · about {StorageText.Size(5_500_000_000)} can be freed", row.Facts[6].Value);
+
+        Assert.Equal("Running", new DiskRow(Plain("Ubuntu", distro: "Ubuntu", running: true)).Facts.Single(x => x.Label == "Status").Value);
+        Assert.Equal($"{StorageText.Size(4_000_000_000)} used · already compact", new DiskRow(Plain("Ubuntu", reclaim: 0)).Facts.Single(x => x.Label == "Inside disk").Value);
+        Assert.Contains("reserved by ext4 (sparse on drive — already compact)", new DiskRow(Plain("Ubuntu", used: 20_000_000_000, reclaim: 0)).Facts.Single(x => x.Label == "Inside disk").Value);
+        Assert.Equal("9.31 GB (sparse · " + StorageText.Size(12_000_000_000) + " logical)", new DiskRow(Plain("Ubuntu", apparent: 12_000_000_000)).Facts.Single(x => x.Label == "Size on drive").Value);
+    }
+
+    [Fact]
+    public void ADiskThatCouldNotBeReadSaysWhyWhereTheInsideWouldBeAndAnythingElseIsANote()
+    {
+        var unreadable = new DiskRow(Plain("Ubuntu", used: null, reclaim: 0, note: "Another program has this file open.", virtualBytes: 0));
+        Assert.Equal("Another program has this file open.", unreadable.Facts.Single(x => x.Label == "Inside disk").Value);
+        Assert.DoesNotContain(unreadable.Facts, x => x.Label is "Note" or "Virtual limit" or "Distribution");
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, unreadable.NoteVisibility);
+
+        var withNote = new DiskRow(Plain("Child", VhdxKind.Custom, hasParent: true, note: "A differencing disk: it keeps only changes from its parent."));
+        Assert.Equal("A differencing disk: it keeps only changes from its parent.", withNote.Facts.Single(x => x.Label == "Note").Value);
+        // A disk added by hand cannot say whether something runs on it, so it shows no status.
+        Assert.DoesNotContain(withNote.Facts, x => x.Label == "Status");
+        Assert.Equal("Custom virtual disk", withNote.Facts[0].Value);
+        Assert.Equal("Docker Desktop", new DiskRow(Plain("d", VhdxKind.Docker)).Facts[0].Value);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, new DiskRow(Plain("Ubuntu")).NoteVisibility);
+    }
+
+    [Fact]
+    public void ARowOpensAndTellsTheListSoAndFollowsWhetherADiskMayBeChanged()
+    {
+        var mutable = true;
+        var row = new DiskRow(Plain("Ubuntu"), () => mutable);
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(row.Expanded);
+        row.Expanded = true;
+        Assert.Contains("Expanded", changed);
+        Assert.True(row.CanCompact); Assert.True(row.CanDelete);
+        mutable = false;
+        row.RefreshState();
+        Assert.False(row.CanCompact); Assert.False(row.CanDelete);
+        Assert.Contains("CanDelete", changed);
+        // A disk with a parent can never be compacted, whatever else is going on.
+        Assert.False(new DiskRow(Plain("Child", hasParent: true)).CanCompact);
+    }
+
+    // ---- Deleting a disk ----
+
+    private static VhdxDeleteResult Deleted(long freed = 10_000_000_000) => new(freed, true, false, true, true, TimeSpan.FromSeconds(3), "Unregistered from WSL, cleaned up a leftover registration and cleaned up its folder.");
+
+    [Fact]
+    public async Task DeletingAsksInTheDialogFirstAndDeclinedDeletesNothing()
+    {
+        rig.Engine.DiskList = [Disk()];
+        await rig.Model.RefreshDisksAsync();
+        rig.Answer = false;
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+
+        Assert.Equal(["Ubuntu"], rig.DeleteAsked.ToArray());
+        Assert.Empty(rig.Asked);
+        Assert.Empty(rig.Engine.Deletes);
+        Assert.False(rig.Model.Busy);
+        Assert.Equal(1, rig.Engine.DiskLookups);
+    }
+
+    [Fact]
+    public async Task WithoutADialogOfItsOwnDeletingAsksTheSamePlainQuestionAsTheOtherChanges()
+    {
+        using var plain = new Rig(Path.Combine(Path.GetTempPath(), "tidywindow-storage-undo-" + Guid.NewGuid().ToString("N")), deleteDialog: false);
+        using var toasts = plain.Toasts;
+        plain.Engine.DiskList = [Disk()];
+        await plain.Model.RefreshDisksAsync();
+        plain.Answer = false;
+        await plain.Model.DeleteDiskAsync(plain.Model.Disks[0]);
+        var asked = Assert.Single(plain.Asked);
+        Assert.Equal(("Delete Ubuntu?", "Delete permanently"), (asked.Title, asked.Yes));
+        Assert.Contains("cannot be undone", asked.Body);
+        Assert.Empty(plain.Engine.Deletes);
+        plain.Model.Dispose();
+    }
+
+    [Fact]
+    public async Task ADeletionIsWhatBusyMeansTheBannerSaysSoAndTheDiskIsGoneAfterwards()
+    {
+        rig.Engine.DiskList = [Disk(running: true)];
+        rig.Model.Tab = StorageTab.VirtualDisks;
+        await Until(() => rig.Model.Disks.Count == 1);
+        var row = rig.Model.Disks[0];
+        (bool Busy, Microsoft.UI.Xaml.Visibility Banner, string Verb, string Name, bool CanCompact, bool CanDelete, bool CanRefresh)? during = null;
+        rig.Engine.OnDelete = request =>
+        {
+            during = (rig.Model.Busy, rig.Model.DiskActivityVisibility, rig.Model.DiskActivityVerb, rig.Model.DiskActivityName, row.CanCompact, row.CanDelete, rig.Model.CanRefreshDisks);
+            rig.Engine.DiskList = [];
+            return Task.FromResult(Deleted());
+        };
+
+        await rig.Model.DeleteDiskAsync(row);
+
+        Assert.Equal((true, Microsoft.UI.Xaml.Visibility.Visible, "Deleting ", "Ubuntu", false, false, false), during);
+        var request = Assert.Single(rig.Engine.Deletes);
+        Assert.Equal((Path.Combine(root, "wsl", "Ubuntu", "ext4.vhdx"), VhdxKind.Wsl, "Ubuntu"), (request.Path, request.Kind, request.Distro));
+        Assert.False(rig.Model.Busy);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, rig.Model.DiskActivityVisibility);
+        Assert.Contains(rig.ToastTitles, x => x == "Deleted Ubuntu");
+        Assert.Contains(rig.Toasts.Items, x => x.Detail.Contains("9.31 GB freed") && x.Detail.Contains("Unregistered from WSL"));
+        Assert.Equal(CleanupTone.Good, rig.Model.StatusTone);
+        Assert.Equal("Disk deleted", rig.Model.StatusTitle);
+        // The list is read again, so the disk is not shown any more and the page says it is empty.
+        Assert.Equal(2, rig.Engine.DiskLookups);
+        Assert.Empty(rig.Model.Disks);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, rig.Model.DisksListVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, rig.Model.DisksEmptyVisibility);
+    }
+
+    [Fact]
+    public async Task ADiskAddedByHandIsForgottenWhenItIsDeleted()
+    {
+        var custom = Path.Combine(root, "mine.vhdx"); File.WriteAllText(custom, "x");
+        rig.File = custom;
+        rig.Engine.DiskList = [new VhdxDisk(custom, "mine", VhdxKind.Custom, null, false, 100, 100, false, 0, 0, false, 0, 0, null, null, 0, null)];
+        await rig.Model.AddDiskAsync();
+        Assert.Equal([custom], rig.Engine.CustomAtLookups.ToArray());
+
+        rig.Engine.OnDelete = _ => { rig.Engine.DiskList = []; return Task.FromResult(new VhdxDeleteResult(100, false, false, false, false, TimeSpan.Zero, "Removed the virtual disk.")); };
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+
+        var request = Assert.Single(rig.Engine.Deletes);
+        Assert.Equal((custom, VhdxKind.Custom, (string?)null), (request.Path, request.Kind, request.Distro));
+        // The lookup after the delete had no custom disks to look for: the path was not asked about again.
+        Assert.Equal([custom], rig.Engine.CustomAtLookups.ToArray());
+        Assert.Equal(2, rig.Engine.DiskLookups);
+    }
+
+    [Fact]
+    public async Task ADockerDiskIsDeletedByItsDistributionButCompactedWithoutOne()
+    {
+        var disk = new VhdxDisk(DiskFile("docker-desktop-data"), "Docker Desktop (data)", VhdxKind.Docker, "docker-desktop-data", false, 100, 100, true, 1 << 30, 1 << 20, false, 1, 1, 50, 100, 10, null);
+        rig.Engine.DiskList = [disk];
+        await rig.Model.RefreshDisksAsync();
+        rig.Engine.OnCompact = _ => Task.FromResult(new VhdxCompactResult(1, 1, 0, false, TimeSpan.Zero, ""));
+        await rig.Model.CompactAsync(rig.Model.Disks[0]);
+        Assert.Null(rig.Engine.Compacts[0].Distro);
+
+        rig.Engine.OnDelete = _ => Task.FromResult(Deleted());
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+        Assert.Equal(("docker-desktop-data", VhdxKind.Docker), (rig.Engine.Deletes[0].Distro, rig.Engine.Deletes[0].Kind));
+    }
+
+    [Fact]
+    public async Task DecliningPermissionOrAFailureWhileDeletingSaysSoAndLeavesThePageUsable()
+    {
+        rig.Engine.DiskList = [Disk()];
+        rig.Model.Tab = StorageTab.VirtualDisks;
+        await Until(() => rig.Model.Disks.Count == 1);
+
+        rig.Engine.OnDelete = _ => throw new OperationCanceledException();
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+        Assert.Equal(CleanupTone.Warn, rig.Model.StatusTone);
+        Assert.Contains("declined", rig.Model.Status);
+        Assert.Contains(rig.ToastTitles, x => x.Contains("not fully deleted"));
+        Assert.False(rig.Model.Busy);
+
+        rig.Engine.OnDelete = _ => throw new InvalidOperationException("Docker Desktop is running and may hold this disk. Quit Docker Desktop from the system tray, then try again.");
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+        Assert.Contains("Docker Desktop is running", rig.Model.Status);
+        Assert.Contains(rig.ToastTitles, x => x.Contains("could not be deleted"));
+        Assert.False(rig.Model.Busy);
+        Assert.True(rig.Model.Disks[0].CanDelete);
+
+        rig.Engine.OnDelete = _ => throw new IOException("The disk is held by Windows.");
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+        Assert.Contains("held by Windows", rig.Model.Status);
+        Assert.Equal(3, rig.Engine.Deletes.Count);
+        // Every attempt read the list again, so the page shows what is really there.
+        Assert.Equal(4, rig.Engine.DiskLookups);
+    }
+
+    [Fact]
+    public async Task ADiskTheHelperWouldRefuseIsNeverAskedAboutOrDeleted()
+    {
+        rig.Engine.DiskList = [new VhdxDisk(@"C:\x\a;b.vhdx", "bad", VhdxKind.Custom, null, false, 100, 100, false, 0, 0, false, 0, 0, null, null, 0, null),
+            new VhdxDisk(DiskFile("odd"), "odd", VhdxKind.Wsl, "a;b", false, 100, 100, false, 0, 0, false, 0, 0, null, null, 0, null)];
+        await rig.Model.RefreshDisksAsync();
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[0]);
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[1]);
+        Assert.Empty(rig.Engine.Deletes);
+        Assert.Empty(rig.DeleteAsked);
+        Assert.Contains(rig.ToastTitles, x => x.Contains("cannot be deleted"));
+    }
+
+    [Fact]
+    public async Task NothingElseCanBeChangedWhileADiskIsBeingCompactedOrDeleted()
+    {
+        rig.Engine.DiskList = [Disk(), Disk("Debian")];
+        await rig.Model.RefreshDisksAsync();
+        var started = new TaskCompletionSource();
+        var finish = new TaskCompletionSource<VhdxCompactResult>();
+        rig.Engine.OnCompact = _ => { started.SetResult(); return finish.Task; };
+        var compacting = rig.Model.CompactAsync(rig.Model.Disks[0]);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, rig.Model.DiskActivityVisibility);
+        Assert.Equal("Compacting ", rig.Model.DiskActivityVerb);
+        Assert.False(rig.Model.CanMutateDisks);
+        Assert.False(rig.Model.Disks[1].CanDelete);
+        await rig.Model.DeleteDiskAsync(rig.Model.Disks[1]);
+        Assert.Empty(rig.Engine.Deletes);
+        Assert.Empty(rig.DeleteAsked);
+
+        finish.SetResult(new VhdxCompactResult(1, 1, 0, false, TimeSpan.Zero, ""));
+        await compacting;
+        Assert.True(rig.Model.CanMutateDisks);
+        Assert.True(rig.Model.Disks[1].CanDelete);
+    }
+
+    [Fact]
+    public async Task TheStatusIconStillCarriesTheCountsThatTheRemovedSummaryBarShowed()
+    {
+        rig.Engine.DiskList = [Disk(), Disk("Debian")];
+        rig.Model.Tab = StorageTab.VirtualDisks;
+        await Until(() => rig.Model.Disks.Count == 2);
+        Assert.Equal(["Disks", "On this drive", "Could free"], rig.Model.Stats.Select(x => x.Label).ToArray());
+        Assert.Equal("2", rig.Model.Stats[0].Value);
+        Assert.StartsWith("About ", rig.Model.Stats[2].Value);
     }
 
     // ---- Duplicates ----

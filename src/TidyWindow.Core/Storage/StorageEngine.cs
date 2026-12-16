@@ -10,6 +10,8 @@ public interface IStorageEngine
     Task<SpaceScanOutcome> ScanAsync(string path, IProgress<SpaceScanProgress> progress, CancellationToken cancellationToken);
     Task<IReadOnlyList<VhdxDisk>> DisksAsync(IEnumerable<string> custom, CancellationToken cancellationToken);
     Task<VhdxCompactResult> CompactAsync(VhdxCompactRequest request, IProgress<string> steps);
+    /// <summary>Removes a virtual disk completely: its WSL registration, the file, and the empty folder made for it. Throws <see cref="OperationCanceledException"/> when permission that was needed is declined.</summary>
+    Task<VhdxDeleteResult> DeleteDiskAsync(VhdxDeleteRequest request, IProgress<string> steps);
     Task<DuplicateScanResult> FindDuplicatesAsync(DuplicateOptions options, IProgress<DuplicateProgress> progress, CancellationToken cancellationToken);
 }
 
@@ -18,8 +20,10 @@ public interface IStorageEngine
 /// instead, which takes longer but needs nothing, and the outcome carries a short note saying so. A folder, or a drive that is not NTFS, is always walked.
 /// </summary>
 /// <param name="isNtfsDrive">Says whether a path is the root of a local NTFS drive. Replaceable in tests, which must not read a whole real drive.</param>
-public sealed class StorageEngine(StorageSession session, IEnumerable<string>? protectedFolders = null, Func<string, bool>? isNtfsDrive = null) : IStorageEngine
+/// <param name="deleter">Removes virtual disks. Replaceable in tests, which must not run wsl.exe or touch the registry.</param>
+public sealed class StorageEngine(StorageSession session, IEnumerable<string>? protectedFolders = null, Func<string, bool>? isNtfsDrive = null, VhdxDeleter? deleter = null) : IStorageEngine
 {
+    private readonly VhdxDeleter diskDeleter = deleter ?? new VhdxDeleter();
     private readonly DuplicateScanner duplicates = new(protectedFolders);
     private readonly Func<string, bool> isNtfs = isNtfsDrive ?? IsNtfsDrive;
 
@@ -49,6 +53,18 @@ public sealed class StorageEngine(StorageSession session, IEnumerable<string>? p
         await session.OpenAsync().ConfigureAwait(false);
         return await session.CompactAsync(request, steps).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Deleting runs here, in the person's own session, because wsl.exe and WSL's registration are theirs. The administrator helper is only asked for (and so the permission prompt only shown)
+    /// when Windows itself holds the disk and has to let go of it.
+    /// </summary>
+    public Task<VhdxDeleteResult> DeleteDiskAsync(VhdxDeleteRequest request, IProgress<string> steps) => Task.Run(() => diskDeleter.DeleteAsync(request, async (path, say, token) =>
+    {
+        await session.OpenAsync(token).ConfigureAwait(false);
+        await session.DeleteVhdxAsync(path, say is null ? null : new SayProgress(say)).ConfigureAwait(false);
+    }, step => steps.Report(step), CancellationToken.None));
+
+    private sealed class SayProgress(Action<string> say) : IProgress<string> { public void Report(string value) => say(value); }
 
     public Task<DuplicateScanResult> FindDuplicatesAsync(DuplicateOptions options, IProgress<DuplicateProgress> progress, CancellationToken cancellationToken) =>
         duplicates.ScanAsync(options, progress, cancellationToken);

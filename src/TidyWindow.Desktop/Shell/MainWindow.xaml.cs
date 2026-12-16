@@ -159,9 +159,9 @@ public sealed partial class MainWindow : Window
         var undo = new CleanupQuarantine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Undo"));
         cleanup = new(CleanupCatalog.Load(), new CleanupScanner(CleanupContext.Current), new CleanupCleaner(CleanupContext.Current, undo), undo, new SystemCleanLauncher((pipe, ids) => elevationBroker.Launch(SystemCleanHost.Command, pipe, string.Join(",", ids))), log, Post, toasts, processMonitor);
         _ = Task.Run(undo.Purge);
-        // Storage Lens shares the undo folder, so what it moves aside is purged and undone the same way. Its administrator helper only starts when a scan or a compaction needs it.
+        // Storage Lens shares the undo folder, so what it moves aside is purged and undone the same way. Its administrator helper only starts when a scan, a compaction, or a disk Windows itself holds needs it.
         storageSession = new StorageSession(name => elevationBroker.Launch(StorageHost.Command, name));
-        storage = new(new StorageEngine(storageSession, [undo.Folder]), undo, log, Post, toasts, PickFolderAsync, PickFileAsync, ConfirmAsync);
+        storage = new(new StorageEngine(storageSession, [undo.Folder]), undo, log, Post, toasts, PickFolderAsync, PickFileAsync, ConfirmAsync, confirmDelete: ConfirmDeleteDiskAsync);
         var pathAnalyzer = new PathAnalyzer(Environment.ExpandEnvironmentVariables, Directory.Exists);
         var pathBackups = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "PathBackups");
         var registry = new RegistryPathStore();
@@ -1697,6 +1697,15 @@ public sealed partial class MainWindow : Window
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
+    /// <summary>Asks, in a dialog that must be ticked to confirm, before a virtual disk is deleted for good. Answers false when the person cancels or the window cannot show the question.</summary>
+    private async Task<bool> ConfirmDeleteDiskAsync(DiskRow row)
+    {
+        var dialog = new DeleteDiskDialog(row);
+        dialog.Prepare(Root.XamlRoot);
+        await ShowDialogAsync(dialog);
+        return dialog.Confirmed;
+    }
+
     private static async Task OpenLinkAsync(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
@@ -1811,7 +1820,7 @@ public sealed partial class MainWindow : Window
         foreach (var name in operationQueue.Lingering) what.Add($"{name} was stopped, but is still finishing in the background.");
         // The pages that change the PC, by the state each exposes. A page whose first scan is still running is left alone: a scan only reads.
         if (cleanup.CleaningVisibility == Visibility.Visible) what.Add("Cleanup is still cleaning.");
-        if (storage.Busy) what.Add("Storage Lens is still compacting a disk or moving files.");
+        if (storage.Busy) what.Add("Storage Lens is still compacting or deleting a disk, or moving files.");
         if (repair.FixOverlay || repair.Changing) what.Add("Repair is still fixing a program.");
         if (debloat.WorkOverlay && !debloat.ScanOverlay) what.Add("Debloat is still removing an app or putting one back.");
         if (startup.Busy && !startup.ScanOverlay) what.Add("Startup is still working on a change.");

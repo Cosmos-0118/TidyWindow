@@ -1,0 +1,114 @@
+<ContentDialog x:Class="TidyWindow.Next.Desktop.DeleteDiskDialog"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ Background="{ThemeResource ElevatedBrush}"
+ BorderBrush="{ThemeResource LineBrush}"
+ Foreground="{ThemeResource InkBrush}"
+ Padding="0">
+ <!-- Compact, deliberate confirmation before a virtual disk is deleted permanently. "Cancel" keeps focus, Escape closes, and "Delete" stays disabled until ticked. -->
+ <ContentDialog.Resources>
+  <ResourceDictionary>
+   <x:Double x:Key="ContentDialogMaxWidth">420</x:Double>
+   <x:Double x:Key="ContentDialogMaxHeight">520</x:Double>
+   <Thickness x:Key="ContentDialogPadding">0</Thickness>
+
+   <Style x:Key="Glyph" TargetType="Path">
+    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="1.8" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+   </Style>
+
+   <Style x:Key="DangerButton" TargetType="Button">
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{ThemeResource ErrorBrush}" /><Setter Property="Padding" Value="16,6" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Chrome" CornerRadius="7" Background="{ThemeResource ErrorSoftBrush}" BorderBrush="{ThemeResource ErrorBrush}" BorderThickness="1">
+        <Border x:Name="Tint" Background="{ThemeResource ErrorBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Tint.Opacity" Value="0.16" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Tint.Opacity" Value="0.28" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled">
+           <VisualState.Setters>
+            <Setter Target="Chrome.Background" Value="Transparent" />
+            <Setter Target="Chrome.BorderBrush" Value="{ThemeResource LineBrush}" />
+            <Setter Target="Presenter.Foreground" Value="{ThemeResource DimBrush}" />
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+  </ResourceDictionary>
+ </ContentDialog.Resources>
+
+ <Grid x:Name="DialogRoot" Width="420" KeyboardAcceleratorPlacementMode="Hidden" Background="{ThemeResource ElevatedBrush}" UseLayoutRounding="True">
+  <Grid.KeyboardAccelerators>
+   <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked" />
+  </Grid.KeyboardAccelerators>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+  </Grid.RowDefinitions>
+
+  <!-- ===== Header ===== -->
+  <Grid Padding="20,20,20,16" ColumnSpacing="14">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+   <Border Width="38" Height="38" CornerRadius="9" Background="{ThemeResource ErrorSoftBrush}" BorderBrush="{ThemeResource ErrorBrush}" BorderThickness="1" VerticalAlignment="Top">
+    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource ErrorBrush}" local:StorageIcon.Kind="Trash" /></Viewbox>
+   </Border>
+   <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+    <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+    <TextBlock x:Name="SummaryText" FontSize="12.5" LineHeight="18" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+   </StackPanel>
+  </Grid>
+
+  <!-- ===== Target summary & opt-in ===== -->
+  <StackPanel Grid.Row="1" Padding="20,0,20,18" Spacing="12">
+   <Border x:Name="TargetCard" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+    <Grid ColumnSpacing="12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Border Width="32" Height="32" CornerRadius="7" Background="{ThemeResource ElevatedBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
+      <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path x:Name="DiskIconPath" Style="{StaticResource Glyph}" /></Viewbox>
+     </Border>
+     <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+      <TextBlock x:Name="TargetNameText" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" />
+      <TextBlock x:Name="TargetMetaText" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+     </StackPanel>
+     <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+      <TextBlock x:Name="TargetSizeText" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkBrush}" TextAlignment="Right" />
+      <TextBlock Text="on disk" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
+     </StackPanel>
+    </Grid>
+   </Border>
+
+   <Border x:Name="RunningBanner" Visibility="Collapsed" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7" Padding="10,8">
+    <Grid ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+     <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:StorageIcon.Kind="Warning" /></Viewbox>
+     <TextBlock x:Name="RunningText" Grid.Column="1" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </Grid>
+   </Border>
+
+   <CheckBox x:Name="Acknowledge" Checked="AcknowledgeChanged" Unchecked="AcknowledgeChanged" FontSize="12.5" MinWidth="0" />
+  </StackPanel>
+
+  <!-- ===== Footer ===== -->
+  <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,12,20,14">
+   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+    <Button x:Name="CancelButton" Click="CancelClick" Padding="14,6" MinWidth="84" Content="Cancel" FontSize="12" AutomationProperties.Name="Cancel" />
+    <Button x:Name="DeleteButton" Click="DeleteClick" Style="{StaticResource DangerButton}" MinWidth="96" IsEnabled="False" FontSize="12" Content="Delete" AutomationProperties.Name="Delete permanently" />
+   </StackPanel>
+  </Border>
+ </Grid>
+</ContentDialog>

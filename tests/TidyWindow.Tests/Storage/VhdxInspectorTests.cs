@@ -236,6 +236,25 @@ public sealed class VhdxInspectorTests : IDisposable
     }
 
     [Fact]
+    public void ADockerDiskThatIsAlsoARegisteredDistributionKeepsTheDistributionToUnregisterItByAndItsDockerName()
+    {
+        var local = @"C:\Users\x\AppData\Local";
+        var found = VhdxDiscovery.Find([Wsl("docker-desktop-data", local + @"\Docker\wsl\data")], local, _ => true, []);
+        var data = Assert.Single(found, x => x.Path.EndsWith(@"wsl\data\ext4.vhdx", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((VhdxKind.Docker, "Docker Desktop (data)", "docker-desktop-data"), (data.Kind, data.Name, data.Distro));
+        // The one that is not a registered distribution has nothing to unregister.
+        Assert.Null(Assert.Single(found, x => x.Path.EndsWith("docker_data.vhdx", StringComparison.OrdinalIgnoreCase)).Distro);
+    }
+
+    [Fact]
+    public void ARegistrationRemembersTheNameOfItsRegistryKeyAndPlainOnesDoNot()
+    {
+        var registration = new VhdxDiscovery.Distribution("Ubuntu", @"C:\x", 2, null, "{abc}");
+        Assert.Equal("{abc}", registration.RegistryKey);
+        Assert.Null(new VhdxDiscovery.Distribution("Ubuntu", @"C:\x", 2, null).RegistryKey);
+    }
+
+    [Fact]
     public void ACustomDiskIsListedAndThePathsAreComparedWithoutCase()
     {
         var found = VhdxDiscovery.Find([Wsl("Ubuntu", @"C:\wsl\u")], null, _ => true, [@"D:\vms\mine.vhdx", @"c:\WSL\U\ext4.vhdx", @"D:\VMS\MINE.vhdx"]);

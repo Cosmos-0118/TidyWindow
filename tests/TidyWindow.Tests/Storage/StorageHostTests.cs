@@ -16,11 +16,11 @@ public sealed class StorageHostTests : IDisposable
         [.. Enumerable.Range(0, nodes).Select(i => new SpaceNode(i, i == 0 ? -1 : 0, i == 0 ? @"C:\" : $"n{i}", 10 + i, 10 + i, i == 0 ? nodes : 0, 0, i != 0, i == 0 ? null : DateTimeOffset.UnixEpoch.AddDays(i)))],
         [new LargestFileItem(@"C:\n1", "n1", @"C:\", "", FileCategory.Video, 11, 11, DateTimeOffset.UnixEpoch)], new Dictionary<FileCategory, long> { [FileCategory.Video] = 11 }, 3);
 
-    private (StorageSession Session, Func<Task<int>> Helper) Start(Scan? scan = null, VhdxCompactor? compactor = null, bool admin = true, Func<string, bool>? ntfs = null, TimeSpan? idle = null)
+    private (StorageSession Session, Func<Task<int>> Helper) Start(Scan? scan = null, VhdxCompactor? compactor = null, bool admin = true, Func<string, bool>? ntfs = null, TimeSpan? idle = null, VhdxElevatedDeleter? deleter = null)
     {
         Task<int>? helper = null;
         var session = new StorageSession(name => helper = StorageHost.RunAsync([StorageHost.Command, name], () => admin,
-            scan is null ? null : (drive, progress, token) => scan(drive, progress, token), compactor, idle ?? TimeSpan.FromSeconds(20), ntfs ?? (_ => true)), TimeSpan.FromSeconds(10));
+            scan is null ? null : (drive, progress, token) => scan(drive, progress, token), compactor, idle ?? TimeSpan.FromSeconds(20), ntfs ?? (_ => true), null, deleter), TimeSpan.FromSeconds(10));
         return (session, () => helper!.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
@@ -269,6 +269,62 @@ public sealed class StorageHostTests : IDisposable
         var request = new VhdxCompactRequest(path == "OK" ? real : path, distro);
         await Assert.ThrowsAsync<IOException>(() => session.CompactAsync(request, null));
         Assert.Empty(calls);
+    }
+
+    // ---- Deleting a disk Windows holds ----
+
+    private VhdxElevatedDeleter Deleter(List<string>? calls = null, bool locked = false) => new((file, arguments, _, _) =>
+    {
+        calls?.Add(Path.GetFileName(file) + " " + string.Join(' ', arguments.Take(1)));
+        return Task.FromResult<StorageProcess.Outcome?>(new StorageProcess.Outcome(0, ""));
+    }, _ => !locked, File.Exists, File.Delete, folder, TimeSpan.FromMilliseconds(300));
+
+    [Fact]
+    public async Task ADiskIsDetachedAndDeletedByTheHelperAndTheStepsAreReported()
+    {
+        var disk = Path.Combine(folder, "held.vhdx"); File.WriteAllText(disk, "x");
+        var calls = new List<string>();
+        var (session, _) = Start(deleter: Deleter(calls));
+        using var _ = session;
+        await session.OpenAsync();
+        var steps = new List<string>();
+        await session.DeleteVhdxAsync(disk, new Steps(steps));
+
+        Assert.False(File.Exists(disk));
+        Assert.Equal(["Detaching virtual disk", "Removing virtual disk file"], steps.ToArray());
+        Assert.Equal(["diskpart.exe /s"], calls.ToArray());
+    }
+
+    [Theory]
+    [InlineData(@"C:\x\a;b.vhdx")]
+    [InlineData(@"relative.vhdx")]
+    [InlineData(@"C:\x\notthere.vhdx")]
+    [InlineData("notes.txt")]
+    [InlineData("")]
+    public async Task TheHelperRefusesToDeleteWhatIsNotADiskFileWithoutRunningAnything(string path)
+    {
+        var calls = new List<string>();
+        var notes = Path.Combine(folder, "notes.txt"); File.WriteAllText(notes, "x");
+        var (session, _) = Start(deleter: Deleter(calls));
+        using var _ = session;
+        await session.OpenAsync();
+        await Assert.ThrowsAsync<IOException>(() => session.DeleteVhdxAsync(path == "notes.txt" ? notes : path, null));
+        Assert.Empty(calls);
+        Assert.True(File.Exists(notes));
+    }
+
+    [Fact]
+    public async Task ADiskThatStaysHeldIsReportedAsAnErrorAndKept()
+    {
+        var disk = Path.Combine(folder, "stuck.vhdx"); File.WriteAllText(disk, "x");
+        var (session, _) = Start(deleter: Deleter(locked: true));
+        using var _ = session;
+        await session.OpenAsync();
+        var error = await Assert.ThrowsAsync<IOException>(() => session.DeleteVhdxAsync(disk, null));
+        Assert.Contains("still in use", error.Message);
+        Assert.True(File.Exists(disk));
+        // The helper is still there for the next request.
+        Assert.True(session.IsOpen);
     }
 
     [Fact]

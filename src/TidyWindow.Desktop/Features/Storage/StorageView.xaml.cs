@@ -162,6 +162,14 @@ public sealed partial class StorageView : UserControl
         if (Model is { } model && Row<DiskRow>(sender) is { } row) Run(() => model.CompactAsync(row), "compacting a virtual disk");
     }
 
+    private void DiskToggled(object sender, RoutedEventArgs e) { if (Row<DiskRow>(sender) is { } row) row.Expanded = !row.Expanded; }
+    private void CopyDiskPathClick(object sender, RoutedEventArgs e) { if (Row<DiskRow>(sender) is { } row) Copy(row.Path); }
+
+    private void DeleteDiskClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model && Row<DiskRow>(sender) is { } row) Run(() => model.DeleteDiskAsync(row), "deleting a virtual disk");
+    }
+
     // ---- Duplicates ----
 
     private void DuplicateActionClick(object sender, RoutedEventArgs e)

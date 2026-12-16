@@ -16,13 +16,13 @@ public static partial class VhdxPathValidator
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
     private static partial Regex DistroName();
 
-    /// <summary>Why a path cannot be compacted, or null when it can.</summary>
+    /// <summary>Why a path cannot be compacted or deleted, or null when it can.</summary>
     public static string? Validate(string? path, Func<string, bool>? exists = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return "No disk file was given.";
         if (path.Any(c => char.IsControl(c) || c is '"' or ';' or '<' or '>' or '|' or '&' or '%' or '^' or '`')) return "That path has characters a disk file's path cannot safely have.";
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) return "The disk file must be on a local drive, with its full path.";
-        if (!string.Equals(Path.GetExtension(path), ".vhdx", StringComparison.OrdinalIgnoreCase)) return "Only .vhdx files can be compacted.";
+        if (!string.Equals(Path.GetExtension(path), ".vhdx", StringComparison.OrdinalIgnoreCase)) return "Only .vhdx files can be used here.";
         return (exists ?? File.Exists)(path) ? null : "That disk file is not there.";
     }
 
@@ -131,7 +131,7 @@ public sealed class VhdxCompactor
         finally { TryDelete(script); }
     }
 
-    private static void TryDelete(string file)
+    internal static void TryDelete(string file)
     {
         try { File.Delete(file); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -141,26 +141,26 @@ public sealed class VhdxCompactor
     /// Where the script is written. This runs with administrator rights, so the script must not sit where an ordinary program could change it before diskpart reads it: the Windows
     /// temporary folder lets everyone add files but only the owner change them, unlike the person's own temporary folder.
     /// </summary>
-    private static string ScriptFolder()
+    internal static string ScriptFolder()
     {
         var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
         return Directory.Exists(folder) ? folder : System.IO.Path.GetTempPath();
     }
 
-    private static string WindowsTool(string name)
+    internal static string WindowsTool(string name)
     {
         var path = System.IO.Path.Combine(Environment.SystemDirectory, name);
         return File.Exists(path) ? path : name;
     }
 
     /// <summary>True when nothing else has the file open, which is when it can be compacted.</summary>
-    private static bool CanOpenAlone(string path)
+    internal static bool CanOpenAlone(string path)
     {
         try { using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static long OnDiskBytes(string path)
+    internal static long OnDiskBytes(string path)
     {
         try { return StorageWin32.SizeOnDisk(path) ?? new FileInfo(path).Length; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }

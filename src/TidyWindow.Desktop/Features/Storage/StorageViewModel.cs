@@ -8,7 +8,7 @@ namespace TidyWindow.Next.Desktop;
 
 /// <summary>
 /// The Storage page: where the space went (a map of a drive or folder), what the virtual disks of WSL and Docker hold, and files that are copies of each other. Scans only read,
-/// so they never block anything; compacting a disk and clearing duplicates change files, and are what <see cref="Busy"/> reports so closing the app can warn first. Everything
+/// so they never block anything; compacting or deleting a disk and clearing duplicates change files, and are what <see cref="Busy"/> reports so closing the app can warn first. Everything
 /// that is cleared goes to the 14-day undo folder, and nothing is ever deleted without being asked twice.
 /// </summary>
 public sealed partial class StorageViewModel : ObservableState, IDisposable
@@ -22,6 +22,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     private readonly Func<Task<string?>> pickFolder;
     private readonly Func<IReadOnlyList<string>, Task<string?>> pickFile;
     private readonly Func<string, string, string, Task<bool>> confirm;
+    private readonly Func<DiskRow, Task<bool>>? confirmDelete;
     private readonly Action<ProcessStartInfo> start;
     private readonly CancellationTokenSource lifetime = new();
     private StorageTab tab;
@@ -36,10 +37,11 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     /// <param name="pickFile">Asks for a file of the given types; null when they cancel.</param>
     /// <param name="confirm">Asks a yes/no question: title, text, the name of the yes button.</param>
     /// <param name="startProcess">Starts a program (File Explorer). Replaceable in tests.</param>
+    /// <param name="confirmDelete">Asks, in a dialog of its own, whether a disk may be deleted for good. When it is not given the plain <paramref name="confirm"/> question is used.</param>
     public StorageViewModel(IStorageEngine engine, CleanupQuarantine undo, ActivityLog log, Action<Action> post, ToastCenter toasts, Func<Task<string?>> pickFolder,
-        Func<IReadOnlyList<string>, Task<string?>> pickFile, Func<string, string, string, Task<bool>> confirm, Action<ProcessStartInfo>? startProcess = null)
+        Func<IReadOnlyList<string>, Task<string?>> pickFile, Func<string, string, string, Task<bool>> confirm, Action<ProcessStartInfo>? startProcess = null, Func<DiskRow, Task<bool>>? confirmDelete = null)
     {
-        this.engine = engine; this.undo = undo; this.log = log; this.post = post; this.toasts = toasts; this.pickFolder = pickFolder; this.pickFile = pickFile; this.confirm = confirm;
+        this.engine = engine; this.undo = undo; this.log = log; this.post = post; this.toasts = toasts; this.pickFolder = pickFolder; this.pickFile = pickFile; this.confirm = confirm; this.confirmDelete = confirmDelete;
         start = startProcess ?? (info => Process.Start(info));
         quarantiner = new DuplicateQuarantiner(undo);
         foreach (var folder in DuplicateScanner.DefaultFolders()) Chips.Add(new FolderChip(folder, System.IO.Path.GetFileName(folder), custom: false, ChipChanged) { IsSelected = true });
@@ -66,8 +68,8 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     public bool DisksTabActive => tab == StorageTab.VirtualDisks;
     public bool DuplicatesTabActive => tab == StorageTab.Duplicates;
 
-    /// <summary>True while something that changes files is running: compacting a disk, or moving duplicates to the undo folder. Closing the app now would cut it short.</summary>
-    public bool Busy => compacting || holding;
+    /// <summary>True while something that changes files is running: compacting or deleting a disk, or moving duplicates to the undo folder. Closing the app now would cut it short.</summary>
+    public bool Busy => compacting || deleting || holding;
     /// <summary>True while anything is being read. Reading is harmless to stop and never holds up closing.</summary>
     public bool Reading => scanning || discovering || finding;
 
@@ -100,7 +102,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     private void NotifyBusy()
     {
         foreach (var name in new[] { nameof(Busy), nameof(Reading), nameof(SpaceActionLabel), nameof(CanSpaceAction), nameof(CanPickFolder), nameof(ScanOverlay), nameof(RefreshDisksLabel), nameof(CanRefreshDisks), nameof(CanAddDisk),
-            nameof(CompactingVisibility), nameof(DiskOverlay), nameof(DuplicateActionLabel), nameof(CanDuplicateAction), nameof(CanChangeDuplicateOptions), nameof(DuplicateOverlay), nameof(QuarantineLabel), nameof(CanQuarantine),
+            nameof(CompactingVisibility), nameof(DiskActivityVisibility), nameof(DiskOverlay), nameof(DuplicateActionLabel), nameof(CanDuplicateAction), nameof(CanChangeDuplicateOptions), nameof(DuplicateOverlay), nameof(QuarantineLabel), nameof(CanQuarantine),
             nameof(CanUndoHeld) }) Changed(name);
         NotifyStatus();
     }
