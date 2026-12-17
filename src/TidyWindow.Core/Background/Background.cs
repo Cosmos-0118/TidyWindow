@@ -261,10 +261,11 @@ public static class BackgroundScan
 
     private static BackgroundTargetState PolicyState(IBackgroundSystem system, BackgroundTarget target)
     {
+        // Windows Home ignores this policy, so it is left out like anything else that is not on this PC.
+        if (target.NeedsPro && system.Edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase)) return new(target, false, false, false, null);
         var value = system.Policy(target.Key, target.Name);
         var on = value != target.Block;
-        var rule = target.NeedsPro && system.Edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase) ? "Windows Home does not support this setting."
-            : target.BlockedByUcpd && system.UcpdActive ? UcpdLock : null;
+        var rule = target.BlockedByUcpd && system.UcpdActive ? UcpdLock : null;
         return new(target, true, on, false, rule);
     }
 }

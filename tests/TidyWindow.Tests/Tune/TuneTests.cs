@@ -384,13 +384,11 @@ public sealed class TuneCatalogTests
     [InlineData("no-auto-restart-signon")]
     [InlineData("no-lock-screen")]
     [InlineData("clear-sign-in-background")]
-    public void PolicyItemsThatHomeIgnoresAreLockedThereAndEditableOnPro(string id)
+    public void PolicyItemsThatHomeIgnoresAreLeftOutThereAndEditableOnPro(string id)
     {
         var catalog = TuneCatalog.Load();
         Assert.True(Shipped(id).NeedsPro);
-        var home = TuneScan.Find(new FakeTunePc { Edition = "Core" }, catalog, id)!;
-        Assert.NotNull(home.Lock);
-        Assert.False(home.CanChange);
+        Assert.Null(TuneScan.Find(new FakeTunePc { Edition = "Core" }, catalog, id));
         var pro = TuneScan.Find(new FakeTunePc { Edition = "Professional" }, catalog, id)!;
         Assert.Null(pro.Lock);
         Assert.True(pro.CanChange);
@@ -632,11 +630,11 @@ public sealed class TuneScanTests
     }
 
     [Fact]
-    public void WindowsHomeIsToldItsSettingIsIgnored()
+    public void WindowsHomeDoesNotListASettingItIgnores()
     {
         var item = new TuneItem { Id = "pro", Name = "n", Group = TuneGroup.Cleaner, Scope = TuneScope.User, NeedsPro = true, Summary = "s", Effect = "e", Targets = [Mouse()] };
-        var home = Assert.Single(TuneScan.Run(new FakeTunePc { Edition = "Core" }, [item]).Entries);
-        Assert.Contains("Home", home.Lock); Assert.False(home.CanChange);
+        var home = TuneScan.Run(new FakeTunePc { Edition = "Core" }, [item]);
+        Assert.Empty(home.Entries); Assert.Equal(1, home.NotOnThisPc);
         Assert.True(Assert.Single(TuneScan.Run(new FakeTunePc { Edition = "Professional" }, [item]).Entries).CanChange);
     }
 
@@ -934,8 +932,8 @@ public sealed class TuneChangeTests : IDisposable
     [Fact]
     public async Task ALockedEntryNeverReachesAnyChanger()
     {
-        var item = new TuneItem { Id = "item", Name = "n", Group = TuneGroup.Cleaner, Scope = TuneScope.User, NeedsPro = true, Summary = "s", Effect = "e", Targets = [Speed()] };
-        var pc = new FakeTunePc { Edition = "Core" };
+        var item = new TuneItem { Id = "item", Name = "n", Group = TuneGroup.Cleaner, Scope = TuneScope.User, Summary = "s", Effect = "e", Targets = [Speed()] };
+        var pc = new FakeTunePc().Has(TuneScope.User, Mouse, "MouseSpeed", "", TuneKind.Other);
         var user = new Counter(); var machine = new Counter();
         var manager = new TuneManager(user, machine, () => Task.CompletedTask, new(folder));
 
