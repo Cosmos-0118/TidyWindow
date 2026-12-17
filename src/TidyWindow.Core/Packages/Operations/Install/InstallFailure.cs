@@ -29,8 +29,43 @@ public static partial class InstallFailure
         [0x8A15003A] = "Group Policy blocks this operation.",
         [0x8A15008E] = "WinGet can’t update this app because the newer version installs a different way. Update it from the app itself.",
         [0x8A150114] = "This app can’t be upgraded through WinGet. Update it using the app’s own updater or package manager.",
-        [0x8A150049] = "The MSI installer failed."
+        [0x8A150049] = "The MSI installer failed.",
+        [0x8A150008] = "WinGet could not download the installer. Check your internet connection and try again.",
+        // Windows' own internet errors (WinINet 0x80072Exx, WinHTTP 0x8019xxxx), which WinGet passes on as its exit code when a download fails.
+        [0x80072EE7] = "WinGet could not find the download server: its name could not be resolved (DNS). Check your internet connection, VPN or DNS settings and try again.",
+        [0x80072EE2] = "The download server did not answer in time. Check your internet connection and try again.",
+        [0x80072EFD] = "WinGet could not connect to the download server. Check your internet connection, VPN or firewall and try again.",
+        [0x80072EFE] = "The connection to the download server was dropped. Check your internet connection and try again.",
+        [0x80072EFF] = "The connection to the download server was reset. Check your internet connection and try again.",
+        [0x80072F78] = "The download server sent an answer WinGet could not understand. Try again in a few minutes.",
+        [0x801901F6] = "The download server reported a bad gateway (HTTP 502). It is usually temporary: try again in a few minutes.",
+        [0x801901F7] = "The download server is unavailable (HTTP 503). It is usually temporary: try again in a few minutes.",
+        [0x801901F8] = "The download server timed out (HTTP 504). It is usually temporary: try again in a few minutes."
     };
+
+    // The connection and server errors that a second try, a moment later, often gets past. Everything else that goes wrong with a download (a missing file, a changed checksum) would fail the same way again.
+    private static readonly HashSet<uint> TransientNetworkCodes =
+    [
+        0x80072EE7, 0x80072EE2, 0x80072EFD, 0x80072EFE, 0x80072EFF, 0x80072F78, 0x801901F6, 0x801901F7, 0x801901F8
+    ];
+
+    // What WinGet prints when it passes such an error on: "InternetOpenUrl() failed. 0x80072ee7 : The server name or address could not be resolved".
+    [GeneratedRegex(@"\b0x(80072ee7|80072ee2|80072efd|80072efe|80072eff|80072f78|801901f6|801901f7|801901f8)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NetworkCodeText();
+
+    /// <summary>The network error code a failed command reports: as its own exit code, as the code of the installer or download WinGet names, or as the 0x… code in what it printed. Null for a command that succeeded or failed for another reason.</summary>
+    private static uint? NetworkCode(CommandResult result)
+    {
+        if (result.ExitCode == 0) return null;
+        var code = unchecked((uint)result.ExitCode);
+        if (TransientNetworkCodes.Contains(code)) return code;
+        if (InnerExitCode(result) is { } inner && TransientNetworkCodes.Contains(unchecked((uint)inner))) return unchecked((uint)inner);
+        return NetworkCodeText().Match(PackageOutputParser.Clean(result.Output + "\n" + result.Error)) is { Success: true } match
+            ? Convert.ToUInt32(match.Groups[1].Value, 16) : null;
+    }
+
+    /// <summary>The command failed because the internet connection or the download server hiccuped (a name that would not resolve, a timeout, a dropped connection, a busy or overloaded server): trying again a moment later often works.</summary>
+    public static bool IsTransientNetworkError(CommandResult result) => NetworkCode(result) is not null;
 
     // Common Windows Installer / installer-process codes.
     private static readonly Dictionary<int, string> Installer = new()
@@ -58,7 +93,8 @@ public static partial class InstallFailure
     /// <summary>A short reason for a failed command, or null when the code is not recognized.</summary>
     public static string? Explain(CommandResult result, bool uninstall = false)
     {
-        var known = WinGet.GetValueOrDefault(unchecked((uint)result.ExitCode));
+        // A connection error says more than WinGet's own "download failed" around it.
+        var known = NetworkCode(result) is { } network ? WinGet[network] : WinGet.GetValueOrDefault(unchecked((uint)result.ExitCode));
         // A fresh-only installer (MSYS2’s) that finds the app’s folder already there says so in its own words; no WinGet code covers it.
         if (known is null && !uninstall && result.ExitCode != 0 && RefusesExistingFolder(result))
             return "This installer can’t install over the existing folder. Update the app from inside itself, or uninstall the older version first.";

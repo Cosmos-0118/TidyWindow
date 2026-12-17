@@ -123,7 +123,7 @@ public sealed partial class MainWindow : Window
         notifications = new WindowsNotificationBridge(log);
         appClose = new AppCloseNotifier(toasts, log, Post, notifications);
         var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator),
-            appClose, new PackageSessionServices(packageSession));
+            appClose, new PackageSessionServices(packageSession), MsiLogDiagnosis.Files());
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx) { CachePath = PackageCaches.File("store-updates.json") }, updateRecovery,
             local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck { CachePath = PackageCaches.File("vendor-updates.json") },

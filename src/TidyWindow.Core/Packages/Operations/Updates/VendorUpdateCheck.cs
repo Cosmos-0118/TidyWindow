@@ -19,7 +19,7 @@ public sealed record VendorUpdateInfo(string Version, string? ReleaseUrl, bool D
 /// <item>The vendor's public version feed, for a fast-moving app WinGet lags (no sign-in, one cached request per feed). Each is a direct update, because the app is also one TidyWindow updates itself (see <see cref="NativeUpdate"/>):
 /// Chrome's version history, Edge's update feed, Mozilla's product details (Firefox and Thunderbird), the update services of VS Code, Cursor and Windsurf, Discord's update manifest, Vivaldi's Sparkle appcast,
 /// the electron-builder <c>latest.yml</c> of Signal and Notion, and the latest GitHub release (read from the redirect of <c>/releases/latest</c>, as below) of GitHub Desktop, Telegram Desktop and Obsidian.
-/// The version is offered as an ordinary update, ahead of WinGet's. (Spotify publishes no such feed; it is only updated through its own program, see <see cref="NativeUpdate"/>.)</item>
+/// The version is offered as an ordinary update, ahead of WinGet's. (Spotify publishes no such feed and has no updater that can be run quietly, so WinGet updates it.) Signal, Notion, Obsidian and Telegram Desktop are installed by <see cref="VendorFeedUpdater"/>, from these same feeds.</item>
 /// <item>GitHub's latest release, for an app that is in no package manager and whose registry entry links to its GitHub repository. Only <c>HEAD https://github.com/{owner}/{repo}/releases/latest</c>
 /// is asked, and only its redirect read: that is GitHub's web page, not its API, so the 60-requests-an-hour API limit does not apply. The release is shown with a link, never installed.</item>
 /// </list>

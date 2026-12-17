@@ -40,6 +40,10 @@ public sealed class UpdateRecoveryTests : IDisposable
         public bool IsAdministrator { get; set; }
         public Func<string, ClosedPrograms> Closing = _ => ClosedPrograms.None;
         public List<string> ClosedIn = [];
+        /// <summary>What is seen running from the folders asked about; none by default.</summary>
+        public Func<IReadOnlyList<string>, RunningBlockers> Inspecting = _ => RunningBlockers.None;
+        public List<IReadOnlyList<string>> Inspected = [];
+        public RunningBlockers InspectBlockers(IReadOnlyList<string> folders, IReadOnlyList<string> packageFullNames) { Inspected.Add(folders); return Inspecting(folders); }
         public Task<ClosedPrograms> CloseProgramsInAsync(string folder, CancellationToken token) { ClosedIn.Add(folder); return Task.FromResult(Closing(folder)); }
         public string ReadHead(string path, int bytes) => "";
     }
@@ -1068,6 +1072,199 @@ public sealed class UpdateRecoveryTests : IDisposable
         Assert.Contains("update service is disabled (0x80070422)", result.Detail);
         Assert.Contains("Windows Services", result.Detail);
         Assert.Contains("No applicable update is available from WinGet right now", result.Detail);
+    }
+
+    // ---- A network hiccup ----
+
+    private const string NoDns = "InternetOpenUrl() failed. 0x80072ee7 : The server name or address could not be resolved";
+    private static readonly ManagedPackage Lazygit = new(ManagerKind.Winget, "JesseDuffield.lazygit", "lazygit", "0.50.0", "0.51.0", Source: "winget");
+
+    [Fact]
+    public async Task ANameThatWouldNotResolveIsRetriedOnceAfterTheDelayAndThenWorks()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, attempt) => attempt == 1 ? new(-2147012889, NoDns, "") : runner!.Done()) { Id = Lazygit.Id, Name = Lazygit.Name, Version = "0.50.0" };
+        var delays = new List<TimeSpan>();
+        var recovery = new UpdateRecovery(Pc(), new Host(), runner, new Diag()) { Delay = (time, _) => { delays.Add(time); return Task.CompletedTask; }, NetworkRetryDelay = TimeSpan.FromSeconds(7) };
+
+        var result = await Service(runner, recovery).RunAsync(Ready(), Lazygit, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal(2, runner.Upgrades.Count());
+        Assert.Equal([TimeSpan.FromSeconds(7)], delays);
+        Assert.Contains("network problem", result.Detail);
+        Assert.Contains("waited 7 seconds", result.Detail);
+    }
+
+    [Fact]
+    public async Task ANetworkErrorThatPersistsIsRetriedOnlyOnceAndSaysWhatItWas()
+    {
+        var runner = new Winget((_, _) => new(-2147012889, NoDns, "")) { Id = Lazygit.Id, Name = Lazygit.Name, Version = "0.50.0" };
+        var recovery = new UpdateRecovery(Pc(), new Host(), runner, new Diag()) { Delay = (_, _) => Task.CompletedTask, NetworkRetryDelay = TimeSpan.Zero };
+
+        var result = await Service(runner, recovery).RunAsync(Ready(), Lazygit, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Equal(2, runner.Upgrades.Count());
+        Assert.Contains("(DNS)", result.Detail);
+    }
+
+    [Theory]
+    [InlineData(0x80072EE2u)]
+    [InlineData(0x80072EFDu)]
+    [InlineData(0x801901F7u)]
+    public async Task OtherConnectionAndServerErrorsGetTheSameSingleRetry(uint code)
+    {
+        Winget? runner = null;
+        runner = new Winget((_, attempt) => attempt == 1 ? new(unchecked((int)code), "", "") : runner!.Done());
+        var recovery = new UpdateRecovery(Pc(), new Host(), runner, new Diag()) { Delay = (_, _) => Task.CompletedTask, NetworkRetryDelay = TimeSpan.Zero };
+        Assert.Equal(ActionOutcome.Completed, (await Service(runner, recovery).RunAsync(Ready(), Claude, PackageAction.Update)).Outcome);
+        Assert.Equal(2, runner.Upgrades.Count());
+    }
+
+    [Fact]
+    public async Task AFailureThatIsNotTheNetworkIsNeverWaitedFor()
+    {
+        var waited = false;
+        var runner = new Winget((_, _) => new(unchecked((int)0x8A150008), "Download failed.", ""));
+        var recovery = new UpdateRecovery(Pc(), new Host(), runner, new Diag()) { Delay = (_, _) => { waited = true; return Task.CompletedTask; } };
+        await Service(runner, recovery).RunAsync(Ready(), Claude, PackageAction.Update);
+        Assert.False(waited);
+        Assert.Single(runner.Upgrades);
+    }
+
+    // ---- An MSI that fails with 1603 ----
+
+    private const string Gone = "Starting package install...\nInstaller failed with exit code: 1603\nInstaller log is available at: %USERPROFILE%\\AppData\\Local\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState\\DiagOutputDir\\Microsoft.Tool.1.0.log";
+    private static readonly ManagedPackage Tool = new(ManagerKind.Winget, "Vendor.Tool", "Tool", "1.0.0.0", "2.0.0.0", Source: "winget");
+
+    private sealed class MsiLogs(params MsiLogFindings?[] script) : IMsiLogReader
+    {
+        private readonly Queue<MsiLogFindings?> queue = new(script);
+        public List<string> Asked { get; } = [];
+        public MsiLogFindings? Read(string wingetOutput) { Asked.Add(wingetOutput); return queue.Count > 0 ? queue.Dequeue() : null; }
+    }
+
+    private static MsiLogFindings Finding(string summary, string? code = null, bool admin = false, bool inUse = false, string? by = null, bool missing = false, string file = "Microsoft.Tool.1.0.log") =>
+        new(summary, code, admin, inUse, by, missing, file);
+
+    private static FakePc ToolPc() => new() { Programs = [new UninstallEntry(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tool", "Tool", "1.0.0.0", "Vendor", "", "", @"C:\Program Files\Tool", "", false, false, false, false)], Folders = { @"C:\Program Files\Tool" } };
+
+    private static UpdateRecovery MsiRecovery(IInstallSystem pc, Host host, Winget runner, IMsiLogReader reader) =>
+        new(pc, host, runner, new Diag(), null, null, null, null, reader) { Delay = (_, _) => Task.CompletedTask, PackageFolder = _ => null };
+
+    private static Winget ToolRunner(Func<CommandSpec, int, CommandResult> upgrade) => new(upgrade) { Id = "Vendor.Tool", Name = "Tool" };
+
+    [Fact]
+    public async Task AnMsiThatFailsWithAFatalErrorAndWhoseLogSaysPrivilegesIsRunAgainAsAdministrator()
+    {
+        Winget? runner = null;
+        runner = ToolRunner((command, _) => command.Elevate ? runner!.Done() : Fail(Gone));
+        var logs = new MsiLogs(Finding("Windows Installer was not allowed to finish (error 1925): it needs administrator permission.", "1925", admin: true));
+
+        var result = await Service(runner, MsiRecovery(ToolPc(), new Host(), runner, logs)).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([false, true], runner.Upgrades.Select(x => x.Elevate));
+        Assert.Contains("Windows Installer’s own log says: Windows Installer was not allowed to finish (error 1925)", result.Detail);
+        // WinGet's own words, with the log's path, were what the reader was asked about.
+        Assert.Contains("Installer log is available at:", Assert.Single(logs.Asked));
+    }
+
+    [Fact]
+    public async Task AnMsiWhoseLogSaysFilesAreInUseClosesWhatRunsBeforeAnythingElseIsTried()
+    {
+        Winget? runner = null;
+        runner = ToolRunner((command, attempt) => command.Arguments.Contains("--interactive") ? new(1, "the installer’s window must not be opened", "") : attempt == 1 ? Fail(Gone) : runner!.Done());
+        var host = new Host { IsAdministrator = true, Inspecting = _ => new([], ["gameinput.exe"], [], []), Closing = _ => new(["gameinput.exe"], []) };
+        var logs = new MsiLogs(Finding("Windows Installer could not replace files that are in use by gameinput.exe.", "1603", inUse: true, by: "gameinput.exe"));
+
+        var result = await Service(runner, MsiRecovery(ToolPc(), host, runner, logs)).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([@"C:\Program Files\Tool"], host.ClosedIn);
+        Assert.DoesNotContain(runner.Upgrades, x => x.Arguments.Contains("--interactive"));
+        Assert.Contains("Closed gameinput.exe", result.Detail);
+    }
+
+    [Fact]
+    public async Task ABare1603WithAProgramRunningFromTheAppsFolderClosesItBeforeTheInstallersOwnWindow()
+    {
+        Winget? runner = null;
+        runner = ToolRunner((command, attempt) => command.Arguments.Contains("--interactive") ? new(1, "the installer’s window must not be opened", "") : attempt == 1 ? Fail(Gone) : runner!.Done());
+        var host = new Host { IsAdministrator = true, Inspecting = _ => new([], ["toolhelper.exe"], [], []), Closing = _ => new(["toolhelper.exe"], []) };
+
+        var result = await Service(runner, MsiRecovery(ToolPc(), host, runner, new MsiLogs())).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal([@"C:\Program Files\Tool"], host.ClosedIn);
+        Assert.Equal(2, runner.Upgrades.Count());
+        Assert.Contains("toolhelper.exe running in the background ran from its folder", result.Detail);
+    }
+
+    [Fact]
+    public async Task ABare1603WithNothingRunningStillFallsBackToTheInstallersOwnWindowAsBefore()
+    {
+        Winget? runner = null;
+        runner = ToolRunner((command, _) => command.Arguments.Contains("--interactive") ? runner!.Done() : Fail(Gone));
+        var host = new Host { IsAdministrator = true };
+
+        var result = await Service(runner, MsiRecovery(ToolPc(), host, runner, new MsiLogs())).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Empty(host.ClosedIn);
+        Assert.Equal([false, true], runner.Upgrades.Select(x => x.Arguments.Contains("--interactive")));
+    }
+
+    [Fact]
+    public async Task AServiceOfTheAppThatHoldsItsFilesIsNamedAndNeverStoppedWithoutThePermissionToDoSo()
+    {
+        var runner = ToolRunner((command, _) => command.Arguments.Contains("--interactive") ? new(1, "the installer’s window is the last resort", "") : Fail(Gone));
+        var service = new BlockingService("GameInputSvc", "Microsoft GameInput Service", true);
+        var host = new Host { IsAdministrator = true, Inspecting = _ => new([], [], [], [service]) };
+        var controller = new ServiceController();
+        var recovery = new UpdateRecovery(ToolPc(), host, runner, new Diag(), null, null, null, controller, new MsiLogs(Finding("Windows Installer could not replace files that are in use by GameInputSvc.", "1921", inUse: true, by: "GameInputSvc"))) { Delay = (_, _) => Task.CompletedTask, PackageFolder = _ => null };
+
+        var result = await Service(runner, recovery).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        // A service that runs from a folder (not from a Store package) is not one the service helper may stop: it is reported, and nothing is stopped.
+        Assert.Equal(0, controller.Stops);
+        Assert.Contains("GameInputSvc", result.Detail);
+        Assert.Contains("does not stop", result.Detail);
+    }
+
+    private sealed class ServiceController : IPackageServiceController
+    {
+        public int Stops { get; private set; }
+        public Task<PackageServiceReply> StopPackageServicesAsync(IReadOnlyList<string> packageFullNames, CancellationToken token) { Stops++; return Task.FromResult(PackageServiceReply.Empty); }
+        public Task<PackageServiceReply> StartPackageServicesAsync(IReadOnlyList<string> packageFullNames, IReadOnlyList<string> serviceNames, CancellationToken token) => Task.FromResult(PackageServiceReply.Empty);
+    }
+
+    [Fact]
+    public async Task AMissingSavedCopyOfTheInstalledVersionIsNamedAndTheInstallersWindowIsNotWastedOnIt()
+    {
+        var runner = ToolRunner((command, _) => command.Arguments.Contains("--interactive") ? new(1, "the installer’s window must not be opened", "") : Fail(Gone));
+        var logs = new MsiLogs(Finding("Windows Installer’s saved copy of the version installed now is missing or damaged (error 1714), so it cannot remove that version to put the new one in. Repair or uninstall the installed copy, then update again.", "1714", missing: true));
+
+        var result = await Service(runner, MsiRecovery(ToolPc(), new Host { IsAdministrator = true }, runner, logs)).RunAsync(Ready(), Tool, PackageAction.Update);
+
+        Assert.Equal(ActionOutcome.Failed, result.Outcome);
+        Assert.Single(runner.Upgrades);
+        Assert.Contains("saved copy", result.Detail);
+        Assert.Contains("Repair or uninstall Tool", result.Detail);
+        Assert.Contains("would fail the same way", result.Detail);
+        // The real reason is also in what the person reads below WinGet's bare error.
+        Assert.Contains("error 1714", result.Detail);
+        Assert.Contains("fatal error during installation", result.Detail);
+    }
+
+    [Fact]
+    public async Task TheLogIsOnlyAskedAboutForAnMsiThatFailedWithAFatalError()
+    {
+        var runner = ToolRunner((_, _) => InstallerFailed("1618"));
+        var logs = new MsiLogs(Finding("x"));
+        await Service(runner, MsiRecovery(ToolPc(), new Host { IsAdministrator = true }, runner, logs)).RunAsync(Ready(), Tool, PackageAction.Update);
+        Assert.Empty(logs.Asked);
     }
 
     [Fact]

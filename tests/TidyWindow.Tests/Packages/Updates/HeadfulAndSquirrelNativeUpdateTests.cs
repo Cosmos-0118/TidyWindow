@@ -5,7 +5,7 @@ namespace TidyWindow.Next.Tests;
 
 /// <summary>
 /// The apps that update themselves in the person's own profile: Squirrel.Windows apps (<c>Update.exe --processStart</c>; Discord, GitHub Desktop, Slack, Postman, Figma by their WinGet ids, any other by its
-/// <c>Update.exe --uninstall</c> entry) and the headful self-updaters (Vivaldi, Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password, Git for Windows). A program outside Program Files is trusted by its
+/// <c>Update.exe --uninstall</c> entry) and the self-updaters that run and end (Vivaldi's update notifier). Signal, Notion, Bitwarden, Obsidian and Telegram go to <see cref="VendorFeedUpdater"/> and Git for Windows has its own tests; Spotify, Zoom and 1Password have no updater TidyWindow can run quietly and go to WinGet. A program outside Program Files is trusted by its
 /// signature, never by its location, and never while TidyWindow has administrator rights.
 /// </summary>
 public sealed class HeadfulAndSquirrelNativeUpdateTests
@@ -48,7 +48,7 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
         var programs = new Dictionary<string, string[]>(files ?? Nothing, StringComparer.OrdinalIgnoreCase);
         return new(runner ?? new NoRunner(), new Host { IsAdministrator = admin, Running = running ?? (_ => []) })
         {
-            ProgramFiles = PF, ProgramFilesX86 = X86, CommonProgramFiles = PF + @"\Common Files", LocalAppData = Local, AppData = Roaming,
+            ProgramFiles = PF, ProgramFilesX86 = X86, CommonProgramFiles = PF + @"\Common Files", LocalAppData = Local,
             FileExists = existing.ToHashSet(StringComparer.OrdinalIgnoreCase).Contains, FolderExists = _ => true,
             SubFolders = folder => folders.TryGetValue(folder, out var found) ? found : [],
             Files = folder => programs.TryGetValue(folder, out var found) ? found : [],
@@ -76,14 +76,11 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [InlineData("Figma.Figma")]
     [InlineData("Vivaldi.Vivaldi")]
     [InlineData("Vivaldi.Vivaldi.Snapshot")]
-    [InlineData("Spotify.Spotify")]
     [InlineData("OpenWhisperSystems.Signal")]
     [InlineData("Notion.Notion")]
     [InlineData("Telegram.TelegramDesktop")]
     [InlineData("Obsidian.Obsidian")]
     [InlineData("Bitwarden.Bitwarden")]
-    [InlineData("Zoom.Zoom")]
-    [InlineData("AgileBits.1Password")]
     [InlineData("Git.Git")]
     [InlineData("Anysphere.Cursor")]
     [InlineData("Codeium.Windsurf")]
@@ -96,6 +93,10 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
 
     [Theory]
     [InlineData("Discord.Discord.Nightly")]
+    // A windowed app that only updates when it is started has no updater to run: starting it would not end until the person quit it, so WinGet and its recovery do the update.
+    [InlineData("Spotify.Spotify")]
+    [InlineData("Zoom.Zoom")]
+    [InlineData("AgileBits.1Password")]
     [InlineData("Spotify.Spotify.Beta")]
     [InlineData("Git.Git.Preview")]
     [InlineData("Linear.Linear")]
@@ -454,7 +455,7 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
         var native = Native([LinearUpdate], SignedBy("Linear Orbit, Inc."), subFolders: LinearFolders(), files: Programs("Linear.exe"));
         var spying = new NativeUpdate(new NoRunner(), new Host())
         {
-            ProgramFiles = PF, LocalAppData = Local, AppData = Roaming, FileExists = native.FileExists, FolderExists = _ => true, SubFolders = native.SubFolders,
+            ProgramFiles = PF, LocalAppData = Local, FileExists = native.FileExists, FolderExists = _ => true, SubFolders = native.SubFolders,
             Files = folder => { looked.Add(folder); return native.Files(folder); }, ProtectedProblem = native.ProtectedProblem, IsLink = _ => false, Verify = native.Verify
         };
         var (plan, _) = await spying.PlanAsync(Linear(), false, default);
@@ -604,24 +605,6 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [InlineData("Vivaldi.Vivaldi", Local + @"\Vivaldi\Application\update_notifier.exe", "Vivaldi Technologies AS", "--auto-check", true)]
     [InlineData("Vivaldi.Vivaldi.Snapshot", PF + @"\Vivaldi Snapshot\Application\update_notifier.exe", "Vivaldi Technologies AS", "--auto-check", false)]
     [InlineData("Vivaldi.Vivaldi.Snapshot", Local + @"\Vivaldi Snapshot\Application\update_notifier.exe", "Vivaldi Technologies AS", "--auto-check", true)]
-    [InlineData("Spotify.Spotify", Roaming + @"\Spotify\Spotify.exe", "Spotify AB", "", true)]
-    [InlineData("OpenWhisperSystems.Signal", Local + @"\Programs\signal-desktop\Signal.exe", "Signal Messenger, LLC", "", true)]
-    [InlineData("Notion.Notion", Local + @"\Programs\Notion\Notion.exe", "Notion Labs, Inc.", "", true)]
-    [InlineData("Telegram.TelegramDesktop", Roaming + @"\Telegram Desktop\Telegram.exe", "Telegram FZ-LLC", "", true)]
-    [InlineData("Telegram.TelegramDesktop", PF + @"\Telegram Desktop\Telegram.exe", "Telegram FZ-LLC", "", false)]
-    [InlineData("Obsidian.Obsidian", Local + @"\Programs\Obsidian\Obsidian.exe", "Dynalist Inc.", "", true)]
-    [InlineData("Obsidian.Obsidian", Local + @"\Obsidian\Obsidian.exe", "Obsidian", "", true)]
-    [InlineData("Obsidian.Obsidian", PF + @"\Obsidian\Obsidian.exe", "Dynalist Inc.", "", false)]
-    [InlineData("Bitwarden.Bitwarden", Local + @"\Programs\Bitwarden\Bitwarden.exe", "Bitwarden Inc.", "", true)]
-    [InlineData("Zoom.Zoom", Roaming + @"\Zoom\bin\Zoom.exe", "Zoom Communications, Inc.", "", true)]
-    [InlineData("Zoom.Zoom", Roaming + @"\Zoom\bin\Zoom.exe", "Zoom Video Communications, Inc.", "", true)]
-    [InlineData("Zoom.Zoom", PF + @"\Zoom\bin\Zoom.exe", "Zoom Video Communications, Inc.", "", false)]
-    [InlineData("Zoom.Zoom", X86 + @"\Zoom\bin\Zoom.exe", "Zoom Video Communications, Inc.", "", false)]
-    [InlineData("AgileBits.1Password", Local + @"\1Password\app\8\1Password.exe", "AgileBits Inc.", "", true)]
-    [InlineData("AgileBits.1Password", PF + @"\1Password\app\8\1Password.exe", "AgileBits Inc.", "", false)]
-    [InlineData("Git.Git", PF + @"\Git\cmd\git.exe", "Johannes Schindelin", "update-git-for-windows --yes", false)]
-    [InlineData("Git.Git", Local + @"\Programs\Git\cmd\git.exe", "Johannes Schindelin", "update-git-for-windows --yes", true)]
-    [InlineData("Git.Git", Local + @"\Programs\Git\cmd\git.exe", "Git for Windows", "update-git-for-windows --yes", true)]
     public async Task AHeadfulSelfUpdaterIsRunWithItsOwnSwitchesAndAProfileCopyIsTrustedBySignatureOnly(string id, string file, string signer, string arguments, bool inProfile)
     {
         // An unsigned file would be refused anywhere but a protected folder: Program Files needs no signature at all.
@@ -643,13 +626,10 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [InlineData(@"C:\Users\x\AppData\Local\Programs\Git", @"cmd\git.exe", "Git.Git")]
     [InlineData(@"D:\Tools\Vivaldi", @"Application\update_notifier.exe", "Vivaldi.Vivaldi")]
     [InlineData(@"D:\Tools\Vivaldi\Application", "update_notifier.exe", "Vivaldi.Vivaldi")]
-    [InlineData(@"D:\Chat\Telegram", "Telegram.exe", "Telegram.TelegramDesktop")]
-    [InlineData(@"D:\Meet\Zoom", @"bin\Zoom.exe", "Zoom.Zoom")]
-    [InlineData(@"D:\Meet\Zoom\bin", "Zoom.exe", "Zoom.Zoom")]
     public async Task TheFolderTheRegistryNamesIsLookedInFirst(string location, string relative, string id)
     {
         var file = Path.Combine(location, relative);
-        var (plan, note) = await Native([file], SignedBy("Vivaldi Technologies AS Johannes Schindelin Telegram FZ-LLC Zoom Communications")).PlanAsync(App(id, location), false, default);
+        var (plan, note) = await Native([file], SignedBy("Vivaldi Technologies AS Johannes Schindelin")).PlanAsync(App(id, location), false, default);
         Assert.Null(note);
         Assert.Equal(file, plan!.FileName);
     }
@@ -657,14 +637,14 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [Fact]
     public async Task TheRegistryFolderComesBeforeTheStandardFolderWhenBothHoldTheProgram()
     {
-        var chosen = @"D:\Chat\Telegram\Telegram.exe";
-        var (plan, _) = await Native([chosen, Roaming + @"\Telegram Desktop\Telegram.exe"], SignedBy("Telegram FZ-LLC")).PlanAsync(App("Telegram.TelegramDesktop", @"D:\Chat\Telegram"), false, default);
+        var chosen = @"D:\Tools\Vivaldi\Application\update_notifier.exe";
+        var (plan, _) = await Native([chosen, Local + @"\Vivaldi\Application\update_notifier.exe"], SignedBy("Vivaldi Technologies AS")).PlanAsync(App("Vivaldi.Vivaldi", @"D:\Tools\Vivaldi"), false, default);
         Assert.Equal(chosen, plan!.FileName);
     }
 
     [Theory]
-    [InlineData("Spotify.Spotify")]
-    [InlineData("OpenWhisperSystems.Signal")]
+    [InlineData("Vivaldi.Vivaldi")]
+    [InlineData("Git.Git")]
     public async Task AHeadfulAppThatIsNotInstalledWhereItIsKnownToBeIsLeftToWinget(string id)
     {
         var (plan, note) = await Native([]).PlanAsync(App(id), false, default);
@@ -675,14 +655,14 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
 
     [Theory]
     [InlineData(InstallerSignature.Unsigned, "")]
-    [InlineData(InstallerSignature.Revoked, "Spotify AB")]
-    [InlineData(InstallerSignature.Invalid, "Spotify AB")]
+    [InlineData(InstallerSignature.Revoked, "Vivaldi Technologies AS")]
+    [InlineData(InstallerSignature.Invalid, "Vivaldi Technologies AS")]
     [InlineData(InstallerSignature.Valid, "Mallory Software")]
     [InlineData(InstallerSignature.Valid, "")]
     public async Task AProfileCopyThatIsNotValidlySignedByTheAppsCompanyIsNeverRun(InstallerSignature signature, string signer)
     {
-        var file = Roaming + @"\Spotify\Spotify.exe";
-        var (plan, note) = await Native([file], SignedBy(signer, signature)).PlanAsync(App("Spotify.Spotify"), false, default);
+        var file = Local + @"\Vivaldi\Application\update_notifier.exe";
+        var (plan, note) = await Native([file], SignedBy(signer, signature)).PlanAsync(App("Vivaldi.Vivaldi"), false, default);
         Assert.Null(plan);
         Assert.Contains("TidyWindow did not run", note);
         Assert.Contains("WinGet instead", note);
@@ -691,11 +671,11 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [Fact]
     public async Task AProfileCopyIsNeverRunByAnAdministratorOrWhenItIsALinkButProgramFilesIs()
     {
-        var file = Local + @"\Programs\Notion\Notion.exe";
-        var admin = await Native([file], SignedBy("Notion Labs, Inc."), admin: true).PlanAsync(App("Notion.Notion"), false, default);
+        var file = Local + @"\Vivaldi\Application\update_notifier.exe";
+        var admin = await Native([file], SignedBy("Vivaldi Technologies AS"), admin: true).PlanAsync(App("Vivaldi.Vivaldi"), false, default);
         Assert.Null(admin.Plan);
         Assert.Contains("administrator", admin.Note);
-        var link = await Native([file], SignedBy("Notion Labs, Inc."), link: _ => true).PlanAsync(App("Notion.Notion"), false, default);
+        var link = await Native([file], SignedBy("Vivaldi Technologies AS"), link: _ => true).PlanAsync(App("Vivaldi.Vivaldi"), false, default);
         Assert.Null(link.Plan);
         Assert.Contains("link", link.Note);
 
@@ -707,21 +687,21 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [Fact]
     public async Task AHeadfulAppsHeldCopyIsCheckedOnceMoreRightBeforeItStarts()
     {
-        var file = Path.Combine(Path.GetTempPath(), "tw-headful-" + Guid.NewGuid().ToString("N")[..8], "Spotify.exe");
+        var file = Path.Combine(Path.GetTempPath(), "tw-headful-" + Guid.NewGuid().ToString("N")[..8], "update_notifier.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "x");
         try
         {
-            var signer = "Spotify AB";
+            var signer = "Vivaldi Technologies AS";
             var native = new NativeUpdate(new NoRunner(), new Host())
             {
-                ProgramFiles = PF, LocalAppData = Local, AppData = Path.GetDirectoryName(Path.GetDirectoryName(file))!, FileExists = File.Exists, FolderExists = _ => true,
+                ProgramFiles = PF, LocalAppData = Local, FileExists = File.Exists, FolderExists = _ => true,
                 ProtectedProblem = _ => "it is in a folder this account can change.", IsLink = _ => false, Verify = _ => (InstallerSignature.Valid, signer)
             };
-            // Spotify's folder is "<AppData>\Spotify": the registry says where the temporary copy is.
-            var (plan, note) = await native.PlanAsync(App("Spotify.Spotify", Path.GetDirectoryName(file)), false, default);
+            // The registry says where the temporary copy is.
+            var (plan, note) = await native.PlanAsync(App("Vivaldi.Vivaldi", Path.GetDirectoryName(file)), false, default);
             Assert.Null(note);
-            Assert.Equal("Spotify AB", plan!.SignedBy);
+            Assert.Equal("Vivaldi Technologies AS", plan!.SignedBy);
 
             var (hold, problem) = native.Hold(plan);
             Assert.Null(problem);
@@ -742,9 +722,44 @@ public sealed class HeadfulAndSquirrelNativeUpdateTests
     [Fact]
     public async Task AnAppOnAnotherPackageManagerOrFromTheStoreIsNeverGivenTheseUpdaters()
     {
-        var native = Native([Roaming + @"\Spotify\Spotify.exe", $@"{Local}\Discord\Update.exe"], SignedBy("Spotify AB Discord Inc."));
-        Assert.Null((await native.PlanAsync(new(ManagerKind.Chocolatey, "Spotify.Spotify", "Spotify", "1"), false, default)).Plan);
+        var native = Native([Local + @"\Vivaldi\Application\update_notifier.exe", $@"{Local}\Discord\Update.exe"], SignedBy("Vivaldi Technologies AS Discord Inc."));
+        Assert.Null((await native.PlanAsync(new(ManagerKind.Chocolatey, "Vivaldi.Vivaldi", "Vivaldi", "1"), false, default)).Plan);
         Assert.Null((await native.PlanAsync(new(ManagerKind.Winget, @"MSIX\SpotifyAB.SpotifyMusic_1.0_x64__zpdnekdrzrea0", "Spotify", "1"), false, default)).Plan);
         Assert.Null((await native.PlanAsync(App(@"PORTABLE\Discord"), false, default)).Plan);
+    }
+
+    // ---- A windowed app that only updates when it is started has no updater to run ----
+
+    [Theory]
+    [InlineData("Spotify.Spotify", @"C:\Users\x\AppData\Roaming\Spotify\Spotify.exe")]
+    [InlineData("Zoom.Zoom", @"C:\Users\x\AppData\Roaming\Zoom\bin\Zoom.exe")]
+    [InlineData("Zoom.Zoom", PF + @"\Zoom\bin\Zoom.exe")]
+    [InlineData("AgileBits.1Password", PF + @"\1Password\app\8\1Password.exe")]
+    public async Task AWindowedAppWhoseOnlyUpdateIsStartingItIsNeverStartedAndGoesToWinget(string id, string program)
+    {
+        // Starting the program would not end until the person quit it (the update installs on quit), so the whole update would wait; WinGet and its recovery update it instead.
+        var (plan, note) = await Native([program], SignedBy("Spotify AB Zoom Communications AgileBits")).PlanAsync(App(id), false, default);
+        Assert.Null(plan);
+        Assert.Null(note);
+    }
+
+    [Theory]
+    [InlineData("OpenWhisperSystems.Signal")]
+    [InlineData("Notion.Notion")]
+    [InlineData("Bitwarden.Bitwarden")]
+    [InlineData("Obsidian.Obsidian")]
+    [InlineData("Telegram.TelegramDesktop")]
+    public async Task TheAppsWithAVendorFeedAreHandedToTheVendorFeedUpdaterAndNeverRunByTheirOwnProgram(string id)
+    {
+        var native = new NativeUpdate(new NoRunner(), new Host()) { VendorFeed = new Spy() };
+        var (plan, note) = await native.PlanAsync(App(id), interactive: true, default);
+        Assert.Null(plan);
+        Assert.Equal("handed over " + id + " True", note);
+    }
+
+    private sealed class Spy : VendorFeedUpdater
+    {
+        public Spy() : base(new NoRunner(), new Host()) { }
+        public override (NativeUpdatePlan? Plan, string? Note) Plan(ManagedPackage app, bool interactive) => (null, $"handed over {app.UpdateId} {interactive}");
     }
 }
