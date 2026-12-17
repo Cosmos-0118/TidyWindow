@@ -374,7 +374,8 @@ public static class TuneScan
     {
         var onThisBuild = system.Build > item.MinBuild || system.Build == item.MinBuild && system.Revision >= item.MinRevision
             || item.AlsoOn.Any(x => system.Build == x.Build && system.Revision >= x.Revision);
-        if (!onThisBuild) return new(item, false, false, false, null, []);
+        // Windows Home ignores these settings, so they are "not on this PC" rather than a row that can only say no.
+        if (!onThisBuild || item.NeedsPro && system.Edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase)) return new(item, false, false, false, null, []);
         var states = item.Targets.Select(target =>
         {
             var current = system.Read(item.Scope, target.Key, target.Name);
@@ -382,8 +383,7 @@ public static class TuneScan
         }).ToList();
         var applied = states.Count(x => x.Applied);
         string? rule = null;
-        if (item.NeedsPro && system.Edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase)) rule = "Windows Home does not support this setting.";
-        else if (states.Any(x => x.Current?.Kind == TuneKind.Other)) rule = "This setting holds a kind of value this page does not change.";
+        if (states.Any(x => x.Current?.Kind == TuneKind.Other)) rule = "This setting holds a kind of value this page does not change.";
         return new(item, true, applied == states.Count, applied > 0 && applied < states.Count, rule, states);
     }
 }

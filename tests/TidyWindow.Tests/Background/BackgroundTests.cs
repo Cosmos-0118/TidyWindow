@@ -475,12 +475,11 @@ public sealed class BackgroundScanTests
         Assert.Equal(expected, BackgroundGuard.IsInWindows(image, @"C:\Windows"));
 
     [Fact]
-    public void WindowsHomeCannotUseThePolicyThatNeedsPro()
+    public void WindowsHomeDoesNotListThePolicyThatNeedsPro()
     {
         var pc = new FakeBackgroundPc { Edition = "Core" };
-        var entry = One(pc, Policy(pro: true));
-        Assert.False(entry.CanChange);
-        Assert.Contains("Home", entry.Lock);
+        var home = BackgroundScan.Run(pc, [Item("item", Policy(pro: true))]);
+        Assert.Empty(home.Entries); Assert.Equal(1, home.NotOnThisPc);
         pc.Edition = "Professional";
         Assert.True(One(pc, Policy(pro: true)).CanChange);
     }
@@ -584,9 +583,7 @@ public sealed class BackgroundScanTests
     {
         var catalog = BackgroundCatalog.Load().ToDictionary(x => x.Id);
         var home = new FakeBackgroundPc { Edition = "Core" };
-        var limits = Assert.Single(BackgroundScan.Run(home, [catalog["diagnostic-data-limits"]]).Entries);
-        Assert.False(limits.CanChange);
-        Assert.Contains("Home", limits.Lock);
+        Assert.Empty(BackgroundScan.Run(home, [catalog["diagnostic-data-limits"]]).Entries);
         foreach (var id in new[] { "edge-telemetry", "edge-ai" })
         {
             var edge = Assert.Single(BackgroundScan.Run(home, [catalog[id]]).Entries);
