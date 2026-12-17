@@ -9,14 +9,15 @@ public sealed record UpdateLadderResult(CommandResult Result, IReadOnlyList<stri
 
 /// <summary>
 /// What happens after WinGet fails to update an app, the counterpart of <see cref="UninstallRecovery"/>. An update fails for reasons that each have their own remedy:
-/// Windows Installer is busy, the installer needs administrator rights (and then reveals the app is still running), the app or a background helper of it is running, the
-/// vendor changed the installer after WinGet recorded its checksum, or the installer needs its own window. Each remedy is tried at most once and only when the failure points to it.
+/// the internet connection hiccuped, Windows Installer is busy, the installer needs administrator rights (and then reveals the app is still running), the app or a background helper of it is running
+/// (an MSI that fails with the opaque 1603 says which in its own log), the vendor changed the installer after WinGet recorded its checksum, or the installer needs its own window. Each remedy is tried at most once and only when the failure points to it.
 /// Nothing here runs before the first failure, and nothing here ever switches off WinGet's checksum check.
 /// </summary>
 /// <param name="appClosePrompt">Asks the person to close an app, or let TidyWindow close it, when something other than a quiet background program keeps the update from finishing. Without one nothing is asked and the update just fails with the reason.</param>
 /// <param name="serviceController">Stops the Windows services of a Store package (needs administrator rights, which the package helper has). Without one a blocking service is only named.</param>
+/// <param name="msiLogs">Reads the log of an MSI installer that failed, which WinGet names in its output. Without one a failed MSI is only known by its exit code.</param>
 public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, ICommandRunner runner, IWingetDiagnostics? diagnostics = null, NativeUpdate? native = null, SignedInstallerUpdate? signedUpdate = null,
-    IAppClosePrompt? appClosePrompt = null, IPackageServiceController? serviceController = null)
+    IAppClosePrompt? appClosePrompt = null, IPackageServiceController? serviceController = null, IMsiLogReader? msiLogs = null)
 {
     /// <summary>How a retried WinGet command differs from the first one.</summary>
     public sealed record Variant(bool Elevated = false, bool Interactive = false, bool Store = false);
@@ -24,6 +25,8 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
     public TimeSpan BusyWait { get; init; } = TimeSpan.FromSeconds(60);
     public TimeSpan BusyPoll { get; init; } = TimeSpan.FromSeconds(2);
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = (time, token) => Task.Delay(time, token);
+    /// <summary>How long to wait before the one more try after a network error (a name that would not resolve, a timeout, a busy server).</summary>
+    public TimeSpan NetworkRetryDelay { get; init; } = TimeSpan.FromSeconds(5);
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
     /// <summary>The folder a Store package full name is installed in, or null. Replaceable in tests.</summary>
     public Func<string, string?> PackageFolder { get; init; } = RegistryPackageFolder;
@@ -60,6 +63,9 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
         var variant = new Variant();
         var tried = new HashSet<string>();
         var retriedAfterRefresh = false;
+        // What the log of a failed MSI installer says (error 1603 alone says nothing), and which log that was, so a retry that fails the same way is not reported twice.
+        MsiLogFindings? msi = null;
+        string? lastMsiLog = null;
         var uninstall = new UninstallRecovery(system, host, runner);
         // WinGet says the new version is staged and only the app's restart is missing; the corrected result keeps those words, and this remembers them across runs.
         var deferredSeen = InstallFailure.UpgradeDeferred(first);
@@ -91,6 +97,29 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
             // 0x800704C7 is ERROR_CANCELLED: the person said no to the Windows permission prompt, so it is not asked a second time.
             if (inner is 1602 or 1223 || inner == unchecked((int)0x800704C7) || code is 0x8A15010C or 0x800704C7 || Declined(result)) break;
 
+            // 0. The internet connection or the download server hiccuped (a name that would not resolve, a timeout, a dropped connection, a busy server): one more try, a moment later, often works.
+            if (InstallFailure.IsTransientNetworkError(result) && tried.Add("network"))
+            {
+                Say(progress, "A network problem stopped the download. Waiting a moment, then trying once more…");
+                trail.Add($"WinGet could not reach the download server (a network problem). TidyWindow waited {NetworkRetryDelay.TotalSeconds:0} seconds and tried again.");
+                await Delay(NetworkRetryDelay, token).ConfigureAwait(false);
+                result = await Again("Trying the update again…").ConfigureAwait(false);
+                continue;
+            }
+
+            // An MSI that fails with 1603 ("a fatal error") has the real reason in its own log, which WinGet names; it decides what is tried next.
+            msi = null;
+            if (inner == 1603 && msiLogs is not null && UninstallRecovery.Safe(() => msiLogs.Read(result.Output + "\n" + result.Error)) is { } diagnosed)
+            {
+                msi = diagnosed;
+                if (!diagnosed.File.Equals(lastMsiLog, StringComparison.Ordinal))
+                {
+                    lastMsiLog = diagnosed.File;
+                    trail.Add($"Windows Installer’s own log says: {diagnosed.Summary}");
+                    result = result with { Output = (result.Output + "\n" + $"Windows Installer’s own log says: {diagnosed.Summary}").Trim() };
+                }
+            }
+
             // 1. Windows Installer is busy with something else: wait for it instead of failing the same way again.
             if ((inner == 1618 || code == 0x8A150102) && tried.Add("wait"))
             {
@@ -102,7 +131,7 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
             }
 
             // 2. The installer needs administrator rights. This comes before closing programs: it ends nothing, and its own log may show what else is in the way.
-            if (!host.IsAdministrator && !variant.Elevated && NeedsAdministrator(result, inner) && tried.Add("admin"))
+            if (!host.IsAdministrator && !variant.Elevated && (NeedsAdministrator(result, inner) || msi is { NeedsAdministrator: true }) && tried.Add("admin"))
             {
                 variant = variant with { Elevated = true };
                 var again = await Again($"{app.Name} needs administrator permission. Asking Windows for it…").ConfigureAwait(false);
@@ -114,10 +143,24 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
 
             // 3. The app, or a helper of it in the tray, is running, which blocks the update. Windowed programs are asked to close and never ended: a window may be asking to save.
             // What TidyWindow cannot close by itself (a window, a Windows service, a program with more rights) is put to the person, when there is a way to ask.
-            if (InstallFailure.AppIsRunning(result) && tried.Add("close"))
+            var running = InstallFailure.AppIsRunning(result) || msi is { InUse: true };
+            List<string>? blockedFolders = null; List<string>? blockedPackages = null;
+            // A bare 1603 may be a program or a service of the app holding its files; look before giving up on silent and opening the installer's own window.
+            if (!running && inner == 1603 && !tried.Contains("close"))
             {
-                var folders = BlockedFolders(app, result, uninstall);
-                var packages = BlockingPackages(app, result);
+                blockedFolders = BlockedFolders(app, result, uninstall);
+                blockedPackages = BlockingPackages(app, result);
+                var seen = Inspect(blockedFolders, blockedPackages);
+                if (seen.Any)
+                {
+                    running = true;
+                    trail.Add($"{app.Name}’s installer failed while {seen.Describe()} ran from its folder, which can keep an installer from replacing files.");
+                }
+            }
+            if (running && tried.Add("close"))
+            {
+                var folders = blockedFolders ?? BlockedFolders(app, result, uninstall);
+                var packages = blockedPackages ?? BlockingPackages(app, result);
                 var stopped = new List<BlockingService>();
                 Closing outcome;
                 try { outcome = await CloseBlockersAsync(app, folders, packages, deferredSeen || InstallFailure.UpgradeDeferred(result), stopped, trail, progress, token).ConfigureAwait(false); }
@@ -172,6 +215,13 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
                     continue;
                 }
                 trail.Add($"WinGet can’t update {app.Name} because the newer version installs a different way, and TidyWindow knows no updater of the app’s own to use. Update it from the app itself.");
+                break;
+            }
+
+            // Windows Installer's saved copy of the installed version is gone: the installer's own window would fail the same way, so the person is told what to repair instead.
+            if (msi is { PriorInstallMissing: true })
+            {
+                trail.Add($"Windows Installer cannot remove the version of {app.Name} that is installed now, because its saved copy is missing or damaged. Repair or uninstall {app.Name} (Repair, Windows Installer), then update it again. Opening the installer’s own window would fail the same way, so TidyWindow did not.");
                 break;
             }
 

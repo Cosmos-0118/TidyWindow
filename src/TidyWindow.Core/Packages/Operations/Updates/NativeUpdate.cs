@@ -23,12 +23,14 @@ public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyL
 
 /// <summary>
 /// Tier 1 of an update: some apps are kept current by their own engine, and WinGet fights it (Visual Studio, Microsoft 365) or cannot do it at all (Edge and Chrome update
-/// themselves; so do Discord, Vivaldi and Spotify, whose own updaters run in the person's profile and show or start the app). Where such an engine is installed in a place only administrators can change, it is run directly. An updater in the person's own profile (Roblox, a per-user
+/// themselves; so do Discord and Vivaldi, whose own updaters run in the person's profile and show or start the app). Where such an engine is installed in a place only administrators can change, it is run directly. An updater in the person's own profile (Roblox, a per-user
 /// Chrome) is run only when Windows vouches for its signature (certificate not revoked) and the signer is the app's publisher, and only without administrator rights: a program
 /// anyone running as this account could replace is never trusted by its location. Nothing is guessed: no engine, no match, or an updater that fails either test, and the caller goes on with WinGet.
-/// <para>Four kinds of own updater are known beside the browsers and Microsoft's: the Squirrel.Windows apps (<c>Update.exe --processStart</c>: the ones in <see cref="KnownSquirrels"/> by their WinGet id, and any other
+/// <para>Five kinds of own updater are known beside the browsers and Microsoft's: the Squirrel.Windows apps (<c>Update.exe --processStart</c>: the ones in <see cref="KnownSquirrels"/> by their WinGet id, and any other
 /// Squirrel app by the <c>Update.exe --uninstall</c> command of its uninstall entry, with its main program found and signature-checked together with <c>Update.exe</c>), the VS Code family (<see cref="VsCodeUpdater"/>:
-/// VS Code, Cursor, Windsurf), and the headful self-updaters of <see cref="Headfuls"/> that update when started or asked (Vivaldi, Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password, Git for Windows).</para>
+/// VS Code, Cursor, Windsurf), the apps whose vendor publishes a feed and a silent setup program (<see cref="VendorFeedUpdater"/>: Signal, Notion, Bitwarden, Obsidian, Telegram Desktop), and the self-updaters of
+/// <see cref="Headfuls"/> that update when asked (Vivaldi's update notifier, Git for Windows). A windowed app that only updates when it is started and quit (Spotify, Zoom, 1Password) has none: starting it would block the
+/// update until the person closed it, so it goes to WinGet and its recovery.</para>
 /// </summary>
 public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost host)
 {
@@ -41,8 +43,6 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     public Func<string, string?> ProtectedProblem { get; init; } = ElevatedProgram.ProtectedPathProblem;
     /// <summary>The current user's local application data folder, where per-user apps and updaters live.</summary>
     public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    /// <summary>The current user's roaming application data folder, where Spotify installs itself.</summary>
-    public string AppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     /// <summary>The folders directly inside a folder. Replaceable in tests.</summary>
     public Func<string, IEnumerable<string>> SubFolders { get; init; } = DefaultSubFolders;
     /// <summary>The programs (<c>*.exe</c>) directly inside a folder: where a Squirrel app's own program is looked for. Replaceable in tests.</summary>
@@ -53,6 +53,8 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     public Func<string, (InstallerSignature Signature, string Signer)> Verify { get; init; } = DefaultVerify;
     /// <summary>Visual Studio Code has no updater program: its update service, the installer it names and that installer's checks are in <see cref="VsCodeUpdater"/>. Replaceable in tests.</summary>
     public VsCodeUpdater VsCode { get; init; } = new(runner, host);
+    /// <summary>Signal, Notion, Bitwarden, Obsidian and Telegram Desktop are updated by the setup program their vendor's feed names, checked before it runs (<see cref="VendorFeedUpdater"/>). Replaceable in tests.</summary>
+    public VendorFeedUpdater VendorFeed { get; init; } = new(runner, host);
 
     /// <summary>Opens a browser updater's on-demand COM interface: its ProgID and the application id of the app. Null (the default) leaves the COM path off, so only the command line is used; the app sets <see cref="OmahaComUpdater.OpenBundle"/>. Replaceable in tests.</summary>
     public Func<string, string, IOmahaBundle>? OpenOmaha { get; init; }
@@ -211,8 +213,9 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     };
 
     /// <summary>
-    /// An app that updates itself when it is started or asked, with no separate updater to wait for: the program to run and its switches, the folders it may be in (the registry's own folder, if any, is given to
-    /// <paramref name="Folders"/>) and the companies that sign it. Whatever is outside Program Files must carry a valid signature of one of them (<c>RefusedUserScoped</c>).
+    /// An app whose own program updates it when asked and then ends: the program to run and its switches, the folders it may be in (the registry's own folder, if any, is given to
+    /// <paramref name="Folders"/>) and the companies that sign it. Whatever is outside Program Files must carry a valid signature of one of them (<c>RefusedUserScoped</c>). A windowed app that only updates when
+    /// it is started is not one of these: starting it would not end until the person quit it.
     /// </summary>
     private sealed record HeadfulApp(string Name, string File, string[] Arguments, string[] Publishers, Func<NativeUpdate, string?, IEnumerable<string>> Folders);
 
@@ -224,33 +227,21 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         ["Vivaldi.Vivaldi"] = new("Vivaldi", "update_notifier.exe", ["--auto-check"], ["Vivaldi Technologies AS"],
             (n, where) => [.. Within(where, "", "Application"), Path.Combine(n.ProgramFiles, "Vivaldi", "Application"), Path.Combine(n.LocalAppData, "Vivaldi", "Application")]),
         ["Vivaldi.Vivaldi.Snapshot"] = new("Vivaldi Snapshot", "update_notifier.exe", ["--auto-check"], ["Vivaldi Technologies AS"],
-            (n, where) => [.. Within(where, "", "Application"), Path.Combine(n.ProgramFiles, "Vivaldi Snapshot", "Application"), Path.Combine(n.LocalAppData, "Vivaldi Snapshot", "Application")]),
-        // The apps below check for and apply their own update when they start (the window shows, headful).
-        ["Spotify.Spotify"] = new("Spotify", "Spotify.exe", [], ["Spotify AB"], (n, where) => [.. Within(where, ""), Path.Combine(n.AppData, "Spotify")]),
-        ["OpenWhisperSystems.Signal"] = new("Signal", "Signal.exe", [], ["Signal Messenger"], (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "signal-desktop")]),
-        ["Notion.Notion"] = new("Notion", "Notion.exe", [], ["Notion Labs"], (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Notion")]),
-        ["Telegram.TelegramDesktop"] = new("Telegram Desktop", "Telegram.exe", [], ["Telegram FZ-LLC"],
-            (n, where) => [.. Within(where, ""), Path.Combine(n.AppData, "Telegram Desktop"), Path.Combine(n.ProgramFiles, "Telegram Desktop")]),
-        ["Obsidian.Obsidian"] = new("Obsidian", "Obsidian.exe", [], ["Dynalist", "Obsidian"],
-            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Obsidian"), Path.Combine(n.LocalAppData, "Obsidian"), Path.Combine(n.ProgramFiles, "Obsidian")]),
-        ["Bitwarden.Bitwarden"] = new("Bitwarden", "Bitwarden.exe", [], ["Bitwarden"],
-            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "Programs", "Bitwarden"), Path.Combine(n.ProgramFiles, "Bitwarden")]),
-        ["Zoom.Zoom"] = new("Zoom Workplace", "Zoom.exe", [], ["Zoom Communications", "Zoom Video Communications"],
-            (n, where) => [.. Within(where, "", "bin"), Path.Combine(n.AppData, "Zoom", "bin"), Path.Combine(n.ProgramFiles, "Zoom", "bin"), Path.Combine(n.ProgramFilesX86, "Zoom", "bin")]),
-        ["AgileBits.1Password"] = new("1Password", "1Password.exe", [], ["AgileBits"],
-            (n, where) => [.. Within(where, ""), Path.Combine(n.LocalAppData, "1Password", "app", "8"), Path.Combine(n.ProgramFiles, "1Password", "app", "8")]),
-        // Git for Windows updates itself on request: it downloads and runs its own signed installer.
-        ["Git.Git"] = new("Git for Windows", "git.exe", ["update-git-for-windows", "--yes"], ["Johannes Schindelin", "Git for Windows"],
-            (n, where) => [.. Within(where, "cmd", "bin"), Path.Combine(n.ProgramFiles, "Git", "cmd"), Path.Combine(n.LocalAppData, "Programs", "Git", "cmd")])
+            (n, where) => [.. Within(where, "", "Application"), Path.Combine(n.ProgramFiles, "Vivaldi Snapshot", "Application"), Path.Combine(n.LocalAppData, "Vivaldi Snapshot", "Application")])
     };
 
+    // Git for Windows updates itself on request: git.exe downloads and starts its own signed installer. It has a method of its own because its exit code says what happened (see GitResult).
+    private const string GitId = "Git.Git";
+    private static readonly HeadfulApp GitForWindows = new("Git for Windows", "git.exe", ["update-git-for-windows", "--yes"], ["Johannes Schindelin", "Git for Windows"],
+        (n, where) => [.. Within(where, "cmd", "bin"), Path.Combine(n.ProgramFiles, "Git", "cmd"), Path.Combine(n.LocalAppData, "Programs", "Git", "cmd")]);
+
     /// <summary>
-    /// Whether TidyWindow knows an updater of the app's own for this package id (Visual Studio, Microsoft 365, the browsers, VS Code and its forks Cursor and Windsurf, Roblox, and the Squirrel and headful apps of
-    /// <see cref="KnownSquirrels"/> and <see cref="Headfuls"/>). It does not say the updater is installed. A Squirrel app that is in neither list is recognised by its uninstall entry: use <see cref="Handles(ManagedPackage)"/>.
+    /// Whether TidyWindow knows an updater of the app's own for this package id (Visual Studio, Microsoft 365, the browsers, VS Code and its forks Cursor and Windsurf, Roblox, Git for Windows, the apps of
+    /// <see cref="VendorFeedUpdater"/>, and the Squirrel and headful apps of <see cref="KnownSquirrels"/> and <see cref="Headfuls"/>). It does not say the updater is installed. A Squirrel app that is in neither list is recognised by its uninstall entry: use <see cref="Handles(ManagedPackage)"/>.
     /// </summary>
     public static bool Handles(string id) =>
         VisualStudioId().IsMatch(id) || RobloxId().IsMatch(id) || id.Equals("Microsoft.Office", StringComparison.OrdinalIgnoreCase) || BrowserFor(id) is not null || OperaId().IsMatch(id)
-        || VsCodeUpdater.Handles(id) || FirefoxId().IsMatch(id) || ThunderbirdId().IsMatch(id) || KnownSquirrels.ContainsKey(id) || Headfuls.ContainsKey(id) || DiscordApp.Handles(id);
+        || VsCodeUpdater.Handles(id) || FirefoxId().IsMatch(id) || ThunderbirdId().IsMatch(id) || KnownSquirrels.ContainsKey(id) || Headfuls.ContainsKey(id) || id.Equals(GitId, StringComparison.OrdinalIgnoreCase) || VendorFeedUpdater.Handles(id) || DiscordApp.Handles(id);
 
     /// <summary>Whether TidyWindow has an updater of the app's own for it: one it knows by the app's package id (<see cref="Handles(string)"/>), or the app is a Squirrel.Windows app (<see cref="IsSquirrel"/>).</summary>
     public static bool Handles(ManagedPackage app) => Handles(app.UpdateId) || DiscordApp.Match(app) is not null || IsSquirrel(app);
@@ -315,6 +306,8 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         if (OperaId().Match(id) is { Success: true } opera) return Opera(app, opera.Groups["product"].Value);
         if (KnownSquirrels.TryGetValue(id, out var squirrel)) return KnownSquirrel(app, squirrel);
         if (Headfuls.TryGetValue(id, out var headful)) return Headful(app, headful);
+        if (id.Equals(GitId, StringComparison.OrdinalIgnoreCase)) return Git(app);
+        if (VendorFeedUpdater.Handles(id)) return VendorFeed.Plan(app, interactive);
         if (VsCodeUpdater.Handles(id)) return VsCode.Plan(app, interactive);
         if (FirefoxId().Match(id) is { Success: true } firefox) return Mozilla(app, thunderbird: false, firefox.Groups["edition"].Value);
         if (ThunderbirdId().Match(id) is { Success: true } thunderbird) return Mozilla(app, thunderbird: true, thunderbird.Groups["edition"].Value);
@@ -555,8 +548,7 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
     }
 
     /// <summary>
-    /// A headful self-updater (<see cref="Headfuls"/>) is its own program, run with its own switches: Vivaldi's update notifier asks its update service and applies a new version, Git for Windows downloads and runs its signed
-    /// installer, and the rest (Spotify, Signal, Notion, Telegram, Obsidian, Bitwarden, Zoom, 1Password) check for and apply an update when they start, so their window shows. The folder the registry names is tried first, then the
+    /// A headful self-updater (<see cref="Headfuls"/>) is its own program, run with its own switches: Vivaldi's update notifier asks its update service and applies a new version. The folder the registry names is tried first, then the
     /// standard folders. In Program Files only administrators can change it; anywhere else it must carry a valid signature of one of the app's companies and is held while it runs.
     /// </summary>
     private (NativeUpdatePlan?, string?) Headful(ManagedPackage app, HeadfulApp headful)
@@ -566,6 +558,53 @@ public sealed partial class NativeUpdate(ICommandRunner runner, IUninstallHost h
         if (RefusedUserScoped(file, $"{headful.Name}’s updater", headful.Publishers, out var publisher) is { } refused) return (null, refused);
         return (new($"{headful.Name}’s own updater", file, headful.Arguments, Elevate: false, Background: true, SignedBy: publisher), null);
     }
+
+    /// <summary>
+    /// Git for Windows updates itself on request: <c>git update-git-for-windows --yes</c> downloads its signed installer and starts it. It is found and trusted like any headful updater (<see cref="Headful"/>), but run
+    /// in this process so its exit code can be read (<see cref="GitResult"/>) and, since the installer it starts keeps working after <c>git.exe</c> has ended, the update is not complete when it returns.
+    /// </summary>
+    private (NativeUpdatePlan?, string?) Git(ManagedPackage app)
+    {
+        var (plan, note) = Headful(app, GitForWindows);
+        if (plan is null) return (null, note);
+        var (file, arguments) = (plan.FileName, plan.Arguments);
+        return (plan with
+        {
+            InProcessMethod = "its own update command",
+            InProcessWaits = false,
+            InProcess = async (progress, token) => GitResult(await runner.RunAsync(new CommandSpec(file, arguments, PackageService.OperationTimeout) { Progress = progress, MayShowInstaller = true }, token).ConfigureAwait(false))
+        }, null);
+    }
+
+    /// <summary>
+    /// What <c>git update-git-for-windows</c>'s exit code means: 0 is "already up to date" (nothing ran, so nothing is waited for), 2 is "an update is available and its installer was started" (the installer goes on in the
+    /// background), and anything else is a refusal or a failure to download or start. curl's progress bar, which the command writes to its output, is dropped from what is kept.
+    /// </summary>
+    internal static CommandResult GitResult(CommandResult result)
+    {
+        var output = WithoutProgressBars(result.Output);
+        var error = WithoutProgressBars(result.Error);
+        switch (result.ExitCode)
+        {
+            case 2:
+                return result with { ExitCode = 0, Output = (output + "\nGit for Windows found an update and started its installer.").Trim(), Error = error };
+            case 0:
+                return result with { Output = (output + "\nGit for Windows is already up to date.").Trim(), Error = error, NoUpdateOffered = true };
+            default:
+                return result with
+                {
+                    Output = output,
+                    Error = (error + $"\nGit for Windows’ own updater stopped with exit code {result.ExitCode} without starting an installer: the update was declined, or its installer could not be downloaded or started.").Trim()
+                };
+        }
+    }
+
+    /// <summary>The text without curl's progress bar (<c>#=#=#</c>, <c>###### 42.0%</c>), which it redraws on one line with carriage returns.</summary>
+    internal static string WithoutProgressBars(string text) =>
+        string.Join('\n', text.Split(['\r', '\n']).Where(x => x.Trim().Length > 0 && !ProgressBar().IsMatch(x)).Select(x => x.TrimEnd())).Trim();
+
+    [GeneratedRegex(@"^(?=.*[#%])\s*(?:[#=O\-]+\s*)?(?:\d{1,3}(?:\.\d+)?%)?\s*$")]
+    private static partial Regex ProgressBar();
 
     // Thunderbird has been signed by Mozilla Corporation and, since it moved to its own company, by MZLA Technologies Corporation; Firefox only by Mozilla Corporation.
     private static readonly string[] ThunderbirdPublishers = ["MZLA Technologies Corporation", "Mozilla Corporation"];

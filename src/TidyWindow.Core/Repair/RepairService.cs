@@ -201,23 +201,26 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         if (LogLine().Match(output) is not { Success: true } line) return null;
         try
         {
-            var bytes = File.ReadAllBytes(line.Groups[1].Value.Trim());
-            // msiexec writes its log as UTF-16, or as ANSI on older Windows.
-            var text = bytes.Length > 1 && (bytes[1] == 0 || (bytes[0] == 0xFF && bytes[1] == 0xFE)) ? System.Text.Encoding.Unicode.GetString(bytes) : System.Text.Encoding.UTF8.GetString(bytes);
-            if (ErrorLine().Match(text) is { Success: true } error) return error.Groups[1].Value.Trim();
-            if ((text.Contains("SOURCEMGMT: Failed to resolve source", StringComparison.Ordinal) || text.Contains("Repair: Could not resolve source", StringComparison.Ordinal))
-                && MissingPackageNote().Match(text) is { Success: true } missing)
-                return $"Error 1706. An installation package for the product cannot be found ('{missing.Groups[1].Value.Trim()}').";
-            if (text.Contains("SECUREREPAIR: SecureRepair Failed", StringComparison.Ordinal) && SecureRepairNote().Match(text) is { Success: true } secure)
-                return $"Error 1316. Windows Installer expected the installer file to be named '{Path.GetFileName(secure.Groups[1].Value.Trim())}'.";
-            if (text.Contains("Backup folder is created by user", StringComparison.Ordinal) && text.Contains("Error in rollback skipped", StringComparison.Ordinal))
-                return "Windows' rollback folder (C:\\Config.Msi) had locked permissions from an earlier interrupted install.";
-            // A launch condition refused to run before anything was changed: the package says in its own words why (often "use the Visual Studio Installer").
-            if (LaunchConditionNote().Match(text) is { Success: true } refused)
-                return $"the program's own installer refused to run: {refused.Groups[1].Value.Trim()}";
-            return null;
+            return WhyFromLog(MsiLogDiagnosis.Decode(File.ReadAllBytes(line.Groups[1].Value.Trim())));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    /// <summary>The first error Windows Installer wrote to the text of a verbose log, in its own words, or null when the log names none of the failures that are recognized. Also used to read the log WinGet leaves for an MSI install (<see cref="MsiLogDiagnosis"/>).</summary>
+    internal static string? WhyFromLog(string text)
+    {
+        if (ErrorLine().Match(text) is { Success: true } error) return error.Groups[1].Value.Trim();
+        if ((text.Contains("SOURCEMGMT: Failed to resolve source", StringComparison.Ordinal) || text.Contains("Repair: Could not resolve source", StringComparison.Ordinal))
+            && MissingPackageNote().Match(text) is { Success: true } missing)
+            return $"Error 1706. An installation package for the product cannot be found ('{missing.Groups[1].Value.Trim()}').";
+        if (text.Contains("SECUREREPAIR: SecureRepair Failed", StringComparison.Ordinal) && SecureRepairNote().Match(text) is { Success: true } secure)
+            return $"Error 1316. Windows Installer expected the installer file to be named '{Path.GetFileName(secure.Groups[1].Value.Trim())}'.";
+        if (text.Contains("Backup folder is created by user", StringComparison.Ordinal) && text.Contains("Error in rollback skipped", StringComparison.Ordinal))
+            return "Windows' rollback folder (C:\\Config.Msi) had locked permissions from an earlier interrupted install.";
+        // A launch condition refused to run before anything was changed: the package says in its own words why (often "use the Visual Studio Installer").
+        if (LaunchConditionNote().Match(text) is { Success: true } refused)
+            return $"the program's own installer refused to run: {refused.Groups[1].Value.Trim()}";
+        return null;
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"Log: (.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]

@@ -280,7 +280,7 @@ public partial class VsCodeUpdater(ICommandRunner runner, IUninstallHost host)
     }
 
     /// <summary>A GET whose redirects are followed one at a time, so none can lead off HTTPS. The caller disposes the response.</summary>
-    private static async Task<(HttpResponseMessage? Response, string? Problem)> GetAsync(HttpClient client, Uri url, CancellationToken token)
+    internal static async Task<(HttpResponseMessage? Response, string? Problem)> GetAsync(HttpClient client, Uri url, CancellationToken token)
     {
         var current = url;
         for (var hop = 0; hop <= 8; hop++)
