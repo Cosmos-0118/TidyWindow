@@ -16,12 +16,12 @@ public sealed record ActivityEntry(string Id, DateTimeOffset Time, ActivityLevel
 /// <summary>Narrows entries by minimum severity, area and text. The default matches everything.</summary>
 public sealed record ActivityFilter(ActivityLevel MinLevel = ActivityLevel.Info, ActivityArea? Area = null, string Text = "")
 {
-    public bool Matches(ActivityEntry entry)
-    {
-        var text = Text.Trim();
-        return entry.Level >= MinLevel && (Area is null || entry.Area == Area) &&
-            (text.Length == 0 || entry.Message.Contains(text, StringComparison.OrdinalIgnoreCase) || entry.Detail?.Contains(text, StringComparison.OrdinalIgnoreCase) == true);
-    }
+    public bool Matches(ActivityEntry entry) => Matches(entry, Text.Trim());
+
+    /// <summary>The same test with the text already trimmed, so a loop over many entries trims once rather than once per entry.</summary>
+    public bool Matches(ActivityEntry entry, string trimmedText) =>
+        entry.Level >= MinLevel && (Area is null || entry.Area == Area) &&
+        (trimmedText.Length == 0 || entry.Message.Contains(trimmedText, StringComparison.OrdinalIgnoreCase) || entry.Detail?.Contains(trimmedText, StringComparison.OrdinalIgnoreCase) == true);
 }
 
 /// <summary>

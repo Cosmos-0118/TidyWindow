@@ -61,6 +61,7 @@ public sealed class CommandOutputView : UserControl
     private const int MaxDrop = 64;
     // Every line's text starts at the same column; the status badges sit in the gutter to its left.
     private const double BadgeWidth = 58, Gutter = BadgeWidth + 10, MarkerWidth = 22;
+    private static readonly FontFamily BadgeFont = new("Segoe UI Variable Text, Segoe UI");
 
     public CommandOutputView()
     {
@@ -81,9 +82,13 @@ public sealed class CommandOutputView : UserControl
     private void Render(bool fresh)
     {
         var lines = Document as IReadOnlyList<FormattedOutputLine> ?? [];
-        var light = ActualTheme == ElementTheme.Light;
         var theme = ThemeEngine.Current;
+        // Nothing shown and nothing to show: there is no work, and none of the setup below is needed.
+        if (lines.Count == 0 && shown.Count == 0 && text.Blocks.Count == 0) { shownTheme = theme; return; }
         text.FontFamily = FontFamily; text.FontSize = FontSize;
+        // The same document in the same theme is already on screen (a Loaded after the document was set): nothing to compare, nothing to rebuild.
+        if (!fresh && ReferenceEquals(theme, shownTheme) && ReferenceEquals(lines, shown) && text.Blocks.Count == shown.Count) return;
+        var light = ActualTheme == ElementTheme.Light;
         if (fresh || !ReferenceEquals(theme, shownTheme) || text.Blocks.Count != shown.Count) { text.Blocks.Clear(); shown = []; }
         var (keep, drop, note) = Overlap(shown, lines);
         for (var i = 0; i < drop; i++) text.Blocks.RemoveAt(keep);
@@ -154,7 +159,7 @@ public sealed class CommandOutputView : UserControl
                 Child = new TextBlock
                 {
                     Text = label, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, CharacterSpacing = 40, Foreground = ink,
-                    FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                    FontFamily = BadgeFont, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                 }
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(badge, label);

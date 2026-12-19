@@ -9,10 +9,22 @@ namespace TidyWindow.Next.Desktop;
 /// </summary>
 public sealed class PointerHandGrid : Grid
 {
-    public PointerHandGrid()
+    private InputCursor? hand;
+    private bool handCursor = true;
+
+    public PointerHandGrid() => Apply();
+
+    /// <summary>False keeps the ordinary arrow, for a header that cannot be opened. True by default.</summary>
+    public bool HandCursor
+    {
+        get => handCursor;
+        set { if (handCursor == value) return; handCursor = value; Apply(); }
+    }
+
+    private void Apply()
     {
         // A look, never worth a crash: if the cursor cannot be made the row simply keeps the arrow.
-        try { ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand); }
+        try { ProtectedCursor = handCursor ? hand ??= InputSystemCursor.Create(InputSystemCursorShape.Hand) : null; }
         catch (Exception) { }
     }
 }

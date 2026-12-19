@@ -1,0 +1,57 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.LogsView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ HorizontalContentAlignment="Stretch">
+ <!-- The Logs page. MainWindow builds it the first time it is opened. Each entry is a LogRowCard that the list hands an entry to as it recycles (ContainerContentChanging), so the rows carry no bindings. -->
+ <Grid HorizontalAlignment="Stretch" RowSpacing="16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+  <local:PageHeader Title="Logs" InfoSummary="A record of what TidyWindow has done.">
+   <local:PageHeader.Actions>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+     <Button x:Name="CopyLogsButton" Click="CopyLogsClick" Padding="12,7" ToolTipService.ToolTip="Copy the entries shown" AutomationProperties.Name="Copy entries">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyLogsLabel" Text="Copy" FontSize="12" /></StackPanel>
+     </Button>
+     <Button Click="OpenLogsFolderClick" Padding="12,7" ToolTipService.ToolTip="Open the folder containing the log files" AutomationProperties.Name="Open log folder">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock x:Name="OpenLogsLabel" Text="Open folder" FontSize="12" /></StackPanel>
+     </Button>
+     <Button Click="ClearLogsClick" Padding="12,7" ToolTipService.ToolTip="Delete all saved entries" AutomationProperties.Name="Clear log">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock x:Name="ClearLogsLabel" Text="Clear" FontSize="12" /></StackPanel>
+     </Button>
+    </StackPanel>
+   </local:PageHeader.Actions>
+  </local:PageHeader>
+  <Grid x:Name="LogFilters" Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
+   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="LogSelectColumn" Width="320" /></Grid.ColumnDefinitions>
+   <TextBox x:Name="LogSearch" PlaceholderText="Search entries" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="LogFilterTextChanged" AutomationProperties.Name="Search entries" />
+   <Grid x:Name="LogSelects" Grid.Column="1" ColumnSpacing="10">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+    <ComboBox x:Name="LogLevelFilter" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="LogFilterChanged" AutomationProperties.Name="Severity">
+     <ComboBoxItem Content="All activity" /><ComboBoxItem Content="Problems only" /><ComboBoxItem Content="Errors only" />
+    </ComboBox>
+    <ComboBox x:Name="LogAreaFilter" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="LogFilterChanged" AutomationProperties.Name="Area">
+     <ComboBoxItem Content="All areas" /><ComboBoxItem Content="Managers" /><ComboBoxItem Content="Search" /><ComboBoxItem Content="Install" /><ComboBoxItem Content="App" />
+    </ComboBox>
+   </Grid>
+  </Grid>
+  <Grid Grid.Row="2">
+   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+   <TextBlock Text="{Binding StorageWarning}" Visibility="{Binding StorageWarningVisibility}" FontSize="12" Foreground="{ThemeResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,16" />
+   <Grid Grid.Row="1">
+    <!-- No item transitions: they made a filter, a reset or a new entry feel slow. -->
+    <ListView x:Name="EntryList" ItemsSource="{Binding Rows}" Visibility="{Binding ListVisibility}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12"
+     HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource RowContainer}" ContainerContentChanging="EntryRealized" AutomationProperties.Name="Log entries">
+     <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
+     <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel CacheLength="1.5" /></ItemsPanelTemplate></ListView.ItemsPanel>
+     <ListView.ItemTemplate><DataTemplate><local:LogRowCard /></DataTemplate></ListView.ItemTemplate>
+    </ListView>
+    <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="8" Padding="24">
+     <local:EmptyStateIcon Kind="{Binding Scene}" />
+     <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
+    </StackPanel>
+   </Grid>
+  </Grid>
+ </Grid>
+</UserControl>

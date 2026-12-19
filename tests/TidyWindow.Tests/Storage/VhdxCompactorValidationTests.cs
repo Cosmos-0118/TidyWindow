@@ -102,8 +102,11 @@ public sealed class VhdxCompactorValidationTests : IDisposable
         }
     }
 
+    // The limit is wall-clock time, so a test that expects the disk to be freed must not race it: on a loaded CI runner
+    // two 250 ms waits once took longer than 5 s. A generous default makes success depend only on the poll count; the
+    // test that expects the lock to hold passes its own short limit.
     private VhdxCompactor Compactor(Recorder recorder, TimeSpan? unlockLimit = null) =>
-        new(recorder.Run, _ => recorder.LockedPolls-- <= 0, _ => recorder.Size, folder, unlockLimit ?? TimeSpan.FromSeconds(5));
+        new(recorder.Run, _ => recorder.LockedPolls-- <= 0, _ => recorder.Size, folder, unlockLimit ?? TimeSpan.FromMinutes(2));
 
     private string Disk()
     {

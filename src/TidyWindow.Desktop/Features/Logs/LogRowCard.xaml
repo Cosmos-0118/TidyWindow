@@ -1,0 +1,48 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.LogRowCard"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ IsTabStop="False" HorizontalContentAlignment="Stretch">
+ <!-- One entry of the log. It carries no bindings: LogsView hands it the entry with Bind and takes it back with Unbind as the list recycles it, so scrolling costs a few property
+      sets per card. The header is a plain hit area (quiet hover and press wash, hand cursor only when there is something to open) and the drawer under it is empty until the entry
+      is opened: the source and exit chips and the scrolling output box are only built then. -->
+ <Border x:Name="Card" Margin="0,4" BorderThickness="1" CornerRadius="8" local:CardClip.Enabled="True">
+  <StackPanel>
+   <local:PointerHandGrid x:Name="HeaderHost" Background="Transparent" IsDoubleTapEnabled="False" IsHoldingEnabled="False" IsRightTapEnabled="False"
+    PointerEntered="HeaderEntered" PointerExited="HeaderExited" PointerPressed="HeaderPressed" PointerReleased="HeaderReleased" PointerCanceled="HeaderCanceled" PointerCaptureLost="HeaderCanceled">
+    <Border x:Name="HoverWash" Background="{ThemeResource RowHoverBrush}" IsHitTestVisible="False" />
+    <Border x:Name="PressedWash" Background="{ThemeResource ActiveBrush}" IsHitTestVisible="False" />
+    <Grid Padding="16,12,10,12" ColumnSpacing="2">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <StackPanel Spacing="4" Margin="0,0,10,0">
+      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,2" AutomationProperties.AccessibilityView="Raw">
+       <FontIcon x:Name="BadgeIcon" FontSize="14" VerticalAlignment="Center" />
+       <TextBlock x:Name="LevelText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <Border x:Name="CountPill" CornerRadius="4" Padding="5,0,5,1" VerticalAlignment="Center"><TextBlock x:Name="CountLabel" FontSize="11" FontWeight="SemiBold" /></Border>
+      </StackPanel>
+      <TextBlock x:Name="MessageText" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" TextAlignment="Left" />
+      <StackPanel x:Name="MetaHost" Orientation="Horizontal">
+       <ToolTipService.ToolTip><ToolTip x:Name="ExactTip" /></ToolTipService.ToolTip>
+       <TextBlock x:Name="MetaText" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Left" VerticalAlignment="Center" />
+      </StackPanel>
+     </StackPanel>
+     <Button x:Name="CopyButton" Grid.Column="1" Width="32" Height="32" Padding="0" Margin="0,-6,0,0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
+      Click="CopyClicked" ToolTipService.ToolTip="Copy this entry" AutomationProperties.Name="Copy this entry">
+      <FontIcon x:Name="CopyIcon" FontSize="13" />
+     </Button>
+     <Button x:Name="ChevronButton" Grid.Column="2" Width="30" Height="30" Padding="0" Margin="0,-5,0,0" CornerRadius="6" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
+      Click="ChevronClicked" PointerEntered="ChevronEntered" PointerExited="ChevronExited" ToolTipService.ToolTip="Details" AutomationProperties.Name="Details">
+      <!-- Lucide ChevronDown on its 24-unit grid: drawn muted, with an ink copy that fades in on hover and while open. It turns half a revolution when the entry opens. -->
+      <Viewbox x:Name="ChevronGlyph" Width="14" Height="14" UseLayoutRounding="True" IsHitTestVisible="False">
+       <Grid Width="24" Height="24">
+        <Path Data="M6,9 L12,15 L18,9" Stroke="{ThemeResource MutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+        <Path x:Name="ChevronInk" Data="M6,9 L12,15 L18,9" Stroke="{ThemeResource InkBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+       </Grid>
+      </Viewbox>
+     </Button>
+    </Grid>
+   </local:PointerHandGrid>
+   <local:CollapsiblePanel x:Name="Drawer" />
+  </StackPanel>
+ </Border>
+</UserControl>
