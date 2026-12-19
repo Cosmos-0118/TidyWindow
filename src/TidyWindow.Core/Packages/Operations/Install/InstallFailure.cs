@@ -31,6 +31,15 @@ public static partial class InstallFailure
         [0x8A150114] = "This app can’t be upgraded through WinGet. Update it using the app’s own updater or package manager.",
         [0x8A150049] = "The MSI installer failed.",
         [0x8A150008] = "WinGet could not download the installer. Check your internet connection and try again.",
+        // What Windows' Store install service and package system answer directly (not through WinGet).
+        [0x80073D02] = "The app, or a background helper of it, is still running and blocks the update. Close it and try again.",
+        [0x80073D28] = "Administrator rights are required.",
+        [0x80073CF6] = "Windows could not register the updated app package. Close the app if it is running and try again.",
+        [0x80070422] = "The Microsoft Store install service is disabled on this computer.",
+        [0x803F6107] = "The Microsoft Store could not verify the license for this app. Open it in the Microsoft Store to update.",
+        [0x8A150051] = "The Microsoft Store is blocked by Windows policy.",
+        [0x8A150052] = "This Microsoft Store app is blocked by Windows policy.",
+        [0x80070005] = "Access was denied.",
         // Windows' own internet errors (WinINet 0x80072Exx, WinHTTP 0x8019xxxx), which WinGet passes on as its exit code when a download fails.
         [0x80072EE7] = "WinGet could not find the download server: its name could not be resolved (DNS). Check your internet connection, VPN or DNS settings and try again.",
         [0x80072EE2] = "The download server did not answer in time. Check your internet connection and try again.",
@@ -187,7 +196,7 @@ public static partial class InstallFailure
         result.Output.Contains("Restart the application to complete the upgrade", StringComparison.OrdinalIgnoreCase) || result.Error.Contains("Restart the application to complete the upgrade", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The Store package system refused because the app, or a helper of it, is still running (0x80073D02).</summary>
-    public static bool AppIsRunning(CommandResult result) => InnerExitCode(result) == unchecked((int)0x80073D02)
+    public static bool AppIsRunning(CommandResult result) => InnerExitCode(result) == unchecked((int)0x80073D02) || unchecked((uint)result.ExitCode) == 0x80073D02
         || unchecked((uint)result.ExitCode) is 0x8A150101 or 0x8A150103 || InnerExitCode(result) == 32;
 
     /// <summary>WinGet lists the update but can never apply it, so retrying or re-listing it is pointless.</summary>
@@ -220,7 +229,7 @@ public static partial class InstallFailure
         // when the exit code says success, so a successful run that merely mentions administrators is never run a second time.
         if (result.ExitCode == 0) return InstallerFailedForAdministrator().IsMatch(text);
         // WinGet's own code for "this command needs administrator rights" does not depend on the language it speaks; the words below only cover what an installer printed in English.
-        if (unchecked((uint)result.ExitCode) == 0x8A150019) return true;
+        if (unchecked((uint)result.ExitCode) is 0x8A150019 or 0x80073D28) return true;
         return AdministratorRequired().IsMatch(text);
     }
 

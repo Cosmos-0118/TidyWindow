@@ -55,6 +55,17 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     public bool CanUpdateFromStore => HasStoreUpdate && IsStoreProductId(StoreProductId);
     /// <summary>A Microsoft Store product id: twelve letters and digits for Store packages (9…), or fourteen for Store-listed desktop apps (XP…).</summary>
     public static bool IsStoreProductId(string? id) => id is { Length: 12 or 14 } && Regex.IsMatch(id, "^[A-Za-z0-9]{12,14}$");
+    /// <summary>A Microsoft Store product id of a Store package (MSIX): twelve letters and digits (<c>9N4WGH0Z6VHQ</c>). The fourteen-character ids of Store-listed desktop apps (<c>XP…</c>) are not, and Windows' Store install service does not update those.</summary>
+    public static bool IsMsixStoreProductId(string? id) => id is { Length: 12 } && Regex.IsMatch(id, "^[A-Za-z0-9]{12}$");
+    /// <summary>The Store app can be updated through Windows' own Store install service (see <see cref="IStoreAppUpdater"/>): a Store update by product id or an <c>msstore</c> package, with a package family or a twelve-character product id to name it.</summary>
+    /// <remarks>An update WinGet's own catalog lists (a version, from a source other than <c>msstore</c>) stays WinGet's.</remarks>
+    public static bool CanUpdateViaStoreApi(ManagedPackage app)
+    {
+        if (app.Manager != ManagerKind.Winget) return false;
+        var fromMsstore = app.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase);
+        if (app.AvailableVersion is not null && !fromMsstore) return false;
+        return (app.CanUpdateFromStore || fromMsstore) && (app.StoreFamily is { Length: > 0 } || IsMsixStoreProductId(app.StoreProductId) || IsMsixStoreProductId(app.Id));
+    }
     /// <summary>A Store app's package family name: the one Windows' list gave, else the one its <c>MSIX\Name_Version_Arch_ResourceId_PublisherId</c> id carries (the name and the publisher id). It stays the same when the app is updated and its id changes.</summary>
     public string? StoreFamily => PackageFamilyName is { Length: > 0 } family ? family
         : Id.StartsWith(@"MSIX\", StringComparison.OrdinalIgnoreCase) && Id[5..].Split('_') is { Length: >= 5 } parts && parts[0].Length > 0 && parts[4].Length > 0 ? parts[0] + "_" + parts[4] : null;
@@ -93,12 +104,16 @@ public sealed record PackageActionResult(ActionOutcome Outcome, string Message, 
 /// <param name="chocolatey">Chocolatey's updates asked of its community feed directly. Without it (or when it cannot answer) <c>choco outdated</c> is run.</param>
 /// <param name="disk">WinGet's installed packages and updates read from its own files. Without it (or when it cannot answer) <c>winget list</c> and <c>winget upgrade</c> are run.</param>
 /// <param name="indexSync">Keeps a copy of WinGet's package index fresh in the background, which the disk reader and the page's other catalog reads use when it is newer than WinGet's own.</param>
+/// <param name="storeUpdater">Updates a Store (MSIX) app through Windows' own Store install service, which sees products WinGet's <c>msstore</c> source does not list. Without it (or when it cannot be used) WinGet is asked.</param>
 public sealed class InstallationService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, SkippedUpdates? skipped = null, UninstallRecovery? recovery = null, StoreUpdateCheck? store = null, UpdateRecovery? updateRecovery = null,
     LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null, WingetWebsiteLookup? websites = null,
-    ChocolateyUpdateCheck? chocolatey = null, WingetDiskInventory? disk = null, WingetIndexSync? indexSync = null)
+    ChocolateyUpdateCheck? chocolatey = null, WingetDiskInventory? disk = null, WingetIndexSync? indexSync = null, IStoreAppUpdater? storeUpdater = null)
 {
     private readonly SkippedUpdates skipped = skipped ?? new();
     private readonly UnknownVersionTracker applied = applied ?? new();
+
+    /// <summary>Windows' Store install service is wired in, so a Store (MSIX) update can run even on a PC without WinGet.</summary>
+    public bool HasStoreUpdater => storeUpdater is not null;
 
     /// <summary>Scoop and Chocolatey are read from their own files on disk (milliseconds) instead of through their command lines (seconds). Off, they are always asked.</summary>
     public bool UseDiskReaders { get; init; } = true;
@@ -239,9 +254,17 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         if (announced is { Count: > 0 }) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).ToArray();
         // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
         if (newer is { Count: > 0 }) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
-            ? app with { StoreVersion = info.Version, StoreProductId = skipped.IsSkipped(app, info.Version) ? null : info.ProductId } : app).ToArray();
+            ? app with { StoreVersion = info.Version, StoreProductId = IsStoreSkipped(app, info) ? null : info.ProductId } : app).ToArray();
         return reconciled;
     }
+
+    /// <summary>A skip written after Windows' Store install service itself refused or failed to deliver a version, kept separate from an older WinGet <c>0x8A150014</c> skip so existing PCs get the new Store updater without clearing their skip file.</summary>
+    internal static string StoreServiceSkip(string version) => "store:" + version;
+
+    private bool IsStoreSkipped(ManagedPackage app, StoreUpdateInfo info) =>
+        storeUpdater is not null && ManagedPackage.CanUpdateViaStoreApi(app with { StoreVersion = info.Version, StoreProductId = info.ProductId })
+            ? skipped.IsSkipped(app, StoreServiceSkip(info.Version))
+            : skipped.IsSkipped(app, info.Version);
 
     /// <summary>The website of a WinGet package whose Windows entry names none, found in its manifest: asked apart from the check for updates, which never waits for it. Package key → address.</summary>
     public async Task<IReadOnlyDictionary<string, string>> FindWebsitesAsync(IReadOnlyList<ManagedPackage> installed, CancellationToken token = default, bool forceNetwork = false) =>
@@ -497,8 +520,11 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         // A program or Store app that only Windows knows can still be uninstalled when WinGet itself is missing: the ladder's own native steps (its uninstall command, msiexec, Remove-AppxPackage) do the work.
         var wingetMissing = app.Manager == ManagerKind.Winget && app.Origin is AppOrigin.WindowsProgram or AppOrigin.StoreApp && action == PackageAction.Uninstall && recovery is not null
             && (manager.Health != ManagerHealth.Ready || manager.Executable is null) && PackageOutputParser.IsSafeInstalledId(app.Id);
+        // A Store (MSIX) update goes through Windows' own Store install service, which does not need WinGet: a PC without WinGet can still run it.
+        var storeOnly = !wingetMissing && action == PackageAction.Update && storeUpdater is not null && app.CanQueueUpdate && ManagedPackage.CanUpdateViaStoreApi(app)
+            && (manager.Health != ManagerHealth.Ready || manager.Executable is null) && PackageOutputParser.IsSafeInstalledId(app.Id);
         // Validate before taking the gate, and again against the fresh inventory below.
-        if (!wingetMissing) ActionCommand(manager, app, action);
+        if (!wingetMissing && !storeOnly) ActionCommand(manager, app, action);
         if (!await packages.OperationGate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Another package operation is already running.");
         try
         {
@@ -527,7 +553,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 }
             }
             // What the queued row knew about a newer Store version (the fresh read above does not look for updates) decides whether the Store's own copy is installed.
-            var subject = action == PackageAction.Update ? current with { AvailableVersion = app.AvailableVersion, StoreVersion = app.StoreVersion, StoreProductId = app.StoreProductId } : current;
+            var subject = action == PackageAction.Update ? current with { AvailableVersion = app.AvailableVersion, StoreVersion = app.StoreVersion, StoreProductId = app.StoreProductId, PackageFamilyName = current.PackageFamilyName ?? app.PackageFamilyName } : current;
             // A Chocolatey metapackage (7zip) and the companion packages that carry its files (7zip.install) are one app: all of them must be gone for the uninstall to count.
             List<string> watched = action == PackageAction.Uninstall && app.Manager == ManagerKind.Chocolatey ? [.. current.Companions ?? []] : [];
             var started = DateTimeOffset.UtcNow;
@@ -580,6 +606,34 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     finally { held?.Dispose(); }
                 }
             }
+            // Tier 2a: Windows' own Store install service, for a Store (MSIX) app. It sees products WinGet's msstore source does not list (0x8A150014), and what it answers is final: WinGet is only used when it could not be asked.
+            var usedStoreApi = false;
+            var msixProductId = ManagedPackage.IsMsixStoreProductId(subject.StoreProductId) ? subject.StoreProductId : ManagedPackage.IsMsixStoreProductId(subject.Id) ? subject.Id : null;
+            async Task<CommandResult?> TryStoreApiAsync(ManagedPackage target, bool allowForcedRestart)
+            {
+                if (storeUpdater is null) return null;
+                try { return await storeUpdater.UpdateAsync(new StoreAppUpdateRequest(target.Name, msixProductId, target.StoreFamily, allowForcedRestart), progress, token).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    trailLines.Add($"Microsoft Store’s install service could not be used: {ex.Message.Trim()}");
+                    return null;
+                }
+            }
+            void NoteStoreApi(CommandResult storeResult)
+            {
+                trailLines.Add(storeResult.ExitCode == 0 ? "Updated through the Microsoft Store’s install service."
+                    : storeResult.ExitCode == unchecked((int)0x8A15002B) ? "Microsoft Store’s install service reported no update for this PC (0x8A15002B)."
+                    : $"Microsoft Store’s install service returned 0x{unchecked((uint)storeResult.ExitCode):X8}.");
+            }
+            CommandResult? storeApiResult = null;
+            var storeApiTried = false;
+            if (action == PackageAction.Update && nativeResult is null && storeUpdater is not null && ManagedPackage.CanUpdateViaStoreApi(subject))
+            {
+                storeApiTried = true;
+                storeApiResult = await TryStoreApiAsync(subject, allowForcedRestart: false).ConfigureAwait(false);
+                if (storeApiResult is not null) { usedStoreApi = true; NoteStoreApi(storeApiResult); }
+                else if (storeOnly) trailLines.Add("Microsoft Store’s install service is not available and WinGet is not installed on this PC.");
+            }
             // Tier 2: WinGet. With recovery, the ladder owns asking for administrator rights, so the first try is a plain run.
             var ladder = action == PackageAction.Uninstall ? recovery : null;
             var updateLadder = action == PackageAction.Update && plan is null ? updateRecovery : null;
@@ -588,6 +642,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             var useInstall = false;
             var missingWinget = new CommandResult(-1, "", "WinGet is not installed on this PC.");
             if (nativeResult is not null) result = nativeResult;
+            else if (storeApiResult is not null) result = storeApiResult;
+            else if (storeOnly) result = missingWinget;
             else if (wingetMissing) { result = missingWinget; trailLines.Add("WinGet is not available, so the app’s own uninstall command is used."); }
             else
             {
@@ -611,8 +667,15 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                     result = await runner.RunAsync(install, token).ConfigureAwait(false);
                     trailLines.Add($"winget install --source msstore --force returned {result.ExitCode}.");
                 }
+                // WinGet could not see the product (0x8A150014) or reports none to update (0x8A15002B), which does not mean the Store has none: its own install service is asked once.
+                if (action == PackageAction.Update && !usedStoreApi && !storeApiTried && storeUpdater is not null && result.ExitCode is unchecked((int)0x8A150014) or unchecked((int)0x8A15002B)
+                    && (subject.StoreFamily is { Length: > 0 } || ManagedPackage.IsMsixStoreProductId(subject.StoreProductId)))
+                {
+                    storeApiTried = true;
+                    if (await TryStoreApiAsync(subject, allowForcedRestart: false).ConfigureAwait(false) is { } fallback) { result = fallback; usedStoreApi = true; NoteStoreApi(fallback); }
+                }
                 // WinGet can exit 0 while Windows' package system refused the update; its own log has the real error.
-                if (updateLadder is not null && app.Manager == ManagerKind.Winget && result.ExitCode == 0) result = updateLadder.Diagnose(subject, result, started);
+                if (updateLadder is not null && app.Manager == ManagerKind.Winget && !usedStoreApi && result.ExitCode == 0) result = updateLadder.Diagnose(subject, result, started);
             }
             IReadOnlyList<string> trail = trailLines;
             var entryRemoved = false;
@@ -628,7 +691,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             async Task<CommandResult> RerunWith(bool elevated, bool interactiveRun, bool withoutSource, bool useStore)
             {
-                if (wingetMissing) return missingWinget;
+                // A retry of a Store update goes back to the Store install service (an app closed for it, a network problem passed), not to WinGet, which cannot see the product. Administrator rights are WinGet's to ask for.
+                if (usedStoreApi && !elevated && storeUpdater is not null && await TryStoreApiAsync(await RemainingAsync().ConfigureAwait(false), allowForcedRestart: false).ConfigureAwait(false) is { } viaStore) return viaStore;
+                if (wingetMissing || storeOnly) return missingWinget;
                 var target = await RemainingAsync().ConfigureAwait(false);
                 var again = Launchable(ActionCommand(manager, target, action, interactiveRun, withoutSource, version, allCopies, productCode, useStore, useInstall) with { Progress = progress }, manager);
                 if (elevated && !again.Elevate)
@@ -668,8 +733,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 }
                 else if (action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } rejectedStore && result.ExitCode is unchecked((int)0x8A15002B) or unchecked((int)0x8A150014))
                 {
-                    skipped.Skip(current, rejectedStore);
-                    if (differentKey) skipped.Skip(app, rejectedStore);
+                    var marker = usedStoreApi ? StoreServiceSkip(rejectedStore) : rejectedStore;
+                    skipped.Skip(current, marker);
+                    if (differentKey) skipped.Skip(app, marker);
                     detail += $"\nThe Microsoft Store didn’t offer version {rejectedStore} for this PC. Open it in the Microsoft Store to check for updates.";
                 }
                 return new(ActionOutcome.Failed, $"Couldn’t {(action == PackageAction.Update ? "update" : "uninstall")} {app.Name}", detail);
@@ -762,8 +828,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 return new(ActionOutcome.Unverified, $"{app.Name}: {plan.Engine} is still working", detail + $"\n{plan.Engine} updates in the background and may need a few minutes, or for {app.Name} to be closed and opened again. Refresh later to see the new version.");
             if (!verified && action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } undeliveredStore)
             {
-                skipped.Skip(current, undeliveredStore);
-                if (differentKey) skipped.Skip(app, undeliveredStore);
+                var marker = usedStoreApi ? StoreServiceSkip(undeliveredStore) : undeliveredStore;
+                skipped.Skip(current, marker);
+                if (differentKey) skipped.Skip(app, marker);
                 var undelivered = $"The Microsoft Store did not deliver version {undeliveredStore} for this PC: {app.Name} is still {current.Version}. Some hardware companion apps are only offered for matching drivers or devices. Use Open in Store to check directly.";
                 // The manager's own output ("Successfully installed") fills the command output; the reason has to be said there too.
                 try { progress?.Report(new(undelivered, CommandOutputKind.Notice)); } catch { /* A display failure must not stop the result. */ }
