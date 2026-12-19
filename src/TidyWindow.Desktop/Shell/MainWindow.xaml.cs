@@ -250,13 +250,14 @@ public sealed partial class MainWindow : Window
         debloat.AppsChanged += () => installations.NeedsRefresh = true;
         CrashesNav.DataContext = crashes;
         logs = new(log, Post);
+        // Nothing is shown until the Logs page is open: entries and theme changes are caught up in one step when it is (UpdateLiveWatchers).
+        logs.SetPageActive(false);
         // The update asks before closing the app for anything that changes the PC, not only for the queue, and lets go of idle administrator helpers just before Setup starts.
         settings = new(log, toasts, HasActiveWorkForUpdate, Post, beforeInstallLaunch: CloseIdleHelpers, elevationSettings: elevationSettings, elevationBroker: elevationBroker, dropIdleHelpers: CloseIdleHelpers);
         // Problems a page cannot show in its own empty space arrive as a toast, with the full text kept in Logs.
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Errors) && model.Errors.Length > 0) ReportProblem("search-errors", "Search needs attention", model.Errors); };
         installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", "Some apps or updates could not be checked", installations.Errors); };
         scout.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(scout.Error) && scout.Error.Length > 0) ReportProblem("scout-error", "Search needs attention", scout.Error); };
-        LogsPage.DataContext = logs;
         InstalledPage.DataContext = installations;
         // The status pill floats above the selection bar while it is up, and drops back to the bottom when it goes.
         InstalledSelectionBar.OccupiedHeightChanged += (_, height) => InstalledStatusPill.BottomOffset = height;
@@ -481,12 +482,7 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(InstalledFilter, wrapSearch ? 0 : 1);
         Grid.SetColumnSpan(InstalledFilter, wrapSearch ? 2 : 1);
         InstalledFilterColumn.Width = wrapSearch ? new GridLength(0) : GridLength.Auto;
-        Grid.SetColumnSpan(LogSearch, wrapSearch ? 2 : 1);
-        Grid.SetRow(LogSelects, wrapSearch ? 1 : 0);
-        Grid.SetColumn(LogSelects, wrapSearch ? 0 : 1);
-        Grid.SetColumnSpan(LogSelects, wrapSearch ? 2 : 1);
-        LogSelectColumn.Width = new GridLength(wrapSearch ? 0 : 320);
-        CopyLogsLabel.Visibility = OpenLogsLabel.Visibility = ClearLogsLabel.Visibility = Root.ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        logsView?.SetWindowWidth(Root.ActualWidth);
     }
 
     // The sidebar opens a moment after the pointer arrives and closes a little after it leaves, so crossing the edge of the window does not make it flicker.
@@ -653,7 +649,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The page's element, built first if this is the first time it is wanted.</summary>
     private UIElement PageElement(Page value) => value switch
     {
-        Page.Install => InstallPage, Page.Installed => InstalledPage, Page.Scout => ScoutPage, Page.Queue => QueuePage, Page.Logs => LogsPage,
+        Page.Install => InstallPage, Page.Installed => InstalledPage, Page.Scout => ScoutPage, Page.Queue => QueuePage, Page.Logs => BuildLogs(value),
         Page.Cleanup => Build<CleanupView>(value, cleanup), Page.Storage => Build<StorageView>(value, storage), Page.Paths => Build<PathDoctorView>(value, paths), Page.Repair => Build<RepairView>(value, repair),
         Page.Startup => Build<StartupView>(value, startup), Page.Quiet => Build<BackgroundView>(value, quiet), Page.Tune => Build<TuneView>(value, tune),
         Page.Debloat => Build<DebloatView>(value, debloat), Page.Fixes => Build<FixesView>(value, fixes), Page.Unstick => Build<UnstickView>(value, unstick),
@@ -670,6 +666,22 @@ public sealed partial class MainWindow : Window
         var first = !builtPages.ContainsKey(key);
         var view = Build<SettingsView>(key, settings);
         if (first) view.OpenUpdatesRequested += (_, _) => Run(ShowUpdateDialogAsync, "opening the update window");
+        return view;
+    }
+
+    private LogsView? logsView;
+    /// <summary>The Logs page; its Clear and Open folder buttons are wired once when it is first built, and its filter bar is laid out for the window's width.</summary>
+    private LogsView BuildLogs(Page key)
+    {
+        var first = !builtPages.ContainsKey(key);
+        var view = Build<LogsView>(key, logs);
+        if (first)
+        {
+            logsView = view;
+            view.ClearRequested += ClearLogsRequested;
+            view.OpenFolderRequested += OpenLogsFolderRequested;
+            view.SetWindowWidth(Root.ActualWidth);
+        }
         return view;
     }
 
@@ -1391,7 +1403,7 @@ public sealed partial class MainWindow : Window
     private void FailedStatusClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: InstalledRow row }) return;
-        LogLevelFilter.SelectedIndex = 0; LogAreaFilter.SelectedIndex = 0; LogSearch.Text = row.Name;
+        logs.ShowForSearch(row.Name);
         ShowPage(Page.Logs);
     }
     // The queue entry behind a row's status is opened already expanded, so why the app is waiting, still running, or needs a look is on screen.
@@ -1614,16 +1626,6 @@ public sealed partial class MainWindow : Window
 
     private void SearchShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { ShowPage(Page.Install); args.Handled = true; }
 
-    private void ApplyLogFilter()
-    {
-        if (!initialized) return;
-        ActivityArea? area = LogAreaFilter.SelectedIndex switch { 1 => ActivityArea.Managers, 2 => ActivityArea.Search, 3 => ActivityArea.Install, 4 => ActivityArea.App, _ => null };
-        var level = LogLevelFilter.SelectedIndex switch { 1 => ActivityLevel.Warning, 2 => ActivityLevel.Error, _ => ActivityLevel.Info };
-        logs.SetFilter(new ActivityFilter(level, area, LogSearch.Text));
-    }
-    private void LogFilterChanged(object sender, SelectionChangedEventArgs e) => ApplyLogFilter();
-    private void LogFilterTextChanged(object sender, TextChangedEventArgs e) => ApplyLogFilter();
-    private void LogRowClick(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { DataContext: LogRow row }) row.Toggle(); }
     private static bool TryCopy(string text)
     {
         try
@@ -1635,29 +1637,14 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return false; }
     }
-    private void CopyLogsClick(object sender, RoutedEventArgs e) => Run(async () =>
-    {
-        if (logs.Rows.Count == 0) return;
-        var ok = TryCopy(ActivityLog.Format(logs.Visible));
-        CopyLogsLabel.Text = ok ? "Copied" : "Clipboard busy";
-        await Task.Delay(1500);
-        CopyLogsLabel.Text = "Copy";
-    }, "copying the log");
-    private void CopyEntryClick(object sender, RoutedEventArgs e) => Run(async () =>
-    {
-        if (sender is not FrameworkElement { DataContext: LogRow row } || !TryCopy(ActivityLog.Format([row.Entry]))) return;
-        row.SetCopied(true);
-        await Task.Delay(1500);
-        row.SetCopied(false);
-    }, "copying the entry");
-    private void OpenLogsFolderClick(object sender, RoutedEventArgs e) => Run(async () =>
+    private void OpenLogsFolderRequested(object? sender, EventArgs e) => Run(async () =>
     {
         if (log.Folder is null) return;
         try { Directory.CreateDirectory(log.Folder); await Launcher.LaunchFolderPathAsync(log.Folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         { log.Write(ActivityLevel.Warning, ActivityArea.App, "The log folder could not be opened", ex.Message); }
     }, "opening the log folder");
-    private void ClearLogsClick(object sender, RoutedEventArgs e) => Run(async () =>
+    private void ClearLogsRequested(object? sender, EventArgs e) => Run(async () =>
     {
         if (log.Count == 0) return;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Clear all logs?", Content = "This deletes every saved entry from this computer. It does not undo anything TidyWindow has done.", PrimaryButtonText = "Clear logs", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
@@ -1776,6 +1763,7 @@ public sealed partial class MainWindow : Window
         cleanup.SetPageActive(visible && page == Page.Cleanup);
         unstick.SetPageActive(visible && page == Page.Unstick);
         lab.SetPageActive(visible && page == Page.Lab);
+        logs.SetPageActive(visible && page == Page.Logs);
         processMonitor.SetVisible(visible);
         UpdateShellHook();
     }

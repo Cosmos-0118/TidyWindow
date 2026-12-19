@@ -36,7 +36,13 @@ public sealed class CollapsiblePanel : Panel
     private readonly Stopwatch clock = new();
     private readonly RectangleGeometry clip = new();
     private bool animating, opening, hooked, snapping;
+    // The first frame of a reveal is spent measuring what was just uncovered, which can take longer than several frames of the motion. The clock and the child's own motion
+    // start on the first frame after that measure instead, so the reveal never opens already half way.
+    private bool waitingForFirstFrame, measuredSinceBegin, freshChild;
     private double from, shown, full, duration;
+
+    /// <summary>The panel has come to rest, open (true) or closed (false): after a reveal, a collapse, a <see cref="Snap"/>, or when it leaves the screen. Content that is only needed while open can be let go of here.</summary>
+    public event Action<bool>? Settled;
 
     public CollapsiblePanel() => Unloaded += (_, _) => Settle(IsExpanded);
 
@@ -71,14 +77,36 @@ public sealed class CollapsiblePanel : Panel
         animating = true;
         child.Visibility = Visibility.Visible;
         Clip = clip;
-        StartChildMotion(child, open, fresh: open && (wasClosed || from <= 0.5));
-        clock.Restart();
+        var fresh = open && (wasClosed || from <= 0.5);
+        if (wasMoving && !waitingForFirstFrame)
+        {
+            // Already measured and moving: turn round on the spot.
+            StartChildMotion(child, open, fresh);
+            clock.Restart();
+        }
+        else
+        {
+            // Nothing has been measured at this size yet. The child is hidden until the first frame after it is, and the clock waits for that frame too.
+            waitingForFirstFrame = true; measuredSinceBegin = false; freshChild = fresh;
+            clock.Reset();
+            if (fresh) PrepareFreshChild(child);
+        }
         if (!hooked) { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering; hooked = true; }
         InvalidateMeasure();
     }
 
     private void OnRendering(object? sender, object e)
     {
+        if (waitingForFirstFrame)
+        {
+            // Layout has not reached the panel yet: keep waiting without moving.
+            if (!measuredSinceBegin) return;
+            waitingForFirstFrame = false;
+            // Nothing to reveal or hide.
+            if (full <= 0.5) { Settle(opening); return; }
+            if (Child is { } first) StartChildMotion(first, opening, freshChild);
+            clock.Restart();
+        }
         var t = RevealMath.Progress(clock.Elapsed.TotalMilliseconds, duration);
         shown = RevealMath.Height(opening, from, full, t);
         if (t >= 1) { Settle(opening); return; }
@@ -90,7 +118,7 @@ public sealed class CollapsiblePanel : Panel
     {
         if (hooked) { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering; hooked = false; }
         clock.Reset();
-        animating = false;
+        animating = false; waitingForFirstFrame = false; measuredSinceBegin = false;
         shown = open ? full : 0;
         Clip = null;
         if (Child is { } child)
@@ -99,6 +127,7 @@ public sealed class CollapsiblePanel : Panel
             child.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         }
         InvalidateMeasure();
+        Settled?.Invoke(open);
     }
 
     // ---- layout ----
@@ -118,6 +147,7 @@ public sealed class CollapsiblePanel : Panel
         // The child is always measured at its full height; measuring the same size again is free, so a frame of motion costs no inner layout.
         child.Measure(new Size(width, double.PositiveInfinity));
         full = child.DesiredSize.Height;
+        if (animating) measuredSinceBegin = true;
         if (!animating) return child.DesiredSize;
         return new Size(double.IsInfinity(width) ? child.DesiredSize.Width : width, shown);
     }
@@ -136,6 +166,16 @@ public sealed class CollapsiblePanel : Panel
     }
 
     // ---- the child's own fade and glide, on the compositor ----
+
+    // Hidden and lifted a little, ready for the glide: set before the first measure so the child never shows for a frame at its resting place.
+    private static void PrepareFreshChild(UIElement child)
+    {
+        var visual = EnableTranslation(child);
+        visual.StopAnimation("Opacity");
+        visual.Properties.StopAnimation("Translation");
+        visual.Opacity = 0;
+        visual.Properties.InsertVector3("Translation", new Vector3(0, GlideFrom, 0));
+    }
 
     private static void StartChildMotion(UIElement child, bool open, bool fresh)
     {

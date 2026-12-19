@@ -44,10 +44,18 @@ public static class CardClip
         {
             var visual = ElementCompositionPreview.GetElementVisual(card);
             var inset = (float)Math.Max(card.BorderThickness.Left, card.BorderThickness.Top);
-            var geometry = visual.Compositor.CreateRoundedRectangleGeometry();
-            geometry.Offset = new Vector2(inset, inset);
-            geometry.Size = new Vector2(Math.Max(0, (float)card.ActualWidth - inset * 2), Math.Max(0, (float)card.ActualHeight - inset * 2));
+            var offset = new Vector2(inset, inset);
+            var size = new Vector2(Math.Max(0, (float)card.ActualWidth - inset * 2), Math.Max(0, (float)card.ActualHeight - inset * 2));
             var radius = (float)Math.Max(0, card.CornerRadius.TopLeft - inset);
+            // While a card grows or shrinks this runs every frame: the clip made the first time is resized in place rather than replaced.
+            if (visual.Clip is CompositionGeometricClip { Geometry: CompositionRoundedRectangleGeometry existing })
+            {
+                existing.Offset = offset; existing.Size = size; existing.CornerRadius = new Vector2(radius, radius);
+                return;
+            }
+            var geometry = visual.Compositor.CreateRoundedRectangleGeometry();
+            geometry.Offset = offset;
+            geometry.Size = size;
             geometry.CornerRadius = new Vector2(radius, radius);
             visual.Clip = visual.Compositor.CreateGeometricClip(geometry);
         }
