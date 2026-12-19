@@ -110,6 +110,7 @@ public sealed class RecentUninstallRow(UninstalledAppFingerprint app)
 {
     public UninstalledAppFingerprint App { get; } = app;
     public string Name => App.Name;
+    public string DateText { get; } = $"Uninstalled {app.UninstalledAt.LocalDateTime:d MMM yyyy} at {app.UninstalledAt.LocalDateTime:t}";
     public string ToolTip => $"Look for what {App.Name} left behind. Removed {App.UninstalledAt.LocalDateTime:g}.";
     public string AutomationName => $"Sweep {App.Name}";
 }
@@ -174,6 +175,8 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public bool LoadingOverlay => scanning && Groups.Count == 0 && !HasSummary;
     public bool SweepOverlay => sweeping;
     public string NoticeText => notice;
+    public string EmptyTitle => notice.Length > 0 ? "Nothing to sweep" : "No leftovers found";
+    public string EmptyDetail => notice.Length > 0 ? notice : "Nothing left behind.";
     public Visibility NoticeVisibility => notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string SummaryText => summary;
     public Visibility SummaryVisibility => HasSummary ? Visibility.Visible : Visibility.Collapsed;
@@ -303,7 +306,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     {
         foreach (var name in new[] { nameof(Busy), nameof(Scanning), nameof(Sweeping), nameof(Scanned), nameof(CanScan), nameof(CanSweepApp), nameof(CanSweep), nameof(ScanLabel), nameof(SweepLabel), nameof(LeftoversTabTitle), nameof(ShownCount),
             nameof(LowCount), nameof(ShowUncertainText), nameof(UncertainButtonText), nameof(ShowUncertainVisibility), nameof(ResultsVisibility), nameof(IdleVisibility), nameof(EmptyVisibility), nameof(LoadingOverlay), nameof(SweepOverlay),
-            nameof(NoticeText), nameof(NoticeVisibility), nameof(SummaryText), nameof(SummaryVisibility), nameof(RecentVisibility) }) Changed(name);
+            nameof(NoticeText), nameof(NoticeVisibility), nameof(EmptyTitle), nameof(EmptyDetail), nameof(SummaryText), nameof(SummaryVisibility), nameof(RecentVisibility) }) Changed(name);
     }
 
     public IReadOnlyList<LeftoverFinding> SelectedFindings() => [.. Groups.SelectMany(x => x.Rows).Where(x => x.IsSelected).Select(x => x.Finding)];
