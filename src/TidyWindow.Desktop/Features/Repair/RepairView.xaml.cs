@@ -114,8 +114,18 @@ public sealed partial class RepairView : UserControl
         await model.ScanLeftoversForQueryAsync(model.Leftovers.LeftoverQuery);
     }
 
-    private async void RecentClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is RecentUninstallRow row) await model.ScanLeftoversForAppAsync(row.App); }
-    private void ClearRecentClick(object sender, RoutedEventArgs e) => Model?.ClearRecentUninstalls();
+    private async void RecentClick(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model || (sender as FrameworkElement)?.DataContext is not RecentUninstallRow row) return;
+        RecentButton.Flyout?.Hide();
+        await model.ScanLeftoversForAppAsync(row.App);
+    }
+
+    private void ClearRecentClick(object sender, RoutedEventArgs e)
+    {
+        RecentButton.Flyout?.Hide();
+        Model?.ClearRecentUninstalls();
+    }
     private void DismissSummaryClick(object sender, RoutedEventArgs e) => Model?.Leftovers.DismissSummary();
 
     private void OpenLeftoverClick(object sender, RoutedEventArgs e)

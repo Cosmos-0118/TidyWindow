@@ -154,12 +154,16 @@ public sealed class WingetDownloadWatcherTests
         public string Folder(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
         public void Dispose() { try { Directory.Delete(Root, true); } catch (IOException) { } }
 
-        /// <summary>Makes the file exactly <paramref name="length"/> bytes, as WinGet's writes make it grow.</summary>
+        /// <summary>
+        /// Makes the file exactly <paramref name="length"/> bytes, as WinGet's writes make it grow. The file is sized outside the watched folder and moved in, so the 10 ms poller can never catch it
+        /// freshly created and still empty (which it would report as 0%).
+        /// </summary>
         public string Write(string folder, string name, int length)
         {
             var path = Path.Combine(Folder(folder), name);
-            using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-            stream.SetLength(length);
+            var staging = Path.Combine(Path.GetTempPath(), "tidywindow-winget-staging-" + Guid.NewGuid().ToString("N"));
+            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.SetLength(length);
+            File.Move(staging, path, overwrite: true);
             return path;
         }
     }

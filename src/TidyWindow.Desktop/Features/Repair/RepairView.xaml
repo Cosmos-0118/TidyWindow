@@ -170,6 +170,36 @@
      </StackPanel>
      <!-- The Leftovers tab's own pair, in the same places: look first, then sweep what is ticked. -->
      <StackPanel x:Name="LeftoverActions" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Visibility="Collapsed" DataContext="{Binding Leftovers}">
+      <Button x:Name="RecentButton" Visibility="{Binding RecentVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Recently uninstalled apps" ToolTipService.ToolTip="Apps you removed lately. Pick one to look for what it left behind.">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE81C;" FontSize="12" /><TextBlock Text="Recently uninstalled" FontSize="12" /></StackPanel>
+       <Button.Flyout>
+        <Flyout Placement="BottomEdgeAlignedRight">
+         <Flyout.FlyoutPresenterStyle>
+          <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+           <Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="10" /><Setter Property="MinWidth" Value="0" /><Setter Property="MaxWidth" Value="400" /><Setter Property="MaxHeight" Value="420" />
+           <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+          </Style>
+         </Flyout.FlyoutPresenterStyle>
+         <StackPanel Width="360" Padding="8,8,8,10" Spacing="2">
+          <Grid Margin="12,6,4,4" ColumnSpacing="12">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <TextBlock Text="Recently uninstalled" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
+           <Button Grid.Column="1" Click="ClearRecentClick" Content="Clear" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="Clear the list of recently uninstalled apps" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding RecentUninstalls}" AutomationProperties.Name="Recently uninstalled apps">
+           <ItemsControl.ItemTemplate><DataTemplate>
+            <Button Click="RecentClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="12,8" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="{Binding ToolTip}">
+             <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}" FontSize="12" />
+             </StackPanel>
+            </Button>
+           </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+         </StackPanel>
+        </Flyout>
+       </Button.Flyout>
+      </Button>
       <ToggleButton IsChecked="{Binding ShowLowConfidence, Mode=TwoWay}" Visibility="{Binding ShowUncertainVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="{Binding ShowUncertainText}" ToolTipService.ToolTip="Show or hide uncertain matches that are only a guess. They are never ticked automatically.">
        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7BA;" FontSize="12" /><TextBlock Text="{Binding UncertainButtonText}" FontSize="12" /></StackPanel>
       </ToggleButton>
@@ -315,20 +345,6 @@
        <TextBlock Text="Sweep app" FontSize="12" />
       </Button>
      </Grid>
-     <Grid ColumnSpacing="10" Visibility="{Binding RecentVisibility}">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBlock Text="Recently uninstalled" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-       <ItemsControl ItemsSource="{Binding RecentUninstalls}" AutomationProperties.Name="Recently uninstalled apps">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate><DataTemplate>
-         <Button Click="RecentClick" Content="{Binding Name}" Padding="11,4" FontSize="12" CornerRadius="14" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="{Binding ToolTip}" />
-        </DataTemplate></ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </ScrollViewer>
-      <Button Grid.Column="2" Click="ClearRecentClick" Content="Clear" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="Clear the list of recently uninstalled apps" />
-     </Grid>
-     <TextBlock Text="{Binding NoticeText}" Visibility="{Binding NoticeVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="1">
      <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -429,8 +445,8 @@
      </StackPanel>
      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
       <local:EmptyStateIcon Kind="Clear" />
-      <TextBlock Text="No leftovers found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-      <TextBlock Text="Nothing left behind." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
      </StackPanel>
      <local:LoadingOverlay IsActive="{Binding LoadingOverlay}" Text="Looking for leftovers…" />
     </Grid>

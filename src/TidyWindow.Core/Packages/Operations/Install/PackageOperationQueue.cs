@@ -378,6 +378,9 @@ public sealed class PackageOperationExecutor(PackageService packages, Installati
         // A program or Store app that only Windows knows is uninstalled by its own uninstaller, so a PC without WinGet can still do it (the service chooses that route).
         var withoutWinget = path is null && operation.Kind == PackageOperationKind.Uninstall && operation.Manager == ManagerKind.Winget
             && operation.InstalledPackage is { Origin: AppOrigin.WindowsProgram or AppOrigin.StoreApp };
+        // A Store (MSIX) app is updated by Windows' own Store install service, which does not need WinGet either.
+        withoutWinget |= path is null && operation.Kind == PackageOperationKind.Update && operation.Manager == ManagerKind.Winget && installations.HasStoreUpdater
+            && operation.InstalledPackage is { } store && store.CanQueueUpdate && ManagedPackage.CanUpdateViaStoreApi(store);
         if (path is null && !withoutWinget) return new(ActionOutcome.Failed, $"{operation.Name} could not be processed", "Its package manager is no longer installed. Check Overview.");
         var manager = new ManagerStatus(ManagerDefinition.All.Single(x => x.Kind == operation.Manager), path is null ? ManagerHealth.Missing : ManagerHealth.Ready, "", path, "");
         // After a stop that an operation ignored, its command can hold the operation gate until it really ends. Waiting for that (this entry can be stopped too) beats failing every later entry at once.
