@@ -30,10 +30,10 @@
   <Grid Padding="14,10,12,10" ColumnSpacing="10" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <StackPanel Spacing="1" VerticalAlignment="Center">
-    <TextBlock Text="Follow Windows light/dark" FontSize="13" FontWeight="Medium" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+    <TextBlock local:Loc.Text="control.follow_windows_light_dark" FontSize="13" FontWeight="Medium" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
     <TextBlock Text="{Binding PairedText}" Visibility="{Binding PairedVisibility}" Style="{StaticResource RowSub}" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
    </StackPanel>
-   <ToggleSwitch Grid.Column="1" IsOn="{Binding FollowSystem, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-8,0" VerticalAlignment="Center" AutomationProperties.Name="Follow Windows light and dark" />
+   <ToggleSwitch Grid.Column="1" IsOn="{Binding FollowSystem, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-8,0" VerticalAlignment="Center" local:Loc.AutomationName="control.follow_windows_light_and_dark" />
   </Grid>
 
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">

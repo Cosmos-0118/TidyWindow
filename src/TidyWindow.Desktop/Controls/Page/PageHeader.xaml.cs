@@ -1,4 +1,5 @@
 using System.Numerics;
+using TidyWindow.Next.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
@@ -58,7 +59,7 @@ public sealed partial class PageHeader : UserControl
     {
         if (Info is null) return;
         TitleBlock.Text = Title ?? "";
-        Info.Heading = string.IsNullOrWhiteSpace(InfoHeading) ? (string.IsNullOrWhiteSpace(Title) ? "" : $"About {Title}") : InfoHeading;
+        Info.Heading = string.IsNullOrWhiteSpace(InfoHeading) ? (string.IsNullOrWhiteSpace(Title) ? "" : L.Format("page.about", ("title", Title))) : InfoHeading;
         Info.Summary = InfoSummary;
         Info.SectionTitle = InfoSectionTitle;
         Info.SectionNote = InfoSectionNote;

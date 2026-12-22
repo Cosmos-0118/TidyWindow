@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// The "select all" tick that sits in a list's column header, lined up with the ticks in the rows. A click asks the page to tick or clear
@@ -38,6 +39,6 @@ public sealed partial class SelectAllCheck : CheckBox
     {
         var value = State switch { bool b => (bool?)b, _ => null };
         IsChecked = value;
-        ToolTipService.SetToolTip(this, value == true ? "Clear the selection" : "Select all shown");
+        ToolTipService.SetToolTip(this, value == true ? L.Get("control.clear_the_selection") : L.Get("control.select_all_shown"));
     }
 }

@@ -9,17 +9,17 @@
    <Grid.ColumnDefinitions>
     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
    </Grid.ColumnDefinitions>
-   <TextBox x:Name="SearchBox" Text="{Binding Text, Mode=OneWay}" TextChanged="SearchChanged" PlaceholderText="Search by name, path, date or kind:folder size:&gt;100mb…" AutomationProperties.Name="Search" />
-   <ComboBox Grid.Column="1" ItemsSource="{Binding WhenOptions}" SelectedIndex="{Binding WhenIndex, Mode=TwoWay}" MinWidth="130" AutomationProperties.Name="Filter by date" ToolTipService.ToolTip="Only show things from this long ago" />
-   <ComboBox Grid.Column="2" ItemsSource="{Binding TypeOptions}" SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" MinWidth="130" AutomationProperties.Name="Filter by type" ToolTipService.ToolTip="Only show this kind of thing" />
-   <ComboBox Grid.Column="3" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex, Mode=TwoWay}" MinWidth="140" AutomationProperties.Name="Sort" ToolTipService.ToolTip="How the list is ordered. Newest and oldest are grouped by day, week and month." />
+   <TextBox x:Name="SearchBox" Text="{Binding Text, Mode=OneWay}" TextChanged="SearchChanged" local:Loc.Placeholder="control.search_by_name_path_date_or_kind_folder" local:Loc.AutomationName="common.search" />
+   <ComboBox Grid.Column="1" ItemsSource="{Binding WhenOptions}" SelectedIndex="{Binding WhenIndex, Mode=TwoWay}" MinWidth="130" local:Loc.AutomationName="control.filter_by_date" local:Loc.ToolTip="control.only_show_things_from_this_long_ago" />
+   <ComboBox Grid.Column="2" ItemsSource="{Binding TypeOptions}" SelectedIndex="{Binding TypeIndex, Mode=TwoWay}" MinWidth="130" local:Loc.AutomationName="control.filter_by_type" local:Loc.ToolTip="control.only_show_this_kind_of_thing" />
+   <ComboBox Grid.Column="3" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex, Mode=TwoWay}" MinWidth="140" local:Loc.AutomationName="common.sort" local:Loc.ToolTip="control.how_the_list_is_ordered_newest_and_oldest" />
   <local:SearchTipsButton Grid.Column="4" Guide="Repairs" />
   </Grid>
 
   <!-- How the search was read, so a result is never a mystery. -->
   <Grid Visibility="{Binding ChipsVisibility}" ColumnSpacing="8">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <ItemsControl ItemsSource="{Binding Chips}" AutomationProperties.Name="How the search was read">
+   <ItemsControl ItemsSource="{Binding Chips}" local:Loc.AutomationName="control.how_the_search_was_read">
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate><DataTemplate>
      <Border Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="9,2"><TextBlock Text="{Binding}" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Border>
@@ -32,7 +32,7 @@
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <ContentPresenter Content="{x:Bind Lead, Mode=OneWay}" VerticalAlignment="Center" />
    <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-   <HyperlinkButton Grid.Column="2" Margin="12,0,0,0" Click="ClearClick" Visibility="{Binding ClearVisibility}" Padding="4,0" FontSize="12" Content="Clear search and filters" />
+   <HyperlinkButton Grid.Column="2" Margin="12,0,0,0" Click="ClearClick" Visibility="{Binding ClearVisibility}" Padding="4,0" FontSize="12" local:Loc.Content="control.clear_search_and_filters" />
   </Grid>
  </StackPanel>
 </UserControl>

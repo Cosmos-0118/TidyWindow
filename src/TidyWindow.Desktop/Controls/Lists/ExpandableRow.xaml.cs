@@ -57,6 +57,9 @@ public sealed partial class ExpandableRow : UserControl
     public ExpandableRow()
     {
         InitializeComponent();
+        // The defaults, in the language on screen; a page that names its own replaces them.
+        Loc.SetChevronToolTip(this, "common.details");
+        Loc.SetToggleName(this, "common.details");
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => { ChevronChanged(); Apply(animate: false); };
         Unloaded += (_, _) => { hover = chevronHover = pressed = false; Apply(animate: false); };

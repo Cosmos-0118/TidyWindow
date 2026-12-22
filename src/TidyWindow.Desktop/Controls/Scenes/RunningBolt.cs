@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using TidyWindow.Next.Core;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace TidyWindow.Next.Desktop;
@@ -38,8 +39,8 @@ public sealed class RunningBolt : UserControl
         IsTabStop = false;
         VerticalAlignment = VerticalAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(this, "Running");
-        ToolTipService.SetToolTip(this, "Running");
+        Loc.SetAutomationName(this, "control.running");
+        Loc.SetToolTip(this, "control.running");
 
         // 2x the grid keeps every pixel on a whole device pixel, so the bolt stays crisp.
         Content = new Viewbox { Width = 14, Height = 18, Child = new Grid { Children = { dim, lit } } };

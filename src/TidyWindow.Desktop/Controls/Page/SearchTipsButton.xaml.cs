@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// The (?) beside a search box. It opens a short guide: a title, one line of intro, then groups of "what to type / what it does" with the examples in one aligned column.
@@ -15,35 +16,35 @@ public sealed partial class SearchTipsButton : UserControl
     private sealed record Group(string Title, Tip[] Tips);
     private sealed record GuideText(string Intro, Group[] Groups, string? Footer);
 
-    private static readonly GuideText Files = new(
-        "Type a name, or only a filter. Every word has to match. The boxes above add the same filters for you.",
+    private static GuideText Files => new(
+        L.Get("control.type_a_name_or_only_a_filter_every_word"),
         [
-            new("Words", [new("invoice 2026", "Both words"), new("\"tax return\"", "Exact phrase"), new("-draft", "Leave out"), new("*.png  d?ta*", "Wildcards")]),
-            new("Kind", [new("kind:image|video", "Either kind. Also document, pdf, spreadsheet, installer, archive, code, folder"), new("ext:psd|ai", "Exact extensions")]),
-            new("Size", [new("size:>100mb", "Also <, >=, <=, ="), new("size:1mb..10mb", "A range"), new("size:empty", "Or tiny, small, medium, large, huge")]),
-            new("Date", [new("date:today", "Or yesterday, week, month, 7d, 2w, 3m, 1y, 2026-10-25, 2026-10, 2026"), new("after:2026-10-01", "Only after that day"), new("before:2026-11-01", "Only before that day")]),
-            new("Where and order", [new("in:downloads", "Inside a folder"), new("name:setup", "In the file name only"), new("sort:newest", "Or oldest, largest, smallest, name, used (opened most)")]),
-            new("Smart filters", [new("is:empty", "Empty folders"), new("child:package.json", "Folders holding that file (or has:.git)"), new("depth:3", "Folders three deep; also depth:2..4"), new("dupe:size", "Duplicate sizes, or dupe:name. Needs instant search")]),
+            new(L.Get("control.words"), [new("invoice 2026", L.Get("control.both_words")), new("\"tax return\"", L.Get("control.exact_phrase")), new("-draft", L.Get("control.leave_out")), new("*.png  d?ta*", L.Get("control.wildcards"))]),
+            new(L.Get("control.kind"), [new("kind:image|video", L.Get("control.either_kind_also_document_pdf_spreadsheet")), new("ext:psd|ai", L.Get("control.exact_extensions"))]),
+            new(L.Get("common.size"), [new("size:>100mb", L.Get("control.also")), new("size:1mb..10mb", L.Get("control.a_range")), new("size:empty", L.Get("control.or_tiny_small_medium_large_huge"))]),
+            new(L.Get("control.date"), [new("date:today", L.Get("control.or_yesterday_week_month_7d_2w_3m_1y_2026")), new("after:2026-10-01", L.Get("control.only_after_that_day")), new("before:2026-11-01", L.Get("control.only_before_that_day"))]),
+            new(L.Get("control.where_and_order"), [new("in:downloads", L.Get("control.inside_a_folder")), new("name:setup", L.Get("control.in_the_file_name_only")), new("sort:newest", L.Get("control.or_oldest_largest_smallest_name_used"))]),
+            new(L.Get("control.smart_filters"), [new("is:empty", L.Get("control.empty_folders")), new("child:package.json", L.Get("control.folders_holding_that_file_or_has_git")), new("depth:3", L.Get("control.folders_three_deep_also_depth_2_4")), new("dupe:size", L.Get("control.duplicate_sizes_or_dupe_name_needs"))]),
         ],
-        "Try: kind:installer in:downloads size:>50mb");
+        L.Get("control.try_kind_installer_in_downloads_size_50mb"));
 
-    private static readonly GuideText Repairs = new(
-        "Type words to find them anywhere: the repair's name, what it changed, the path, the date or the kind. Every word has to match.",
+    private static GuideText Repairs => new(
+        L.Get("control.type_words_to_find_them_anywhere_the"),
         [
-            new("Words", [new("cmake rust", "Both words"), new("\"start menu\"", "Exact phrase"), new("-python", "Leave out")]),
-            new("Filters", [new("kind:folder|shortcut", "Either kind"), new("size:>100mb", "Also <, >=, <=, ="), new("path:programdata", "Where it was"), new("repair:leftovers", "Which repair"), new("admin:yes", "Needed administrator")]),
-            new("Date", [new("date:today", "Or yesterday, week, month, 2026-10-25, 2026-10"), new("after:2026-10-01", "Only after that day"), new("before:2026-11-01", "Only before that day")]),
+            new(L.Get("control.words"), [new("cmake rust", L.Get("control.both_words")), new("\"start menu\"", L.Get("control.exact_phrase")), new("-python", L.Get("control.leave_out"))]),
+            new(L.Get("control.filters"), [new("kind:folder|shortcut", L.Get("control.either_kind")), new("size:>100mb", L.Get("control.also")), new("path:programdata", L.Get("control.where_it_was")), new("repair:leftovers", L.Get("control.which_repair")), new("admin:yes", L.Get("control.needed_administrator"))]),
+            new(L.Get("control.date"), [new("date:today", L.Get("control.or_yesterday_week_month_2026_10_25_2026")), new("after:2026-10-01", L.Get("control.only_after_that_day")), new("before:2026-11-01", L.Get("control.only_before_that_day"))]),
         ],
         null);
 
-    private static readonly GuideText Crashes = new(
-        "Type any words: each one must appear somewhere in the event. Small typos are forgiven.",
+    private static GuideText Crashes => new(
+        L.Get("control.type_any_words_each_one_must_appear"),
         [
-            new("Words", [new("chrome freeze", "Both words"), new("\"access violation\"", "Exact phrase"), new("-edge", "Leave out")]),
-            new("Fields", [new("app:chrome", "The program"), new("module:nvlddmkm", "The module that failed"), new("code:c0000005", "The error code"), new("version:130", "The program version"), new("source:\"Application Error\"", "Where it was logged")]),
-            new("Kind and time", [new("kind:hang", "Or crash, bsod, windows, service"), new("since:7d", "Or yesterday, 2026-10-01"), new("before:2d", "Only older than that")]),
+            new(L.Get("control.words"), [new("chrome freeze", L.Get("control.both_words")), new("\"access violation\"", L.Get("control.exact_phrase")), new("-edge", L.Get("control.leave_out"))]),
+            new(L.Get("control.fields"), [new("app:chrome", L.Get("control.the_program")), new("module:nvlddmkm", L.Get("control.the_module_that_failed")), new("code:c0000005", L.Get("control.the_error_code")), new("version:130", L.Get("control.the_program_version")), new("source:\"Application Error\"", L.Get("control.where_it_was_logged"))]),
+            new(L.Get("control.kind_and_time"), [new("kind:hang", L.Get("control.or_crash_bsod_windows_service")), new("since:7d", L.Get("control.or_yesterday_2026_10_01")), new("before:2d", L.Get("control.only_older_than_that"))]),
         ],
-        "Several values for one field (app:chrome app:edge) mean either.");
+        L.Get("control.several_values_for_one_field_app_chrome"));
 
     public static readonly DependencyProperty GuideProperty = DependencyProperty.Register(nameof(Guide), typeof(string), typeof(SearchTipsButton), new PropertyMetadata("Files"));
 
@@ -73,7 +74,7 @@ public sealed partial class SearchTipsButton : UserControl
         // so the bands follow a theme change and High Contrast by themselves.
         Body.Children.Clear();
         var header = new StackPanel { Spacing = 3, Padding = new Thickness(16, 14, 16, 12) };
-        header.Children.Add(new TextBlock { Text = "Search tips", Style = title });
+        header.Children.Add(new TextBlock { Text = L.Get("control.search_tips"), Style = title });
         header.Children.Add(new TextBlock { Text = guide.Intro, Style = body });
         Body.Children.Add(header);
 

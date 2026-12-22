@@ -1,6 +1,6 @@
 <UserControl x:Class="TidyWindow.Next.Desktop.PageInfoButton"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:TidyWindow.Next.Desktop"
  IsTabStop="False" VerticalAlignment="Center">
  <UserControl.Resources>
   <!-- With no heading the summary is the headline of the popup, so it reads in the main text colour; under a heading it steps back to the quieter body colour. -->
@@ -10,7 +10,7 @@
  </UserControl.Resources>
  <!-- A small (i) beside a title. It opens a short note instead of leaving explanation text on the page. Nothing here is bound: the properties are pushed into the
       named elements from code, so the page's own data context keeps working for the bindings that feed this control. -->
- <Button x:Name="InfoButton" Width="24" Height="24" Padding="0" CornerRadius="12" Background="Transparent" BorderThickness="0" UseSystemFocusVisuals="True" VerticalAlignment="Center" AutomationProperties.Name="Page info" ToolTipService.ToolTip="Page info">
+ <Button x:Name="InfoButton" Width="24" Height="24" Padding="0" CornerRadius="12" Background="Transparent" BorderThickness="0" UseSystemFocusVisuals="True" VerticalAlignment="Center" local:Loc.AutomationName="control.page_info" local:Loc.ToolTip="control.page_info">
   <Button.Template>
    <ControlTemplate TargetType="Button">
     <Grid Background="Transparent" CornerRadius="12">
@@ -48,7 +48,7 @@
      </Border>
      <Border x:Name="NoteBlock" Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,11,16,12">
       <StackPanel Spacing="4">
-       <TextBlock Text="Good to know" Style="{StaticResource PopoverSectionLabel}" />
+       <TextBlock local:Loc.Text="control.good_to_know" Style="{StaticResource PopoverSectionLabel}" />
        <TextBlock x:Name="NoteText" Style="{StaticResource PopoverFootnote}" />
       </StackPanel>
      </Border>
