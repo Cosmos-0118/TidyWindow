@@ -22,7 +22,7 @@ public sealed partial class UnstickView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-                Title = L.Get("unstick.restart_wsl"), Content = new TextBlock { Text = row.Action.Notice + L.Get("unstick.save_your_work_in_any_linux_terminal"), TextWrapping = TextWrapping.Wrap },
+                Title = L.Get("unstick.restart_wsl"), Content = new TextBlock { Text = row.Action.DisplayNotice() + L.Get("unstick.save_your_work_in_any_linux_terminal"), TextWrapping = TextWrapping.Wrap },
                 PrimaryButtonText = L.Get("unstick.restart_wsl_2"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;

@@ -222,6 +222,16 @@ public sealed partial class LocalizationIntegrityTests
             foreach (var step in fix.Steps) Entry(expected["fixes"], $"items.{fix.Id}.steps.{step.Key}.title", step.Title);
         }
 
+        foreach (var x in UnstickCatalog.All)
+        {
+            Entry(expected["unstick"], $"items.{x.Id}.name", x.Name);
+            Entry(expected["unstick"], $"items.{x.Id}.button", x.Button);
+            Entry(expected["unstick"], $"items.{x.Id}.when", x.When);
+            Entry(expected["unstick"], $"items.{x.Id}.does", x.Does);
+            Entry(expected["unstick"], $"items.{x.Id}.notice", x.Notice);
+            Entry(expected["unstick"], $"items.{x.Id}.speed", x.Speed);
+        }
+
         foreach (var (catalog, values) in expected)
             Assert.Equal(values.OrderBy(x => x.Key, StringComparer.Ordinal), English.Catalogs[catalog].OrderBy(x => x.Key, StringComparer.Ordinal));
     }

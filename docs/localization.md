@@ -50,7 +50,7 @@ A message already raised (a toast, the result line of a finished operation) keep
 
 ## Catalog overlays
 
-The five catalogs stay the only source of what a rule, fix or tweak *does*. Overlay files are looked up by id for prose alone (`groups`, `topics`, `name`, `detail`, `summary`, `effect`, `duration`, option `label`/`detail`, step `title`). Every other field is dropped while loading. Fix steps carry an `id` so reordering them does not shift translations. `locales/en` must match the catalogs exactly; a test enforces it, so **edit both when you change a catalog**.
+The six catalogs stay the only source of what a rule, fix or tweak *does*. Overlay files are looked up by id for prose alone (`groups`, `topics`, `name`, `detail`, `summary`, `effect`, `duration`, `button`, `when`, `does`, `notice`, `speed`, option `label`/`detail`, step `title`). Every other field is dropped while loading. Fix steps carry an `id` so reordering them does not shift translations. `locales/en` must match the catalogs exactly; a test enforces it, so **edit both when you change a catalog**.
 
 ## Pseudo-localization
 
@@ -58,9 +58,9 @@ Run with `TIDYWINDOW_PSEUDOLOC=1` to see English accented, padded and bracketed 
 
 ## Right to left
 
-`_meta.direction: "rtl"` sets `FlowDirection` on dialogs. The shell itself (title bar, sidebar, custom-drawn controls) is **not yet mirrored**. Before shipping an RTL language: set the flow direction on the window content while keeping the caption-button padding, then check the sidebar reveal, the orb menu, the treemap and the loading overlay.
+`_meta.direction: "rtl"` sets `FlowDirection` on the window content and on dialogs, at startup and whenever the language changes. WinUI mirrors the whole subtree, including composition clips and offsets, so the sidebar reveal, orb menu and treemap keep left-to-right maths. The system caption buttons do not move, so `MainWindow.ApplyDirection` swaps the title-bar padding. Command output, the loading overlay's art and log, and the `FixIcon` / `StorageIcon` shapes stay left to right. No right-to-left language ships yet, so check those places on screen before adding one.
 
 ## Still in English
 
-- Messages produced inside Core services (operation results, safety refusals, startup-lock explanations, Unstick and Health probe values) and the Storage and Unstick catalogs written in code.
+- Messages produced inside Core services (operation results, safety refusals, startup-lock explanations, Unstick results, Health probe values) and the Storage category names written in code.
 - The activity log, crash records and copied support details.

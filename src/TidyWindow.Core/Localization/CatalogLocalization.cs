@@ -3,7 +3,7 @@ using System.Text;
 namespace TidyWindow.Next.Core;
 
 /// <summary>
-/// The words of the five catalogs in the language on screen. These only choose what is shown: what a rule, fix or tweak does always
+/// The words of the six catalogs in the language on screen. These only choose what is shown: what a rule, fix or tweak does always
 /// comes from the catalog compiled into the app.
 /// </summary>
 public static class CatalogLocalization
@@ -13,6 +13,7 @@ public static class CatalogLocalization
     private const string Tune = "tune";
     private const string Fixes = "fixes";
     private const string Debloat = "debloat";
+    private const string Unstick = "unstick";
 
     private static string Text(string catalog, string key, string english) => L.Current.Catalog(catalog, key, english);
 
@@ -42,6 +43,13 @@ public static class CatalogLocalization
     public static string DisplayName(this DebloatItem item) => Text(Debloat, $"items.{item.Id}.name", item.Name);
     public static string DisplaySummary(this DebloatItem item) => Text(Debloat, $"items.{item.Id}.summary", item.Summary);
     public static string DisplayEffect(this DebloatItem item) => Text(Debloat, $"items.{item.Id}.effect", item.Effect);
+
+    public static string DisplayName(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.name", action.Name);
+    public static string DisplayButton(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.button", action.Button);
+    public static string DisplayWhen(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.when", action.When);
+    public static string DisplayDoes(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.does", action.Does);
+    public static string DisplayNotice(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.notice", action.Notice);
+    public static string DisplaySpeed(this UnstickAction action) => Text(Unstick, $"items.{action.Id}.speed", action.Speed);
 
     /// <summary>A step title as an overlay key: "Create a restore point" gives "create-a-restore-point".</summary>
     public static string Slug(string text)

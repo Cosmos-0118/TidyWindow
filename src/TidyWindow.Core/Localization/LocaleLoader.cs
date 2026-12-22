@@ -52,7 +52,7 @@ public static class LocaleLoader
     public const int MaxFileBytes = 2 * 1024 * 1024;
     public const int MaxDepth = 16;
     public const string UiName = "ui";
-    public static readonly IReadOnlyList<string> CatalogNames = ["cleanup", "background", "tune", "fixes", "debloat"];
+    public static readonly IReadOnlyList<string> CatalogNames = ["cleanup", "background", "tune", "fixes", "debloat", "unstick"];
 
     public static readonly string DefaultCustomDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "locales");
     public static string DefaultBundledDirectory => Path.Combine(AppContext.BaseDirectory, "locales");
@@ -259,7 +259,7 @@ public static class LocaleLoader
                 var prefix = $"items.{item.Name}.{field.Name}";
                 switch (field.Name)
                 {
-                    case "name" or "detail" or "summary" or "effect" or "duration":
+                    case "name" or "detail" or "summary" or "effect" or "duration" or "button" or "when" or "does" or "notice" or "speed":
                         Take(prefix, field.Value);
                         break;
                     case "options":

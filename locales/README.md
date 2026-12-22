@@ -22,6 +22,7 @@ Anything you have not translated shows in English, so a half-finished file is pe
 | `tune.json` | Tune settings |
 | `fixes.json` | Fixes, their options and step titles |
 | `debloat.json` | Removable apps and Windows parts |
+| `unstick.json` | Unstick actions |
 
 A custom language is either one file (`<code>.json`, read as `ui.json`) or a folder `<code>/` holding any of the files above.
 
