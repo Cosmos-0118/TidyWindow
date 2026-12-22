@@ -16,6 +16,7 @@ public sealed partial class DriftView : UserControl
         InitializeComponent();
         Reveal(DriftedCard);
         Reveal(EmptyCard);
+        Reveal(CheckingCard);
         DataContextChanged += (_, _) => Watch(DataContext as DriftViewModel);
         Unloaded += (_, _) => Spin(false);
     }

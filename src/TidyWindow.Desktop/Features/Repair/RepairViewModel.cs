@@ -450,7 +450,11 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         {
             var outcome = await service.FixAsync(findings, title, token, new RepairOptions(allowDownload, installerFolders.ToList(), RemoveProgramFolders: removeProgramFolders), new Progress<RepairProgress>(OnProgress));
             var batch = outcome.Batch;
-            ShowResults(outcome.Results ?? [], outcome.RestartNeeded);
+            var results = outcome.Results ?? [];
+            // A repair that stopped or reported a problem without a failed item still has to say so on the page.
+            if ((outcome.Stopped ?? outcome.Problems.FirstOrDefault()) is { } reason && results.All(x => x.Status != RepairStatus.NotFixed))
+                results = [.. results, new("unfinished:" + title, title, RepairStatus.NotFixed, reason, [])];
+            ShowResults(results, outcome.RestartNeeded);
             var undo = batch is null ? null : (Func<Task>)(() => UndoAsync(batch));
             if (outcome.Stopped is not null)
                 // It stopped part way (the prompt was declined, or the window closed) after something had been changed: what was changed is in the Undo tab.
@@ -484,7 +488,8 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     private void ShowResults(IReadOnlyList<RepairResult> results, bool restart)
     {
         restartNeeded = restart;
-        Results.Reset(results.OrderByDescending(x => x.Status == RepairStatus.NotFixed).Select(x => new ResultRow(x)).ToList());
+        // Only what still needs attention stays on the page; what went well is told by the toast and the activity log.
+        Results.Reset(results.Where(x => x.Status != RepairStatus.Fixed).OrderByDescending(x => x.Status == RepairStatus.NotFixed).Select(x => new ResultRow(x)).ToList());
         foreach (var name in new[] { nameof(ResultsVisibility), nameof(RestartVisibility), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(ProblemsScanOverlay) }) Changed(name);
     }
 

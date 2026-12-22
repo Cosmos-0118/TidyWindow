@@ -9,6 +9,20 @@
 
    <!-- One row for every kind of startup item. The line shows what it is and the switch; everything else opens underneath. -->
    <DataTemplate x:Key="StartupRowTemplate">
+    <StackPanel>
+     <!-- One heading for a maker's paused tasks, on the first of them -->
+     <Grid Visibility="{Binding GroupVisibility}" Padding="16,12" ColumnSpacing="12" Background="{ThemeResource WarnSoftBrush}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <local:StateMark Glyph="Comeback" Tone="Warn" />
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+       <TextBlock Text="{Binding GroupTitle}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="startup.lock.group_note" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+       <Button Click="ResumeGroupClick" IsEnabled="{Binding CanActOnGroup}" Padding="10,5" FontSize="12" local:Loc.Content="startup.resume_all" />
+       <Button Click="StopGroupClick" IsEnabled="{Binding CanActOnGroup}" Padding="10,5" FontSize="12" local:Loc.Content="startup.stop_keeping_off" />
+      </StackPanel>
+     </Grid>
     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
@@ -23,27 +37,28 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <TextBlock local:Loc.Text="startup.turned_back_on_after_you_turned_it_off" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-        <!-- Shown when an app kept turning itself back on until TidyWindow stopped fighting it -->
-        <StackPanel Visibility="{Binding PausedVisibility}" Spacing="6" Margin="0,4,0,0">
-         <TextBlock Text="{Binding PausedText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
-         <Button Click="ResumeClick" IsEnabled="{Binding CanResume}" Padding="10,5" FontSize="12" AutomationProperties.Name="{Binding ResumeName}" local:Loc.ToolTip="startup.close_the_app_or_turn_off_its_built_in">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
-         </Button>
-        </StackPanel>
        </StackPanel>
 
-       <!-- Fixed 16px cue slots, rarest on the left; Protected and Admin never show together, so they share the last slot. -->
-       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding MissingVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.file_missing_the_program_this_points_to" local:Loc.AutomationName="startup.file_missing"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="FileMissing" /></Viewbox></Grid>
-        <local:KeptOffMark Grid.Column="1" HorizontalAlignment="Center" Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
-        <local:RunningBolt Grid.Column="2" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" />
-        <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.careful_turning_this_off_can_affect_a" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="4" Visibility="{Binding ProtectedVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.protected_shown_so_nothing_is_hidden_but" local:Loc.AutomationName="startup.protected"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
-        <Grid Grid.Column="4" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.admin_changing_this_needs_administrator" local:Loc.AutomationName="startup.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </Grid>
+       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <!-- Only for an item that kept turning itself back on until TidyWindow stopped fighting it; the mark's tooltip says why. -->
+        <Button Click="ResumeClick" IsEnabled="{Binding CanResume}" Visibility="{Binding PausedVisibility}" Padding="10,5" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding ResumeName}" ToolTipService.ToolTip="{Binding ResumeTip}">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
+        </Button>
+
+        <!-- Fixed 16px cue slots, rarest on the left; Protected and Admin never show together, so they share the last slot, as do Kept off and Paused. -->
+        <Grid ColumnSpacing="6" VerticalAlignment="Center">
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
+         </Grid.ColumnDefinitions>
+         <Grid Grid.Column="0" Visibility="{Binding MissingVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.file_missing_the_program_this_points_to" local:Loc.AutomationName="startup.file_missing"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="FileMissing" /></Viewbox></Grid>
+         <local:KeptOffMark Grid.Column="1" HorizontalAlignment="Center" Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
+         <Grid Grid.Column="1" Visibility="{Binding PausedVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding PausedText}" AutomationProperties.Name="{Binding PausedText}"><local:StateMark Glyph="Comeback" Tone="Warn" HorizontalAlignment="Center" /></Grid>
+         <local:RunningBolt Grid.Column="2" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" />
+         <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.careful_turning_this_off_can_affect_a" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+         <Grid Grid.Column="4" Visibility="{Binding ProtectedVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.protected_shown_so_nothing_is_hidden_but" local:Loc.AutomationName="startup.protected"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
+         <Grid Grid.Column="4" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.admin_changing_this_needs_administrator" local:Loc.AutomationName="startup.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+        </Grid>
+       </StackPanel>
 
        <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
@@ -78,6 +93,7 @@
       </StackPanel>
      </local:ExpandableRow.Details>
     </local:ExpandableRow>
+    </StackPanel>
    </DataTemplate>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -168,7 +184,7 @@
       <FontIcon Glyph="&#xE72E;" FontSize="14" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
       <TextBlock Grid.Column="1" Text="{Binding HiddenNote}" Style="{StaticResource Muted}" FontSize="12" />
      </Grid>
-     <ListView Grid.Row="1" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StartupRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.startup_items" />
+     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StartupRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.startup_items" />
      <StackPanel Grid.Row="1" Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
       <local:EmptyStateIcon Kind="{Binding Scene}" />
       <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -188,7 +204,7 @@
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="startup.turn_everything_back_on" FontSize="12" /></StackPanel>
       </Button>
      </Grid>
-     <ListView Grid.Row="1" ItemsSource="{Binding Changes}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
+     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
       <ListView.ItemTemplate>
        <DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -198,15 +214,13 @@
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
            <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
            <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-           <StackPanel Visibility="{Binding PausedVisibility}" Spacing="6" Margin="0,4,0,0">
-            <TextBlock Text="{Binding PausedText}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
-            <Button Click="ResumeChangeClick" IsEnabled="{Binding CanResume}" Padding="10,5" FontSize="12" AutomationProperties.Name="{Binding ResumeName}" local:Loc.ToolTip="startup.close_the_app_or_turn_off_its_built_in">
-             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
-            </Button>
-           </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
            <local:KeptOffMark Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
+           <Grid Visibility="{Binding PausedVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding PausedText}" AutomationProperties.Name="{Binding PausedText}"><local:StateMark Glyph="Comeback" Tone="Warn" /></Grid>
+           <Button Click="ResumeChangeClick" IsEnabled="{Binding CanResume}" Visibility="{Binding PausedVisibility}" Padding="12,6" AutomationProperties.Name="{Binding ResumeName}" ToolTipService.ToolTip="{Binding ResumeTip}">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
+           </Button>
            <Button Click="KeepOffChangeClick" IsEnabled="{Binding CanKeepOff}" Visibility="{Binding KeepOffVisibility}" Padding="12,6" AutomationProperties.Name="{Binding KeepOffName}" ToolTipService.ToolTip="{Binding KeepOffTip}">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="12" /><TextBlock Text="{Binding KeepOffText}" FontSize="12" /></StackPanel>
            </Button>

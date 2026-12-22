@@ -75,6 +75,7 @@ public sealed class CollapsiblePanel : Panel
         opening = open;
         duration = open ? RevealMilliseconds : CollapseMilliseconds;
         animating = true;
+        RowMotion.Hold(this);
         child.Visibility = Visibility.Visible;
         Clip = clip;
         var fresh = open && (wasClosed || from <= 0.5);
@@ -121,6 +122,7 @@ public sealed class CollapsiblePanel : Panel
         animating = false; waitingForFirstFrame = false; measuredSinceBegin = false;
         shown = open ? full : 0;
         Clip = null;
+        RowMotion.Release(this);
         if (Child is { } child)
         {
             StopChildMotion(child);

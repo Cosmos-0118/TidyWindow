@@ -6,7 +6,7 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>Which pixel picture a <see cref="StateMark"/> draws.</summary>
-public enum StateGlyph { Bolt, ShieldCheck, ShieldWarn }
+public enum StateGlyph { Bolt, ShieldCheck, ShieldWarn, Comeback }
 
 /// <summary>The colour family of a <see cref="StateMark"/>. Colour only ever backs up the picture, never replaces it.</summary>
 public enum StateTone { Good, Warn, Muted }
@@ -60,6 +60,20 @@ public sealed class StateMark : UserControl
         "...##..."
     ];
 
+    // A circling arrow: the item came back on by itself.
+    private static readonly string[] Comeback =
+    [
+        "..####.#",
+        ".##..###",
+        "##..####",
+        "##......",
+        "##......",
+        "##....##",
+        "##....##",
+        ".##..##.",
+        "..####.."
+    ];
+
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
         nameof(Glyph), typeof(StateGlyph), typeof(StateMark), new PropertyMetadata(StateGlyph.Bolt, (d, _) => ((StateMark)d).Draw()));
 
@@ -90,7 +104,7 @@ public sealed class StateMark : UserControl
 
     private void Draw()
     {
-        var art = Glyph switch { StateGlyph.ShieldCheck => ShieldCheck, StateGlyph.ShieldWarn => ShieldWarn, _ => Bolt };
+        var art = Glyph switch { StateGlyph.ShieldCheck => ShieldCheck, StateGlyph.ShieldWarn => ShieldWarn, StateGlyph.Comeback => Comeback, _ => Bolt };
         var group = new GeometryGroup { FillRule = FillRule.Nonzero };
         for (var y = 0; y < art.Length; y++)
         {

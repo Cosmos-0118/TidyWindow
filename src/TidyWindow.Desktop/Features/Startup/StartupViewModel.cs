@@ -32,10 +32,10 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.Enabled; set { } }
     public bool CanToggle => current.CanToggle && !busy && pageBusy?.Invoke() != true;
-    public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); } } }
+    public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); Changed(nameof(CanActOnGroup)); } } }
     public bool CanRemove => current.CanRemove && !busy && pageBusy?.Invoke() != true;
     /// <summary>The page started or finished a change; the switch follows.</summary>
-    public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); }
+    public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanRemove)); Changed(nameof(CanKeepOff)); Changed(nameof(CanStopKeeping)); Changed(nameof(CanResume)); Changed(nameof(CanActOnGroup)); }
 
     // ---- Keep off ----
     public bool KeptOff => rule is not null;
@@ -49,7 +49,21 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public string KeptBadge => StartupLockText.Badge(lockStatus);
     public string KeptTip => StartupLockText.Tip(lockStatus);
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
-    public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
+    public string PausedText => StartupLockText.Conflict(Name, lockStatus, current.Kind) ?? "";
+    public string ResumeTip => L.Get(StartupLockText.IsBackground(current.Kind) ? "startup.lock.resume_background_tip" : "startup.close_the_app_or_turn_off_its_built_in");
+
+    // ---- One heading over a maker's paused tasks, carried by the first of them in the list ----
+    public string? GroupFolder => Paused ? StartupLockText.GroupFolder(current.Kind, current.Key) : null;
+    public IReadOnlyList<string> GroupIds { get; private set; } = [];
+    public Visibility GroupVisibility => GroupIds.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    public string GroupTitle => GroupIds.Count > 1 && GroupFolder is { } folder ? StartupLockText.GroupTitle(folder, GroupIds.Count) : "";
+    public bool CanActOnGroup => GroupIds.Count > 1 && !busy && pageBusy?.Invoke() != true;
+    public void SetGroup(IReadOnlyList<string> ids)
+    {
+        if (GroupIds.SequenceEqual(ids)) return;
+        GroupIds = ids;
+        Changed(nameof(GroupVisibility)); Changed(nameof(GroupTitle)); Changed(nameof(CanActOnGroup));
+    }
     public bool CanResume => Paused && !busy && pageBusy?.Invoke() != true;
     public string KeepOffName => L.Format("startup.keep_off_2", ("name", Name));
     public string StopKeepingName => L.Format("startup.stop_keeping_off_2", ("name", Name));
@@ -223,7 +237,8 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public string KeptBadge => StartupLockText.Badge(lockStatus);
     public string KeptTip => StartupLockText.Tip(lockStatus);
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
-    public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
+    public string PausedText => StartupLockText.Conflict(Name, lockStatus, Change.Kind) ?? "";
+    public string ResumeTip => L.Get(StartupLockText.IsBackground(Change.Kind) ? "startup.lock.resume_background_tip" : "startup.close_the_app_or_turn_off_its_built_in");
     public bool CanResume => Paused && pageBusy?.Invoke() != true;
     public string KeepOffText => Change.Removed ? L.Get("startup.keep_removed") : L.Get("startup.keep_off");
     public string KeepOffTip => Change.Removed ? L.Get("startup.if_it_comes_back_take_it_out_again") : L.Get("startup.if_it_switches_itself_back_on_switch_it");
@@ -343,7 +358,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public string ConflictButtonName => L.Plural("startup.startup_conflicts_open_details", ConflictCount, ("count", ConflictCount.ToString("N0", L.Culture)));
     public string ConflictTitle => StartupLockText.ConflictBannerTitle(ConflictLocks.Select(x => x.Rule.Name).ToList());
     public string ConflictButtonTip => ConflictCount == 0 ? "" : L.Format("startup.click_to_review", ("conflictTitle", ConflictTitle));
-    public string ConflictNote => StartupLockText.ConflictBannerNote(ConflictCount);
+    public string ConflictNote => StartupLockText.ConflictBannerNote(ConflictCount, ConflictLocks.All(x => StartupLockText.IsBackground(x.Rule.Kind)));
     public string ConflictResumeLabel => ConflictCount == 1 ? L.Get("startup.resume") : L.Get("startup.resume_all");
     public bool CanResumeConflicts => !Busy && ConflictCount > 0 && Locks is not null;
 
@@ -361,7 +376,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             _ => L.Get("startup.startup_entry")
         };
         var running = row?.Entry.Running ?? x.Status.RunningWhenPaused;
-        var detail = StartupLockText.Conflict(x.Rule.Name, x.Status) ?? "";
+        var detail = StartupLockText.Conflict(x.Rule.Name, x.Status, x.Rule.Kind) ?? "";
         return new ConflictItem(x.Rule.Id, x.Rule.Name, kind, detail, x.Status.BlockedCount, running);
     }).ToList();
     public IReadOnlyList<StartupRow> SafeRows => tab is StartupTab.Apps or StartupTab.Background
@@ -466,6 +481,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         // A search then puts the best match first and leaves ties in that order. Names of programs, so words that merely mean the same are not used.
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query,
             x => [new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Command, 1)], related: false);
+        shown = Grouped(shown);
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
@@ -473,6 +489,25 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             nameof(ListVisibility), nameof(ChangesVisibility), nameof(ProtectedNoteVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene),
             nameof(RevertedCount), nameof(RevertedVisibility), nameof(RevertedTitle), nameof(CanTurnOffAgain), nameof(CanKeepOffAgain), nameof(SafeLabel), nameof(CanTurnOffSafe), nameof(SafeVisibility)
         }) Changed(name);
+    }
+
+    // Paused tasks from one folder are pulled together where the first of them falls, and that one carries the heading.
+    private List<StartupRow> Grouped(IReadOnlyList<StartupRow> shown)
+    {
+        var groups = shown.Where(x => x.GroupFolder is not null).GroupBy(x => x.GroupFolder!, StringComparer.OrdinalIgnoreCase)
+            .Where(x => x.Count() > 1).ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<StartupRow>(shown.Count);
+        var heads = new Dictionary<StartupRow, IReadOnlyList<string>>();
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in shown)
+        {
+            if (row.GroupFolder is not { } folder || !groups.TryGetValue(folder, out var members)) { ordered.Add(row); continue; }
+            if (!placed.Add(folder)) continue;
+            heads[row] = members.Select(x => x.Id).ToList();
+            ordered.AddRange(members);
+        }
+        foreach (var row in all) row.SetGroup(heads.GetValueOrDefault(row) ?? []);
+        return ordered;
     }
 
     private void ShowReverted(IReadOnlyList<StartupRow> back)
@@ -541,12 +576,13 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         {
             if (held.Status.State != StartupLockState.Conflict) { pausedShown.Remove(id); continue; }
             if (!pausedShown.Add(id)) continue;
-            var text = StartupLockText.Conflict(held.Rule.Name, held.Status) ?? "";
+            var text = StartupLockText.Conflict(held.Rule.Name, held.Status, held.Rule.Kind) ?? "";
             var targetId = id;
-            log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {StartupLockText.ConflictForLog(held.Rule.Name, held.Status)} Blocked {held.Status.BlockedCount:N0} times in all.");
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {StartupLockText.ConflictForLog(held.Rule.Name, held.Status, held.Rule.Kind)} Blocked {held.Status.BlockedCount:N0} times in all.");
             toasts.Show("startup-paused", ToastKind.Warning, L.Format("startup.keeps_turning_itself_back_on", ("name", held.Rule.Name)), text, L.Get("startup.show"), () => { ShowConflict(targetId); return Task.CompletedTask; }, 20);
         }
         foreach (var name in new[] { nameof(ConflictCount), nameof(ConflictVisibility), nameof(ConflictButtonName), nameof(ConflictTitle), nameof(ConflictButtonTip), nameof(ConflictNote), nameof(ConflictResumeLabel), nameof(CanResumeConflicts) }) Changed(name);
+        if (scanned) ApplyFilter(keepPosition: true);
     }
 
     private async Task RefreshLocksAsync()
@@ -703,10 +739,19 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         return done;
     }
 
-    /// <summary>Resumes every paused Keep-off rule in one go.</summary>
-    public async Task ResumeAllConflictsAsync()
+    /// <summary>Stops keeping every item of one group off. Ends at the first that is refused or declined.</summary>
+    public async Task StopKeepingGroupAsync(IReadOnlyList<string> ids, string folder)
     {
-        var paused = ConflictLocks;
+        var rules = ConflictLocks.Where(x => ids.Contains(x.Rule.Id, StringComparer.OrdinalIgnoreCase)).Select(x => x.Rule).ToList();
+        foreach (var rule in rules)
+            if (!await StopKeepingOffAsync(rule.Id, rule.Name)) return;
+        toasts.Show("startup-keep", ToastKind.Success, L.Format("startup.is_no_longer_kept_off", ("name", folder[(folder.LastIndexOf('\\') + 1)..])), L.Get("startup.it_stays_as_it_is_now_you_can_turn_it"), seconds: 8);
+    }
+
+    /// <summary>Resumes every paused Keep-off rule in one go, or only those with the given ids.</summary>
+    public async Task ResumeAllConflictsAsync(IReadOnlyList<string>? only = null)
+    {
+        var paused = only is null ? ConflictLocks : ConflictLocks.Where(x => only.Contains(x.Rule.Id, StringComparer.OrdinalIgnoreCase)).ToList();
         if (Busy || Locks is not { } keeper || paused.Count == 0) return;
         if (paused.Count == 1) { await ResumeByIdAsync(paused[0].Rule.Id, paused[0].Rule.Name, all.FirstOrDefault(x => string.Equals(x.Id, paused[0].Rule.Id, StringComparison.OrdinalIgnoreCase))); return; }
         working = true;

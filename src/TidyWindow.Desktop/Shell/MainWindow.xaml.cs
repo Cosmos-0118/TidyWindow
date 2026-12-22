@@ -1412,8 +1412,6 @@ public sealed partial class MainWindow : Window
     private void InstalledListLoaded(object sender, RoutedEventArgs e)
     {
         ListLane.Attach(InstalledList, InstalledHeader);
-        // With animations off in Windows, rows change place at once.
-        if (!SystemUi.AnimationsEnabled) InstalledList.ItemContainerTransitions?.Clear();
     }
     private void ResultsListLoaded(object sender, RoutedEventArgs e) => ListLane.Attach(ResultsList, ResultsHeader);
     private void InstalledRowRealized(ListViewBase sender, ContainerContentChangingEventArgs args)
