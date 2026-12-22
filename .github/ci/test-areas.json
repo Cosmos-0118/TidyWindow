@@ -25,6 +25,7 @@
     "global.json",
     "Directory.Build.props",
     "TidyWindow.slnx",
+    "locales/en/**",
     "**/*.csproj",
     "**/packages.lock.json",
     "tests/TidyWindow.Tests/xunit.runner.json"
@@ -43,7 +44,7 @@
     "repair": ["Repair", "Icons"],
     "system": ["Startup", "Background", "Lab", "Health", "Unstick", "Tune", "Drift"],
     "files": ["Cleanup", "Scout", "Paths", "Debloat", "Storage"],
-    "app": ["Infrastructure", "Crashes", "Terminal", "Updates", "Desktop", "Fixes"]
+    "app": ["Infrastructure", "Crashes", "Terminal", "Updates", "Desktop", "Fixes", "Localization"]
   },
 
   "areas": {
@@ -58,6 +59,7 @@
     "Icons": { "dependsOn": ["Repair", "Startup"] },
     "Infrastructure": { "dependsOn": ["Packages", "Debloat"] },
     "Lab": { "dependsOn": ["Fixes"] },
+    "Localization": { "source": ["src/TidyWindow.Core/Localization/**", "locales/**"], "dependsOn": [] },
     "Packages": { "dependsOn": ["Infrastructure", "Fixes", "Icons", "Paths", "Repair"], "testsUse": ["Infrastructure", "Repair"] },
     "Paths": { "dependsOn": ["Infrastructure"] },
     "Repair": { "dependsOn": ["Infrastructure", "Packages", "Fixes", "Icons", "Startup", "Scout"], "testsUse": ["Infrastructure"] },
