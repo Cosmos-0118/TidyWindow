@@ -667,6 +667,26 @@ public sealed class StartupLockTextTests
         Assert.Null(StartupLockText.Conflict("Daxon", new("x")));
     }
 
+    [Theory]
+    [InlineData(StartupKind.ScheduledTask)]
+    [InlineData(StartupKind.Service)]
+    public void ThePausedWarningForTasksAndServicesDoesNotPointAtSettings(StartupKind kind)
+    {
+        var text = StartupLockText.Conflict("Daxon", new("x", StartupLockState.Conflict, RunningWhenPaused: true), kind)!;
+        Assert.Contains("Another program", text);
+        Assert.DoesNotContain("own settings", text);
+        Assert.DoesNotContain("running right now", text);
+    }
+
+    [Fact]
+    public void TasksAreGroupedByTheirFolderAndNothingElseIs()
+    {
+        Assert.Equal(@"\Microsoft\Office", StartupLockText.GroupFolder(StartupKind.ScheduledTask, @"\Microsoft\Office\Office Feature Updates"));
+        Assert.Null(StartupLockText.GroupFolder(StartupKind.ScheduledTask, @"\Daxon"));
+        Assert.Null(StartupLockText.GroupFolder(StartupKind.Service, @"a\b"));
+        Assert.Equal("Office: 5 tasks keep being switched back on", StartupLockText.GroupTitle(@"\Microsoft\Office", 5));
+    }
+
     [Fact]
     public void TheConflictBannerNamesAppsAndGivesAnActionableHintBeforeResuming()
     {

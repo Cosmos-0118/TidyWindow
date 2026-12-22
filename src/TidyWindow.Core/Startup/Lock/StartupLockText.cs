@@ -24,24 +24,43 @@ public static class StartupLockText
         return extra ? $"{Badge(status)}. {why}" : why;
     }
 
+    /// <summary>Scheduled tasks and services have no settings of their own to turn off: another program is what switches them back on.</summary>
+    public static bool IsBackground(StartupKind kind) => kind is StartupKind.ScheduledTask or StartupKind.Service;
+
     /// <summary>The warning for an item that kept turning itself back on until TidyWindow stopped fighting it, or null when the rule is not paused.</summary>
-    public static string? Conflict(string name, StartupLockStatus? status)
+    public static string? Conflict(string name, StartupLockStatus? status, StartupKind kind = StartupKind.RunKey)
     {
         if (status is not { State: StartupLockState.Conflict }) return null;
-        var times = Math.Max(status.Reverts.Count, StartupLockEngine.ConflictReverts);
+        var times = Math.Max(status.Reverts.Count, StartupLockEngine.ConflictReverts).ToString("N0", L.Culture);
+        if (IsBackground(kind)) return L.Format("startup.lock.conflict_background", ("name", name), ("times", times));
         var running = status.RunningWhenPaused ? " " + L.Format("startup.lock.is_running_now", ("name", name)) : "";
-        return L.Format("startup.lock.conflict", ("name", name), ("times", times.ToString("N0", L.Culture))) + running;
+        return L.Format("startup.lock.conflict", ("name", name), ("times", times)) + running;
     }
 
     /// <summary><see cref="Conflict"/> in English, for the activity log.</summary>
-    public static string? ConflictForLog(string name, StartupLockStatus? status)
+    public static string? ConflictForLog(string name, StartupLockStatus? status, StartupKind kind = StartupKind.RunKey)
     {
         if (status is not { State: StartupLockState.Conflict }) return null;
         var times = Math.Max(status.Reverts.Count, StartupLockEngine.ConflictReverts);
+        if (IsBackground(kind))
+            return $"{name} was switched back on {times:N0} times in half an hour, so TidyWindow stopped switching it off. " +
+                   "Another program keeps doing this, and it is fine to leave it.";
         var running = status.RunningWhenPaused ? $" {name} is running right now, so closing it also helps." : "";
         return $"{name} turned itself back on {times:N0} times in half an hour, so TidyWindow stopped switching it off. " +
                $"Turn off its startup in {name}'s own settings, or close it, then press Resume.{running}";
     }
+
+    /// <summary>The Task Scheduler folder a task sits in, which is what groups one maker's tasks; null for other kinds and for tasks in the top folder.</summary>
+    public static string? GroupFolder(StartupKind kind, string key)
+    {
+        if (kind != StartupKind.ScheduledTask) return null;
+        var cut = key.LastIndexOf('\\');
+        return cut > 0 ? key[..cut] : null;
+    }
+
+    /// <summary>The heading over one maker's paused tasks, named after their folder.</summary>
+    public static string GroupTitle(string folder, int count) =>
+        L.Format("startup.lock.group_title", ("name", folder[(folder.LastIndexOf('\\') + 1)..]), ("count", count.ToString("N0", L.Culture)));
 
     /// <summary>A short note while the circuit breaker is resting between attempts, or null.</summary>
     public static string? Resting(StartupLockStatus? status) =>
@@ -57,9 +76,10 @@ public static class StartupLockText
     };
 
     /// <summary>The plain explanation beneath the conflict banner heading.</summary>
-    public static string ConflictBannerNote(int count) => count switch
+    public static string ConflictBannerNote(int count, bool background = false) => count switch
     {
         <= 0 => "",
+        _ when background => L.Get("startup.lock.banner_note_background"),
         1 => L.Get("startup.lock.banner_note_one"),
         _ => L.Get("startup.lock.banner_note_many")
     };

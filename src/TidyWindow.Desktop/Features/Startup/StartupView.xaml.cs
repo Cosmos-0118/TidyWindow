@@ -62,6 +62,8 @@ public sealed partial class StartupView : UserControl
     private async void StopKeepingClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow row) await model.StopKeepingOffAsync(row.Id, row.Name); }
     private async void ResumeClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow row) await model.ResumeAsync(row); }
     private async void ResumeChangeClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is ChangeRow row) await model.ResumeAsync(row); }
+    private async void ResumeGroupClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow row) await model.ResumeAllConflictsAsync(row.GroupIds); }
+    private async void StopGroupClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow { GroupFolder: { } folder } row) await model.StopKeepingGroupAsync(row.GroupIds, folder); }
     private void CopyCommandClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is StartupRow row && Model is { } model) model.CopyCommand(row); }
 
     // Shows every conflicting item cleanly in one pop-up when the person clicks the critical warning icon in the page header.
@@ -122,7 +124,6 @@ public sealed partial class StartupView : UserControl
             actions.Children.Add(showButton);
 
             var resumeButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, IsEnabled = !model.Busy, Content = L.Get("startup.resume") };
-            ToolTipService.SetToolTip(resumeButton, L.Get("startup.close_the_app_or_turn_off_its_built_in"));
             resumeButton.Click += (_, _) => { followUp = () => model.ResumeByIdAsync(item.Id, item.Name); dialog?.Hide(); };
             actions.Children.Add(resumeButton);
 

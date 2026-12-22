@@ -72,8 +72,9 @@ public sealed class StartupLockEngine(IStartupSystem system, IStartupWriter writ
             recent.Add(at);
             if (recent.Count >= ConflictReverts)
             {
-                var note = $"{rule.Name} turned itself back on {recent.Count} times in half an hour, so TidyWindow stopped switching it off. Turn off its startup in its own settings, or close it, then press Resume.";
-                return new(rule, status with { State = StartupLockState.Conflict, RunningWhenPaused = entry.Running, Note = note, RetryAfterUtc = null, Recent = recent }, StartupLockOutcome.Conflict, note);
+                var paused = status with { State = StartupLockState.Conflict, RunningWhenPaused = entry.Running, RetryAfterUtc = null, Recent = recent };
+                var note = StartupLockText.ConflictForLog(rule.Name, paused, rule.Kind)!;
+                return new(rule, paused with { Note = note }, StartupLockOutcome.Conflict, note);
             }
         }
 
