@@ -355,10 +355,8 @@
         <TextBlock Grid.Column="4" local:Loc.Text="main.available" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
        </Grid>
       </Border>
-      <ListView x:Name="InstalledList" Loaded="InstalledListLoaded" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" ContainerContentChanging="InstalledRowRealized" local:Loc.AutomationName="main.installed_packages">
+      <ListView local:RowMotion.Enabled="True" x:Name="InstalledList" Loaded="InstalledListLoaded" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" ContainerContentChanging="InstalledRowRealized" local:Loc.AutomationName="main.installed_packages">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
-       <!-- The list changes under the person while it is read: rows settle into place quietly instead of every row flying in or hopping one after another. -->
-       <ListView.ItemContainerTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /><AddDeleteThemeTransition /></TransitionCollection></ListView.ItemContainerTransitions>
        <ListView.ItemTemplate><DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,12" MinHeight="68">
          <Grid ColumnSpacing="{Binding ColumnGap}">

@@ -90,7 +90,7 @@
        <Button Grid.Column="1" local:Loc.Content="drift.re_apply_all" Click="ReapplyAllClick" IsEnabled="{Binding CanReapplyAll}" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="13,6" local:Loc.AutomationName="drift.re_apply_everything_that_drifted" />
       </Grid>
       <!-- The last row's hairline sits under the card's own border instead of beside it. -->
-      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DriftRowTemplate}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="drift.items_that_drifted" />
+      <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DriftRowTemplate}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="drift.items_that_drifted" />
      </StackPanel>
     </Border>
    </ScrollViewer>

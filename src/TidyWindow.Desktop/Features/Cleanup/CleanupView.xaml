@@ -82,7 +82,7 @@
   <Grid Grid.Row="2">
    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="18" Padding="0,0,0,12">
-     <ItemsControl ItemsSource="{Binding Groups}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="cleanup.things_that_can_be_cleaned">
+     <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Groups}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="cleanup.things_that_can_be_cleaned">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate>
        <StackPanel Spacing="8">
@@ -104,7 +104,7 @@
          <TextBlock Grid.Column="2" Text="{Binding TotalText}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" local:Loc.AutomationName="cleanup.total_that_can_be_freed_in_this_group" />
         </Grid>
         <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True">
-         <ItemsControl ItemsSource="{Binding Rows}">
+         <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Rows}">
           <ItemsControl.ItemTemplate><DataTemplate>
            <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" local:Loc.ChevronToolTip="cleanup.show_the_folders" DividerThickness="{Binding DividerThickness}" HeaderPadding="14,10" HeaderMinHeight="56" DrawerPadding="10,8">
             <local:ExpandableRow.Header>

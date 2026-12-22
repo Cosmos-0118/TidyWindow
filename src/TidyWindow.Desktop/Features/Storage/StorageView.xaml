@@ -753,7 +753,7 @@
      <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding GroupsVisibility}">
       <StackPanel Padding="0,0,0,12">
        <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
-        <ItemsRepeater ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" local:Loc.AutomationName="storage.groups_of_identical_files"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+        <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" local:Loc.AutomationName="storage.groups_of_identical_files"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        </Border>
       </StackPanel>
      </ScrollViewer>
@@ -770,7 +770,7 @@
    <Grid Visibility="{Binding UndoVisibility}">
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource HeldRows}" ItemContainerStyle="{StaticResource RowContainer}" IsEnabled="{Binding CanChangeHeld}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="storage.files_that_can_be_put_back" />
+      <ListView local:RowMotion.Enabled="True" ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource HeldRows}" ItemContainerStyle="{StaticResource RowContainer}" IsEnabled="{Binding CanChangeHeld}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="storage.files_that_can_be_put_back" />
       <StackPanel Visibility="{Binding UndoEmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Undo" />
        <TextBlock local:Loc.Text="storage.nothing_to_undo" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />

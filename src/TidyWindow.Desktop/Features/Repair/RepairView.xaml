@@ -267,7 +267,7 @@
        </Border>
        <TextBlock Visibility="{Binding RestartVisibility}" local:Loc.Text="repair.restart_windows_to_finish_some_of_what" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
       </StackPanel>
-      <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding FindingsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.problems_found">
+      <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Groups}" Visibility="{Binding FindingsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.problems_found">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
         <StackPanel Spacing="8">
@@ -277,7 +277,7 @@
           <CheckBox Grid.Column="1" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" local:Loc.Content="common.select_all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" local:Loc.ToolTip="repair.tick_or_clear_every_fixable_item_in_this" />
          </Grid>
          <Border Style="{StaticResource Card}" Padding="0">
-          <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Rows}">
            <ItemsControl.ItemTemplate><DataTemplate>
             <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="repair.show_technical_details">
              <local:ExpandableRow.Header>
@@ -376,7 +376,7 @@
          </StackPanel>
         </Border>
        </StackPanel>
-       <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding ResultsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.leftovers_found">
+       <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Groups}" Visibility="{Binding ResultsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.leftovers_found">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate><DataTemplate>
          <StackPanel Spacing="8">
@@ -387,7 +387,7 @@
            <CheckBox Grid.Column="2" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" local:Loc.Content="common.select_all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" local:Loc.ToolTip="repair.tick_or_clear_every_leftover_of_this_app" />
           </Grid>
           <Border Style="{StaticResource Card}" Padding="0">
-           <ItemsControl ItemsSource="{Binding Rows}">
+           <ItemsControl local:RowMotion.Enabled="True" ItemsSource="{Binding Rows}">
             <ItemsControl.ItemTemplate><DataTemplate>
              <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="repair.why_this_was_found">
               <local:ExpandableRow.Header>
@@ -463,7 +463,7 @@
     </Grid>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding Programs}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.installed_programs">
+      <ListView local:RowMotion.Enabled="True" ItemsSource="{Binding Programs}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.installed_programs">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,10" MinHeight="56">
@@ -501,7 +501,7 @@
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource UndoRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.repairs_that_can_be_undone">
+      <ListView local:RowMotion.Enabled="True" ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource UndoRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.repairs_that_can_be_undone">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
@@ -533,7 +533,7 @@
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.things_repairs_removed_and_kept">
+      <ListView local:RowMotion.Enabled="True" x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.things_repairs_removed_and_kept">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>

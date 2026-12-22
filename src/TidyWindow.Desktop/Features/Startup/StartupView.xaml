@@ -184,7 +184,7 @@
       <FontIcon Glyph="&#xE72E;" FontSize="14" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
       <TextBlock Grid.Column="1" Text="{Binding HiddenNote}" Style="{StaticResource Muted}" FontSize="12" />
      </Grid>
-     <ListView Grid.Row="1" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StartupRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.startup_items" />
+     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StartupRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.startup_items" />
      <StackPanel Grid.Row="1" Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
       <local:EmptyStateIcon Kind="{Binding Scene}" />
       <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -204,7 +204,7 @@
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="startup.turn_everything_back_on" FontSize="12" /></StackPanel>
       </Button>
      </Grid>
-     <ListView Grid.Row="1" ItemsSource="{Binding Changes}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
+     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
       <ListView.ItemTemplate>
        <DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
