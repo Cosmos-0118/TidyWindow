@@ -7,7 +7,7 @@ namespace TidyWindow.Next.Desktop;
 /// <summary>The label above one day, week or month of the list, with how much is under it.</summary>
 public sealed record ArchiveHeader(string Label, int Count, string Size)
 {
-    public string Right => (Count == 1 ? "1 item" : $"{Count:N0} items") + (Size.Length > 0 ? " · " + Size : "");
+    public string Right => (L.Plural("repair.items", Count, ("count", Count.ToString("N0", L.Culture)))) + (Size.Length > 0 ? " · " + Size : "");
 }
 
 /// <summary>The colour of a label in an opened row. One colour per kind of thing, so a long list can be read at a glance.</summary>
@@ -65,10 +65,10 @@ public sealed class HistoryRow : ObservableState
     public string Sub => $"{Count} · {Time}";
     public string Count => Describe(Batch.Keys.Count, Batch.PutBack.Count, Batch.Shortcuts.Count(x => x.Data is not null), Batch.Shortcuts.Count(x => x.Data is null), Batch.SetAside.Count);
     public Visibility AdminVisibility => Machine ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"Undo {Title}, {When}";
+    public string AutomationName => L.Format("repair.undo", ("title", Title), ("when", When));
 
     public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
-    public string ToggleName => open ? $"Hide what {Title} changed" : $"Show what {Title} changed";
+    public string ToggleName => open ? L.Format("repair.hide_what_changed", ("title", Title)) : L.Format("repair.show_what_changed", ("title", Title));
 
     /// <summary>What the repair changed, one line each (the first sixty), each kind in its own colour. Built only when the row is opened.</summary>
     public IReadOnlyList<DetailLine> Lines => lines ??= BuildLines();
@@ -77,13 +77,13 @@ public sealed class HistoryRow : ObservableState
     private List<DetailLine> BuildLines()
     {
         var all = new List<DetailLine>();
-        all.AddRange(Batch.Keys.Select(x => new DetailLine("Registry key", x.Path, Tone.Blue)));
-        all.AddRange(Batch.PutBack.Select(x => new DetailLine("Setup program", x, Tone.Violet)));
-        all.AddRange(Batch.Shortcuts.Where(x => x.Data is not null).Select(x => new DetailLine("Shortcut", x.Path, Tone.Green)));
-        all.AddRange(Batch.Shortcuts.Where(x => x.Data is null).Select(x => new DetailLine("Empty folder", x.Path, Tone.Amber)));
-        all.AddRange(Batch.SetAside.Select(x => new DetailLine("Kept folder", x.Original, Tone.Amber)));
+        all.AddRange(Batch.Keys.Select(x => new DetailLine(L.Get("repair.registry_key"), x.Path, Tone.Blue)));
+        all.AddRange(Batch.PutBack.Select(x => new DetailLine(L.Get("repair.setup_program"), x, Tone.Violet)));
+        all.AddRange(Batch.Shortcuts.Where(x => x.Data is not null).Select(x => new DetailLine(L.Get("repair.shortcut"), x.Path, Tone.Green)));
+        all.AddRange(Batch.Shortcuts.Where(x => x.Data is null).Select(x => new DetailLine(L.Get("repair.empty_folder"), x.Path, Tone.Amber)));
+        all.AddRange(Batch.SetAside.Select(x => new DetailLine(L.Get("repair.kept_folder"), x.Original, Tone.Amber)));
         var shown = all.Take(60).ToList();
-        if (all.Count > 60) shown.Add(new DetailLine("", $"…and {all.Count - 60:N0} more", Tone.None));
+        if (all.Count > 60) shown.Add(new DetailLine("", L.Format("repair.and_more", ("count", (all.Count - 60).ToString("N0", L.Culture))), Tone.None));
         return shown;
     }
 
@@ -91,11 +91,11 @@ public sealed class HistoryRow : ObservableState
     public static string Describe(int keys, int files, int shortcuts = 0, int folders = 0, int moved = 0)
     {
         var parts = new List<string>();
-        if (keys > 0) parts.Add(keys == 1 ? "1 registry key" : $"{keys} registry keys");
-        if (files > 0) parts.Add(files == 1 ? "1 setup program" : $"{files} setup programs");
-        if (shortcuts > 0) parts.Add(shortcuts == 1 ? "1 shortcut" : $"{shortcuts} shortcuts");
-        if (folders > 0) parts.Add(folders == 1 ? "1 empty folder" : $"{folders} empty folders");
-        if (moved > 0) parts.Add(moved == 1 ? "1 leftover folder" : $"{moved} leftover folders");
+        if (keys > 0) parts.Add(L.Plural("repair.registry_keys", keys));
+        if (files > 0) parts.Add(L.Plural("repair.setup_programs", files));
+        if (shortcuts > 0) parts.Add(L.Plural("repair.shortcuts", shortcuts));
+        if (folders > 0) parts.Add(L.Plural("repair.empty_folders", folders));
+        if (moved > 0) parts.Add(L.Plural("repair.leftover_folders", moved));
         return parts.Count == 0 ? "nothing" : string.Join(" and ", parts);
     }
 }
@@ -120,7 +120,7 @@ public sealed class QuarantineRow : ObservableState
     public string Name => Item.Name;
     public string Original => Item.Original;
     public string Glyph => Item.Kind == QuarantineKind.Folder ? "" : "";
-    public string Kind => Item.Kind == QuarantineKind.Folder ? "Folder" : "Shortcut";
+    public string Kind => Item.Kind == QuarantineKind.Folder ? L.Get("repair.folder") : L.Get("repair.shortcut");
     public string When => Item.Created.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
     public string Detail => $"{Kind} · {Item.Created.ToLocalTime():h:mm tt} · {Item.Title}";
     public string Time => Item.Created.ToLocalTime().ToString("h:mm tt");
@@ -133,9 +133,9 @@ public sealed class QuarantineRow : ObservableState
     // A shortcut in the all-users Start menu or the Public Desktop needs the helper to put back just as a folder in Program Files does.
     private bool Machine => RepairService.NeedsAdmin(Item);
     public Visibility AdminVisibility => Machine ? Visibility.Visible : Visibility.Collapsed;
-    public string KeepAutomationName => $"Keep {Name}: put it back where it was";
-    public string RemoveAutomationName => $"Remove {Name} for good";
-    public string SelectAutomationName => $"Select {Name}";
+    public string KeepAutomationName => L.Format("repair.keep_put_it_back_where_it_was", ("name", Name));
+    public string RemoveAutomationName => L.Format("repair.remove_for_good_2", ("name", Name));
+    public string SelectAutomationName => L.Format("repair.select", ("name", Name));
 
     /// <summary>Folders are deleted for good 30 days after the repair that set them aside; a shortcut file waits in the repair's Undo.</summary>
     public string ExpiresText
@@ -144,12 +144,12 @@ public sealed class QuarantineRow : ObservableState
         {
             if (Item.Folder is null) return "";
             var days = (int)Math.Ceiling((RepairHistory.ExpiresAt(Item.Created) - DateTimeOffset.Now).TotalDays);
-            return days <= 0 ? "Deleted soon" : days == 1 ? "Deleted tomorrow" : $"Deleted in {days} days";
+            return days <= 0 ? L.Get("repair.deleted_soon") : days == 1 ? L.Get("repair.deleted_tomorrow") : L.Plural("repair.deleted_in_days", days);
         }
     }
 
     public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
-    public string ToggleName => open ? $"Hide details of {Name}" : $"Show details of {Name}";
+    public string ToggleName => open ? L.Format("repair.hide_details_of", ("name", Name)) : L.Format("repair.show_details_of", ("name", Name));
 
     /// <summary>Where it was, when and by which repair it was set aside, how big it is and when it goes. Built when the row is opened, so a size that was measured meanwhile is included.</summary>
     public IReadOnlyList<DetailLine> Lines
@@ -158,13 +158,13 @@ public sealed class QuarantineRow : ObservableState
         {
             var lines = new List<DetailLine>
             {
-                new("Was at", Item.Original, Tone.Blue),
-                new("Removed", $"{When}, by {Item.Title}", Tone.Violet),
+                new(L.Get("repair.was_at"), Item.Original, Tone.Blue),
+                new(L.Get("repair.removed"), L.Format("repair.by", ("when", When), ("title", Item.Title)), Tone.Violet),
             };
-            if (bytes > 0) lines.Add(new("Size", Format(bytes), Tone.Green));
+            if (bytes > 0) lines.Add(new(L.Get("common.size"), Format(bytes), Tone.Green));
             lines.Add(Item.Folder is null
-                ? new("Kept in", "this repair's Undo. Put back here, or undo the repair.", Tone.Amber)
-                : new("Deleted", $"{RepairHistory.ExpiresAt(Item.Created).ToLocalTime():d MMM yyyy}, unless you put it back first", Tone.Amber));
+                ? new(L.Get("repair.kept_in"), L.Get("repair.this_repairs_undo_put_back_here_or_undo"), Tone.Amber)
+                : new(L.Get("repair.deleted"), L.Format("repair.unless_you_put_it_back_first", ("toLocalTime", (RepairHistory.ExpiresAt(Item.Created).ToLocalTime()).ToString("d MMM yyyy", L.Culture))), Tone.Amber));
             return lines;
         }
     }
@@ -179,7 +179,7 @@ public sealed class QuarantineRow : ObservableState
 }
 
 /// <summary>The search box, filters and sort of one list, and what the list says about itself (how many are shown, whether anything matched).</summary>
-public sealed class ArchiveState(string noun, string[] sortOptions) : ObservableState
+public sealed class ArchiveState(string noun, Func<string[]> sortOptions) : ObservableState
 {
     private static readonly string[] Whens = ["", "date:today", "date:week", "date:month"];
     private static readonly string[] Types = ["", "kind:folder", "kind:shortcut", "kind:registry", "kind:setup"];
@@ -193,9 +193,9 @@ public sealed class ArchiveState(string noun, string[] sortOptions) : Observable
     public event Action? Refiltered;
 
     public string Noun { get; } = noun;
-    public string[] SortOptions { get; } = sortOptions;
-    public string[] WhenOptions { get; } = ["Any time", "Today", "Last 7 days", "Last 30 days"];
-    public string[] TypeOptions { get; } = ["All types", "Folders", "Shortcuts", "Registry keys", "Setup programs"];
+    public string[] SortOptions => sortOptions();
+    public string[] WhenOptions => [L.Get("repair.any_time"), L.Get("common.today"), L.Get("repair.last_7_days"), L.Get("repair.last_30_days")];
+    public string[] TypeOptions => [L.Get("repair.all_types"), L.Get("repair.folders"), L.Get("repair.shortcuts_2"), L.Get("repair.registry_keys_2"), L.Get("repair.setup_programs_2")];
     public BulkObservableCollection<string> Chips { get; } = new();
 
     public string Text { get => text; set { if (Set(ref text, value ?? "")) Rebuild(); } }
@@ -210,7 +210,17 @@ public sealed class ArchiveState(string noun, string[] sortOptions) : Observable
     public string Summary => summary;
     public Visibility EmptyVisibility => empty ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoMatchVisibility => noMatch ? Visibility.Visible : Visibility.Collapsed;
-    public string NoMatchText => $"Nothing matches “{text.Trim()}”";
+    public string NoMatchText => L.Format("repair.nothing_matches", ("trim", text.Trim()));
+
+    protected override void Relocalize()
+    {
+        // A drop-down given a new list forgets its choice and reports -1, so the choices are put back after it has read.
+        var (savedSort, savedWhen, savedType) = (sort, when, type);
+        NotifyAllChanged();
+        (sort, when, type) = (savedSort, savedWhen, savedType);
+        Changed(nameof(SortIndex)); Changed(nameof(WhenIndex)); Changed(nameof(TypeIndex));
+        Rebuild();
+    }
 
     public bool Matches(ArchiveEntry entry) => query.Matches(entry);
 
@@ -236,8 +246,8 @@ public sealed class ArchiveState(string noun, string[] sortOptions) : Observable
     {
         empty = total == 0;
         noMatch = total > 0 && count == 0;
-        var word = total == 1 ? Noun.TrimEnd('s') : Noun;
-        summary = total == 0 ? "" : Filtering ? $"Showing {count:N0} of {total:N0} {word}" : $"{total:N0} {word}";
+        var word = Noun == "repairs" ? L.Plural("repair.repair_word", total) : L.Plural("repair.item_word", total);
+        summary = total == 0 ? "" : Filtering ? L.Format("repair.showing_of", ("count", count.ToString("N0", L.Culture)), ("total", total.ToString("N0", L.Culture)), ("word", word)) : $"{total:N0} {word}";
         if (extra.Length > 0 && total > 0) summary += " · " + extra;
         Changed(nameof(Summary)); Changed(nameof(EmptyVisibility)); Changed(nameof(NoMatchVisibility));
     }

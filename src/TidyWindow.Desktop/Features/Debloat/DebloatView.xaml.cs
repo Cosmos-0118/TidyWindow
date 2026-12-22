@@ -34,10 +34,10 @@ public sealed partial class DebloatView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = rows.Count == 1 ? $"Remove {rows[0].Name}?" : $"Remove {rows.Count:N0} items?",
+            Title = rows.Count == 1 ? L.Format("debloat.remove", ("name", rows[0].Name)) : L.Plural("debloat.remove_items", rows.Count, ("count", rows.Count.ToString("N0", L.Culture))),
             Content = new ScrollViewer { MaxHeight = 360, Content = new TextBlock { Text = DebloatViewModel.Warning(rows), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } },
-            PrimaryButtonText = "Remove",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("common.remove"),
+            CloseButtonText = L.Get("common.cancel"),
             // Enter must never remove something for every account: the safe button is the default, careful or not.
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
@@ -55,10 +55,10 @@ public sealed partial class DebloatView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = count == 1 ? "Put 1 item back?" : $"Put {count:N0} items back?",
-            Content = new TextBlock { Text = "Windows will be allowed to install each of them again, and TidyWindow installs them from the Microsoft Store or WinGet where that is possible. This can take a few minutes. Windows will ask for administrator permission once.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Put back",
-            CloseButtonText = "Cancel",
+            Title = L.Plural("debloat.put_items_back", count, ("count", count.ToString("N0", L.Culture))),
+            Content = new TextBlock { Text = L.Get("debloat.windows_will_be_allowed_to_install_each"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("debloat.put_back"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = ActualTheme
         };

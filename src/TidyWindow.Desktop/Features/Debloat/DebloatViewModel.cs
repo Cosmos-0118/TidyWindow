@@ -16,7 +16,7 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
 
     public DebloatEntry Entry => current;
     public string Id => current.Id;
-    public string Name => current.Item.Name;
+    public string Name => current.Item.DisplayName();
     public string Glyph => GlyphFor(current.Item);
 
     /// <summary>The app's own picture when one is found, else <see cref="Glyph"/>.</summary>
@@ -49,25 +49,25 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
             var item = current.Item;
             var what = item.Kind switch
             {
-                DebloatKind.Appx => current.AppCount == 1 ? "1 app" : $"{current.AppCount} apps",
-                DebloatKind.Recall => "Windows feature",
-                DebloatKind.Capability => "Feature on Demand",
-                DebloatKind.OptionalFeature => "Optional feature",
-                _ => "Built into Windows"
+                DebloatKind.Appx => L.Plural("debloat.apps_2", current.AppCount),
+                DebloatKind.Recall => L.Get("debloat.windows_feature"),
+                DebloatKind.Capability => L.Get("debloat.feature_on_demand"),
+                DebloatKind.OptionalFeature => L.Get("debloat.optional_feature"),
+                _ => L.Get("debloat.built_into_windows")
             };
-            return item.Topic.Length > 0 ? $"{item.Topic} · {what}" : what;
+            return item.Topic.Length > 0 ? $"{CatalogLocalization.DebloatTopic(item.Topic)} · {what}" : what;
         }
     }
 
-    public string Summary => current.Item.Summary;
+    public string Summary => current.Item.DisplaySummary();
     public string Note => current.Lock ?? "";
     public Visibility NoteVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LockVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckVisibility => current.Lock is null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CarefulVisibility => current.Item.Risk == DebloatRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SuggestedVisibility => current.Item.Recommended && current.CanRemove ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"Select {Name}";
-    public string DetailsName => $"Details for {Name}";
+    public string AutomationName => L.Format("debloat.select", ("name", Name));
+    public string DetailsName => L.Format("debloat.details_for", ("name", Name));
 
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
@@ -80,26 +80,26 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
         var list = new List<StartupFact>();
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add("What it is", item.Summary);
-        Add("What you give up", item.Effect);
-        Add("How it is removed", item.Kind switch
+        Add(L.Get("debloat.what_it_is"), item.DisplaySummary());
+        Add(L.Get("debloat.what_you_give_up"), item.DisplayEffect());
+        Add(L.Get("debloat.how_it_is_removed"), item.Kind switch
         {
-            DebloatKind.Appx => "For every account on this PC, and Windows is told not to install it again for new accounts.",
-            DebloatKind.Recall => "Switched off as a Windows feature, so it can be switched back on.",
-            DebloatKind.OneDrive => "With OneDrive's own uninstaller. None of your files are deleted.",
-            DebloatKind.Edge => "With Edge's own uninstaller, with the updater told not to install it again. Web components that apps need are kept.",
-            DebloatKind.Capability => "With Windows' own capability tools. Windows may ask for a restart to finish.",
-            DebloatKind.OptionalFeature => "Switched off as a Windows feature, so it can be switched back on. Windows may ask for a restart to finish.",
+            DebloatKind.Appx => L.Get("debloat.for_every_account_on_this_pc_and_windows"),
+            DebloatKind.Recall => L.Get("debloat.switched_off_as_a_windows_feature_so_it"),
+            DebloatKind.OneDrive => L.Get("debloat.with_onedrives_own_uninstaller_none_of"),
+            DebloatKind.Edge => L.Get("debloat.with_edges_own_uninstaller_with_the"),
+            DebloatKind.Capability => L.Get("debloat.with_windows_own_capability_tools_windows"),
+            DebloatKind.OptionalFeature => L.Get("debloat.switched_off_as_a_windows_feature_so_it_2"),
             _ => ""
         });
-        if (item.Dynamic) Add("Found on this PC", "TidyWindow has no notes on this app. It was found because Windows installs it for every new account.");
-        Add("Can be put back", item.RestoreIds.Count > 0 ? "Yes. It is installed again from the Microsoft Store or WinGet."
-            : item.Kind == DebloatKind.Recall ? "Yes, from the Removed tab."
-            : item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature ? "Yes, from the Removed tab. Windows adds it back itself, which can need an internet connection."
-            : "Windows may install it again. You can also find it in the Microsoft Store.");
-        Add("Packages", string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
-        Add("Source", string.Join(", ", item.Sources));
-        if (current.Lock is { } rule) Add("Why it is locked", rule);
+        if (item.Dynamic) Add(L.Get("debloat.found_on_this_pc"), L.Get("debloat.tidywindow_has_no_notes_on_this_app_it"));
+        Add(L.Get("debloat.can_be_put_back"), item.RestoreIds.Count > 0 ? L.Get("debloat.yes_it_is_installed_again_from_the")
+            : item.Kind == DebloatKind.Recall ? L.Get("debloat.yes_from_the_removed_tab")
+            : item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature ? L.Get("debloat.yes_from_the_removed_tab_windows_adds_it")
+            : L.Get("debloat.windows_may_install_it_again_you_can_also"));
+        Add(L.Get("debloat.packages"), string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
+        Add(L.Get("debloat.source"), string.Join(", ", item.Sources));
+        if (current.Lock is { } rule) Add(L.Get("debloat.why_it_is_locked"), rule);
         return list;
     }
 
@@ -118,15 +118,15 @@ public sealed class DebloatRemovedRow(DebloatRemoved removed, DebloatItem? item)
     public DebloatRemoved Removed { get; } = removed;
     public DebloatItem? Item { get; } = item;
     public string Id => Removed.Id;
-    public string Name => Removed.Name;
+    public string Name => Item?.DisplayName() ?? Removed.Name;
     public string Glyph => Item is null ? "" : DebloatRow.GlyphFor(Item);
     /// <summary>The picture the app had in the list before it was removed, while this session still remembers it.</summary>
     public ImageSource? Icon { get; private set; }
     public void SetIcon(ImageSource? image) { Icon = image; Changed(nameof(Icon)); }
-    public string Sub => $"Removed {Removed.When.ToLocalTime():d MMM yyyy, h:mm tt}" + (Removed.Note is { Length: > 0 } note ? " · " + note : "");
+    public string Sub => L.Format("debloat.removed_2", ("toLocalTime", Removed.When.ToLocalTime().ToString("d MMM yyyy, h:mm tt", L.Culture))) + (Removed.Note is { Length: > 0 } note ? " · " + note : "");
     public bool Busy { get => busy; set { if (Set(ref busy, value)) Changed(nameof(CanPutBack)); } }
     public bool CanPutBack => !busy && Item is not null;
-    public string AutomationName => $"Put {Name} back";
+    public string AutomationName => L.Format("debloat.put_back_2", ("name", Name));
 }
 
 public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<DebloatItem> catalog, DebloatManager manager, ActivityLog log, ToastCenter toasts, IconService? iconService = null) : ObservableState, IDisposable
@@ -138,7 +138,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     private readonly Dictionary<string, IconQuery> iconQueries = new(StringComparer.OrdinalIgnoreCase);
     private bool listening;
     private bool scanning, scanned, working;
-    private string query = "", checkedAt = "", workHeading = "", workCounter = "", workText = "Removing…";
+    private string query = "", checkedAt = "", workHeading = "", workCounter = "", workText = L.Get("debloat.removing");
     private DebloatTab tab = DebloatTab.Microsoft;
     private List<DebloatRow> all = [];
     private int notOnThisPc;
@@ -155,13 +155,13 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
     public bool CanScan => !Busy;
-    public string ScanLabel => scanning ? "Checking…" : "Refresh";
+    public string ScanLabel => scanning ? L.Get("debloat.checking") : L.Get("common.refresh");
     public string CheckedText => checkedAt;
     public bool ScanOverlay => scanning && all.Count == 0;
     public bool WorkOverlay => working || ScanOverlay;
     public string WorkHeading => working ? workHeading : "";
     public string WorkCounter => working ? workCounter : "";
-    public string WorkText => working ? workText : "Checking what is installed…";
+    public string WorkText => working ? workText : L.Get("debloat.checking_what_is_installed");
 
     public string MicrosoftCount => Count(DebloatGroup.Microsoft);
     public string PromotedCount => Count(DebloatGroup.Promoted);
@@ -180,31 +180,31 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     /// <summary>Apps are being removed: the floating bar stays up so Stop is in reach even once nothing is ticked.</summary>
     public bool Removing => removing;
     public bool CanRemoveOrStop => CanRemove || CanStop;
-    public string RemoveLabel => removing ? (stopRequested ? "Stopping…" : "Stop after this one") : SelectedCount switch { 0 => "Remove selected", 1 => "Remove 1", var n => $"Remove {n:N0}" };
+    public string RemoveLabel => removing ? (stopRequested ? L.Get("debloat.stopping") : L.Get("debloat.stop_after_this_one")) : SelectedCount switch { 0 => L.Get("debloat.remove_selected"), 1 => L.Get("debloat.remove_1"), var n => L.Format("debloat.remove_2", ("n", n.ToString("N0", L.Culture))) };
     public bool CanSuggest => !Busy && all.Any(x => x.Entry.Item.Recommended && x.Entry.CanRemove && !x.Selected);
 
-    public string Summary => scanned ? $"{all.Count:N0} found on this PC" : "";
+    public string Summary => scanned ? L.Format("debloat.found_on_this_pc_2", ("count", all.Count.ToString("N0", L.Culture))) : "";
 
     public string TabNote => tab switch
     {
-        DebloatTab.Microsoft => "Apps Microsoft installs for you. Select what you do not use. Everything here can be put back. Apps that TidyWindow has no notes on are listed as Pre-installed and marked careful.",
-        DebloatTab.Promoted => "Games and apps that Windows installs and pins to Start as advertising.",
-        DebloatTab.Ai => "Copilot, Recall and the AI helpers of Windows and Microsoft 365. Removing them stops them being offered or switched on again.",
-        DebloatTab.Manufacturer => "Extras the PC maker added. Some manage drivers, updates or fan settings, so these ask before they go.",
-        DebloatTab.Components => "Parts of Windows with their own uninstallers, plus Windows capabilities and optional features. TidyWindow refuses when removing one would leave you stuck. Some need a restart to finish.",
-        DebloatTab.Removed => "Everything TidyWindow has removed is kept here, even after you close the app. Putting an item back lets Windows have it again and installs it from the Microsoft Store or WinGet where that is possible.",
+        DebloatTab.Microsoft => L.Get("debloat.apps_microsoft_installs_for_you_select"),
+        DebloatTab.Promoted => L.Get("debloat.games_and_apps_that_windows_installs_and"),
+        DebloatTab.Ai => L.Get("debloat.copilot_recall_and_the_ai_helpers_of"),
+        DebloatTab.Manufacturer => L.Get("debloat.extras_the_pc_maker_added_some_manage"),
+        DebloatTab.Components => L.Get("debloat.parts_of_windows_with_their_own"),
+        DebloatTab.Removed => L.Get("debloat.everything_tidywindow_has_removed_is_kept"),
         _ => ""
     };
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
     public string TabTitle => tab switch
     {
-        DebloatTab.Microsoft => "Microsoft",
-        DebloatTab.Promoted => "Promoted",
-        DebloatTab.Ai => "Copilot & Recall",
-        DebloatTab.Manufacturer => "PC maker",
-        DebloatTab.Components => "Components",
-        _ => "Removed"
+        DebloatTab.Microsoft => L.Get("debloat.microsoft"),
+        DebloatTab.Promoted => L.Get("debloat.promoted"),
+        DebloatTab.Ai => L.Get("debloat.copilot_recall"),
+        DebloatTab.Manufacturer => L.Get("debloat.pc_maker"),
+        DebloatTab.Components => L.Get("debloat.components"),
+        _ => L.Get("debloat.removed")
     };
 
     public Visibility ListVisibility => tab == DebloatTab.Removed ? Visibility.Collapsed : Visibility.Visible;
@@ -212,10 +212,10 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public Visibility EmptyVisibility => scanned && tab != DebloatTab.Removed && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoRemovedVisibility => Removed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Debloat;
-    public string EmptyTitle => query.Length > 0 ? "No matches" : "Nothing to remove here";
-    public string EmptyText => query.Length > 0 ? "Try a different word." : "This PC has none of what this list covers.";
+    public string EmptyTitle => query.Length > 0 ? L.Get("debloat.no_matches") : L.Get("debloat.nothing_to_remove_here");
+    public string EmptyText => query.Length > 0 ? L.Get("debloat.try_a_different_word") : L.Get("debloat.this_pc_has_none_of_what_this_list_covers");
 
-    public string FooterNote => $"Windows parts that other apps or Windows itself depend on are never offered, and the helper checks that again before it removes anything. Your files are never deleted.{(notOnThisPc > 0 ? $" {notOnThisPc:N0} more items are not on this PC." : "")}";
+    public string FooterNote => L.Get("debloat.footer_note") + (notOnThisPc > 0 ? " " + L.Plural("debloat.more_not_on_this_pc", notOnThisPc) : "");
 
     public string Query { get => query; set { if (Set(ref query, value)) ApplyFilter(); } }
     public DebloatTab Tab { get => tab; set { if (Set(ref tab, value)) ApplyFilter(); } }
@@ -250,7 +250,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
                 }
             notOnThisPc = scan.NotOnThisPc;
             scanned = true;
-            checkedAt = $"Checked {DateTime.Now:h:mm tt}";
+            checkedAt = L.Format("debloat.checked", ("now", DateTime.Now.ToString("h:mm tt", L.Culture)));
             ApplyFilter(keepPosition: true);
             RefreshRemoved();
             foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText), nameof(Summary) }) Changed(name);
@@ -262,7 +262,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("debloat-scan", ToastKind.Warning, "Installed apps could not be read", ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat-scan", ToastKind.Warning, L.Get("debloat.installed_apps_could_not_be_read"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Apps scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -345,11 +345,11 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     /// <summary>What the person is told before they confirm. Names what goes, and spells out what each careful item costs.</summary>
     public static string Warning(IReadOnlyList<DebloatRow> rows)
     {
-        var lines = new List<string> { rows.Count == 1 ? $"{rows[0].Name} will be removed for every account on this PC." : $"These {rows.Count:N0} items will be removed for every account on this PC:" };
+        var lines = new List<string> { rows.Count == 1 ? L.Format("debloat.will_be_removed_for_every_account_on_this", ("name", rows[0].Name)) : L.Plural("debloat.these_items_will_be_removed_for_every", rows.Count, ("count", rows.Count.ToString("N0", L.Culture))) };
         if (rows.Count > 1) lines.AddRange(rows.Select(x => "• " + x.Name));
         foreach (var careful in rows.Where(x => x.Entry.Item.Risk == DebloatRisk.Careful))
-            lines.Add($"{careful.Name}: {careful.Entry.Item.Effect}");
-        lines.Add(AdminPrompts.WillAsk ? "Windows will ask for administrator permission once. You can put each item back from the Removed tab." : "You can put each item back from the Removed tab.");
+            lines.Add($"{careful.Name}: {careful.Entry.Item.DisplayEffect()}");
+        lines.Add(AdminPrompts.WillAsk ? L.Get("debloat.windows_will_ask_for_administrator") : L.Get("debloat.you_can_put_each_item_back_from_the"));
         return string.Join("\n\n", lines);
     }
 
@@ -361,7 +361,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public async Task RemoveAsync(IReadOnlyList<DebloatRow> rows)
     {
         if (Busy || rows.Count == 0) return;
-        working = true; removing = true; stopRequested = false; Progress.Clear(); workText = "Removing…"; workHeading = ""; workCounter = ""; Notify();
+        working = true; removing = true; stopRequested = false; Progress.Clear(); workText = L.Get("debloat.removing"); workHeading = ""; workCounter = ""; Notify();
         int done = 0, failed = 0, skipped = 0;
         string? firstError = null;
         var restartFor = new List<string>();
@@ -371,14 +371,14 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
             {
                 if (stopRequested) { skipped = rows.Count - i; break; }
                 var row = rows[i];
-                workHeading = row.Name; workCounter = rows.Count > 1 ? $"{i + 1} of {rows.Count}" : "";
+                workHeading = row.Name; workCounter = rows.Count > 1 ? L.Format("debloat.of", ("i", i + 1), ("count", rows.Count)) : "";
                 workText = row.Entry.Item.Kind switch
                 {
-                    DebloatKind.Edge => "This can take a few minutes.",
-                    DebloatKind.OneDrive => "Running its uninstaller…",
-                    DebloatKind.Capability => "Removing the Windows capability. This can take a few minutes.",
-                    DebloatKind.OptionalFeature => "Switching the Windows feature off. This can take a few minutes.",
-                    _ => "Removing for every account…"
+                    DebloatKind.Edge => L.Get("debloat.this_can_take_a_few_minutes"),
+                    DebloatKind.OneDrive => L.Get("debloat.running_its_uninstaller"),
+                    DebloatKind.Capability => L.Get("debloat.removing_the_windows_capability_this_can"),
+                    DebloatKind.OptionalFeature => L.Get("debloat.switching_the_windows_feature_off_this"),
+                    _ => L.Get("debloat.removing_for_every_account")
                 };
                 Notify();
                 var outcome = await manager.RemoveAsync(row.Entry);
@@ -387,25 +387,25 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
                     done++; Progress.Add(row.Name);
                     // Recall always finishes after a restart; a capability or feature only when Windows said so.
                     if (row.Entry.Item.Kind == DebloatKind.Recall || (row.Entry.Item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature && outcome.Note?.Contains("Restart", StringComparison.OrdinalIgnoreCase) == true)) restartFor.Add(row.Name);
-                    log.Write(ActivityLevel.Success, ActivityArea.App, "Removed", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
+                    log.Write(ActivityLevel.Success, ActivityArea.App, "Removed", $"{row.Entry.Item.Name}.{(outcome.Note is { } note ? " " + note : "")}");
                 }
                 else
                 {
                     failed++; firstError ??= $"{row.Name}: {outcome.Error}";
-                    log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not remove", $"{row.Name}: {outcome.Error}");
+                    log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not remove", $"{row.Entry.Item.Name}: {outcome.Error}");
                 }
             }
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Info, "Administrator permission was declined", done == 0 ? "Nothing was removed." : $"{done} removed before that.");
+            toasts.Show("debloat", ToastKind.Info, L.Get("debloat.administrator_permission_was_declined"), done == 0 ? L.Get("debloat.nothing_was_removed") : L.Format("debloat.removed_before_that", ("done", done)));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Removal stopped", "Administrator permission was declined.");
             failed = -1;
         }
         // Whatever the helper or WinGet threw (a helper Windows would not start, a reply that was not JSON, a timeout) ends as a toast; an unhandled exception here would end the app.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, "Removal stopped", ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.removal_stopped"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Removal could not finish", ex.ToString());
             failed = -1;
         }
@@ -413,9 +413,9 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
 
         if (failed >= 0)
         {
-            if (skipped > 0) toasts.Show("debloat", ToastKind.Info, "Removal stopped", $"{done:N0} removed, {skipped:N0} left as they were." + (failed > 0 ? $" {failed:N0} could not be removed." : ""), seconds: 12);
-            else if (failed == 0) toasts.Show("debloat", ToastKind.Success, done == 1 ? $"{rows[0].Name} removed" : $"{done:N0} items removed", restartFor.Count > 0 ? $"Restart Windows to finish removing {string.Join(", ", restartFor)}." : "You can put them back from the Removed tab.", seconds: 12);
-            else toasts.Show("debloat", ToastKind.Warning, $"{done:N0} removed, {failed:N0} could not be", ToastCenter.Flat(firstError ?? ""), seconds: 15);
+            if (skipped > 0) toasts.Show("debloat", ToastKind.Info, L.Get("debloat.removal_stopped"), L.Format("debloat.removed_left_as_they_were", ("done", done.ToString("N0", L.Culture)), ("skipped", skipped.ToString("N0", L.Culture))) + (failed > 0 ? L.Format("debloat.could_not_be_removed", ("failed", failed.ToString("N0", L.Culture))) : ""), seconds: 12);
+            else if (failed == 0) toasts.Show("debloat", ToastKind.Success, done == 1 ? L.Format("debloat.removed_3", ("name", rows[0].Name)) : L.Plural("debloat.items_removed", done, ("count", done.ToString("N0", L.Culture))), restartFor.Count > 0 ? L.Format("debloat.restart_windows_to_finish_removing", ("value", string.Join(", ", restartFor))) : L.Get("debloat.you_can_put_them_back_from_the_removed"), seconds: 12);
+            else toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.removed_could_not_be", ("done", done.ToString("N0", L.Culture)), ("failed", failed.ToString("N0", L.Culture))), ToastCenter.Flat(firstError ?? ""), seconds: 15);
         }
         // One read of the PC settles what is really gone, whatever each step reported.
         AppsChanged?.Invoke();
@@ -426,31 +426,31 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public async Task PutBackAsync(DebloatRemovedRow row)
     {
         if (Busy || row.Item is not { } item) return;
-        working = true; row.Busy = true; workHeading = row.Name; workCounter = ""; workText = "Putting it back…"; Progress.Clear(); Notify();
+        working = true; row.Busy = true; workHeading = row.Name; workCounter = ""; workText = L.Get("debloat.putting_it_back"); Progress.Clear(); Notify();
         try
         {
             var outcome = await manager.RestoreAsync(item, lifetime.Token);
             if (outcome.Ok && outcome.AllowedOnly)
             {
                 // Windows may have it again, but nothing installed it: said plainly, not as "it is back".
-                toasts.Show("debloat", ToastKind.Info, $"{row.Name} is allowed again", outcome.Note ?? "It was not installed.", seconds: 12);
-                log.Write(ActivityLevel.Info, ActivityArea.App, "Allowed again, not installed", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
+                toasts.Show("debloat", ToastKind.Info, L.Format("debloat.is_allowed_again", ("name", row.Name)), outcome.Note ?? L.Get("debloat.it_was_not_installed"), seconds: 12);
+                log.Write(ActivityLevel.Info, ActivityArea.App, "Allowed again, not installed", $"{row.Removed.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else if (outcome.Ok)
             {
-                toasts.Show("debloat", ToastKind.Success, $"{row.Name} is back", outcome.Note ?? "Installed again.", seconds: 10);
-                log.Write(ActivityLevel.Success, ActivityArea.App, "Put back", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
+                toasts.Show("debloat", ToastKind.Success, L.Format("debloat.is_back", ("name", row.Name)), outcome.Note ?? L.Get("debloat.installed_again"), seconds: 10);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Put back", $"{row.Removed.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else
             {
-                toasts.Show("debloat", ToastKind.Warning, $"{row.Name} could not be put back", ToastCenter.Flat(outcome.Error ?? "Windows did not accept it."));
-                log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not put back", $"{row.Name}: {outcome.Error}");
+                toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("debloat.windows_did_not_accept_it")));
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not put back", $"{row.Removed.Name}: {outcome.Error}");
             }
         }
-        catch (OperationCanceledException) { toasts.Show("debloat", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) { toasts.Show("debloat", ToastKind.Info, L.Get("debloat.administrator_permission_was_declined"), L.Get("debloat.nothing_was_changed")); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, $"{row.Name} could not be put back", ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Could not put back", ex.ToString());
         }
         finally { row.Busy = false; working = false; Notify(); }
@@ -464,7 +464,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     {
         var rows = Removed.Where(x => x.Item is not null).ToList();
         if (Busy || rows.Count == 0) return;
-        working = true; Progress.Clear(); workText = "Putting it back…"; workHeading = ""; workCounter = "";
+        working = true; Progress.Clear(); workText = L.Get("debloat.putting_it_back"); workHeading = ""; workCounter = "";
         foreach (var row in rows) row.Busy = true;
         Notify();
         DebloatRestoreBatch? batch = null;
@@ -473,14 +473,14 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         {
             batch = await manager.RestoreAllAsync(rows.Select(x => x.Item!).ToList(), (item, outcome) =>
             {
-                if (outcome is null) { started++; workHeading = item.Name; workCounter = rows.Count > 1 ? $"{started} of {rows.Count}" : ""; Notify(); }
+                if (outcome is null) { started++; workHeading = item.Name; workCounter = rows.Count > 1 ? L.Format("debloat.of_2", ("started", started), ("count", rows.Count)) : ""; Notify(); }
                 else if (outcome.Ok) Progress.Add(item.Name);
             }, lifetime.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, "Putting things back stopped", ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.putting_things_back_stopped"), ToastCenter.Flat(ex.Message), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, "Put everything back could not finish", ex.ToString());
         }
         finally
@@ -498,10 +498,10 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     {
         var done = batch.Results.Count(x => x.Outcome.Ok);
         var failed = batch.Results.Where(x => !x.Outcome.Ok).ToList();
-        var title = done == 1 ? "1 item put back" : $"{done:N0} items put back";
-        if (batch.Declined) toasts.Show("debloat", ToastKind.Info, "Administrator permission was declined", done > 0 ? $"{title} before that. The rest were not changed." : "Nothing was changed.", seconds: 12);
-        else if (failed.Count == 0) toasts.Show("debloat", ToastKind.Success, title, "Installed again where that is possible.", seconds: 10);
-        else toasts.Show("debloat", ToastKind.Warning, $"{done:N0} of {asked:N0} put back", ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
+        var title = L.Plural("debloat.items_put_back", done, ("count", done.ToString("N0", L.Culture)));
+        if (batch.Declined) toasts.Show("debloat", ToastKind.Info, L.Get("debloat.administrator_permission_was_declined"), done > 0 ? L.Format("debloat.before_that_the_rest_were_not_changed", ("title", title)) : L.Get("debloat.nothing_was_changed"), seconds: 12);
+        else if (failed.Count == 0) toasts.Show("debloat", ToastKind.Success, title, L.Get("debloat.installed_again_where_that_is_possible"), seconds: 10);
+        else toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.of_put_back", ("done", done.ToString("N0", L.Culture)), ("asked", asked.ToString("N0", L.Culture))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, "Put everything back", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not put back: " + string.Join(", ", failed.Select(x => x.Item.Name)) + "." : "")}");
     }
 

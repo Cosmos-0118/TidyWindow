@@ -17,8 +17,8 @@ public sealed class QueueRow(QueueEntry entry) : ObservableState
     public Microsoft.UI.Xaml.Media.Brush NoticeBrush => OutputPalette.Brush(Entry.State == QueueItemState.Running ? OutputTone.Information : StatusTone, light);
     public IReadOnlyList<FormattedOutputLine> OutputDocument => formatted ??= CommandOutputFormatter.Format(Entry.OutputSegments is { Count: > 0 } segments ? segments : [new CommandOutput(Output)]);
     public string Name => Entry.Operation.Name;
-    public string Detail => Entry.Operation.Fix is not null ? $"Fix · {Entry.Operation.Id}"
-        : $"{Entry.Operation.Kind} · {ManagerDefinition.All.Single(x => x.Kind == Entry.Operation.Manager).Name} · {Entry.Operation.Id}" + (Entry.Operation.Interactive ? " · Installer options" : "");
+    public string Detail => Entry.Operation.Fix is not null ? L.Format("queue.fix", ("id", Entry.Operation.Id))
+        : $"{Entry.Operation.Kind} · {ManagerDefinition.All.Single(x => x.Kind == Entry.Operation.Manager).Name} · {Entry.Operation.Id}" + (Entry.Operation.Interactive ? L.Get("queue.installer_options") : "");
     private CommandProgress? progress;
     private bool progressRead;
     /// <summary>How far along the running command is, such as "Downloading 42%": the download watcher's reading when there is one, else a percentage the command printed. Read once per change.</summary>
@@ -35,32 +35,32 @@ public sealed class QueueRow(QueueEntry entry) : ObservableState
     public Visibility ProgressVisibility => Progress is null ? Visibility.Collapsed : Visibility.Visible;
     public string Status => Entry.State switch
     {
-        QueueItemState.Waiting => "Queued",
-        QueueItemState.Running => Progress?.Text ?? "Running",
-        QueueItemState.Cancelled => "Removed",
-        _ => Entry.Result?.Outcome switch { ActionOutcome.Completed => "Completed", ActionOutcome.Failed => "Failed", ActionOutcome.RestartRequired => "Restart required", _ => "Check result" }
+        QueueItemState.Waiting => L.Get("queue.queued"),
+        QueueItemState.Running => Progress?.Text ?? L.Get("queue.running"),
+        QueueItemState.Cancelled => L.Get("queue.removed"),
+        _ => Entry.Result?.Outcome switch { ActionOutcome.Completed => L.Get("queue.completed"), ActionOutcome.Failed => L.Get("queue.failed"), ActionOutcome.RestartRequired => L.Get("queue.restart_required"), _ => L.Get("queue.check_result") }
     };
     public string Notice => Entry.State == QueueItemState.Running ? Entry.Notice : Entry.Result?.Message ?? "";
     public Visibility NoticeVisibility => Notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string OutputTitle => Entry.State == QueueItemState.Finished && Entry.Output.Length == 0 ? "Result details" : "Command output";
+    public string OutputTitle => Entry.State == QueueItemState.Finished && Entry.Output.Length == 0 ? L.Get("queue.result_details") : L.Get("queue.command_output");
     public string Output
     {
         get
         {
-            var text = Entry.Output.Length > 0 ? Entry.Output : Entry.State == QueueItemState.Finished ? Entry.Result?.Detail ?? "" : Entry.State == QueueItemState.Waiting ? "Output will appear when this operation starts." : "No captured output yet. Some commands buffer their output or write to a separate window.";
+            var text = Entry.Output.Length > 0 ? Entry.Output : Entry.State == QueueItemState.Finished ? Entry.Result?.Detail ?? "" : Entry.State == QueueItemState.Waiting ? L.Get("queue.output_will_appear_when_this_operation") : L.Get("queue.no_captured_output_yet_some_commands");
             return string.Concat(PackageOutputParser.Clean(text).Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !char.IsControl(c) || c is '\n' or '\t'));
         }
     }
     public Visibility OutputVisibility => expanded ? Visibility.Visible : Visibility.Collapsed;
     public string Chevron => expanded ? "\uE70E" : "\uE70D";
-    public string ExpandName => $"{Name}, {Status}. {(expanded ? "Hide" : "Show")} command output";
+    public string ExpandName => expanded ? L.Format("queue.hide_command_output", ("name", Name), ("status", Status)) : L.Format("queue.show_command_output", ("name", Name), ("status", Status));
     public Visibility CancelVisibility => Entry.State == QueueItemState.Waiting ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A fix is stopped too: it finishes the step it is on and puts back what it changed. Once stopped, a package operation has nothing more to offer, and a fix offers to stop waiting for it.</summary>
     public Visibility StopVisibility => Entry.State == QueueItemState.Running && !Entry.StopRequested ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StopWaitingVisibility => Entry.State == QueueItemState.Running && Entry.StopRequested && Entry.Operation.Fix is not null ? Visibility.Visible : Visibility.Collapsed;
-    public string StopName => $"Stop {Name}";
-    public string StopWaitingName => $"Stop waiting for {Name}";
-    public string CancelName => $"Remove {Name} from queue";
+    public string StopName => L.Format("queue.stop", ("name", Name));
+    public string StopWaitingName => L.Format("queue.stop_waiting_for", ("name", Name));
+    public string CancelName => L.Format("queue.remove_from_queue", ("name", Name));
     public double OutputHeight { get; private set; } = 240;
     public void SetOutputHeight(double value) { if (OutputHeight == value) return; OutputHeight = value; Changed(nameof(OutputHeight)); }
     public void Toggle() => SetExpanded(!expanded);
@@ -101,12 +101,12 @@ public sealed class OperationQueueViewModel : ObservableState, IDisposable
     internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Rows) row.SetTheme(value); }
     public bool ShowInstallerOptions { get => showInstallerOptions; set { if (Set(ref showInstallerOptions, value)) { Changed(nameof(InstallerOptionsGlyph)); Changed(nameof(InstallerOptionsLabel)); Changed(nameof(InstallerOptionsName)); } } }
     public string InstallerOptionsGlyph => ShowInstallerOptions ? "" : "";
-    public string InstallerOptionsLabel => ShowInstallerOptions ? "Installer options: On" : "Installer options: Off";
-    public string InstallerOptionsName => ShowInstallerOptions ? "Installer options are on. Press to turn off." : "Installer options are off. Press to turn on.";
+    public string InstallerOptionsLabel => ShowInstallerOptions ? L.Get("queue.installer_options_on") : L.Get("queue.installer_options_off");
+    public string InstallerOptionsName => ShowInstallerOptions ? L.Get("queue.installer_options_are_on_press_to_turn") : L.Get("queue.installer_options_are_off_press_to_turn");
     public QueueSnapshot Snapshot { get; private set; } = new(-1, []);
     public ObservableCollection<QueueRow> Rows { get; } = [];
     public bool HasWork => Snapshot.HasWork;
-    public string Label => HasWork ? $"Queue ({Snapshot.Entries.Count(x => x.State is QueueItemState.Waiting or QueueItemState.Running)})" : "Queue";
+    public string Label => HasWork ? L.Format("queue.queue", ("count", Snapshot.Entries.Count(x => x.State is QueueItemState.Waiting or QueueItemState.Running))) : L.Get("queue.queue_2");
     public bool CanClear => Snapshot.Entries.Any(x => x.State == QueueItemState.Waiting);
     public bool CanClearFinished => Snapshot.Entries.Any(x => x.State is QueueItemState.Finished or QueueItemState.Cancelled);
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

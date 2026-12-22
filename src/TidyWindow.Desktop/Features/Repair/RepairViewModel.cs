@@ -22,15 +22,15 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
 
     private bool expanded;
     public bool Expanded { get => expanded; set { if (Set(ref expanded, value)) Changed(nameof(ToggleName)); } }
-    public string ToggleName => expanded ? $"Hide details of {Title}" : $"Show details of {Title}";
+    public string ToggleName => expanded ? L.Format("repair.hide_details_of_2", ("title", Title)) : L.Format("repair.show_details_of_2", ("title", Title));
     /// <summary>What the technical line in the opened row is: a registry key, a place on disk, or otherwise just details.</summary>
     public string EvidenceLabel => Finding.Kind switch
     {
-        RepairKind.BrokenEntry or RepairKind.BundleRecord => "Registry key",
-        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles => "Location",
-        _ => "Details"
+        RepairKind.BrokenEntry or RepairKind.BundleRecord => L.Get("repair.registry_key"),
+        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles => L.Get("repair.location"),
+        _ => L.Get("common.details")
     };
-    public string EvidenceDisplay => string.IsNullOrWhiteSpace(Evidence) ? "No additional technical details." : Evidence;
+    public string EvidenceDisplay => string.IsNullOrWhiteSpace(Evidence) ? L.Get("repair.no_additional_technical_details") : Evidence;
 }
 
 /// <summary>What happened to one thing in the last repair, with every step that was tried on the way.</summary>
@@ -38,11 +38,11 @@ public sealed class ResultRow(RepairResult result)
 {
     public string Title => result.Title;
     public string Summary => result.Summary;
-    public string Status => result.Status switch { RepairStatus.Fixed => "Fixed", RepairStatus.FixedAfterRestart => "Fixed after restart", _ => "Could not fix" };
+    public string Status => result.Status switch { RepairStatus.Fixed => L.Get("repair.fixed"), RepairStatus.FixedAfterRestart => L.Get("repair.fixed_after_restart"), _ => L.Get("repair.could_not_fix") };
     public string Glyph => result.Status == RepairStatus.NotFixed ? "\uE7BA" : result.Status == RepairStatus.FixedAfterRestart ? "\uE777" : "\uE73E";
     public string Steps => string.Join("\n", result.Steps);
     public IReadOnlyList<StepRow> StepItems => result.Steps.Select(x => new StepRow(x)).ToList();
-    public string StepsLabel => result.Steps.Count == 1 ? "1 step tried" : $"{result.Steps.Count} steps tried";
+    public string StepsLabel => L.Plural("repair.steps_tried", result.Steps.Count);
     public Visibility StepsVisibility => result.Steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Title}: {Status}. {Summary}";
 }
@@ -57,9 +57,11 @@ public sealed class StepRow(string text)
     public Visibility ProblemVisibility => Problem ? Visibility.Visible : Visibility.Collapsed;
 }
 
-public sealed class RepairGroup(string name) : ObservableState
+public sealed class RepairGroup(int order, Func<string> name) : ObservableState
 {
-    public string Name { get; } = name;
+    /// <summary>Where the group sits, and which findings it takes, whatever it is called.</summary>
+    public int Order { get; } = order;
+    public string Name => name();
     public ObservableCollection<RepairRow> Rows { get; } = [];
     private IEnumerable<RepairRow> Fixable => Rows.Where(x => x.Finding.CanFix);
 
@@ -91,18 +93,18 @@ public sealed class ProgramRow(UninstallEntry entry, IReadOnlyList<string> keys,
     /// <summary>Programs installed by Visual Studio refuse to run on their own ("use the Visual Studio Installer and select Modify"), so there is nothing to offer for them here.</summary>
     public bool ManagedByVisualStudio { get; } = managedByVisualStudio;
     public Visibility RepairVisibility => RepairProduct is null || ManagedByVisualStudio ? Visibility.Collapsed : Visibility.Visible;
-    public string Sub => string.Join(" · ", new[] { Entry.Publisher, Entry.Version, Hidden ? "Hidden sub-package" : "" }.Where(x => x.Length > 0));
-    public string Where => Entry.Key.StartsWith("HKCU", StringComparison.OrdinalIgnoreCase) ? "Just for you" : "All users";
+    public string Sub => string.Join(" · ", new[] { Entry.Publisher, Entry.Version, Hidden ? L.Get("repair.hidden_sub_package") : "" }.Where(x => x.Length > 0));
+    public string Where => Entry.Key.StartsWith("HKCU", StringComparison.OrdinalIgnoreCase) ? L.Get("repair.just_for_you") : L.Get("repair.all_users");
     public Visibility AdminVisibility => Keys.Any(InstallRepair.IsMachine) ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Name}, {Where}";
-    public string RepairAutomationName => $"Repair {Name}, {Where}";
+    public string RepairAutomationName => L.Format("repair.repair_2", ("name", Name), ("where", Where));
 }
 
 public sealed partial class RepairViewModel(IInstallSystem system, RepairService service, RepairHistory history, ActivityLog log, ToastCenter toasts, IconService? iconService = null, Func<Task<string?>>? chooseFolder = null,
     LeftoverScanner? leftoverScanner = null, RecentUninstallStore? recentUninstalls = null) : ObservableState, IDisposable
 {
     private readonly IconService icons = iconService ?? IconService.Shared;
-    private static readonly string[] GroupOrder = ["Programs Windows still lists but cannot remove", "Windows Installer records", "Installs that got stuck", "Shortcuts and Start menu leftovers", "Leftover installer files", "Waiting on Windows"];
+    private static string[] GroupOrder => [L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
     private readonly CancellationTokenSource lifetime = new();
     // One repair, undo or quarantine change at a time: its own token, linked to the page's, so Stop ends that one and closing the page ends everything.
     private CancellationTokenSource? operation;
@@ -119,8 +121,8 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     public ObservableCollection<RepairGroup> Groups { get; } = [];
     public BulkObservableCollection<ProgramRow> Programs { get; } = new();
     // The Undo and Quarantine lists: each has its own search, filters and sort, and is rebuilt from what is saved on disk.
-    private readonly ArchiveState undoState = new("repairs", ["Newest first", "Oldest first", "Most changes", "Name"]);
-    private readonly ArchiveState quarantineState = new("items", ["Newest first", "Oldest first", "Largest", "Name"]);
+    private readonly ArchiveState undoState = new("repairs", () => [L.Get("repair.newest_first"), L.Get("repair.oldest_first"), L.Get("repair.most_changes"), L.Get("common.name")]);
+    private readonly ArchiveState quarantineState = new("items", () => [L.Get("repair.newest_first"), L.Get("repair.oldest_first"), L.Get("repair.largest"), L.Get("common.name")]);
     private IReadOnlyList<HistoryRow> allHistory = [];
     private IReadOnlyList<QuarantineRow> allQuarantine = [];
     private List<QuarantineRow> shownQuarantine = [];
@@ -149,7 +151,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>Also list the packages other programs install for themselves, which Windows hides: one of them can block an install with "another version is already installed".</summary>
     public bool ShowHidden { get => showHidden; set { if (Set(ref showHidden, value)) Relist(); } }
     public Visibility ClearFoldersVisibility => installerFolders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string InstallerFolderText => installerFolders.Count == 0 ? "No folder chosen" : installerFolders.Count == 1 ? installerFolders[0] : $"{installerFolders.Count} folders chosen";
+    public string InstallerFolderText => installerFolders.Count == 0 ? L.Get("repair.no_folder_chosen") : installerFolders.Count == 1 ? installerFolders[0] : L.Plural("repair.folders_chosen", installerFolders.Count);
     public Visibility LocateVisibility => chooseFolder is null ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Lets the person point at a folder that holds the program's installer, such as Downloads; the repair checks each file there against the program before using it.</summary>
@@ -179,20 +181,20 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     public IReadOnlyList<string> SelectedTitles => SelectedRows().Select(x => x.Title).ToList();
     public bool CanScan => !scanning && !fixing && !(leftovers?.Sweeping ?? false);
     public bool CanFix => !Busy && selectedCount > 0;
-    public string ScanLabel => scanning ? "Scanning…" : scanned ? "Scan again" : "Scan";
-    public string FixLabel => fixing ? "Fixing…" : selectedCount > 0 ? $"Fix {selectedCount} {(selectedCount == 1 ? "issue" : "issues")}" : "Fix";
-    public string QuarantineTabTitle => allQuarantine.Count > 0 ? $"Quarantine ({allQuarantine.Count:N0})" : "Quarantine";
-    public string UndoTabTitle => allHistory.Count > 0 ? $"Undo ({allHistory.Count:N0})" : "Undo";
+    public string ScanLabel => scanning ? L.Get("repair.scanning") : scanned ? L.Get("repair.scan_again") : L.Get("common.scan");
+    public string FixLabel => fixing ? L.Get("repair.fixing") : selectedCount > 0 ? L.Plural("repair.fix_issues_2", selectedCount) : L.Get("repair.fix");
+    public string QuarantineTabTitle => allQuarantine.Count > 0 ? L.Format("repair.quarantine_2", ("count", allQuarantine.Count.ToString("N0", L.Culture))) : L.Get("repair.quarantine");
+    public string UndoTabTitle => allHistory.Count > 0 ? L.Format("repair.undo_2", ("count", allHistory.Count.ToString("N0", L.Culture))) : L.Get("common.undo");
 
     /// <summary>The scan animation covers a tab only while that tab has nothing to show. A list that is already there stays on screen, greyed out, until the new scan replaces it.</summary>
     public bool ProblemsScanOverlay => scanning && Results.Count == 0 && (Groups.Count == 0 || OnlyWaitingOnWindows);
     public bool ProgramsScanOverlay => scanning && allPrograms.Count == 0;
 
     // While a repair or undo runs: the page is blurred and says which item, what is happening now, and what already finished.
-    private string progressHeading = "", progressCounter = "", progressText = "Getting started…";
+    private string progressHeading = "", progressCounter = "", progressText = L.Get("repair.getting_started");
     public bool FixOverlay => fixing;
     /// <summary>The label of the Stop button on the progress overlay; empty (no button) when what is running cannot be stopped part way, as an undo, which puts everything back or nothing.</summary>
-    public string CancelLabel => fixing && stoppable ? (stopRequested ? "Stopping…" : "Stop") : "";
+    public string CancelLabel => fixing && stoppable ? (stopRequested ? L.Get("repair.stopping") : L.Get("common.stop")) : "";
     public string ProgressHeading => progressHeading;
     public string ProgressCounter => progressCounter;
     public string ProgressText => progressText;
@@ -225,40 +227,40 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
 
     private void ShowStopped(string what)
     {
-        toasts.Show("repair", ToastKind.Info, "Repair stopped", what);
-        log.Write(ActivityLevel.Info, ActivityArea.App, "Repair stopped", what);
+        toasts.Show("repair", ToastKind.Info, L.Get("repair.repair_stopped"), what);
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Repair stopped");
     }
 
     private void ResetProgress()
     {
-        progressHeading = ""; progressCounter = ""; progressText = "Getting started…"; ProgressSteps.Reset([]);
+        progressHeading = ""; progressCounter = ""; progressText = L.Get("repair.getting_started"); ProgressSteps.Reset([]);
         Changed(nameof(ProgressHeading)); Changed(nameof(ProgressCounter)); Changed(nameof(ProgressText));
     }
 
     private void OnProgress(RepairProgress progress)
     {
         progressHeading = progress.Title;
-        progressCounter = progress.Total > 1 && progress.Index > 0 ? $"{progress.Index} of {progress.Total}" : "";
+        progressCounter = progress.Total > 1 && progress.Index > 0 ? L.Format("repair.of", ("index", progress.Index), ("total", progress.Total)) : "";
         if (progress.Doing.Length > 0) progressText = progress.Doing;
         ProgressSteps.Reset(progress.Done);
         Changed(nameof(ProgressHeading)); Changed(nameof(ProgressCounter)); Changed(nameof(ProgressText));
     }
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string ProgramCount => allPrograms.Count == 1 ? "1 program" : $"{allPrograms.Count:N0} programs";
+    public string ProgramCount => L.Plural("repair.programs", allPrograms.Count, ("count", allPrograms.Count.ToString("N0", L.Culture)));
     public Visibility IdleVisibility => !scanned && !scanning && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool WaitingHero => scanned && OnlyWaitingOnWindows;
     private bool OnlyWaitingOnWindows => Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
     public Visibility WaitingVisibility => WaitingHero ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FindingsVisibility => WaitingHero ? Visibility.Collapsed : Visibility.Visible;
     private RepairRow? FirstWaiting => Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Finding.Kind == RepairKind.PendingRestart);
-    public string WaitingTitle => FirstWaiting?.Title ?? "Windows is waiting for a restart";
-    public string WaitingDetail => FirstWaiting?.Detail ?? "An update or install needs a restart to finish. New installs can fail until you restart.";
+    public string WaitingTitle => FirstWaiting?.Title ?? L.Get("repair.windows_is_waiting_for_a_restart");
+    public string WaitingDetail => FirstWaiting?.Detail ?? L.Get("repair.an_update_or_install_needs_a_restart_to");
     public string WaitingEvidence => FirstWaiting?.Evidence ?? "";
     public Visibility WaitingEvidenceVisibility => WaitingEvidence.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene ProgramsScene => scanned && allPrograms.Count > 0 && query.Trim().Length > 0 ? EmptyScene.Search : EmptyScene.Shelf;
     public Visibility NoProgramsVisibility => !scanning && Programs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string NoProgramsTitle => !scanned ? "No programs listed yet" : allPrograms.Count == 0 ? "No programs found" : $"No programs match “{query.Trim()}”";
-    public string NoProgramsDetail => !scanned ? "Press Scan to list what is installed." : allPrograms.Count == 0 ? "Press Scan again to refresh the list." : "Try fewer words, or tick Show hidden sub-packages.";
+    public string NoProgramsTitle => !scanned ? L.Get("repair.no_programs_listed_yet") : allPrograms.Count == 0 ? L.Get("repair.no_programs_found") : L.Format("repair.no_programs_match", ("trim", query.Trim()));
+    public string NoProgramsDetail => !scanned ? L.Get("repair.press_scan_to_list_what_is_installed") : allPrograms.Count == 0 ? L.Get("repair.press_scan_again_to_refresh_the_list") : L.Get("repair.try_fewer_words_or_tick_show_hidden_sub");
 
     public string Query { get => query; set { if (Set(ref query, value)) ApplyFilter(); } }
 
@@ -294,7 +296,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair-scan", ToastKind.Warning, "The scan could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("repair-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Repair scan could not finish", ex.Message);
         }
         finally
@@ -308,7 +310,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         Groups.Clear();
         foreach (var finding in scan.Findings.OrderBy(x => x.Level).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase))
         {
-            var title = GroupOrder[finding.Kind switch
+            var order = finding.Kind switch
             {
                 RepairKind.BrokenEntry => 0,
                 RepairKind.InstallerRecord or RepairKind.BundleRecord or RepairKind.DanglingLinks or RepairKind.MissingPatch => 1,
@@ -316,12 +318,12 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
                 RepairKind.BrokenShortcut or RepairKind.EmptyFolder => 3,
                 RepairKind.InstallerFiles => 4,
                 _ => 5
-            }];
-            var group = Groups.FirstOrDefault(x => x.Name == title);
+            };
+            var group = Groups.FirstOrDefault(x => x.Order == order);
             if (group is null)
             {
-                group = new RepairGroup(title);
-                var position = Groups.TakeWhile(x => Array.IndexOf(GroupOrder, x.Name) < Array.IndexOf(GroupOrder, title)).Count();
+                group = new RepairGroup(order, () => GroupOrder[order]);
+                var position = Groups.TakeWhile(x => x.Order < order).Count();
                 Groups.Insert(position, group);
             }
             group.Rows.Add(new RepairRow(finding, RowChanged));
@@ -385,7 +387,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     {
         if (Busy || selectedCount == 0) return;
         var chosen = SelectedRows().Select(x => x.Finding).ToList();
-        var title = chosen.Count == 1 ? $"Repaired {chosen[0].Title}" : $"Repaired {chosen.Count} leftovers";
+        var title = chosen.Count == 1 ? L.Format("repair.repaired", ("title", chosen[0].Title)) : L.Plural("repair.repaired_leftovers", chosen.Count);
         await RunAsync(chosen, title, rescan: true);
     }
 
@@ -408,7 +410,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             findings.Add(new(id, RepairKind.BundleRecord, row.Name, "", row.Entry.Key, RepairLevel.Review, row.Keys, Footprint: new("bundle", Keys: [row.Entry.Key]), Entry: row.Entry));
         else
             findings.Add(new(id, RepairKind.BrokenEntry, row.Name, "", row.Entry.Key, RepairLevel.Review, row.Keys, Entry: row.Entry));
-        await RunAsync(findings, $"Removed {row.Name} from the list", rescan: true);
+        await RunAsync(findings, L.Format("repair.removed_from_the_list", ("name", row.Name)), rescan: true);
     }
 
     /// <summary>Repairs a working program from the saved copy of its own installer, the way Windows' Repair does. Nothing is removed.</summary>
@@ -423,17 +425,17 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             // Whether the program's own folder may be removed is a choice about removing a record, which a repair in place never does: it is not passed on.
             var result = await service.RepairProgramAsync(product, row.Name, token, new Progress<RepairProgress>(OnProgress), new RepairOptions(allowDownload, installerFolders.ToList()));
             ShowResults([result], result.Status == RepairStatus.FixedAfterRestart);
-            if (stopRequested && result.Status == RepairStatus.NotFixed) ShowStopped($"{row.Name} was not repaired. Windows Installer was ended, and it rolls back what it had started.");
-            else if (result.Status == RepairStatus.NotFixed) toasts.Show("repair", ToastKind.Warning, $"{row.Name} could not be repaired", ToastCenter.Flat(result.Summary));
-            else toasts.Show("repair", ToastKind.Success, $"Repaired {row.Name}", result.Status == RepairStatus.FixedAfterRestart ? "Restart Windows to finish." : "See Last repair on the Problems tab for what was done.");
+            if (stopRequested && result.Status == RepairStatus.NotFixed) ShowStopped(L.Format("repair.was_not_repaired_windows_installer_was", ("name", row.Name)));
+            else if (result.Status == RepairStatus.NotFixed) toasts.Show("repair", ToastKind.Warning, L.Format("repair.could_not_be_repaired", ("name", row.Name)), ToastCenter.Flat(result.Summary));
+            else toasts.Show("repair", ToastKind.Success, L.Format("repair.repaired_2", ("name", row.Name)), result.Status == RepairStatus.FixedAfterRestart ? L.Get("repair.restart_windows_to_finish") : L.Get("repair.see_last_repair_on_the_problems_tab_for"));
             log.Write(result.Status == RepairStatus.NotFixed ? ActivityLevel.Warning : ActivityLevel.Success, ActivityArea.App, $"Repaired {row.Name}", result.Summary + " " + string.Join(" ", result.Steps));
         }
-        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped($"{row.Name} was not repaired."); }
-        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested) { toasts.Show("repair", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped(L.Format("repair.was_not_repaired", ("name", row.Name))); }
+        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested) { toasts.Show("repair", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_changed")); }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair", ToastKind.Warning, "The repair could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -452,25 +454,25 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             var undo = batch is null ? null : (Func<Task>)(() => UndoAsync(batch));
             if (outcome.Stopped is not null)
                 // It stopped part way (the prompt was declined, or the window closed) after something had been changed: what was changed is in the Undo tab.
-                toasts.Show("repair", ToastKind.Warning, $"{outcome.Fixed} of {findings.Count} repaired before it stopped", outcome.Stopped + (batch is null ? "" : " What was changed can be undone from the Undo tab."), batch is null ? "" : "Undo", undo, 15);
+                toasts.Show("repair", ToastKind.Warning, L.Format("repair.of_repaired_before_it_stopped", ("fixed", outcome.Fixed), ("count", findings.Count)), outcome.Stopped + (batch is null ? "" : L.Get("repair.what_was_changed_can_be_undone_from_the")), batch is null ? "" : L.Get("common.undo"), undo, 15);
             else if (outcome.Problems.Count == 0)
-                toasts.Show("repair", ToastKind.Success, title, outcome.RestartNeeded ? "Restart Windows to finish." : batch is null ? "" : "You can undo this any time from the Undo tab.", batch is null ? "" : "Undo", undo, 12);
+                toasts.Show("repair", ToastKind.Success, title, outcome.RestartNeeded ? L.Get("repair.restart_windows_to_finish") : batch is null ? "" : L.Get("repair.you_can_undo_this_any_time_from_the_undo"), batch is null ? "" : L.Get("common.undo"), undo, 12);
             else
-                toasts.Show("repair", ToastKind.Warning, $"{outcome.Fixed} of {findings.Count} repaired", ToastCenter.Flat(string.Join(" ", outcome.Problems)), batch is null ? "" : "Undo", undo, 15);
-            log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, title,
+                toasts.Show("repair", ToastKind.Warning, L.Format("repair.of_repaired", ("fixed", outcome.Fixed), ("count", findings.Count)), ToastCenter.Flat(string.Join(" ", outcome.Problems)), batch is null ? "" : L.Get("common.undo"), undo, 15);
+            log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, findings.Count == 1 ? $"Repaired {findings[0].Title}" : $"Repaired {findings.Count} leftovers",
                 $"{outcome.Fixed} of {findings.Count} repaired. " + (outcome.Stopped ?? "") + string.Join(" ", outcome.Problems) + string.Concat((outcome.Results ?? []).Select(x => $"\n{x.Title}: {x.Status}. " + string.Join(" ", x.Steps))));
         }
-        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped("Nothing was changed."); }
+        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped(L.Get("repair.nothing_was_changed")); }
         catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
         {
-            toasts.Show("repair", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("repair", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Repair stopped", "Administrator permission was declined.");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             // Whatever went wrong (the helper could not be started, a file was in the way), the page says so and stays usable rather than taking the app down.
-            toasts.Show("repair", ToastKind.Warning, "The repair could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -502,11 +504,11 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
                 ShowResults([], false);
                 leftovers?.DismissSummary();
                 var said = new List<string>();
-                if (outcome.Restored > 0) said.Add($"{HistoryRow.Describe(outcome.Restored, 0)} put back");
-                if (outcome.FoldersRestored > 0) said.Add($"{HistoryRow.Describe(0, 0, 0, 0, outcome.FoldersRestored)} moved back");
-                if (outcome.ShortcutsRestored > 0) said.Add($"{HistoryRow.Describe(0, 0, outcome.ShortcutsRestored)} put back");
-                if (outcome.FilesRemoved > 0) said.Add($"{HistoryRow.Describe(0, outcome.FilesRemoved)} removed again");
-                toasts.Show("repair", ToastKind.Success, "Undone", $"{batch.Title}. {string.Join(" and ", said)}.");
+                if (outcome.Restored > 0) said.Add(L.Format("repair.put_back_2", ("describe", HistoryRow.Describe(outcome.Restored, 0))));
+                if (outcome.FoldersRestored > 0) said.Add(L.Format("repair.moved_back", ("describe", HistoryRow.Describe(0, 0, 0, 0, outcome.FoldersRestored))));
+                if (outcome.ShortcutsRestored > 0) said.Add(L.Format("repair.put_back_2", ("describe", HistoryRow.Describe(0, 0, outcome.ShortcutsRestored))));
+                if (outcome.FilesRemoved > 0) said.Add(L.Format("repair.removed_again", ("describe", HistoryRow.Describe(0, outcome.FilesRemoved))));
+                toasts.Show("repair", ToastKind.Success, L.Get("repair.undone"), $"{batch.Title}. {string.Join(" and ", said)}.");
                 log.Write(ActivityLevel.Info, ActivityArea.App, "Repair undone", batch.Title);
             }
             else
@@ -515,15 +517,15 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
                 // The same reason for the same key can come up once for every copy of it; it is said once, and the toast carries all of it.
                 var problems = outcome.Problems.Distinct().ToList();
                 ShowResults([new($"undo:{batch.Id}", batch.Title, RepairStatus.NotFixed, problems[0], problems.Skip(1).Take(12).ToList())], false);
-                toasts.Show("repair", ToastKind.Warning, "The undo could not finish", ToastCenter.Flat(string.Join(" ", problems)));
+                toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_undo_could_not_finish"), ToastCenter.Flat(string.Join(" ", problems)));
                 log.Write(ActivityLevel.Error, ActivityArea.App, "Repair undo could not finish", string.Join(" ", outcome.Problems));
             }
         }
-        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested) { toasts.Show("repair", ToastKind.Info, "Administrator permission was declined", "Nothing was restored."); }
+        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested) { toasts.Show("repair", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_restored")); }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair", ToastKind.Warning, "The undo could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_undo_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair undo could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -582,7 +584,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         QuarantineList.Sync(ArchiveList.Build(shown, quarantineState.Sort, DateTimeOffset.Now, x => x.Item.Created, x => Math.Max(x.Bytes, 0), x => x.Name,
             group => group.Sum(x => Math.Max(x.Bytes, 0)) is var total and > 0 ? QuarantineRow.Format(total) : ""), RowKey);
         var size = shown.Sum(x => Math.Max(x.Bytes, 0));
-        quarantineState.Report(allQuarantine.Count, shown.Count, size > 0 ? QuarantineRow.Format(size) + " on disk" : "");
+        quarantineState.Report(allQuarantine.Count, shown.Count, size > 0 ? QuarantineRow.Format(size) + L.Get("repair.on_disk") : "");
         Changed(nameof(QuarantineTabTitle)); SelectionChanged();
     }
 
@@ -662,21 +664,21 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         ResetProgress();
         var token = BeginOperation();
         fixing = true; Notify();
-        var verb = keep ? "put back" : "removed";
+        var verb = keep ? L.Get("repair.put_back_3") : L.Get("repair.removed_2");
         try
         {
             var outcome = await service.ResolveAsync(rows.Select(x => x.Item).ToList(), keep, token, new Progress<RepairProgress>(OnProgress));
             if (outcome.Problems.Count == 0)
-                toasts.Show("repair", ToastKind.Success, keep ? "Put back" : "Removed for good", rows.Count == 1 ? $"{rows[0].Name} was {verb}." : $"{outcome.Done} items were {verb}.");
+                toasts.Show("repair", ToastKind.Success, keep ? L.Get("repair.put_back") : L.Get("repair.removed_for_good"), rows.Count == 1 ? L.Format("repair.was", ("name", rows[0].Name), ("verb", verb)) : L.Plural("repair.items_were", outcome.Done, ("verb", verb)));
             else
-                toasts.Show("repair", ToastKind.Warning, $"{outcome.Done} of {rows.Count} {verb}", ToastCenter.Flat(string.Join(" ", outcome.Problems)));
-            log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Info : ActivityLevel.Warning, ActivityArea.App, keep ? "Quarantine: put back" : "Quarantine: removed", $"{outcome.Done} of {rows.Count} {verb}. " + string.Join(" ", outcome.Problems));
+                toasts.Show("repair", ToastKind.Warning, L.Format("repair.of_2", ("done", outcome.Done), ("count", rows.Count), ("verb", verb)), ToastCenter.Flat(string.Join(" ", outcome.Problems)));
+            log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Info : ActivityLevel.Warning, ActivityArea.App, keep ? "Quarantine: put back" : "Quarantine: removed", $"{outcome.Done} of {rows.Count} {(keep ? "put back" : "removed")}. " + string.Join(" ", outcome.Problems));
         }
-        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped($"What was already {verb} stays that way; the rest is still in the Quarantine tab."); }
-        catch (OperationCanceledException) { toasts.Show("repair", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) when (stopRequested && !lifetime.IsCancellationRequested) { ShowStopped(L.Format("repair.what_was_already_stays_that_way_the_rest", ("verb", verb))); }
+        catch (OperationCanceledException) { toasts.Show("repair", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_changed")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("repair", ToastKind.Warning, "That could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.that_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Quarantine could not finish", ex.Message);
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }

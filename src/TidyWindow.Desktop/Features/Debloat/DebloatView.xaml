@@ -19,7 +19,7 @@
 
        <Grid VerticalAlignment="Center">
         <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}" Visibility="{Binding CheckVisibility}" MinWidth="0" Padding="0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" ToolTipService.ToolTip="This cannot be removed right now" />
+        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" local:Loc.ToolTip="debloat.this_cannot_be_removed_right_now" />
        </Grid>
 
        <local:AppIcon Grid.Column="1" Source="{Binding Icon}" Glyph="{Binding Glyph}" />
@@ -33,8 +33,8 @@
        <!-- Fixed 16px cue slots so the two cues keep their rails when only one shows. -->
        <Grid Grid.Column="3" ColumnSpacing="6" VerticalAlignment="Center">
         <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding SuggestedVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Suggested: almost nobody uses this. It is ticked by Select suggested." AutomationProperties.Name="Suggested"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Bulb" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful: this has a trade-off. You will be told what it is before anything is removed." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Grid.Column="0" Visibility="{Binding SuggestedVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="debloat.suggested_almost_nobody_uses_this_it_is" local:Loc.AutomationName="debloat.suggested"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Bulb" /></Viewbox></Grid>
+        <Grid Grid.Column="1" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="debloat.careful_this_has_a_trade_off_you_will_be" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
@@ -52,33 +52,33 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Title, the groups and the list of removed items as tabs with their counts, and the scan -->
-  <local:PageHeader Title="Debloat" Margin="0,0,0,16" InfoSummary="Remove the apps Windows and your PC's maker install, for every account, so they stay removed. Everything can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+  <local:PageHeader local:Loc.Title="debloat.debloat" Margin="0,0,0,16" local:Loc.InfoSummary="debloat.remove_the_apps_windows_and_your_pcs" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="DebloatTabs" Tag="Microsoft" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Microsoft apps" ToolTipService.ToolTip="Apps Microsoft installs for you">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Microsoft" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding MicrosoftCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Microsoft" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.microsoft_apps" local:Loc.ToolTip="debloat.apps_microsoft_installs_for_you">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.microsoft" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding MicrosoftCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Promoted" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Promoted apps" ToolTipService.ToolTip="Games and apps installed as advertising">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Promoted" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding PromotedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Promoted" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.promoted_apps" local:Loc.ToolTip="debloat.games_and_apps_installed_as_advertising">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.promoted" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding PromotedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Copilot and Recall" ToolTipService.ToolTip="Copilot and Recall">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Copilot &amp; Recall" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.copilot_and_recall" local:Loc.ToolTip="debloat.copilot_and_recall">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.copilot_recall" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="PC maker apps" ToolTipService.ToolTip="Extras added by HP, Dell, Lenovo, ASUS and others">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="PC maker" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.pc_maker_apps" local:Loc.ToolTip="debloat.extras_added_by_hp_dell_lenovo_asus_and">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.pc_maker" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows components" ToolTipService.ToolTip="OneDrive, Edge, Windows capabilities and optional features">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Components" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.windows_components" local:Loc.ToolTip="debloat.onedrive_edge_windows_capabilities_and">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.components" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Removed" ToolTipService.ToolTip="Everything TidyWindow has removed, ready to put back">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Removed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding RemovedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.removed" local:Loc.ToolTip="debloat.everything_tidywindow_has_removed_ready">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.removed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding RemovedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
      <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.check_again">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
      </Button>
     </StackPanel>
@@ -88,10 +88,10 @@
   <!-- Search, how many were found, and "Select suggested" on one line. What to do with the ticked apps floats over the list instead of taking a row. -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <TextBox x:Name="SearchBox" PlaceholderText="Search apps" TextChanged="QueryChanged" AutomationProperties.Name="Search apps" VerticalAlignment="Center" />
+   <TextBox x:Name="SearchBox" local:Loc.Placeholder="debloat.search_apps" TextChanged="QueryChanged" local:Loc.AutomationName="debloat.search_apps" VerticalAlignment="Center" />
    <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-   <Button Grid.Column="3" Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Select the suggested apps" ToolTipService.ToolTip="Ticks apps almost nobody uses. Anything marked Careful is never ticked.">
-    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE762;" FontSize="12" /><TextBlock Text="Select suggested" FontSize="12" /></StackPanel>
+   <Button Grid.Column="3" Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.select_the_suggested_apps" local:Loc.ToolTip="debloat.ticks_apps_almost_nobody_uses_anything">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE762;" FontSize="12" /><TextBlock local:Loc.Text="debloat.select_suggested" FontSize="12" /></StackPanel>
    </Button>
   </Grid>
 
@@ -100,7 +100,7 @@
     <StackPanel x:Name="ListBody" Visibility="{Binding ListVisibility}" Spacing="10" Margin="0,0,0,12">
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
-       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" AutomationProperties.Name="Apps"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DebloatRowTemplate}" local:Loc.AutomationName="debloat.apps"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
         <local:EmptyStateIcon Kind="{Binding Scene}" />
         <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -116,11 +116,11 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="PutAllBackClick" IsEnabled="{Binding CanPutAllBack}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Put everything back" ToolTipService.ToolTip="Put back every item in this list, asking for permission once">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put everything back" FontSize="12" /></StackPanel>
+       <Button Grid.Column="1" Click="PutAllBackClick" IsEnabled="{Binding CanPutAllBack}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.put_everything_back" local:Loc.ToolTip="debloat.put_back_every_item_in_this_list_asking">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="debloat.put_everything_back" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
-      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Removed}" AutomationProperties.Name="Removed items">
+      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Removed}" local:Loc.AutomationName="debloat.removed_items">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -131,8 +131,8 @@
             <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
             <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
            </StackPanel>
-           <Button Grid.Column="2" Click="PutBackClick" IsEnabled="{Binding CanPutBack}" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Let Windows have it again and install it">
-            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+           <Button Grid.Column="2" Click="PutBackClick" IsEnabled="{Binding CanPutBack}" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="debloat.let_windows_have_it_again_and_install_it">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="debloat.put_back" FontSize="12" /></StackPanel>
            </Button>
           </Grid>
          </Border>
@@ -141,8 +141,8 @@
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
       <StackPanel Grid.Row="1" Visibility="{Binding NoRemovedVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
-       <TextBlock Text="Nothing removed yet" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="When you remove something, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" />
+       <TextBlock local:Loc.Text="debloat.nothing_removed_yet" Style="{StaticResource EmptyTitle}" />
+       <TextBlock local:Loc.Text="debloat.when_you_remove_something_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
      </Grid>
     </Border>
@@ -155,7 +155,7 @@
   <Grid Grid.Row="3" VerticalAlignment="Bottom" Visibility="{Binding ListVisibility}">
    <local:SelectionBar Count="{Binding SelectedCount}" KeepOpen="{Binding Removing}" Reserve="{Binding ElementName=ListBody}" ClearClick="ClearClick">
     <local:SelectionBar.Actions>
-     <Button Click="RemoveClick" IsEnabled="{Binding CanRemoveOrStop}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Remove the selected apps">
+     <Button Click="RemoveClick" IsEnabled="{Binding CanRemoveOrStop}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" local:Loc.AutomationName="debloat.remove_the_selected_apps">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="{Binding RemoveLabel}" FontSize="12" /></StackPanel>
      </Button>
     </local:SelectionBar.Actions>

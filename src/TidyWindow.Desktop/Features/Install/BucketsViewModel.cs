@@ -8,7 +8,7 @@ namespace TidyWindow.Next.Desktop;
 public sealed class AddedBucketRow(AddedBucket bucket)
 {
     public string Name => bucket.Name;
-    public string Detail => bucket.Manifests == 0 ? "No apps found" : bucket.Manifests == 1 ? "1 app" : $"{bucket.Manifests:N0} apps";
+    public string Detail => bucket.Manifests == 0 ? L.Get("install.no_apps_found") : L.Plural("install.apps", bucket.Manifests, ("count", bucket.Manifests.ToString("N0", L.Culture)));
 }
 
 public sealed class BucketRow(BucketOffer offer) : ObservableState
@@ -16,13 +16,13 @@ public sealed class BucketRow(BucketOffer offer) : ObservableState
     public BucketOffer Offer { get; } = offer;
     public string Name => Offer.Name;
     public string Description => Offer.Description;
-    public string Badge => Offer.Official ? "Official" : "Community";
+    public string Badge => Offer.Official ? L.Get("install.official") : L.Get("install.community");
     public string Repository => Offer.Repository;
-    public string InstallLabel => $"Add the {Name} bucket";
+    public string InstallLabel => L.Format("install.add_the_bucket", ("name", Name));
 
     private bool adding, enabled = true;
     public bool Adding { get => adding; set { if (Set(ref adding, value)) { Changed(nameof(Action)); Changed(nameof(CanAdd)); } } }
-    public string Action => Adding ? "Adding…" : "Add";
+    public string Action => Adding ? L.Get("install.adding") : L.Get("common.add");
     /// <summary>Set by the panel: false while anything else is working, or when Scoop could not clone the bucket anyway.</summary>
     public bool Enabled { get => enabled; set { if (Set(ref enabled, value)) Changed(nameof(CanAdd)); } }
     public bool CanAdd => Enabled && !Adding;
@@ -41,8 +41,8 @@ public sealed class BucketsViewModel : ObservableState
     public bool Loaded => loaded;
     public bool Loading { get => loading; set { if (Set(ref loading, value)) Changed(nameof(LoadingVisibility)); } }
     public Visibility LoadingVisibility => Loading ? Visibility.Visible : Visibility.Collapsed;
-    public string AddedTitle => Added.Count == 0 ? "Added buckets" : $"Added buckets ({Added.Count})";
-    public string AvailableTitle => "Add more";
+    public string AddedTitle => Added.Count == 0 ? L.Get("install.added_buckets") : L.Format("install.added_buckets_2", ("count", Added.Count));
+    public string AvailableTitle => L.Get("install.add_more");
     public Visibility AddedVisibility => Added.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AvailableVisibility => Available.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NothingToAddVisibility => loaded && Available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

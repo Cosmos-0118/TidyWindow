@@ -53,8 +53,8 @@ public static class InstalledViews
 
     public static string StatusText(QueueMark mark) => mark switch
     {
-        QueueMark.Queued => "Queued", QueueMark.Working => "Working…", QueueMark.Updated => "Updated", QueueMark.UpToDate => "Up to date", QueueMark.Uninstalled => "Uninstalled",
-        QueueMark.RestartRequired => "Restart required", QueueMark.CheckResult => "Check result", QueueMark.Failed => "Failed · see Logs", _ => ""
+        QueueMark.Queued => L.Get("installed.queued"), QueueMark.Working => L.Get("installed.working"), QueueMark.Updated => L.Get("installed.updated"), QueueMark.UpToDate => L.Get("installed.up_to_date"), QueueMark.Uninstalled => L.Get("installed.uninstalled"),
+        QueueMark.RestartRequired => L.Get("installed.restart_required"), QueueMark.CheckResult => L.Get("installed.check_result"), QueueMark.Failed => L.Get("installed.failed_see_logs"), _ => ""
     };
 
     /// <summary>The status is a way to the queue entry behind it. A failure has its own way, to the Logs; a finished change needs none.</summary>
@@ -114,14 +114,14 @@ public static class InstalledViews
     /// <summary>The Available column: a version to update to, or in a word why there is none ("Pinned", "Updates itself", "Pre-release", "Update in app"). "Needs attention" is kept for a real problem the package manager reported.</summary>
     public static string AvailableStatus(ManagedPackage package)
     {
-        if (package.Held) return "Pinned";
+        if (package.Held) return L.Get("installed.pinned");
         if (package.AvailableVersion is { Length: > 0 } available) return available;
         if (package.HasStoreUpdate) return package.StoreVersion!;
         if (package.HasExternalUpdate) return package.ExternalVersion!;
-        if (package.NoteKind == PackageNoteKind.SelfManaged || SelfManagedEnvironments.Find(package) is not null) return "Updates itself";
+        if (package.NoteKind == PackageNoteKind.SelfManaged || SelfManagedEnvironments.Find(package) is not null) return L.Get("installed.updates_itself");
         if (package.NoteKind == PackageNoteKind.PreRelease) return "Pre-release";
-        if (package.NoteKind == PackageNoteKind.UpdateInApp) return "Update in app";
-        if (package.Note.Length > 0) return "Needs attention";
+        if (package.NoteKind == PackageNoteKind.UpdateInApp) return L.Get("installed.update_in_app");
+        if (package.Note.Length > 0) return L.Get("installed.needs_attention");
         return "—";
     }
 
@@ -202,27 +202,27 @@ public static class InstalledViews
     /// <summary>Who updates the app, in words: the update path a person would otherwise have to guess.</summary>
     public static string UpdatePath(ManagedPackage package)
     {
-        if (package.Held) return "Pinned in package manager";
+        if (package.Held) return L.Get("installed.pinned_in_package_manager");
         // A game a launcher installs is updated by that launcher; neither WinGet nor TidyWindow can do it.
         // An environment that updates itself (MSYS2, Conda, Rustup) is never run through its fresh-only installer.
         if (SelfManagedEnvironments.Find(package) is { } environment) return environment.Note;
-        if (LauncherGames.UpdatedBy(package.Id, package.Publisher, package.InstallLocation, package.UninstallString) is { } launcher) return $"Updated by {launcher}. Open {launcher} to update it.";
+        if (LauncherGames.UpdatedBy(package.Id, package.Publisher, package.InstallLocation, package.UninstallString) is { } launcher) return L.Format("installed.updated_by_open_to_update_it", ("launcher", launcher));
         if (package.AvailableVersion is { Length: > 0 } latest)
         {
-            if (package.Origin == AppOrigin.Package) return $"Update to {latest} using {(package.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? "WinGet and the Microsoft Store" : package.ManagerName)}";
+            if (package.Origin == AppOrigin.Package) return L.Format("installed.update_to_using", ("latest", latest), ("source", package.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? L.Get("installed.winget_and_store") : package.ManagerName));
             if (package.HasNativeUpdater)
-                return package.IsCorrelated ? $"Update to {latest} with the app’s own updater, matched to WinGet’s {package.CatalogId}" : $"Update to {latest} with the app’s own updater";
-            if (package.IsCorrelated) return $"Update to {latest} using WinGet, matched to its catalog package {package.CatalogId}";
-            return $"Update to {latest}";
+                return package.IsCorrelated ? L.Format("installed.update_to_with_the_apps_own_updater", ("latest", latest), ("catalogId", package.CatalogId)) : L.Format("installed.update_to_with_the_apps_own_updater_2", ("latest", latest));
+            if (package.IsCorrelated) return L.Format("installed.update_to_using_winget_matched_to_its", ("latest", latest), ("catalogId", package.CatalogId));
+            return L.Format("installed.update_to", ("latest", latest));
         }
         if (package.HasExternalUpdate)
-            return $"Version {package.ExternalVersion} is {(VendorUpdateCheck.Repository(package.ExternalReleaseUrl) is not null ? "out on GitHub" : "available from the vendor")}. TidyWindow does not install downloads it cannot verify: use Get update to open the release page.";
-        if (package.CanUpdateFromStore) return $"The Microsoft Store has version {package.StoreVersion}. Update installs it from the Microsoft Store.";
-        if (package.HasStoreUpdate) return $"The Microsoft Store has version {package.StoreVersion}. {package.ManagerName} can’t install it: update it in the Microsoft Store or in the app itself.";
+            return VendorUpdateCheck.Repository(package.ExternalReleaseUrl) is not null ? L.Format("installed.version_on_github", ("version", package.ExternalVersion)) : L.Format("installed.version_from_vendor", ("version", package.ExternalVersion));
+        if (package.CanUpdateFromStore) return L.Format("installed.the_microsoft_store_has_version_update", ("storeVersion", package.StoreVersion));
+        if (package.HasStoreUpdate) return L.Format("installed.the_microsoft_store_has_version_cant", ("storeVersion", package.StoreVersion), ("managerName", package.ManagerName));
         if (package.Note.Length > 0) return package.Note;
-        if (package.HasNativeUpdater) return "Keeps itself up to date. Use the ⋯ menu to run its updater.";
-        if (package.Origin == AppOrigin.Portable) return "Found in a folder; it has no installer or uninstaller. Use the ⋯ menu to open its folder.";
-        if (package.IsCorrelated) return $"Matched to WinGet’s {package.CatalogId}: up to date.";
+        if (package.HasNativeUpdater) return L.Get("installed.keeps_itself_up_to_date_use_the_menu_to");
+        if (package.Origin == AppOrigin.Portable) return L.Get("installed.found_in_a_folder_it_has_no_installer_or");
+        if (package.IsCorrelated) return L.Format("installed.matched_to_wingets_up_to_date", ("catalogId", package.CatalogId));
         return "";
     }
 
@@ -246,16 +246,16 @@ public static class InstalledViews
     {
         var actions = new List<RowAction>();
         // The command is only copied: pacman.exe is unsigned and can end its own terminal, so TidyWindow never runs it in the background.
-        if (SelfManagedEnvironments.Find(package) is { Command: { Length: > 0 } command }) actions.Add(new("copy-update-cmd", $"Copy “{command}”", ""));
-        if (package.ExternalLink is not null) actions.Add(new("release", "Get update (open the release page)", ""));
+        if (SelfManagedEnvironments.Find(package) is { Command: { Length: > 0 } command }) actions.Add(new("copy-update-cmd", L.Format("installed.copy", ("command", command)), ""));
+        if (package.ExternalLink is not null) actions.Add(new("release", L.Get("installed.get_update_open_the_release_page"), ""));
         // The app's own updater is always worth running for an app that keeps itself current, even when no newer version was found.
-        if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", "Check for updates (run its updater)", ""));
-        if (IsStoreApp(package) && !package.CanUpdateFromStore) actions.Add(new("store", "Open in Microsoft Store", ""));
+        if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", L.Get("installed.check_for_updates_run_its_updater"), ""));
+        if (IsStoreApp(package) && !package.CanUpdateFromStore) actions.Add(new("store", L.Get("installed.open_in_microsoft_store"), ""));
         if (package.UpdateUrl is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-            actions.Add(new("website", "Open website", ""));
+            actions.Add(new("website", L.Get("installed.open_website"), ""));
         if (package.InstallLocation is { Length: > 0 } && Path.IsPathFullyQualified(package.InstallLocation))
-            actions.Add(new("folder", "Open install folder", ""));
-        if (actions.Count > 0) actions.Add(new("copy", "Copy details", ""));
+            actions.Add(new("folder", L.Get("installed.open_install_folder"), ""));
+        if (actions.Count > 0) actions.Add(new("copy", L.Get("installed.copy_details"), ""));
         return actions;
     }
 

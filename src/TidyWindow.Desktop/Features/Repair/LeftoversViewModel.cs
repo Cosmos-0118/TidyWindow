@@ -33,34 +33,34 @@ public sealed class LeftoverRow : ObservableState
 
     public string Kind => Finding.Kind switch
     {
-        LeftoverKind.Folder => "Folder",
-        LeftoverKind.Shortcut => "Shortcut",
-        LeftoverKind.RegistryValue when Finding.Area == LeftoverArea.RegistryStartup => "Startup",
-        _ => "Registry"
+        LeftoverKind.Folder => L.Get("repair.folder"),
+        LeftoverKind.Shortcut => L.Get("repair.shortcut"),
+        LeftoverKind.RegistryValue when Finding.Area == LeftoverArea.RegistryStartup => L.Get("repair.startup"),
+        _ => L.Get("repair.registry")
     };
 
     public string Where => Finding is { Kind: LeftoverKind.RegistryKey, Area: LeftoverArea.RegistrySoftware } && SpecialKey(Finding.Path) is { } special ? special : Finding.Area switch
     {
-        LeftoverArea.ProgramFiles => "Program files",
+        LeftoverArea.ProgramFiles => L.Get("repair.program_files"),
         LeftoverArea.AppDataRoaming => "AppData · Roaming",
         LeftoverArea.AppDataLocal => "AppData · Local",
         LeftoverArea.AppDataLocalLow => "AppData · LocalLow",
         LeftoverArea.ProgramData => "ProgramData",
-        LeftoverArea.Shortcuts => "Shortcuts",
-        LeftoverArea.RegistrySoftware => "Registry · Software",
-        LeftoverArea.RegistryStartup => "Registry · Startup",
-        LeftoverArea.RegistryUninstall => "Registry · Installed programs",
-        _ => "Registry · Compatibility"
+        LeftoverArea.Shortcuts => L.Get("repair.shortcuts_2"),
+        LeftoverArea.RegistrySoftware => L.Get("repair.registry_software"),
+        LeftoverArea.RegistryStartup => L.Get("repair.registry_startup"),
+        LeftoverArea.RegistryUninstall => L.Get("repair.registry_installed_programs"),
+        _ => L.Get("repair.registry_compatibility")
     };
 
     // The two software keys that are not a program's own settings: a browser helper registration and a program's "start it by name" entry.
     private static string? SpecialKey(string path) =>
-        path.Contains(@"\NativeMessagingHosts\", StringComparison.OrdinalIgnoreCase) ? "Registry · Browser helper"
-        : path.Contains(@"\App Paths\", StringComparison.OrdinalIgnoreCase) ? "Registry · App Paths" : null;
+        path.Contains(@"\NativeMessagingHosts\", StringComparison.OrdinalIgnoreCase) ? L.Get("repair.registry_browser_helper")
+        : path.Contains(@"\App Paths\", StringComparison.OrdinalIgnoreCase) ? L.Get("repair.registry_app_paths") : null;
 
-    public string Detail => Finding.Kind == LeftoverKind.Folder && Finding.FileCount > 0 ? $"{Where} · {Finding.FileCount:N0} {(Finding.FileCount == 1 ? "file" : "files")}" : Where;
+    public string Detail => Finding.Kind == LeftoverKind.Folder && Finding.FileCount > 0 ? $"{Where} · {L.Plural("repair.file_count", Finding.FileCount, ("count", Finding.FileCount.ToString("N0", L.Culture)))}" : Where;
     public string PathText => Finding.ValueName is { Length: > 0 } name ? $"{Finding.Path}  →  {name}" : Finding.Path;
-    public string Why => Finding.Signals.Count == 0 ? "No reason recorded." : Finding.Why.Length > 0 ? Finding.Why : "Matched by where it is.";
+    public string Why => Finding.Signals.Count == 0 ? L.Get("repair.no_reason_recorded") : Finding.Why.Length > 0 ? Finding.Why : L.Get("repair.matched_by_where_it_is");
     public string SizeText => Finding.Kind == LeftoverKind.Folder && Finding.SizeBytes > 0 ? StorageText.Size(Finding.SizeBytes) : "";
     public Visibility SizeVisibility => SizeText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsUncertain => Finding.Confidence == LeftoverConfidence.Low;
@@ -69,8 +69,8 @@ public sealed class LeftoverRow : ObservableState
     public Visibility AdminVisibility => Finding.NeedsAdmin ? Visibility.Visible : Visibility.Collapsed;
     public bool CanOpen => Finding.Kind is LeftoverKind.Folder or LeftoverKind.Shortcut;
     public Visibility OpenVisibility => CanOpen ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => IsUncertain ? $"{Title}. Uncertain. {Kind}. {Detail}" : $"{Title}. {Kind}. {Detail}";
-    public string ToggleName => expanded ? $"Hide details of {Title}" : $"Show details of {Title}";
+    public string AutomationName => IsUncertain ? L.Format("repair.uncertain_3", ("title", Title), ("kind", Kind), ("detail", Detail)) : $"{Title}. {Kind}. {Detail}";
+    public string ToggleName => expanded ? L.Format("repair.hide_details_of_2", ("title", Title)) : L.Format("repair.show_details_of_2", ("title", Title));
 }
 
 /// <summary>The leftovers of one program, together.</summary>
@@ -98,7 +98,7 @@ public sealed class LeftoverGroup(string name, Action<LeftoverGroup> changed) : 
         get
         {
             var size = Rows.Where(x => x.Finding.Kind == LeftoverKind.Folder).Sum(x => x.Finding.SizeBytes);
-            return $"{Rows.Count:N0} {(Rows.Count == 1 ? "item" : "items")}" + (size > 0 ? $" · {StorageText.Size(size)}" : "");
+            return L.Plural("repair.items", Rows.Count, ("count", Rows.Count.ToString("N0", L.Culture))) + (size > 0 ? $" · {StorageText.Size(size)}" : "");
         }
     }
     public Visibility SelectAllVisibility => Rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -110,9 +110,9 @@ public sealed class RecentUninstallRow(UninstalledAppFingerprint app)
 {
     public UninstalledAppFingerprint App { get; } = app;
     public string Name => App.Name;
-    public string DateText { get; } = $"Uninstalled {app.UninstalledAt.LocalDateTime:d MMM yyyy} at {app.UninstalledAt.LocalDateTime:t}";
-    public string ToolTip => $"Look for what {App.Name} left behind. Removed {App.UninstalledAt.LocalDateTime:g}.";
-    public string AutomationName => $"Sweep {App.Name}";
+    public string DateText { get; } = L.Format("repair.uninstalled_at", ("localDateTime", app.UninstalledAt.LocalDateTime.ToString("d MMM yyyy", L.Culture)));
+    public string ToolTip => L.Format("repair.look_for_what_left_behind_removed", ("name", App.Name), ("localDateTime", App.UninstalledAt.LocalDateTime.ToString("g", L.Culture)));
+    public string AutomationName => L.Format("repair.sweep", ("name", App.Name));
 }
 
 /// <summary>What happened to one leftover that was swept.</summary>
@@ -120,7 +120,7 @@ public sealed class LeftoverResultRow(RepairResult result)
 {
     public string Title => result.Title;
     public string Summary => result.Summary;
-    public string Status => result.Status == RepairStatus.NotFixed ? "Not swept" : "Swept";
+    public string Status => result.Status == RepairStatus.NotFixed ? L.Get("repair.not_swept") : L.Get("repair.swept");
     public string Glyph => result.Status == RepairStatus.NotFixed ? "" : "";
     public string AutomationName => $"{Title}: {Status}. {Summary}";
 }
@@ -157,15 +157,15 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public int SelectedLeftoverCount => selectedCount;
     public long SelectedBytes => selectedBytes;
     public string SelectedLeftoverSizeText => selectedBytes > 0 ? StorageText.Size(selectedBytes) : "";
-    public string SweepLabel => sweeping ? "Sweeping…" : selectedCount == 0 ? "Sweep" : selectedBytes > 0 ? $"Sweep ({selectedCount:N0} · {StorageText.Size(selectedBytes)})" : $"Sweep ({selectedCount:N0})";
-    public string ScanLabel => scanning ? "Scanning…" : scanned ? "Scan again" : "Scan leftovers";
+    public string SweepLabel => sweeping ? L.Get("repair.sweeping") : selectedCount == 0 ? L.Get("repair.sweep_2") : selectedBytes > 0 ? L.Format("repair.sweep_3", ("selectedCount", selectedCount.ToString("N0", L.Culture)), ("size", StorageText.Size(selectedBytes))) : L.Format("repair.sweep_4", ("selectedCount", selectedCount.ToString("N0", L.Culture)));
+    public string ScanLabel => scanning ? L.Get("repair.scanning") : scanned ? L.Get("repair.scan_again") : L.Get("repair.scan_leftovers");
 
     /// <summary>The count of what is shown (sure matches and ones to review), for the tab.</summary>
     public int ShownCount => all.Count(Shown);
-    public string LeftoversTabTitle => ShownCount > 0 ? $"Leftovers ({ShownCount:N0})" : "Leftovers";
+    public string LeftoversTabTitle => ShownCount > 0 ? L.Format("repair.leftovers", ("shownCount", ShownCount.ToString("N0", L.Culture))) : L.Get("repair.leftovers_2");
     public int LowCount => all.Count(x => x.Confidence == LeftoverConfidence.Low);
-    public string ShowUncertainText => $"Show uncertain ({LowCount:N0})";
-    public string UncertainButtonText => $"Uncertain ({LowCount:N0})";
+    public string ShowUncertainText => L.Format("repair.show_uncertain", ("lowCount", LowCount.ToString("N0", L.Culture)));
+    public string UncertainButtonText => L.Format("repair.uncertain_2", ("lowCount", LowCount.ToString("N0", L.Culture)));
     public Visibility ShowUncertainVisibility => LowCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private bool HasSummary => summaryOpen && SweepResults.Count > 0;
@@ -175,8 +175,8 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public bool LoadingOverlay => scanning && Groups.Count == 0 && !HasSummary;
     public bool SweepOverlay => sweeping;
     public string NoticeText => notice;
-    public string EmptyTitle => notice.Length > 0 ? "Nothing to sweep" : "No leftovers found";
-    public string EmptyDetail => notice.Length > 0 ? notice : "Nothing left behind.";
+    public string EmptyTitle => notice.Length > 0 ? L.Get("repair.nothing_to_sweep") : L.Get("repair.no_leftovers_found");
+    public string EmptyDetail => notice.Length > 0 ? notice : L.Get("repair.nothing_left_behind");
     public Visibility NoticeVisibility => notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string SummaryText => summary;
     public Visibility SummaryVisibility => HasSummary ? Visibility.Visible : Visibility.Collapsed;
@@ -205,7 +205,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         Rebuild();
     }
 
-    private static string GroupNameOf(LeftoverFinding finding) => finding.AppName.Length > 0 ? finding.AppName : "Other";
+    private static string GroupNameOf(LeftoverFinding finding) => finding.AppName.Length > 0 ? finding.AppName : L.Get("repair.other");
 
     private void Rebuild()
     {
@@ -335,13 +335,13 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public async Task ScanLeftoversAsync(CancellationToken cancellationToken = default)
     {
         if (Busy) return;
-        await ScanAsync("Leftover scan", () => scanner.ScanOrphansAsync(store.Recent(), cancellationToken), cancellationToken, null);
+        await ScanAsync(() => scanner.ScanOrphansAsync(store.Recent(), cancellationToken), cancellationToken, null);
     }
 
     public async Task ScanLeftoversForAppAsync(UninstalledAppFingerprint app, CancellationToken cancellationToken = default)
     {
         if (Busy) return;
-        await ScanAsync($"Leftover scan for {app.Name}", () => scanner.ScanForAppAsync(app, cancellationToken), cancellationToken, app.Name);
+        await ScanAsync(() => scanner.ScanForAppAsync(app, cancellationToken), cancellationToken, app.Name);
     }
 
     /// <summary>Sweeps for an app the person names. One that is still installed is left alone and said so.</summary>
@@ -363,27 +363,28 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         scanning = false;
         if (installed)
         {
-            Load([], $"{name} still looks installed, so nothing was swept. Uninstall it first, then sweep what it leaves.");
+            Load([], L.Format("repair.still_looks_installed_so_nothing_was", ("name", name)));
             return;
         }
-        await ScanAsync($"Leftover scan for {name}", () => scanner.ScanForQueryAsync(name, cancellationToken), cancellationToken, name);
+        await ScanAsync(() => scanner.ScanForQueryAsync(name, cancellationToken), cancellationToken, name);
     }
 
-    private async Task ScanAsync(string what, Func<Task<LeftoverScanResult>> scan, CancellationToken cancellationToken, string? app)
+    private async Task ScanAsync(Func<Task<LeftoverScanResult>> scan, CancellationToken cancellationToken, string? app)
     {
+        var what = app is null ? "Leftover scan" : $"Leftover scan for {app}";
         summaryOpen = false;
         scanning = true; Notify();
         try
         {
             var result = await scan();
-            Load(result.Findings, result.Findings.Count == 0 && app is not null ? $"Nothing left behind by {app} was found." : null);
+            Load(result.Findings, result.Findings.Count == 0 && app is not null ? L.Format("repair.nothing_left_behind_by_was_found", ("app", app)) : null);
             var shown = result.Shown.Count;
             log.Write(ActivityLevel.Info, ActivityArea.App, what + " finished", $"{shown} {(shown == 1 ? "item" : "items")} found" + (result.Findings.Count > shown ? $", {result.Findings.Count - shown} more uncertain." : "."));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("leftovers-scan", ToastKind.Warning, "The scan could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("leftovers-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, what + " could not finish", ex.Message);
         }
         finally { scanning = false; RefreshRecent(); Notify(); }
@@ -408,17 +409,17 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         if (chosen.Count == 0 || sweeper is null || Busy) return null;
         sweeping = true; Notify();
         RepairOutcome? outcome = null;
-        var title = chosen.Select(x => x.AppName).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: 1 } one ? $"Swept leftovers of {one[0]}" : $"Swept {chosen.Count:N0} leftovers";
+        var title = chosen.Select(x => x.AppName).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: 1 } one ? L.Format("repair.swept_leftovers_of", ("one", one[0])) : L.Plural("repair.swept_leftovers", chosen.Count, ("count", chosen.Count.ToString("N0", L.Culture)));
         try
         {
             outcome = await sweeper(chosen, title, cancellationToken, progress);
             Absorb(chosen, outcome, title);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { toasts.Show("leftovers-sweep", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
-        catch (OperationCanceledException) { toasts.Show("leftovers-sweep", ToastKind.Info, "Sweep stopped", "Nothing was changed."); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { toasts.Show("leftovers-sweep", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_changed")); }
+        catch (OperationCanceledException) { toasts.Show("leftovers-sweep", ToastKind.Info, L.Get("repair.sweep_stopped"), L.Get("repair.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("leftovers-sweep", ToastKind.Warning, "The sweep could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("leftovers-sweep", ToastKind.Warning, L.Get("repair.the_sweep_could_not_finish"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Leftover sweep could not finish", ex.ToString());
         }
         finally { sweeping = false; Notify(); }
@@ -431,18 +432,18 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         var gone = results.Where(x => x.Status != RepairStatus.NotFixed).Select(x => x.Id).ToHashSet();
         all = [.. all.Where(x => !gone.Contains(x.Id))];
         SweepResults.Reset(results.OrderByDescending(x => x.Status == RepairStatus.NotFixed).Select(x => new LeftoverResultRow(x)).ToList());
-        summary = outcome.Summary ?? $"{outcome.Fixed} of {chosen.Count} swept.";
+        summary = outcome.Summary ?? L.Format("repair.of_swept", ("fixed", outcome.Fixed), ("count", chosen.Count));
         summaryOpen = SweepResults.Count > 0;
         Rebuild();
         var batch = outcome.Batch;
         var undoNow = batch is null || undo is null ? null : (Func<Task>)(() => undo(batch));
         if (outcome.Stopped is not null)
-            toasts.Show("leftovers-sweep", ToastKind.Warning, $"{outcome.Fixed} of {chosen.Count} swept before it stopped", outcome.Stopped + (batch is null ? "" : " What was swept can be undone from the Undo tab."), batch is null ? "" : "Undo", undoNow, 15);
+            toasts.Show("leftovers-sweep", ToastKind.Warning, L.Format("repair.of_swept_before_it_stopped", ("fixed", outcome.Fixed), ("count", chosen.Count)), outcome.Stopped + (batch is null ? "" : L.Get("repair.what_was_swept_can_be_undone_from_the")), batch is null ? "" : L.Get("common.undo"), undoNow, 15);
         else if (outcome.Problems.Count == 0)
-            toasts.Show("leftovers-sweep", ToastKind.Success, title, summary, batch is null ? "" : "Undo", undoNow, 12);
+            toasts.Show("leftovers-sweep", ToastKind.Success, title, summary, batch is null ? "" : L.Get("common.undo"), undoNow, 12);
         else
-            toasts.Show("leftovers-sweep", ToastKind.Warning, $"{outcome.Fixed} of {chosen.Count} swept", ToastCenter.Flat(string.Join(" ", outcome.Problems)), batch is null ? "" : "Undo", undoNow, 15);
-        log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, title,
-            summary + (outcome.Stopped is null ? "" : " " + outcome.Stopped) + string.Concat(results.Select(x => $"\n{x.Title}: {x.Status}. {x.Summary}")));
+            toasts.Show("leftovers-sweep", ToastKind.Warning, L.Format("repair.of_swept_2", ("fixed", outcome.Fixed), ("count", chosen.Count)), ToastCenter.Flat(string.Join(" ", outcome.Problems)), batch is null ? "" : L.Get("common.undo"), undoNow, 15);
+        log.Write(outcome.Problems.Count == 0 ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Swept {chosen.Count:N0} leftovers",
+            (outcome.Summary ?? $"{outcome.Fixed} of {chosen.Count} swept.") + (outcome.Stopped is null ? "" : " " + outcome.Stopped) + string.Concat(results.Select(x => $"\n{x.Title}: {x.Status}. {x.Summary}")));
     }
 }
