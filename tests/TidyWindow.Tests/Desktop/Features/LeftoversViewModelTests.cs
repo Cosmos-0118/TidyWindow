@@ -217,7 +217,7 @@ public sealed class LeftoversViewModelTests : IDisposable
         Assert.Contains(ticked[1].Id, remaining);
         Assert.Equal("Set 1 folder aside to Quarantine.", model.SummaryText);
         Assert.Equal(Visibility.Visible, model.SummaryVisibility);
-        Assert.Equal(["Not swept", "Swept"], model.SweepResults.Select(x => x.Status));
+        Assert.Equal(["Not swept"], model.SweepResults.Select(x => x.Status));
         Assert.False(model.Sweeping);
         Assert.Contains(toasts.Items, x => x.Title.Contains("1 of 2 swept"));
 
@@ -240,23 +240,20 @@ public sealed class LeftoversViewModelTests : IDisposable
         await model.SweepAsync(CancellationToken.None, null);
 
         Assert.Empty(model.Groups);
-        Assert.Equal(Visibility.Visible, model.SummaryVisibility);
-        Assert.Equal(Visibility.Collapsed, model.EmptyVisibility);
+        Assert.Equal(Visibility.Collapsed, model.SummaryVisibility);
+        Assert.Empty(model.SweepResults);
+        Assert.Equal(Visibility.Visible, model.EmptyVisibility);
         Assert.Equal(Visibility.Collapsed, model.IdleVisibility);
         var toast = Assert.Single(toasts.Items, x => x.Key == "leftovers-sweep");
         Assert.Equal("Undo", toast.ActionLabel);
         Assert.Equal("Swept 4 leftovers", toast.Title);
-
-        model.DismissSummary();
-        Assert.Equal(Visibility.Collapsed, model.SummaryVisibility);
-        Assert.Equal(Visibility.Visible, model.EmptyVisibility);
         _ = offered;
     }
 
     [Fact]
     public async Task StartingANewScanDismissesTheLastSweepSummary()
     {
-        var model = Model((findings, _, _, _) => Task.FromResult(new RepairOutcome(findings.Count, [], null, [.. findings.Select(x => new RepairResult(x.Id, "t", RepairStatus.Fixed, "ok", []))], null, "Done.")));
+        var model = Model((findings, _, _, _) => Task.FromResult(new RepairOutcome(0, ["Windows said no."], null, [.. findings.Select(x => new RepairResult(x.Id, "t", RepairStatus.NotFixed, "no", []))], null, "Done.")));
         model.Load(Mixed());
         await model.SweepAsync(CancellationToken.None, null);
         Assert.Equal(Visibility.Visible, model.SummaryVisibility);

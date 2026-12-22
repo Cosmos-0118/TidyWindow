@@ -2464,7 +2464,7 @@
   "repair.scan_leftovers": "Scan leftovers",
   "repair.scanning": "Scanning…",
   "repair.search_programs": "Search programs",
-  "repair.see_last_repair_on_the_problems_tab_for": "See Last repair on the Problems tab for what was done.",
+  "repair.see_last_repair_on_the_problems_tab_for": "The activity log has what was done.",
   "repair.select": "Select {name}",
   "repair.select_all_shown": "Select all shown",
   "repair.setup_program": "Setup program",

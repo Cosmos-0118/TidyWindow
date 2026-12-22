@@ -24,9 +24,9 @@ Windows Sandbox (`Containers-DisposableClientVM`) or a VM snapshot, signed in as
 1. Start TidyWindow, open **Repair**. Expect findings for the Python 3.13.9 products (`Python 3.13.9 Core Interpreter (64-bit)`, Test Suite, ...) and its bundle.
    Programs still installed are *Review* and unticked: tick them.
 2. Press **Fix**, approve the Windows prompt once.
-3. Expect, per item, on the *Last repair* card:
-   - *Fixed* with "Removed the whole record (N keys, M shared links)" and the steps `Looked for the program's own installer file ... none matches this exact build`;
-   - nothing *Could not fix*. If something is, open "What was tried": it names the key and the reason.
+3. Expect no *Last repair* card when everything worked (it lists only what failed or waits for a restart). Per item, in the activity log:
+   - *Fixed*, with the steps `Looked for the program's own installer file ... none matches this exact build`;
+   - nothing *NotFixed*. If something is, the *Last repair* card appears; open "What was tried": it names the key and the reason.
 4. Check with Windows itself (no TidyWindow):
    ```powershell
    $i = New-Object -ComObject WindowsInstaller.Installer

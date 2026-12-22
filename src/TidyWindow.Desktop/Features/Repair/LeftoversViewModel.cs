@@ -168,7 +168,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
     public string UncertainButtonText => L.Format("repair.uncertain_2", ("lowCount", LowCount.ToString("N0", L.Culture)));
     public Visibility ShowUncertainVisibility => LowCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    private bool HasSummary => summaryOpen && SweepResults.Count > 0;
+    private bool HasSummary => summaryOpen;
     public Visibility ResultsVisibility => Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility IdleVisibility => !scanned && !scanning && Groups.Count == 0 && !HasSummary ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 && !HasSummary ? Visibility.Visible : Visibility.Collapsed;
@@ -431,9 +431,13 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         var results = outcome.Results ?? [];
         var gone = results.Where(x => x.Status != RepairStatus.NotFixed).Select(x => x.Id).ToHashSet();
         all = [.. all.Where(x => !gone.Contains(x.Id))];
-        SweepResults.Reset(results.OrderByDescending(x => x.Status == RepairStatus.NotFixed).Select(x => new LeftoverResultRow(x)).ToList());
+        // The page keeps only what still needs attention; a sweep that went well is told by the toast and the activity log.
+        var attention = results.Where(x => x.Status != RepairStatus.Fixed).OrderByDescending(x => x.Status == RepairStatus.NotFixed).ToList();
+        SweepResults.Reset(attention.Select(x => new LeftoverResultRow(x)).ToList());
+        summaryOpen = attention.Count > 0 || outcome.Stopped is not null || outcome.Problems.Count > 0;
         summary = outcome.Summary ?? L.Format("repair.of_swept", ("fixed", outcome.Fixed), ("count", chosen.Count));
-        summaryOpen = SweepResults.Count > 0;
+        if (outcome.Stopped is not null) summary += " " + outcome.Stopped;
+        else if (attention.Count == 0 && outcome.Problems.Count > 0) summary += " " + string.Join(" ", outcome.Problems);
         Rebuild();
         var batch = outcome.Batch;
         var undoNow = batch is null || undo is null ? null : (Func<Task>)(() => undo(batch));
