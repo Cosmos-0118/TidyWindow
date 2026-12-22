@@ -32,6 +32,19 @@ Rules worth knowing:
 - **No translated text in `static readonly` fields.** Use a property (`=>`), or the first language is frozen in.
 - Numbers and dates shown to a person use `L.Culture`; anything persisted, logged or passed to a command stays invariant.
 
+## Replies from Core
+
+A Core service keeps its English `Error`, `Note` or `Message`: logs, helper pipes and tests read it. Beside it, outcome records carry an optional `LocalizableText` (`ErrorKey`, `NoteKey`, `MessageKey`), which is a key with its arguments and survives JSON.
+
+```csharp
+return new(false, "That item is not on this PC.") { ErrorKey = LocalizableText.Get("reply.item_not_on_pc") };
+
+toast.Show(outcome.ErrorKey?.Render() ?? outcome.Error);   // on screen
+log.Write(..., outcome.Error);                              // always English
+```
+
+`LocalizableText.Get`, `Format` and `Plural` mirror `L`, so the integrity test checks their keys and placeholders the same way. A helper pipe's own failures are thrown as exceptions that carry their key: show `LocalizableText.Describe(ex)`, and log `ex` itself. A reply without a key is shown in English.
+
 ## Which language
 
 `language.json` in `%LocalAppData%\TidyWindow.Next\` holds "follow Windows" or a chosen code. Lookups walk a fallback chain (`pt-BR` → `pt` → `en`; Chinese falls back by script) and, within one language, the person's own file beats the shipped one key by key.
@@ -62,5 +75,6 @@ Run with `TIDYWINDOW_PSEUDOLOC=1` to see English accented, padded and bracketed 
 
 ## Still in English
 
-- Messages produced inside Core services (operation results, safety refusals, startup-lock explanations, Unstick results, Health probe values) and the Storage category names written in code.
-- The activity log, crash records and copied support details.
+- Core replies without a key: Windows, Win32, WinGet, MSI, DISM and PowerShell failure text, safety refusals that name registry or file detail, most startup-lock and "why it cannot be changed" reasons, and the Fixes, Cleanup, Repair, Paths, Install and Packages pages' own results.
+- Several different notes joined into one, and Unstick replies built from parts (a program left holding the clipboard, a close that Windows refused).
+- The activity log, crash records and copied support details, on purpose.

@@ -51,9 +51,9 @@ public static class StorageCategories
 
     public static string Label(FileCategory category) => category switch
     {
-        FileCategory.Video => "Video", FileCategory.Archive => "Archives", FileCategory.DiskImage => "Disk images", FileCategory.App => "Apps",
-        FileCategory.Audio => "Audio", FileCategory.Image => "Images", FileCategory.Code => "Code", FileCategory.Document => "Documents",
-        FileCategory.System => "System", _ => "Other"
+        FileCategory.Video => L.Get("storage.category.video"), FileCategory.Archive => L.Get("storage.category.archives"), FileCategory.DiskImage => L.Get("storage.category.disk_images"), FileCategory.App => L.Get("storage.category.apps"),
+        FileCategory.Audio => L.Get("storage.category.audio"), FileCategory.Image => L.Get("storage.category.images"), FileCategory.Code => L.Get("storage.category.code"), FileCategory.Document => L.Get("storage.category.documents"),
+        FileCategory.System => L.Get("storage.category.system"), _ => L.Get("storage.category.other")
     };
 
     private static FrozenDictionary<string, FileCategory> Build()

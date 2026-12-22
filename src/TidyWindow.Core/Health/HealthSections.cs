@@ -593,7 +593,7 @@ public static class HealthSections
             Add(facts, L.Get("health.chemistry"), r.Chemistry);
             Add(facts, L.Get("health.manufacturer"), r.Manufacturer);
             Add(facts, L.Get("health.manufactured"), r.ManufactureDate);
-            Add(facts, L.Get("common.status"), r.PowerStateText);
+            Add(facts, L.Get("common.status"), r.PowerStateLabel);
             Add(facts, L.Get("health.charge"), r.ChargePercent is { } charge ? $"{HealthFormat.Whole(charge)}%" : "");
             Add(facts, L.Get("health.power"), r.PowerRateText);
             Add(facts, L.Get("health.voltage"), r.VoltageText);

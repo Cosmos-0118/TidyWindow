@@ -16,7 +16,12 @@ public sealed class StorageSession(Func<string, Task> launch, TimeSpan? quiet = 
     private static readonly HelperWording Words = new(
         NotRunning: "The storage helper is not running.",
         Stopped: "The storage helper stopped.",
-        TimedOut: "The storage helper stopped answering, so it was closed.");
+        TimedOut: "The storage helper stopped answering, so it was closed.")
+    {
+        NotRunningKey = LocalizableText.Get("helper.storage.not_running"),
+        StoppedKey = LocalizableText.Get("helper.storage.stopped"),
+        TimedOutKey = LocalizableText.Get("helper.storage.timed_out")
+    };
     private readonly TimeSpan silence = quiet ?? DefaultQuiet;
     private readonly HelperChannel channel = new(JsonSerializer.Serialize(new StorageRequest("bye"), Json), helloTimeout);
 

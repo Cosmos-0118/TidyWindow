@@ -406,7 +406,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         // Anything at all: this runs unobserved when the page opens, so an unexpected failure must show on the page instead of leaving it empty.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("lab-read", ToastKind.Warning, L.Get("lab.the_lab_could_not_read_this_pc"), ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-read", ToastKind.Warning, L.Get("lab.the_lab_could_not_read_this_pc"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Lab could not read this PC", ex.ToString());
         }
         foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(MemoryUnknownVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState), nameof(Calm), nameof(CalmGlyph), nameof(CalmLabel) }) Changed(name);
@@ -475,7 +475,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         // The button that starts this cannot catch anything itself, so every other failure ends here rather than closing the app.
         catch (Exception ex)
         {
-            toasts.Show("lab-check", ToastKind.Warning, L.Get("lab.the_check_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-check", ToastKind.Warning, L.Get("lab.the_check_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Performance check could not finish", ex.ToString());
         }
         finally
@@ -624,13 +624,13 @@ public sealed class LabViewModel : ObservableState, IDisposable
         try
         {
             var result = await Task.Run(() => goBack ? power.Restore() : power.Switch());
-            toasts.Show("lab-power", result.Ok ? ToastKind.Success : ToastKind.Warning, goBack ? L.Get("lab.power_plan_changed_back") : L.Get("lab.power_plan_changed"), result.Message, goBack ? "" : L.Get("lab.check_now"), goBack ? null : () => RunCheckAsync(), 12);
+            toasts.Show("lab-power", result.Ok ? ToastKind.Success : ToastKind.Warning, goBack ? L.Get("lab.power_plan_changed_back") : L.Get("lab.power_plan_changed"), result.MessageKey?.Render() ?? result.Message, goBack ? "" : L.Get("lab.check_now"), goBack ? null : () => RunCheckAsync(), 12);
             log.Write(result.Ok ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, goBack ? "Power plan put back" : "Power plan switched", result.Message);
         }
         // Includes the note on disk being unwritable (a read-only Lab folder), which used to escape and close the app.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("lab-power", ToastKind.Warning, L.Get("lab.the_power_plan_could_not_be_changed"), ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-power", ToastKind.Warning, L.Get("lab.the_power_plan_could_not_be_changed"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Power plan could not be changed", ex.ToString());
         }
         finally { powerBusy = false; await LoadAsync(); }

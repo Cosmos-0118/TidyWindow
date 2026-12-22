@@ -378,7 +378,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!quiet) toasts.Show("crash-scan", ToastKind.Warning, L.Get("crashes.crash_records_could_not_be_read"), ToastCenter.Flat(ex.Message));
+            if (!quiet) toasts.Show("crash-scan", ToastKind.Warning, L.Get("crashes.crash_records_could_not_be_read"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Crash scan could not finish", ex.Message);
         }
         finally { scanning = false; NotifyState(); }
@@ -507,20 +507,20 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     {
         if (path.Length == 0 || !File.Exists(path)) { toasts.Show("crash-open", ToastKind.Info, missing); return; }
         try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_explorer"), ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_explorer"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public void OpenReport(CrashEvent e)
     {
         if (e.ReportFolder.Length == 0 || !Directory.Exists(e.ReportFolder)) { toasts.Show("crash-open", ToastKind.Info, L.Get("crashes.windows_no_longer_keeps_this_report"), L.Get("crashes.it_removes_old_reports_on_its_own_the")); return; }
         try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{e.ReportFolder}\"") { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_explorer"), ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_explorer"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public void SearchWeb(CrashEvent e)
     {
         try { Process.Start(new ProcessStartInfo("https://duckduckgo.com/?q=" + Uri.EscapeDataString(CrashReport.SearchText(e))) { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_the_browser"), ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("crash-open", ToastKind.Warning, L.Get("crashes.could_not_open_the_browser"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public void Dispose()

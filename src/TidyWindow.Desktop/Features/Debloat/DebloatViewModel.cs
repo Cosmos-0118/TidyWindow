@@ -262,7 +262,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("debloat-scan", ToastKind.Warning, L.Get("debloat.installed_apps_could_not_be_read"), ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat-scan", ToastKind.Warning, L.Get("debloat.installed_apps_could_not_be_read"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Apps scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -391,7 +391,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
                 }
                 else
                 {
-                    failed++; firstError ??= $"{row.Name}: {outcome.Error}";
+                    failed++; firstError ??= $"{row.Name}: {outcome.ErrorKey?.Render() ?? outcome.Error}";
                     log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not remove", $"{row.Entry.Item.Name}: {outcome.Error}");
                 }
             }
@@ -405,7 +405,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         // Whatever the helper or WinGet threw (a helper Windows would not start, a reply that was not JSON, a timeout) ends as a toast; an unhandled exception here would end the app.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.removal_stopped"), ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.removal_stopped"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Removal could not finish", ex.ToString());
             failed = -1;
         }
@@ -433,24 +433,24 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
             if (outcome.Ok && outcome.AllowedOnly)
             {
                 // Windows may have it again, but nothing installed it: said plainly, not as "it is back".
-                toasts.Show("debloat", ToastKind.Info, L.Format("debloat.is_allowed_again", ("name", row.Name)), outcome.Note ?? L.Get("debloat.it_was_not_installed"), seconds: 12);
+                toasts.Show("debloat", ToastKind.Info, L.Format("debloat.is_allowed_again", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? L.Get("debloat.it_was_not_installed"), seconds: 12);
                 log.Write(ActivityLevel.Info, ActivityArea.App, "Allowed again, not installed", $"{row.Removed.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else if (outcome.Ok)
             {
-                toasts.Show("debloat", ToastKind.Success, L.Format("debloat.is_back", ("name", row.Name)), outcome.Note ?? L.Get("debloat.installed_again"), seconds: 10);
+                toasts.Show("debloat", ToastKind.Success, L.Format("debloat.is_back", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? L.Get("debloat.installed_again"), seconds: 10);
                 log.Write(ActivityLevel.Success, ActivityArea.App, "Put back", $"{row.Removed.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else
             {
-                toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("debloat.windows_did_not_accept_it")));
+                toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("debloat.windows_did_not_accept_it")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Could not put back", $"{row.Removed.Name}: {outcome.Error}");
             }
         }
         catch (OperationCanceledException) { toasts.Show("debloat", ToastKind.Info, L.Get("debloat.administrator_permission_was_declined"), L.Get("debloat.nothing_was_changed")); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.could_not_be_put_back", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Could not put back", ex.ToString());
         }
         finally { row.Busy = false; working = false; Notify(); }
@@ -480,7 +480,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.putting_things_back_stopped"), ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("debloat", ToastKind.Warning, L.Get("debloat.putting_things_back_stopped"), ToastCenter.Flat(LocalizableText.Describe(ex)), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, "Put everything back could not finish", ex.ToString());
         }
         finally
@@ -501,7 +501,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         var title = L.Plural("debloat.items_put_back", done, ("count", done.ToString("N0", L.Culture)));
         if (batch.Declined) toasts.Show("debloat", ToastKind.Info, L.Get("debloat.administrator_permission_was_declined"), done > 0 ? L.Format("debloat.before_that_the_rest_were_not_changed", ("title", title)) : L.Get("debloat.nothing_was_changed"), seconds: 12);
         else if (failed.Count == 0) toasts.Show("debloat", ToastKind.Success, title, L.Get("debloat.installed_again_where_that_is_possible"), seconds: 10);
-        else toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.of_put_back", ("done", done.ToString("N0", L.Culture)), ("asked", asked.ToString("N0", L.Culture))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
+        else toasts.Show("debloat", ToastKind.Warning, L.Format("debloat.of_put_back", ("done", done.ToString("N0", L.Culture)), ("asked", asked.ToString("N0", L.Culture))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Item.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, "Put everything back", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not put back: " + string.Join(", ", failed.Select(x => x.Item.Name)) + "." : "")}");
     }
 

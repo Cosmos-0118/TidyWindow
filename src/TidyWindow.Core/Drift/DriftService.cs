@@ -72,7 +72,7 @@ public sealed class DriftService(IReadOnlyList<IDriftSource> sources, IDriftStat
             progress?.Report(new(i + 1, list.Count, item, Finished: false));
             if (!item.CanReapply)
             {
-                var skipped = DriftOutcome.Failed(item.Note ?? "That cannot be changed on this PC right now.");
+                var skipped = DriftOutcome.Failed(item.Note ?? "That cannot be changed on this PC right now.", item.Note is null ? LocalizableText.Get("reply.cannot_change_right_now") : LockReplies.For(item.Note));
                 results.Add((item, skipped));
                 progress?.Report(new(i + 1, list.Count, item, Finished: true, Outcome: skipped));
                 continue;
@@ -100,10 +100,10 @@ public sealed class DriftService(IReadOnlyList<IDriftSource> sources, IDriftStat
 
     private async Task<DriftOutcome> RunAsync(DriftItem item, Func<IDriftSource, string, Task<DriftOutcome>> work, CancellationToken cancellationToken)
     {
-        if (sources.FirstOrDefault(x => x.Domain == item.Domain) is not { } source) return DriftOutcome.Failed("That page is not available.");
+        if (sources.FirstOrDefault(x => x.Domain == item.Domain) is not { } source) return DriftOutcome.Failed("That page is not available.", LocalizableText.Get("reply.page_not_available"));
         try { return await work(source, item.Id).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return DriftOutcome.Cancelled; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return DriftOutcome.Failed(ex.Message); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return DriftOutcome.Failed(ex.Message, LocalizableText.From(ex)); }
     }
 }
 

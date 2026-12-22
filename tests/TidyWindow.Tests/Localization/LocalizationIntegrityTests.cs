@@ -14,7 +14,7 @@ public sealed partial class LocalizationIntegrityTests
 
     [GeneratedRegex(@"local:Loc\.\w+=""([^""]*)""|Loc\.Set\w+\([^,()]+,\s*""([^""]*)""\)|\bStateKey = ""([a-z][^""]*)""")]
     private static partial Regex LocKey();
-    [GeneratedRegex(@"\bL\.(Get|Format|Plural)\(\s*""([^""]+)""(?=\s*[,)])")]
+    [GeneratedRegex(@"\b(?:L|LocalizableText)\.(Get|Format|Plural)\(\s*""([^""]+)""(?=\s*[,)])")]
     private static partial Regex Lookup();
     [GeneratedRegex(@"\bRun\([^;]*?,\s*""([^""]+)""\)")]
     private static partial Regex Activity();

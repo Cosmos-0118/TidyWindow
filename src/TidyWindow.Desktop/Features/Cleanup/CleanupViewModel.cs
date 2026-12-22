@@ -461,7 +461,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         catch (OperationCanceledException) { problem = L.Get("cleanup.measuring_was_stopped"); }
         catch (Exception ex)
         {
-            problem = L.Get("cleanup.the_sizes_could_not_be_measured") + ToastPolicy.Brief(ex.Message);
+            problem = L.Get("cleanup.the_sizes_could_not_be_measured") + ToastPolicy.Brief(LocalizableText.Describe(ex));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Cleanup could not measure administrator areas", ex.Message);
         }
         finally
@@ -538,7 +538,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            problem = L.Get("cleanup.the_estimate_could_not_be_made") + ToastPolicy.Brief(ex.Message);
+            problem = L.Get("cleanup.the_estimate_could_not_be_made") + ToastPolicy.Brief(LocalizableText.Describe(ex));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Cleanup could not estimate administrator areas", ex.Message);
         }
         finally
@@ -660,7 +660,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
                 break;
         }
         try { Process.Start(start); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("clean-open", ToastKind.Warning, L.Get("cleanup.could_not_open_explorer"), ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { toasts.Show("clean-open", ToastKind.Warning, L.Get("cleanup.could_not_open_explorer"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public async Task CleanAsync()
@@ -721,8 +721,8 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         }
         catch (Exception ex)
         {
-            outcomeNote = L.Get("cleanup.cleaning_could_not_finish"); lastCleanDetail = ToastPolicy.Brief(ex.Message); lastCleanRows = []; statusWarn = true;
-            toasts.Show("clean", ToastKind.Warning, L.Get("cleanup.cleaning_could_not_finish"), ToastPolicy.Brief(ex.Message));
+            outcomeNote = L.Get("cleanup.cleaning_could_not_finish"); lastCleanDetail = ToastPolicy.Brief(LocalizableText.Describe(ex)); lastCleanRows = []; statusWarn = true;
+            toasts.Show("clean", ToastKind.Warning, L.Get("cleanup.cleaning_could_not_finish"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Cleanup could not finish", ex.Message);
         }
         finally
@@ -821,7 +821,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         // An undo folder a scanner is holding, or one that lost its permissions, is a warning, not the end of the app.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            toasts.Show("clean", ToastKind.Warning, L.Get("cleanup.undo_could_not_finish"), ToastPolicy.Brief(ex.Message));
+            toasts.Show("clean", ToastKind.Warning, L.Get("cleanup.undo_could_not_finish"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Cleanup undo could not finish", ex.ToString());
             return;
         }

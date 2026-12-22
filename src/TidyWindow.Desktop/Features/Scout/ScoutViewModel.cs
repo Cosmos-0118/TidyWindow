@@ -64,7 +64,7 @@ public static class ScoutChoices
     public static (string Label, string Token)[] Types =>
     [
         (L.Get("scout.all_items"), ""), (L.Get("scout.files"), "kind:file"), (L.Get("scout.folders"), "kind:folder"),
-        .. ScoutCategories.All.Select(x => (x.Label, "kind:" + x.Key))
+        .. ScoutCategories.All.Select(x => (x.DisplayLabel, "kind:" + x.Key))
     ];
     public static (string Label, string Token)[] Modified =>
     [

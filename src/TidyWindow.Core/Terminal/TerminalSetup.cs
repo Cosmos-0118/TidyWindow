@@ -36,7 +36,11 @@ public sealed record TerminalStatus(IReadOnlyList<TerminalTool> Missing, IReadOn
     public bool CanRestore => RestorePoint is not null;
 }
 
-public sealed record TerminalResult(bool Ok, string Message, string Detail = "");
+public sealed record TerminalResult(bool Ok, string Message, string Detail = "")
+{
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? MessageKey { get; init; }
+}
 
 /// <summary>
 /// Gives PowerShell 7 and Windows Terminal a look: a profile, a Starship prompt and a Windows Terminal theme. Nothing is written before the
@@ -83,16 +87,16 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
         {
             string merged;
             try { merged = Merge(File.Exists(settings) ? File.ReadAllText(settings) : "{}"); }
-            catch (JsonException ex) { return new(false, "Windows Terminal's settings could not be read, so nothing was changed.", settings + "\n" + ex.Message); }
+            catch (JsonException ex) { return new(false, "Windows Terminal's settings could not be read, so nothing was changed.", settings + "\n" + ex.Message) { MessageKey = LocalizableText.Get("reply.terminal.settings_unreadable") }; }
             // A file that would leave Windows Terminal pointing at a profile it does not have is never written.
-            if (Problem(ParseOrNull(merged)) is { } flaw) return new(false, "The Windows Terminal settings would not have been valid, so nothing was changed.", settings + "\n" + flaw);
+            if (Problem(ParseOrNull(merged)) is { } flaw) return new(false, "The Windows Terminal settings would not have been valid, so nothing was changed.", settings + "\n" + flaw) { MessageKey = LocalizableText.Get("reply.terminal.settings_invalid") };
             if (!File.Exists(settings) || !Equivalent(File.ReadAllText(settings), merged)) plan.Add((settings, merged));
         }
-        if (plan.Count == 0) return new(true, "Your terminal already looks like this. Nothing was changed.");
+        if (plan.Count == 0) return new(true, "Your terminal already looks like this. Nothing was changed.") { MessageKey = LocalizableText.Get("reply.terminal.already_set") };
 
         RestorePoint point;
         try { point = Backup(plan.Select(x => x.Path)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, "The files could not be backed up, so nothing was changed.", ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, "The files could not be backed up, so nothing was changed.", ex.Message) { MessageKey = LocalizableText.Get("reply.terminal.backup_failed") }; }
         try
         {
             foreach (var (path, text) in plan) Write(path, text);
@@ -113,7 +117,7 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
         Prune();
         var notes = new List<string>();
         if (targets.Count == 0) notes.Add("Windows Terminal has not been opened yet, so its theme was not set. Open it once and apply again.");
-        return new(true, $"Your terminal is set up. Open a new PowerShell 7 tab to see it.", string.Join("\n", notes));
+        return new(true, $"Your terminal is set up. Open a new PowerShell 7 tab to see it.", string.Join("\n", notes)) { MessageKey = LocalizableText.Get("reply.terminal.set_up") };
     }
 
     // ── What the setup installed, so it can be taken away again ──
@@ -159,7 +163,7 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
     public TerminalResult Restore()
     {
         var point = LatestRestorePoint();
-        if (point is null) return new(false, "There is nothing to restore.");
+        if (point is null) return new(false, "There is nothing to restore.") { MessageKey = LocalizableText.Get("reply.terminal.nothing_to_restore") };
         var result = Undo(point);
         if (result.Ok) MarkRestored(point);
         return result;
@@ -169,7 +173,7 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
     public async Task<TerminalResult> InstallPsFzfAsync(ICommandRunner runner, IProgress<CommandOutput>? progress, CancellationToken token)
     {
         var pwsh = CommandPath.Find("pwsh");
-        if (pwsh is null) return new(false, "PowerShell 7 is needed first. Install it, then try again.");
+        if (pwsh is null) return new(false, "PowerShell 7 is needed first. Install it, then try again.") { MessageKey = LocalizableText.Get("reply.terminal.needs_pwsh") };
         var command = "$ProgressPreference='SilentlyContinue'; Install-Module PSFzf -Scope CurrentUser -Force -AllowClobber -Repository PSGallery; if (-not (Get-Module -ListAvailable PSFzf)) { exit 1 }";
         var result = await runner.RunAsync(new(pwsh, ["-NoProfile", "-NonInteractive", "-Command", command], TimeSpan.FromMinutes(5)) { Progress = progress }, token).ConfigureAwait(false);
         var detail = (result.Output + "\n" + result.Error).Trim();
@@ -177,20 +181,20 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
         {
             var record = LoadInstalled();
             SaveInstalled(record with { Module = true });
-            return new(true, "PSFzf is installed.", detail);
+            return new(true, "PSFzf is installed.", detail) { MessageKey = LocalizableText.Get("reply.terminal.psfzf_installed") };
         }
-        return new(false, "PSFzf could not be installed. Check your connection and try again.", detail);
+        return new(false, "PSFzf could not be installed. Check your connection and try again.", detail) { MessageKey = LocalizableText.Get("reply.terminal.psfzf_failed") };
     }
 
     public async Task<TerminalResult> UninstallPsFzfAsync(ICommandRunner runner, IProgress<CommandOutput>? progress, CancellationToken token)
     {
         var pwsh = CommandPath.Find("pwsh");
-        if (pwsh is null) return new(false, "PowerShell 7 is not installed, so PSFzf could not be removed from it.");
+        if (pwsh is null) return new(false, "PowerShell 7 is not installed, so PSFzf could not be removed from it.") { MessageKey = LocalizableText.Get("reply.terminal.psfzf_no_pwsh") };
         var result = await runner.RunAsync(new(pwsh, ["-NoProfile", "-NonInteractive", "-Command", "$ProgressPreference='SilentlyContinue'; Uninstall-Module PSFzf -AllVersions -Force -ErrorAction Stop"], TimeSpan.FromMinutes(3)) { Progress = progress }, token).ConfigureAwait(false);
         var detail = (result.Output + "\n" + result.Error).Trim();
-        if (result.ExitCode != 0 || paths.PsFzfFolders.Any(Directory.Exists)) return new(false, "PSFzf could not be removed. Close PowerShell windows that are using it and try again.", detail);
+        if (result.ExitCode != 0 || paths.PsFzfFolders.Any(Directory.Exists)) return new(false, "PSFzf could not be removed. Close PowerShell windows that are using it and try again.", detail) { MessageKey = LocalizableText.Get("reply.terminal.psfzf_in_use") };
         SaveInstalled(LoadInstalled() with { Module = false });
-        return new(true, "PSFzf was removed.", detail);
+        return new(true, "PSFzf was removed.", detail) { MessageKey = LocalizableText.Get("reply.terminal.psfzf_removed") };
     }
 
     // ── Windows Terminal settings ────────────────────────────────
@@ -319,7 +323,7 @@ public sealed class TerminalSetup(TerminalPaths paths, Func<string, bool>? comma
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed.Add($"{entry.Path}: {ex.Message}"); }
         }
-        return failed.Count == 0 ? new(true, "Your earlier terminal setup is back.") : new(false, "Some files could not be put back.", string.Join("\n", failed));
+        return failed.Count == 0 ? new(true, "Your earlier terminal setup is back.") { MessageKey = LocalizableText.Get("reply.terminal.restored") } : new(false, "Some files could not be put back.", string.Join("\n", failed)) { MessageKey = LocalizableText.Get("reply.terminal.restore_failed") };
     }
 
     private void MarkRestored(RestorePoint point)

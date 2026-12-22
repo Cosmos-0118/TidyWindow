@@ -10,6 +10,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
 {
     private bool busy, active, expanded, good, showGroup;
     private string result = "", took = "", lastDetail = "";
+    private LocalizableText? resultKey;
     private IReadOnlyList<StartupFact>? facts;
     private IReadOnlyList<SearchField>? searchFields;
 
@@ -45,7 +46,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     public Visibility IdleVisibility => hasHint && !active ? Visibility.Visible : Visibility.Collapsed;
     public void SetActive(bool value) { if (Set(ref active, value, nameof(Hint))) { Changed(nameof(ActiveVisibility)); Changed(nameof(IdleVisibility)); } }
 
-    public string Result => result;
+    public string Result => resultKey?.Render() ?? result;
     public string Took => took;
     public Visibility ResultVisibility => result.Length > 0 && !busy ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GoodVisibility => good ? Visibility.Visible : Visibility.Collapsed;
@@ -53,7 +54,7 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
 
     public void Finished(ActionResult outcome, TimeSpan elapsed, DateTime when)
     {
-        result = outcome.Message; good = outcome.Ok;
+        result = outcome.Message; resultKey = outcome.MessageKey; good = outcome.Ok;
         took = (outcome.Ok ? L.Get("unstick.done_in") : L.Get("unstick.stopped_after")) + (elapsed.TotalSeconds < 0.1 ? L.Get("unstick.under_0_1_s") : $"{elapsed.TotalSeconds:0.0} s") + $" · {when:h:mm tt}";
         // What the run did is kept with the row, so opening it shows the same account that went to Logs.
         lastDetail = outcome.Detail;
@@ -269,7 +270,7 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         if (result.Detail.Length > 0) detail += L.Get("unstick.what_it_did") + result.Detail;
         log.Write(result.Ok ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, result.Ok ? $"Unstick finished: {row.Action.Name}" : $"Unstick did not finish: {row.Action.Name}",
             $"{result.Message}\nTook {clock.Elapsed.TotalSeconds:0.0} s." + (result.Detail.Length > 0 ? "\n\nWhat it did:\n" + result.Detail : ""));
-        toasts.Show("unstick-" + row.Action.Id, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? row.Name : L.Format("unstick.did_not_finish", ("name", row.Name)), ToastCenter.Flat(result.Message), seconds: result.Ok ? 5 : 8);
+        toasts.Show("unstick-" + row.Action.Id, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? row.Name : L.Format("unstick.did_not_finish", ("name", row.Name)), ToastCenter.Flat(result.MessageKey?.Render() ?? result.Message), seconds: result.Ok ? 5 : 8);
         if (row.Action.Targets.Count > 0) row.SetActive(await Task.Run(() => runner.IsActive(row.Action)).ConfigureAwait(true));
     }
 

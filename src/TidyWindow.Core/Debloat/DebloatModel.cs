@@ -78,7 +78,12 @@ public interface IDebloatSystem
 /// <param name="UserSid">The account that asked. The helper may run as another administrator, so per-account checks need to know whose profile to look at.</param>
 public sealed record DebloatRequest(string Id, bool Restore = false, IReadOnlyList<string>? Families = null, string? UserSid = null);
 /// <param name="AllowedOnly">Windows may have the item again, but nothing installed it: there is no Store id to install from, or no WinGet to do it with.</param>
-public sealed record DebloatOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<string>? Families = null, bool AllowedOnly = false);
+public sealed record DebloatOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<string>? Families = null, bool AllowedOnly = false)
+{
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? ErrorKey { get; init; }
+    public LocalizableText? NoteKey { get; init; }
+}
 
 public interface IDebloatChanger
 {

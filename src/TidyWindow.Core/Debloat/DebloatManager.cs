@@ -89,8 +89,8 @@ public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator
     public async Task<DebloatOutcome> InstallAsync(DebloatItem item, CancellationToken cancellationToken = default)
     {
         var ids = item.RestoreIds;
-        if (ids.Count == 0 || ids.Any(x => !DebloatGuard.IsToken(x))) return new(true, null, "Windows may install it again, but it was not installed: open the Microsoft Store to install it.", AllowedOnly: true);
-        if (locator.Find(ManagerKind.Winget) is not { } winget) return new(true, null, "WinGet is not available, so it was not installed. Install WinGet from the Microsoft Store, then put it back again.", AllowedOnly: true);
+        if (ids.Count == 0 || ids.Any(x => !DebloatGuard.IsToken(x))) return new(true, null, "Windows may install it again, but it was not installed: open the Microsoft Store to install it.", AllowedOnly: true) { NoteKey = LocalizableText.Get("reply.note.allowed_only_store") };
+        if (locator.Find(ManagerKind.Winget) is not { } winget) return new(true, null, "WinGet is not available, so it was not installed. Install WinGet from the Microsoft Store, then put it back again.", AllowedOnly: true) { NoteKey = LocalizableText.Get("reply.note.winget_missing") };
         var restart = false;
         // In the order the catalog lists them. One that is already installed is fine, so a put back that stopped half way can simply be run again.
         foreach (var id in ids)
@@ -98,7 +98,7 @@ public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator
             var arguments = new List<string> { "install", "--id", id, "--exact", "--source", IsStoreProduct(id) ? "msstore" : "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" };
             CommandResult result;
             try { result = await runner.RunAsync(new CommandSpec(winget, arguments, TimeSpan.FromMinutes(10)), cancellationToken).ConfigureAwait(false); }
-            catch (TimeoutException) { return new(false, $"WinGet took too long to install {item.Name}. Open the Microsoft Store to install it."); }
+            catch (TimeoutException) { return new(false, $"WinGet took too long to install {item.Name}. Open the Microsoft Store to install it.") { ErrorKey = LocalizableText.Format("reply.winget_too_slow", ("name", item.Name)) }; }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException) { return new(false, $"WinGet could not be started to install {item.Name}: {ex.Message}"); }
             var code = unchecked((uint)result.ExitCode);
             if (result.ExitCode is 1641 or 3010 || InstallFailure.NotAFailure(result.ExitCode) == ActionOutcome.RestartRequired) { restart = true; continue; }
@@ -108,7 +108,7 @@ public sealed class DebloatReinstaller(ICommandRunner runner, IExecutableLocator
         }
         // What was running while the item was missing keeps what it found then, so it is stopped and Windows starts it again with everything in place.
         if (item.RestartProcesses.Length > 0) stopProcesses?.Invoke(item.RestartProcesses);
-        return restart ? new(true, null, "Installed, but Windows needs a restart to finish.") : new(true);
+        return restart ? new(true, null, "Installed, but Windows needs a restart to finish.") { NoteKey = LocalizableText.Get("reply.note.installed_needs_restart") } : new(true);
     }
 }
 
@@ -130,7 +130,7 @@ public sealed class DebloatManager(IDebloatChanger machine, Func<Task> unlock, D
     public async Task<DebloatOutcome> RemoveAsync(DebloatEntry entry, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!entry.CanRemove) return new(false, entry.Lock ?? "That cannot be removed.");
+        if (!entry.CanRemove) return new(false, entry.Lock ?? "That cannot be removed.") { ErrorKey = entry.Lock is null ? LocalizableText.Get("reply.cannot_be_removed") : LockReplies.For(entry.Lock) };
         var outcome = await SendAsync(new DebloatRequest(entry.Id)).ConfigureAwait(false);
         if (outcome.Ok) history.Add(new(entry.Id, entry.Item.Name, now(), outcome.Families ?? entry.Families));
         return outcome;
@@ -146,6 +146,7 @@ public sealed class DebloatManager(IDebloatChanger machine, Func<Task> unlock, D
         var outcome = await SendAsync(new DebloatRequest(item.Id, Restore: true, saved?.Families)).ConfigureAwait(false);
         if (!outcome.Ok) return outcome;
         var note = outcome.Note;
+        var noteKey = outcome.NoteKey;
         // DISM puts back what it took out (Recall, a capability, an optional feature); WinGet has nothing to install for those.
         if (reinstaller is not null && item.Kind is not (DebloatKind.Recall or DebloatKind.Capability or DebloatKind.OptionalFeature))
         {
@@ -156,10 +157,10 @@ public sealed class DebloatManager(IDebloatChanger machine, Func<Task> unlock, D
                 history.Note(item.Id, install.Note);
                 return install;
             }
-            note = install.Note ?? note;
+            if (install.Note is not null) (note, noteKey) = (install.Note, install.NoteKey);
         }
         history.Remove(item.Id);
-        return new(true, null, note);
+        return new(true, null, note) { NoteKey = noteKey };
     }
 
     /// <summary>
@@ -183,7 +184,7 @@ public sealed class DebloatManager(IDebloatChanger machine, Func<Task> unlock, D
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return new(results, true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or Win32Exception)
             {
-                results.Add((item, new(false, ex.Message)));
+                results.Add((item, new(false, ex.Message) { ErrorKey = LocalizableText.From(ex) }));
                 break;
             }
         }
@@ -265,7 +266,7 @@ public static class DebloatHost
             DebloatMessage? message;
             try { message = JsonSerializer.Deserialize<DebloatMessage>(line, Json); }
             catch (JsonException) { message = null; }
-            if (message is null) { await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); continue; }
+            if (message is null) { await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); continue; }
 
             switch (message.Op)
             {
@@ -283,7 +284,7 @@ public static class DebloatHost
                     }
                     await Reply(outcome).ConfigureAwait(false);
                     break;
-                default: await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); break;
+                default: await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); break;
             }
         }
     }

@@ -196,7 +196,7 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
     /// </summary>
     public async Task<ActionResult> RunAsync(string id, CancellationToken token = default)
     {
-        if (UnstickCatalog.Find(id) is not { } action) return new(false, "That action is not on the page.");
+        if (UnstickCatalog.Find(id) is not { } action) return new(false, "That action is not on the page.") { MessageKey = LocalizableText.Get("reply.unstick.unknown_action") };
         var trace = new UnstickTrace();
         // Every call the action makes goes through a recorder, so the account is of what really ran and not of what the page says it will.
         var result = await new UnstickRunner(new TracedSystem(system, trace), fixes).RunCoreAsync(action, trace, token).ConfigureAwait(false);
@@ -212,41 +212,49 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
             {
                 case "restart-explorer":
                     // Started from an elevated app, File Explorer, and everything opened from Start and the taskbar after it, would run as administrator with no prompts.
-                    if (system.Elevated) return new(false, "TidyWindow is running as administrator, so File Explorer was not restarted: it would come back with administrator rights too. Restart it from Task Manager, or sign out and back in.");
+                    if (system.Elevated) return new(false, "TidyWindow is running as administrator, so File Explorer was not restarted: it would come back with administrator rights too. Restart it from Task Manager, or sign out and back in.") { MessageKey = LocalizableText.Get("reply.unstick.explorer_elevated") };
                     await system.RestartExplorerAsync().ConfigureAwait(false);
-                    return Done("File Explorer restarted. The taskbar is back.");
+                    return Done("File Explorer restarted. The taskbar is back.", LocalizableText.Get("reply.unstick.explorer_restarted"));
                 case "restart-start-menu":
-                    return Close(system.End(action.Targets), "Start and the taskbar flyouts were restarted.", "Start and the taskbar flyouts");
+                    return Close(system.End(action.Targets), "Start and the taskbar flyouts were restarted.", "Start and the taskbar flyouts",
+                        LocalizableText.Get("reply.unstick.start_menu_done"), LocalizableText.Get("reply.unstick.start_menu_idle"));
                 case "restart-search-ui":
-                    return Close(system.End(action.Targets), "Windows search was restarted.", "Windows search");
+                    return Close(system.End(action.Targets), "Windows search was restarted.", "Windows search",
+                        LocalizableText.Get("reply.unstick.search_done"), LocalizableText.Get("reply.unstick.search_idle"));
                 case "refresh-display":
                     system.RefreshDisplay();
-                    return Done("Asked Windows to redraw the screen. If it blinked, it worked.");
+                    return Done("Asked Windows to redraw the screen. If it blinked, it worked.", LocalizableText.Get("reply.unstick.display_redrawn"));
                 case "unstick-previews":
-                    return Close(system.End(["prevhost"]) + system.End(["dllhost"], ThumbnailHost), "Folder previews were unstuck. Locked files are free again.", "The preview host");
+                    return Close(system.End(["prevhost"]) + system.End(["dllhost"], ThumbnailHost), "Folder previews were unstuck. Locked files are free again.", "The preview host",
+                        LocalizableText.Get("reply.unstick.previews_done"), LocalizableText.Get("reply.unstick.previews_idle"));
                 case "refresh-associations":
                     system.RefreshAssociations();
-                    return Done("Icons, file types and environment variables were refreshed.");
+                    return Done("Icons, file types and environment variables were refreshed.", LocalizableText.Get("reply.unstick.associations_refreshed"));
                 case "unstick-input":
                     return UnstickInput(action);
                 case "restart-clipboard":
                     return RestartClipboard();
                 case "unstick-snipping":
-                    return Close(system.End(action.Targets), "Screenshots were unstuck. Press Win+Shift+S to try.", "The screenshot tool");
+                    return Close(system.End(action.Targets), "Screenshots were unstuck. Press Win+Shift+S to try.", "The screenshot tool",
+                        LocalizableText.Get("reply.unstick.snipping_done"), LocalizableText.Get("reply.unstick.snipping_idle"));
                 case "restart-notifications":
-                    return Service(system.RestartUserService("WpnUserService"), "Notifications were restarted.", "Notifications");
+                    return Service(system.RestartUserService("WpnUserService"), "Notifications were restarted.", "Notifications",
+                        LocalizableText.Get("reply.unstick.notifications_done"), LocalizableText.Get("reply.unstick.notifications_idle"));
                 case "unstick-media":
-                    return Service(system.RestartServiceHost("NPSMSvc"), "Media keys were reset. Press play in your player to connect it again.", "The media session service");
+                    return Service(system.RestartServiceHost("NPSMSvc"), "Media keys were reset. Press play in your player to connect it again.", "The media session service",
+                        LocalizableText.Get("reply.unstick.media_done"), LocalizableText.Get("reply.unstick.media_idle"));
                 case "restart-widgets":
-                    return Close(system.End(action.Targets), "Widgets were restarted. They start when you open the board.", "Widgets");
+                    return Close(system.End(action.Targets), "Widgets were restarted. They start when you open the board.", "Widgets",
+                        LocalizableText.Get("reply.unstick.widgets_done"), LocalizableText.Get("reply.unstick.widgets_idle"));
                 case "clear-sign-in":
-                    return Close(system.End(action.Targets), "Sign-in prompts were cleared. Start the sign-in again.", "The sign-in helpers");
+                    return Close(system.End(action.Targets), "Sign-in prompts were cleared. Start the sign-in again.", "The sign-in helpers",
+                        LocalizableText.Get("reply.unstick.sign_in_done"), LocalizableText.Get("reply.unstick.sign_in_idle"));
                 case "flush-dns":
-                    return system.FlushDns() ? Done("The DNS cache was cleared.") : new(false, "Windows did not clear the DNS cache.");
+                    return system.FlushDns() ? Done("The DNS cache was cleared.", LocalizableText.Get("reply.unstick.dns_cleared")) : new(false, "Windows did not clear the DNS cache.") { MessageKey = LocalizableText.Get("reply.unstick.dns_failed") };
                 case "restart-wsl":
                     return await RestartWslAsync(token).ConfigureAwait(false);
                 default:
-                    return new(false, "That action is not on the page.");
+                    return new(false, "That action is not on the page.") { MessageKey = LocalizableText.Get("reply.unstick.unknown_action") };
             }
         }
         catch (OperationCanceledException) { throw; }
@@ -259,23 +267,33 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
 
     private async Task<ActionResult> RunFixAsync(UnstickAction action, UnstickTrace trace, CancellationToken token)
     {
-        if (fixes is null) return new(false, "The administrator helper is not available, so this cannot run.");
+        if (fixes is null) return new(false, "The administrator helper is not available, so this cannot run.") { MessageKey = LocalizableText.Get("reply.unstick.no_helper") };
         trace.Add($"Runs the “{action.FixId}” fix from the Fixes catalog, which needs administrator permission.");
         PackageActionResult result;
         // No live output is shown here; the fix's step summary below names each command that ran and what it said.
         try { result = await fixes(new(action.FixId!, []), new Silent(), token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { trace.Add("Administrator permission was declined."); return new(false, "Administrator permission was declined. Nothing was changed."); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { trace.Add($"The fix could not run: {ex.Message}"); return new(false, ex.Message); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { trace.Add("Administrator permission was declined."); return new(false, "Administrator permission was declined. Nothing was changed.") { MessageKey = LocalizableText.Get("reply.unstick.admin_declined") }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { trace.Add($"The fix could not run: {ex.Message}"); return new(false, ex.Message) { MessageKey = LocalizableText.From(ex) }; }
         trace.Add($"The fix reported: {result.Message}");
         foreach (var line in result.Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries)) trace.Add(line.TrimEnd(), indent: false);
         if (result.Outcome != ActionOutcome.Failed)
-            return new(true, result.Outcome == ActionOutcome.Unverified ? $"{action.Name} finished, but a step gave a warning. Fixes shows the details." : Finished(action));
+            return new(true, result.Outcome == ActionOutcome.Unverified ? $"{action.Name} finished, but a step gave a warning. Fixes shows the details." : Finished(action)) { MessageKey = result.Outcome == ActionOutcome.Unverified ? null : FinishedKey(action) };
         // The first line of the detail says why: what was declined, or which step stopped.
         var why = result.Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
         return new(false, string.IsNullOrEmpty(why) ? result.Message : why);
     }
 
     private sealed class Silent : IProgress<CommandOutput> { public void Report(CommandOutput value) { } }
+
+    private static LocalizableText? FinishedKey(UnstickAction action) => action.Id switch
+    {
+        "restart-audio" => LocalizableText.Get("reply.unstick.audio"),
+        "restart-bluetooth" => LocalizableText.Get("reply.unstick.bluetooth"),
+        "restart-camera" => LocalizableText.Get("reply.unstick.camera"),
+        "clear-print-queue" => LocalizableText.Get("reply.unstick.print_queue"),
+        "rescan-hardware" => LocalizableText.Get("reply.unstick.rescanned"),
+        _ => null
+    };
 
     private static string Finished(UnstickAction action) => action.Id switch
     {
@@ -287,21 +305,21 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
         _ => $"{action.Name} finished."
     };
 
-    private static ActionResult Done(string message) => new(true, message);
+    private static ActionResult Done(string message, LocalizableText? key = null) => new(true, message) { MessageKey = key };
 
     /// <summary>The result of closing programs. Nothing running is not a failure: Windows starts them when they are next needed.</summary>
-    private static ActionResult Close(EndResult ended, string done, string what)
+    private static ActionResult Close(EndResult ended, string done, string what, LocalizableText? doneKey = null, LocalizableText? idleKey = null)
     {
-        if (ended.Ended > 0) return Done(done);
+        if (ended.Ended > 0) return Done(done, doneKey);
         if (ended.Denied > 0) return new(false, $"Windows did not let TidyWindow close {what.ToLowerInvariant()}. Restart File Explorer, or sign out and back in.");
-        return Done($"{what} was not running, so nothing was stuck. Windows starts it when you next use it.");
+        return Done($"{what} was not running, so nothing was stuck. Windows starts it when you next use it.", idleKey);
     }
 
-    private static ActionResult Service(UserServiceOutcome outcome, string done, string what) => outcome switch
+    private static ActionResult Service(UserServiceOutcome outcome, string done, string what, LocalizableText? doneKey = null, LocalizableText? idleKey = null) => outcome switch
     {
-        UserServiceOutcome.Restarted => Done(done),
+        UserServiceOutcome.Restarted => Done(done, doneKey),
         UserServiceOutcome.Denied => new(false, $"Windows did not allow restarting that service. {what} may need a sign-out to reset."),
-        _ => Done($"{what} was not running, so nothing was stuck. Windows starts it when you next use it.")
+        _ => Done($"{what} was not running, so nothing was stuck. Windows starts it when you next use it.", idleKey)
     };
 
     /// <summary>Why a program was not started: TidyWindow runs as administrator, and the program would inherit that for the rest of the session.</summary>
@@ -321,7 +339,7 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
         if (held is not null) return new(false, (ended.Ended > 0 ? "The typing panels were reset. " : "") + held);
         return Done(started
             ? "The typing panels were reset, and the keyboard helper (ctfmon.exe) was started."
-            : ended.Ended > 0 ? "The typing panels were reset." : "Nothing was stuck: the typing panels were not running, and the keyboard helper is running.");
+            : ended.Ended > 0 ? "The typing panels were reset." : "Nothing was stuck: the typing panels were not running, and the keyboard helper is running.", started ? LocalizableText.Get("reply.unstick.input_started") : ended.Ended > 0 ? LocalizableText.Get("reply.unstick.input_reset") : LocalizableText.Get("reply.unstick.input_fine"));
     }
 
     private ActionResult RestartClipboard()
@@ -341,21 +359,21 @@ public sealed class UnstickRunner(IUnstickSystem system, UnstickFix? fixes = nul
         }
         var service = system.RestartServiceHost("cbdhsvc");
         if (service == UserServiceOutcome.Denied && steps.Ended == 0)
-            return new(false, "Windows did not allow restarting the clipboard service. Sign out and back in to reset it.");
+            return new(false, "Windows did not allow restarting the clipboard service. Sign out and back in to reset it.") { MessageKey = LocalizableText.Get("reply.unstick.clipboard_denied") };
         var message = "The clipboard was restarted.";
         if (holder is not null) message += $" {holder} is holding the clipboard; close it if copying still fails.";
         if (held is not null) message += " " + held;
-        return Done(message);
+        return Done(message, holder is null && held is null ? LocalizableText.Get("reply.unstick.clipboard_restarted") : null);
     }
 
     private async Task<ActionResult> RestartWslAsync(CancellationToken token)
     {
-        if (!system.HasProgram("wsl.exe")) return new(false, "WSL is not installed on this PC.");
+        if (!system.HasProgram("wsl.exe")) return new(false, "WSL is not installed on this PC.") { MessageKey = LocalizableText.Get("reply.unstick.wsl_missing") };
         var code = await system.RunAsync("wsl.exe", "--shutdown", TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
         return code switch
         {
             0 => Done("WSL was shut down. The next terminal starts a fresh one."),
-            -1 => new(false, "WSL did not shut down in 30 seconds."),
+            -1 => new(false, "WSL did not shut down in 30 seconds.") { MessageKey = LocalizableText.Get("reply.unstick.wsl_slow") },
             _ => new(false, $"WSL reported an error (code {code}).")
         };
     }

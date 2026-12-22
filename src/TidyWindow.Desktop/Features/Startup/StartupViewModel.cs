@@ -451,7 +451,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("startup-scan", ToastKind.Warning, L.Get("startup.startup_could_not_be_read"), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup-scan", ToastKind.Warning, L.Get("startup.startup_could_not_be_read"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -543,7 +543,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             if (!pausedShown.Add(id)) continue;
             var text = StartupLockText.Conflict(held.Rule.Name, held.Status) ?? "";
             var targetId = id;
-            log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {text} Blocked {held.Status.BlockedCount:N0} times in all.");
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {StartupLockText.ConflictForLog(held.Rule.Name, held.Status)} Blocked {held.Status.BlockedCount:N0} times in all.");
             toasts.Show("startup-paused", ToastKind.Warning, L.Format("startup.keeps_turning_itself_back_on", ("name", held.Rule.Name)), text, L.Get("startup.show"), () => { ShowConflict(targetId); return Task.CompletedTask; }, 20);
         }
         foreach (var name in new[] { nameof(ConflictCount), nameof(ConflictVisibility), nameof(ConflictButtonName), nameof(ConflictTitle), nameof(ConflictButtonTip), nameof(ConflictNote), nameof(ConflictResumeLabel), nameof(CanResumeConflicts) }) Changed(name);
@@ -577,7 +577,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { } known) return await KeepOffAsync(known);
             StartupEntry? found;
             try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
-            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", change.Name)), ToastCenter.Flat(ex.Message)); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
+            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", change.Name)), ToastCenter.Flat(LocalizableText.Describe(ex))); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
             if (found is null) { toasts.Show("startup", ToastKind.Info, L.Format("startup.is_no_longer_on_this_pc", ("name", change.Name)), L.Get("startup.there_is_nothing_to_keep_off")); return false; }
             return await KeepOffAsync(AddOrUpdate(found));
         }
@@ -613,7 +613,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item kept off", name);
             return true;
         }
-        var why = outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
+        var why = outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
         toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", name)), ToastCenter.Flat(why), seconds: 15);
         log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be kept off", $"{name}: {outcome.Lock?.Note ?? outcome.Error ?? "Windows did not accept the change."}");
         return false;
@@ -627,7 +627,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
 
     private void Failed(string name, Exception ex, string action = "kept off")
     {
-        toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be", ("name", name), ("action", ActionWords(action))), ToastCenter.Flat(ex.Message));
+        toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be", ("name", name), ("action", ActionWords(action))), ToastCenter.Flat(LocalizableText.Describe(ex)));
         log.Write(ActivityLevel.Error, ActivityArea.App, $"Startup item could not be {action}", Detail(ex));
     }
 
@@ -645,7 +645,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var outcome = await keeper.ClearAsync(id);
             done = outcome.Ok;
             if (done) toasts.Show("startup-keep", ToastKind.Success, L.Format("startup.is_no_longer_kept_off", ("name", name)), L.Get("startup.it_stays_as_it_is_now_you_can_turn_it"), seconds: 8);
-            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_released", ("name", name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
+            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_released", ("name", name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
         }
         catch (OperationCanceledException) { Declined(); }
         catch (Exception ex) { Failed(name, ex, "released"); }
@@ -694,7 +694,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var outcome = await keeper.ResumeAsync(id);
             done = outcome.Ok;
             if (done) { pausedShown.Remove(id); toasts.Show("startup-keep", ToastKind.Success, L.Format("startup.keeping_off_again", ("name", name)), seconds: 8); }
-            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_resumed", ("name", name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
+            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_resumed", ("name", name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
             log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Keep off resumed" : "Keep off could not be resumed", $"{name}: {outcome.Error}".TrimEnd(' ', ':'));
         }
         catch (OperationCanceledException) { Declined(); }
@@ -723,10 +723,10 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
                 {
                     var outcome = await keeper.ResumeAsync(rule.Id);
                     if (outcome.Ok) { done++; pausedShown.Remove(rule.Id); }
-                    else failed.Add($"{rule.Name}: {outcome.Error ?? "Windows did not accept the change."}");
+                    else failed.Add($"{rule.Name}: {outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")}");
                 }
                 catch (OperationCanceledException) { declined = true; }
-                catch (Exception ex) { failed.Add($"{rule.Name}: {ex.Message}"); }
+                catch (Exception ex) { failed.Add($"{rule.Name}: {LocalizableText.Describe(ex)}"); }
             }
         }
         finally
@@ -992,7 +992,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             }
             else
             {
-                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
+                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be changed", $"{row.Name}: {outcome.Error}");
                 if (outcome.Entry is { } current) row.Update(current);
             }
@@ -1005,7 +1005,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         catch (Exception ex)
         {
             // Whatever stopped the change (the helper could not start, a policy, a damaged file), the page is told and stays up.
-            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be changed", Detail(ex));
         }
         finally
@@ -1032,7 +1032,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_turned_back_on", ("name", change.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_turned_back_on", ("name", change.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex));
             return false;
         }
@@ -1093,7 +1093,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         catch (Exception ex)
         {
             // Each item's own failure is in the batch, so only a fault in the app gets here. It runs from a toast as well as a button, so it must never end the app.
-            toasts.Show("startup", ToastKind.Warning, L.Format("startup.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(LocalizableText.Describe(ex)), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, $"Startup items could not be {what}", Detail(ex));
         }
         finally
@@ -1126,7 +1126,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var title = L.Plural("startup.items", done, ("what", Words(what)));
         if (batch.Declined) toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), done > 0 ? L.Format("startup.before_that_the_rest_that_need_it_were", ("title", title)) : L.Get("startup.nothing_was_changed"), seconds: 12);
         else if (failed.Count == 0) toasts.Show("startup", ToastKind.Success, title, L.Get("startup.find_them_under_turned_off_to_undo"), seconds: 12);
-        else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.Error}"))), seconds: 15);
+        else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Startup items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Name)) + "." : "")}");
     }
 
@@ -1156,7 +1156,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             }
             else
             {
-                var why = outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
+                var why = outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
                 result = new(false, why, null);
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be added", $"{spec.Name}: {outcome.Error ?? "Windows did not accept the change."}");
             }
@@ -1168,7 +1168,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         }
         catch (Exception ex)
         {
-            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : L.Get("startup.the_item_could_not_be_added") + ex.Message, null);
+            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? LocalizableText.Describe(ex) : L.Get("startup.the_item_could_not_be_added") + ex.Message, null);
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be added", Detail(ex));
         }
         finally { working = false; Notify(); }
@@ -1207,7 +1207,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             }
             else
             {
-                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
+                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be removed", $"{row.Name}: {outcome.Error}");
             }
         }
@@ -1218,7 +1218,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be removed", Detail(ex));
         }
         finally
@@ -1243,13 +1243,13 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             done = outcome.Ok;
             if (outcome.Ok && outcome.Entry is { } restored) restoredRow = AddOrUpdate(restored);
             if (done) toasts.Show("startup", ToastKind.Success, L.Format("startup.will_start_with_windows", ("name", change.Name)));
-            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
+            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
             log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Startup item put back" : "Startup item could not be put back", $"{change.Name}: {outcome.Error}".TrimEnd(' ', ':'));
         }
         catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be put back", Detail(ex));
         }
         finally { working = false; Notify(); }
@@ -1284,13 +1284,13 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var done = results.Count(x => x.Outcome.Ok);
             if (results.Count == 0) toasts.Show("startup", ToastKind.Info, L.Get("startup.nothing_to_turn_back_on"));
             else if (done == results.Count) toasts.Show("startup", ToastKind.Success, L.Plural("startup.items_turned_back_on", done));
-            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup items turned back on", $"{done} of {results.Count}.");
         }
         catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, L.Get("startup.could_not_turn_everything_back_on"), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Get("startup.could_not_turn_everything_back_on"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup restore could not finish", Detail(ex));
         }
 
@@ -1323,7 +1323,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
         {
-            toasts.Show("startup-copy", ToastKind.Warning, L.Get("startup.the_command_could_not_be_copied"), ToastCenter.Flat(ex.Message));
+            toasts.Show("startup-copy", ToastKind.Warning, L.Get("startup.the_command_could_not_be_copied"), ToastCenter.Flat(LocalizableText.Describe(ex)));
         }
     }
 

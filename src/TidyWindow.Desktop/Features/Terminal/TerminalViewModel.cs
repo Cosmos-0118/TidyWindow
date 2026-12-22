@@ -269,8 +269,9 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     private void Report(TerminalResult result, string what)
     {
         log.Write(result.Ok ? ActivityLevel.Info : ActivityLevel.Warning, ActivityArea.App, result.Message, result.Detail.Length > 0 ? result.Detail : null);
-        Show(result.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning, result.Message, result.Detail);
-        toasts.Show("terminal:" + what, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? what + " finished" : what + L.Get("terminal.needs_attention"), result.Message);
+        var shown = result.MessageKey?.Render() ?? result.Message;
+        Show(result.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning, shown, result.Detail);
+        toasts.Show("terminal:" + what, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? what + " finished" : what + L.Get("terminal.needs_attention"), shown);
     }
 
     private void Show(InfoBarSeverity kind, string text, string more = "")

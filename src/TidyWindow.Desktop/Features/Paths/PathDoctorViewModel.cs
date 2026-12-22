@@ -379,7 +379,7 @@ public sealed class PathDoctorViewModel(PathDoctor doctor, PathDoctor machineDoc
         catch (Exception ex)
         {
             // The helper may be missing, blocked by a policy or gone before it connected; whatever it was, the page stays usable and says so.
-            Toast("unlock", ToastKind.Warning, L.Get("paths.could_not_unlock_editing"), ToastCenter.Flat(ex.Message));
+            Toast("unlock", ToastKind.Warning, L.Get("paths.could_not_unlock_editing"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Path Doctor could not get administrator permission", Detail(ex));
         }
         finally

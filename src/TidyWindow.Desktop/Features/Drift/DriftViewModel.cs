@@ -264,7 +264,7 @@ public sealed class DriftViewModel : ObservableState
             if (outcome.Ok)
             {
                 Progress.Add(row.Name);
-                Message = outcome.Note is { Length: > 0 } note
+                Message = (outcome.NoteKey?.Render() ?? outcome.Note) is { Length: > 0 } note
                     ? L.Format("drift.is_back_the_way_you_set_it", ("name", row.Name), ("note", note))
                     : L.Format("drift.is_back_the_way_you_set_it_2", ("name", row.Name));
                 changed(Touched([row.Item]));
@@ -276,7 +276,7 @@ public sealed class DriftViewModel : ObservableState
             else
             {
                 Progress.Add(L.Format("drift.failed", ("name", row.Name)));
-                Warn($"{row.Name}: {outcome.Error}");
+                Warn($"{row.Name}: {outcome.ErrorKey?.Render() ?? outcome.Error}");
                 log.Write(ActivityLevel.Warning, ActivityArea.App, $"Drift: {row.Name} could not be re-applied", outcome.Error ?? "");
             }
             UpdateOverlay(text: L.Get("drift.checking_changes"));
@@ -313,7 +313,7 @@ public sealed class DriftViewModel : ObservableState
         {
             var batch = await drift.ReapplyAllAsync(items, progress: stepProgress);
             var fixedItems = batch.Results.Where(x => x.Outcome.Ok).Select(x => x.Item).ToList();
-            var notes = batch.Results.Where(x => x.Outcome.Ok && !string.IsNullOrWhiteSpace(x.Outcome.Note)).Select(x => x.Outcome.Note!).Distinct().ToList();
+            var notes = batch.Results.Where(x => x.Outcome.Ok && !string.IsNullOrWhiteSpace(x.Outcome.Note)).Select(x => x.Outcome.NoteKey?.Render() ?? x.Outcome.Note!).Distinct().ToList();
             var suffix = notes.Count > 0 ? " " + string.Join(" ", notes) : "";
             Message = batch.Declined
                 ? fixedItems.Count > 0 ? L.Format("drift.put_back_the_rest_was_not_changed_the", ("count", fixedItems.Count), ("suffix", suffix)) : L.Get("drift.nothing_was_changed_the_permission_prompt")
@@ -337,7 +337,7 @@ public sealed class DriftViewModel : ObservableState
         try
         {
             var outcome = await drift.DismissAsync(row.Item);
-            Message = outcome.Ok ? L.Format("drift.is_left_as_windows_has_it_and_is_no", ("name", row.Name)) : outcome.Declined ? L.Get("drift.nothing_was_changed_the_permission_prompt") : $"{row.Name}: {outcome.Error}";
+            Message = outcome.Ok ? L.Format("drift.is_left_as_windows_has_it_and_is_no", ("name", row.Name)) : outcome.Declined ? L.Get("drift.nothing_was_changed_the_permission_prompt") : $"{row.Name}: {outcome.ErrorKey?.Render() ?? outcome.Error}";
             if (outcome.Ok) changed(Touched([row.Item]));
             UpdateOverlay(text: L.Get("drift.refreshing_list"));
             await RefreshAfterChangeAsync();
@@ -394,7 +394,7 @@ public sealed class DriftViewModel : ObservableState
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Warn(L.Format("drift.the_profile_could_not_be_saved", ("message", ex.Message)));
+            Warn(L.Format("drift.the_profile_could_not_be_saved", ("message", LocalizableText.Describe(ex))));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "A profile could not be exported", ex.ToString());
         }
         finally { EndOverlay(); Working = false; }
@@ -460,7 +460,7 @@ public sealed class DriftViewModel : ObservableState
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Warn(L.Format("drift.the_profile_could_not_be_imported", ("message", ex.Message)));
+            Warn(L.Format("drift.the_profile_could_not_be_imported", ("message", LocalizableText.Describe(ex))));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "A profile could not be imported", ex.ToString());
         }
         finally { EndOverlay(); Working = false; }

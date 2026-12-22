@@ -160,7 +160,7 @@ public sealed partial class StorageViewModel
         catch (OperationCanceledException) { SetStatus(StorageTab.Duplicates, CleanupTone.Warn, L.Get("storage.search_stopped"), L.Get("storage.the_search_was_stopped_before_it_finished")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SetStatus(StorageTab.Duplicates, CleanupTone.Warn, L.Get("storage.needs_a_look"), L.Get("storage.the_search_could_not_finish") + ToastPolicy.Brief(ex.Message));
+            SetStatus(StorageTab.Duplicates, CleanupTone.Warn, L.Get("storage.needs_a_look"), L.Get("storage.the_search_could_not_finish") + ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Duplicate search could not finish", ex.Message);
         }
         finally { finding = false; NotifyDuplicates(); NotifyBusy(); }
@@ -213,7 +213,7 @@ public sealed partial class StorageViewModel
         try { result = await Task.Run(() => quarantiner.Hold(groups.Select(x => x.Group).ToList(), chosen, allowWholeGroups: emptied.Count > 0, lifetime.Token)).ConfigureAwait(true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            toasts.Show("storage-dup", ToastKind.Warning, L.Get("storage.the_copies_could_not_be_moved"), ToastPolicy.Brief(ex.Message));
+            toasts.Show("storage-dup", ToastKind.Warning, L.Get("storage.the_copies_could_not_be_moved"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             return;
         }
         finally { holding = false; NotifyDuplicates(); NotifyBusy(); }
@@ -317,7 +317,7 @@ public sealed partial class StorageViewModel
         try { restored = await Task.Run(() => undo.Restore(batch.Id)).ConfigureAwait(true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            toasts.Show("storage-dup", ToastKind.Warning, L.Get("storage.undo_could_not_finish"), ToastPolicy.Brief(ex.Message));
+            toasts.Show("storage-dup", ToastKind.Warning, L.Get("storage.undo_could_not_finish"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             return;
         }
         finally { holding = false; NotifyBusy(); }

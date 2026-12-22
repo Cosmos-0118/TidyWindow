@@ -21,11 +21,11 @@ public sealed class LocalTuneChanger(ITuneSystem system, ITuneWriter writer, IRe
     public TuneOutcome Change(TuneRequest request)
     {
         var entry = TuneScan.Find(system, catalog, request.Id);
-        if (entry is null) return new(false, "That setting is not on this PC.");
-        if (only is { } scope && entry.Item.Scope != scope) return new(false, "That setting cannot be changed from here.");
+        if (entry is null) return new(false, "That setting is not on this PC.") { ErrorKey = LocalizableText.Get("reply.setting_not_on_pc") };
+        if (only is { } scope && entry.Item.Scope != scope) return new(false, "That setting cannot be changed from here.") { ErrorKey = LocalizableText.Get("reply.setting_not_from_here") };
         // Nothing to write: already applied, or nothing of it is applied (then a copy kept for it says nothing useful any more).
         if (request.Apply ? entry.Applied : !entry.Targets.Any(x => x.Applied)) { if (!request.Apply) Forget(request.Id); return new(true); }
-        if (!entry.CanChange) return new(false, entry.Lock);
+        if (!entry.CanChange) return new(false, entry.Lock) { ErrorKey = LockReplies.For(entry.Lock) };
         var before = Capture(entry);
         List<TuneSaved>? previous = null;
         // The copy is kept before the first write: without it there is no exact way back.
@@ -51,11 +51,11 @@ public sealed class LocalTuneChanger(ITuneSystem system, ITuneWriter writer, IRe
         {
             Undo(entry, before, written);
             if (request.Apply) Unkeep(request.Id, previous);
-            return new(false, "Windows did not accept the change.");
+            return new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") };
         }
         // Put back in full: the copy has done its work. Whatever stays applied was already so before TidyWindow touched it.
         if (!request.Apply) Forget(request.Id);
-        return new(true, null, Note(entry.Item), before);
+        return new(true, null, Note(entry.Item), before) { NoteKey = NoteKey(entry.Item) };
     }
 
     /// <summary>Keeps the copy the item will be put back from. A setting found already applied keeps the original an earlier copy saved for it.</summary>
@@ -99,6 +99,14 @@ public sealed class LocalTuneChanger(ITuneSystem system, ITuneWriter writer, IRe
         TuneEffect.Explorer => "File Explorer picks this up when it restarts.",
         TuneEffect.SignOut => "Windows applies this the next time you sign in.",
         TuneEffect.Restart => "Windows applies this the next time you restart.",
+        _ => null
+    };
+
+    private static LocalizableText? NoteKey(TuneItem item) => item.Takes switch
+    {
+        TuneEffect.Explorer => LocalizableText.Get("reply.note.explorer_restart"),
+        TuneEffect.SignOut => LocalizableText.Get("reply.note.next_sign_in"),
+        TuneEffect.Restart => LocalizableText.Get("reply.note.next_restart"),
         _ => null
     };
 
@@ -226,7 +234,7 @@ public sealed class TuneManager(ITuneChanger user, ITuneChanger machine, Func<Ta
     /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
     public async Task<TuneOutcome> SetAsync(TuneEntry entry, bool apply)
     {
-        if (!entry.CanChange) return new(false, entry.Lock ?? "That setting cannot be changed.");
+        if (!entry.CanChange) return new(false, entry.Lock ?? "That setting cannot be changed.") { ErrorKey = entry.Lock is null ? LocalizableText.Get("reply.setting_cannot_be_changed") : LockReplies.For(entry.Lock) };
         var request = new TuneRequest(entry.Id, apply, apply ? null : history.Get(entry.Id)?.Saved);
         TuneOutcome outcome;
         try { outcome = await Task.Run(() => user.Change(request)).ConfigureAwait(false); }
@@ -241,7 +249,7 @@ public sealed class TuneManager(ITuneChanger user, ITuneChanger machine, Func<Ta
                 outcome = await Task.Run(() => machine.Change(request)).ConfigureAwait(false);
             }
         }
-        catch (UnauthorizedAccessException) { outcome = new(false, "Windows does not let this app change that setting."); }
+        catch (UnauthorizedAccessException) { outcome = new(false, "Windows does not let this app change that setting.") { ErrorKey = LocalizableText.Get("reply.windows_does_not_let") }; }
         if (outcome.Ok)
         {
             if (!apply) history.Remove(entry.Id);
@@ -311,7 +319,7 @@ public static class TuneHost
             TuneMessage? message;
             try { message = JsonSerializer.Deserialize<TuneMessage>(line, Json); }
             catch (JsonException) { message = null; }
-            if (message is null) { await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); continue; }
+            if (message is null) { await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); continue; }
 
             switch (message.Op)
             {
@@ -320,10 +328,10 @@ public static class TuneHost
                 case "set" when admin && message.Request is { } request:
                     TuneOutcome outcome;
                     try { outcome = changer.Change(request); }
-                    catch (UnauthorizedAccessException ex) { outcome = new(false, ex.Message); }
+                    catch (UnauthorizedAccessException ex) { outcome = new(false, ex.Message) { ErrorKey = LocalizableText.From(ex) }; }
                     await Reply(outcome).ConfigureAwait(false);
                     break;
-                default: await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); break;
+                default: await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); break;
             }
         }
     }

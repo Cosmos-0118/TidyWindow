@@ -337,8 +337,8 @@ public sealed partial class StorageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, L.Get("storage.needs_a_look"), L.Get("storage.the_scan_could_not_finish") + ToastPolicy.Brief(ex.Message));
-            toasts.Show("storage-scan", ToastKind.Warning, L.Get("storage.the_scan_could_not_finish_2"), ToastPolicy.Brief(ex.Message));
+            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, L.Get("storage.needs_a_look"), L.Get("storage.the_scan_could_not_finish") + ToastPolicy.Brief(LocalizableText.Describe(ex)));
+            toasts.Show("storage-scan", ToastKind.Warning, L.Get("storage.the_scan_could_not_finish_2"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Storage scan could not finish", ex.Message);
         }
         finally

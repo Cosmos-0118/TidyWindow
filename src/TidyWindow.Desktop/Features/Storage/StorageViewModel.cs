@@ -136,7 +136,7 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     {
         if (isFile ? !File.Exists(path) : !Directory.Exists(path)) { toasts.Show("storage-open", ToastKind.Info, isFile ? L.Get("storage.this_file_is_not_there_any_more") : L.Get("storage.this_folder_is_not_there_any_more"), path); return; }
         try { start(new ProcessStartInfo("explorer.exe", isFile ? $"/select,\"{path}\"" : $"\"{path}\"") { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { toasts.Show("storage-open", ToastKind.Warning, L.Get("storage.could_not_open_explorer"), ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { toasts.Show("storage-open", ToastKind.Warning, L.Get("storage.could_not_open_explorer"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public void Dispose()

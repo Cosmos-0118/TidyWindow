@@ -666,7 +666,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         phase = Phase.Idle;
         error = title + " " + Explain(ex);
         log.Write(ActivityLevel.Warning, ActivityArea.App, logged, ex.Message);
-        toasts.Show("settings-update", ToastKind.Warning, title, ToastCenter.Flat(ex.Message));
+        toasts.Show("settings-update", ToastKind.Warning, title, ToastCenter.Flat(LocalizableText.Describe(ex)));
         Notify();
     }
 

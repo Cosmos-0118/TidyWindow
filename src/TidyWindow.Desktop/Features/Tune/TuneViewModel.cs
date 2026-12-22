@@ -256,7 +256,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("tune-scan", ToastKind.Warning, L.Get("tune.settings_could_not_be_read"), ToastCenter.Flat(ex.Message));
+            toasts.Show("tune-scan", ToastKind.Warning, L.Get("tune.settings_could_not_be_read"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Tune scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -355,13 +355,13 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
                 if (announce)
                 {
                     // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
-                    if (enable) toasts.Show("tune", ToastKind.Success, L.Format("tune.is_on", ("name", row.Name)), outcome.Note ?? L.Get("tune.you_can_turn_it_off_any_time"), restart ? L.Get("tune.restart_explorer_2") : L.Get("tune.turn_off"), restart ? RestartExplorerAsync : () => SetByIdAsync(row.Id, false), 12);
-                    else toasts.Show("tune", ToastKind.Success, L.Format("tune.is_off", ("name", row.Name)), outcome.Note ?? L.Get("tune.put_back_the_way_it_was"), restart ? L.Get("tune.restart_explorer_2") : "", restart ? RestartExplorerAsync : null, 12);
+                    if (enable) toasts.Show("tune", ToastKind.Success, L.Format("tune.is_on", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? L.Get("tune.you_can_turn_it_off_any_time"), restart ? L.Get("tune.restart_explorer_2") : L.Get("tune.turn_off"), restart ? RestartExplorerAsync : () => SetByIdAsync(row.Id, false), 12);
+                    else toasts.Show("tune", ToastKind.Success, L.Format("tune.is_off", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? L.Get("tune.put_back_the_way_it_was"), restart ? L.Get("tune.restart_explorer_2") : "", restart ? RestartExplorerAsync : null, 12);
                 }
                 log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Tweak turned on" : "Tweak turned off", $"{row.Entry.Item.Name}.{(outcome.Note is { } note ? " " + note : "")}");
                 return Attempt.Done;
             }
-            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("tune.windows_did_not_accept_the_change")));
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("tune.windows_did_not_accept_the_change")));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Tweak could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
             if (await Task.Run(() => TuneScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             return Attempt.Failed;
@@ -374,14 +374,14 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweak could not be changed", ex.Message);
             return Attempt.Failed;
         }
         catch (Exception ex)
         {
             // Anything else is a fault in the app, not in Windows. It is reported like a failure rather than ending the app from a switch.
-            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweak could not be changed", ex.ToString());
             return Attempt.Failed;
         }
@@ -425,7 +425,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         }
         catch (Exception ex)
         {
-            toasts.Show("tune-explorer", ToastKind.Warning, L.Get("tune.file_explorer_could_not_be_restarted"), ToastCenter.Flat(ex.Message));
+            toasts.Show("tune-explorer", ToastKind.Warning, L.Get("tune.file_explorer_could_not_be_restarted"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "File Explorer could not be restarted", ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }
@@ -445,13 +445,13 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             if (results.Any(x => x.Outcome.Ok && catalog.FirstOrDefault(c => string.Equals(c.Id, x.Change.Id, StringComparison.OrdinalIgnoreCase)) is { Takes: TuneEffect.Explorer })) explorerStale = true;
             if (results.Count == 0) toasts.Show("tune", ToastKind.Info, L.Get("tune.nothing_to_put_back"));
             else if (done == results.Count) toasts.Show("tune", ToastKind.Success, L.Plural("tune.tweaks_put_back", done));
-            else toasts.Show("tune", ToastKind.Warning, L.Format("tune.of_put_back", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            else toasts.Show("tune", ToastKind.Warning, L.Format("tune.of_put_back", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Tweaks put back", $"{done} of {results.Count}.");
         }
         catch (OperationCanceledException) { toasts.Show("tune", ToastKind.Info, L.Get("tune.administrator_permission_was_declined"), L.Get("tune.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("tune", ToastKind.Warning, L.Get("tune.could_not_put_everything_back"), ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Get("tune.could_not_put_everything_back"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweaks could not all be put back", ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }

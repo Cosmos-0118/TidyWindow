@@ -124,8 +124,8 @@ public sealed partial class StorageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            SetStatus(StorageTab.VirtualDisks, CleanupTone.Warn, L.Get("storage.needs_a_look"), ToastPolicy.Brief(ex.Message));
-            toasts.Show("storage-disk", ToastKind.Warning, L.Get("storage.the_disk_could_not_be_compacted"), ToastPolicy.Brief(ex.Message));
+            SetStatus(StorageTab.VirtualDisks, CleanupTone.Warn, L.Get("storage.needs_a_look"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
+            toasts.Show("storage-disk", ToastKind.Warning, L.Get("storage.the_disk_could_not_be_compacted"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Virtual disk could not be compacted", $"{row.Path}: {ex.Message}");
         }
         finally
@@ -174,8 +174,8 @@ public sealed partial class StorageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            SetStatus(StorageTab.VirtualDisks, CleanupTone.Warn, L.Get("storage.needs_a_look"), ToastPolicy.Brief(ex.Message));
-            toasts.Show("storage-disk", ToastKind.Warning, L.Get("storage.the_disk_could_not_be_deleted"), ToastPolicy.Brief(ex.Message));
+            SetStatus(StorageTab.VirtualDisks, CleanupTone.Warn, L.Get("storage.needs_a_look"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
+            toasts.Show("storage-disk", ToastKind.Warning, L.Get("storage.the_disk_could_not_be_deleted"), ToastPolicy.Brief(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Virtual disk could not be deleted", $"{row.Path}: {ex.Message}");
         }
         finally

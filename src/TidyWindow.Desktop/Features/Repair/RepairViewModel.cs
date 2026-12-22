@@ -296,7 +296,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("repair-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Repair scan could not finish", ex.Message);
         }
         finally
@@ -435,7 +435,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -472,7 +472,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (Exception ex)
         {
             // Whatever went wrong (the helper could not be started, a file was in the way), the page says so and stays usable rather than taking the app down.
-            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_repair_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -525,7 +525,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_undo_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.the_undo_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Repair undo could not finish", ex.ToString());
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }
@@ -678,7 +678,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         catch (OperationCanceledException) { toasts.Show("repair", ToastKind.Info, L.Get("repair.administrator_permission_was_declined"), L.Get("repair.nothing_was_changed")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("repair", ToastKind.Warning, L.Get("repair.that_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("repair", ToastKind.Warning, L.Get("repair.that_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Quarantine could not finish", ex.Message);
         }
         finally { EndOperation(); fixing = false; RefreshHistory(); Notify(); }

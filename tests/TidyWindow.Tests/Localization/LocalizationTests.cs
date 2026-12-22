@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using TidyWindow.Next.Core;
 using Xunit;
 
@@ -228,4 +229,37 @@ public sealed class LocalizationTests : IDisposable
         Write("p/language.json", """{"followSystem":false,"languageCode":"../x"}""");
         Assert.Equal(new LanguagePreference(false, null), settings.Load());
     }
+
+    [Fact]
+    public void Localizable_text_renders_plain_formatted_and_plural_keys()
+    {
+        Assert.Equal("That item is not on this PC.", LocalizableText.Get("reply.item_not_on_pc").Render());
+        Assert.Equal("\u201cMapsBroker\u201d is not on this PC.", LocalizableText.Format("reply.named_not_on_pc", ("name", "MapsBroker")).Render());
+        Assert.Equal(" \u00b7 stopped it once", LocalizableText.Plural("startup.lock.stopped_it", 1).Render());
+        Assert.Equal(" \u00b7 stopped it 4 times", LocalizableText.Plural("startup.lock.stopped_it", 4).Render());
+    }
+
+    [Fact]
+    public void Localizable_text_survives_the_helper_pipe_and_old_replies_still_read()
+    {
+        var sent = new TuneOutcome(false, "x") { ErrorKey = LocalizableText.Format("reply.named_not_on_pc", ("name", "a")) };
+        var read = JsonSerializer.Deserialize<TuneOutcome>(JsonSerializer.Serialize(sent))!;
+        Assert.Equal(sent.ErrorKey.Render(), read.ErrorKey!.Render());
+        var counted = JsonSerializer.Deserialize<LocalizableText>(JsonSerializer.Serialize(LocalizableText.Plural("startup.lock.stopped_it", 3)))!;
+        Assert.Equal((3L, "startup.lock.stopped_it"), (counted.Count!.Value, counted.Key));
+        Assert.Null(JsonSerializer.Deserialize<TuneOutcome>("""{"Ok":false,"Error":"x"}""")!.ErrorKey);
+    }
+
+    [Fact]
+    public void An_exception_keeps_its_english_message_beside_its_key()
+    {
+        var error = LocalizableText.Attach(new IOException("english"), LocalizableText.Get("helper.stopped"));
+        Assert.Equal("english", error.Message);
+        Assert.Equal("The administrator helper stopped. Try again.", LocalizableText.Describe(error));
+        Assert.Equal("plain", LocalizableText.Describe(new IOException("plain")));
+    }
+
+    [Fact]
+    public void Every_scout_kind_has_a_name_to_show() =>
+        Assert.All(ScoutCategories.All, x => Assert.Equal(x.Label, x.DisplayLabel));
 }

@@ -91,7 +91,12 @@ public interface ITuneWriter
 public sealed record TuneSaved(string Key, string Name, bool WasSet, TuneKind Kind, string Text, bool WasApplied);
 
 public sealed record TuneRequest(string Id, bool Apply, IReadOnlyList<TuneSaved>? Saved = null);
-public sealed record TuneOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<TuneSaved>? Before = null);
+public sealed record TuneOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<TuneSaved>? Before = null)
+{
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? ErrorKey { get; init; }
+    public LocalizableText? NoteKey { get; init; }
+}
 
 /// <summary>Applies one change and checks it took. Implemented on this PC and, with administrator rights, by the helper.</summary>
 public interface ITuneChanger

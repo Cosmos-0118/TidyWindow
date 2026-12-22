@@ -125,7 +125,7 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
         if (r.Manufacturer.Length > 0) facts.Add(new(L.Get("health.manufacturer"), r.Manufacturer));
         if (r.Name.Length > 0) facts.Add(new(L.Get("common.name"), r.Name));
         if (r.ManufactureDate.Length > 0) facts.Add(new(L.Get("health.manufactured"), r.ManufactureDate));
-        if (r.PowerStateText.Length > 0) facts.Add(new(L.Get("common.status"), r.PowerStateText));
+        if (r.PowerStateText.Length > 0) facts.Add(new(L.Get("common.status"), r.PowerStateLabel));
         if (r.ChargePercent is { } charge) facts.Add(new(L.Get("health.charge"), $"{HealthViewModel.Whole(charge)}%"));
         if (r.PowerRateText.Length > 0) facts.Add(new(L.Get("health.power"), r.PowerRateText));
         if (r.VoltageText.Length > 0) facts.Add(new(L.Get("health.voltage"), r.VoltageText));
@@ -216,17 +216,18 @@ public sealed class BatteryDeviceRow : ObservableState
         get
         {
             if (!HasReading || failed) return "";
-            var state = readings!.Select(x => x.PowerStateText).FirstOrDefault(x => x.Length > 0) ?? "";
-            if (state.Length == 0) return "";
+            var reading = readings!.FirstOrDefault(x => x.PowerStateText.Length > 0);
+            if (reading is null) return "";
+            var (state, shown) = (reading.PowerStateText, reading.PowerStateLabel);
             // Watts are only known for batteries that count in milliwatt-hours; the rest say what they are doing without a number.
             var rates = readings!.Where(x => !x.Relative && x.RateMilliwatts is not null).Select(x => x.RateMilliwatts!.Value).ToList();
             var watts = rates.Sum() / 1000.0;
             var size = Math.Abs(watts).ToString("0.0", CultureInfo.InvariantCulture);
             if (rates.Count > 0 && state == "Charging" && watts > 0) return L.Format("health.charging_w", ("size", size));
-            if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{state} {size} W";
+            if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{shown} {size} W";
             var measured = readings!.Where(x => x.ChargePercent is not null).ToList();
             var full = measured.Sum(x => (double)x.FullChargeCapacity);
-            return measured.Count > 0 && full > 0 ? $"{state} ({HealthViewModel.Whole(Math.Min(100, measured.Sum(x => (double)x.CurrentCapacity!.Value) / full * 100))}%)" : state;
+            return measured.Count > 0 && full > 0 ? $"{shown} ({HealthViewModel.Whole(Math.Min(100, measured.Sum(x => (double)x.CurrentCapacity!.Value) / full * 100))}%)" : shown;
         }
     }
 

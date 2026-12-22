@@ -372,7 +372,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("background-scan", ToastKind.Warning, L.Get("quiet.background_items_could_not_be_read"), ToastCenter.Flat(ex.Message));
+            toasts.Show("background-scan", ToastKind.Warning, L.Get("quiet.background_items_could_not_be_read"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Background scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -477,14 +477,14 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
                 changed = true;
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } after) row.Update(after);
                 row.Reverted = false;
-                if (enable) toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_back_on", ("name", row.Name)), outcome.Note ?? "");
+                if (enable) toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_back_on", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? "");
                 // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
-                else toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_off_3", ("name", row.Name)), outcome.Note ?? L.Get("quiet.you_can_turn_it_back_on_any_time"), L.Get("quiet.turn_back_on"), () => SetByIdAsync(row.Id, true), 12);
+                else toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_off_3", ("name", row.Name)), outcome.NoteKey?.Render() ?? outcome.Note ?? L.Get("quiet.you_can_turn_it_back_on_any_time"), L.Get("quiet.turn_back_on"), () => SetByIdAsync(row.Id, true), 12);
                 log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Background item turned on" : "Background item turned off", $"{row.Entry.Item.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else
             {
-                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
+                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             }
@@ -496,13 +496,13 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item could not be changed", ex.Message);
         }
         catch (Exception ex)
         {
             // Anything else is a fault in the app, not in Windows. It is reported like a failure rather than ending the app from a switch.
-            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item could not be changed", ex.ToString());
         }
         finally
@@ -568,13 +568,13 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
                     (0, > 0) => L.Plural("quiet.parts_turned_off", off),
                     _ => L.Format("quiet.turned_on_turned_off", ("on", on), ("off", off))
                 };
-                var detail = outcome.Note is { Length: > 0 } note ? $"{summary} {note}" : summary;
-                toasts.Show("background", ToastKind.Success, L.Format("quiet.updated", ("name", row.Name)), detail);
-                log.Write(ActivityLevel.Success, ActivityArea.App, "Background item parts updated", $"{row.Entry.Item.Name}: {detail}");
+                var shownNote = outcome.NoteKey?.Render() ?? outcome.Note;
+                toasts.Show("background", ToastKind.Success, L.Format("quiet.updated", ("name", row.Name)), shownNote is { Length: > 0 } ? $"{summary} {shownNote}" : summary);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Background item parts updated", $"{row.Entry.Item.Name}: {on} turned on, {off} turned off.{(outcome.Note is { Length: > 0 } note ? " " + note : "")}");
             }
             else
             {
-                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
+                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item parts could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             }
@@ -586,12 +586,12 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.Message);
         }
         catch (Exception ex)
         {
-            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.ToString());
         }
         finally
@@ -626,7 +626,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         catch (Exception ex)
         {
             // Each item's own failure is in the batch, so only a fault in the app gets here. It runs from a toast as well as a button, so it must never end the app.
-            toasts.Show("background", ToastKind.Warning, L.Format("quiet.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(LocalizableText.Describe(ex)), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, $"Background items could not be {what}", ex.ToString());
         }
         finally
@@ -649,11 +649,11 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     {
         var done = batch.Results.Count(x => x.Outcome.Ok);
         var failed = batch.Results.Where(x => !x.Outcome.Ok).ToList();
-        var notes = string.Join(" ", batch.Results.Select(x => x.Outcome.Note).Where(x => !string.IsNullOrEmpty(x)).Distinct());
+        var notes = string.Join(" ", batch.Results.Select(x => x.Outcome.NoteKey?.Render() ?? x.Outcome.Note).Where(x => !string.IsNullOrEmpty(x)).Distinct());
         var title = L.Plural("quiet.items", done, ("what", Words(what)));
         if (batch.Declined) toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), done > 0 ? L.Format("quiet.before_that_the_rest_were_not_changed", ("title", title)) : L.Get("quiet.nothing_was_changed"), seconds: 12);
         else if (failed.Count == 0) toasts.Show("background", ToastKind.Success, title, notes.Length > 0 ? ToastCenter.Flat(notes) : L.Get("quiet.find_them_under_turned_off_to_undo"), seconds: 12);
-        else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
+        else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Item.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Background items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Item.Name)) + "." : "")}");
     }
 
@@ -670,13 +670,13 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             var done = results.Count(x => x.Outcome.Ok);
             if (results.Count == 0) toasts.Show("background", ToastKind.Info, L.Get("quiet.nothing_to_turn_back_on"));
             else if (done == results.Count) toasts.Show("background", ToastKind.Success, L.Plural("quiet.items_turned_back_on", done));
-            else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.ErrorKey?.Render() ?? x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background items turned back on", $"{done} of {results.Count}.");
         }
         catch (OperationCanceledException) { toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), L.Get("quiet.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("background", ToastKind.Warning, L.Get("quiet.could_not_turn_everything_back_on"), ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Get("quiet.could_not_turn_everything_back_on"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background restore could not finish", ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }

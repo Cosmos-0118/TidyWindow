@@ -123,12 +123,12 @@ public sealed partial class PowerMode(IPowerCfg powercfg, LabStore store)
     public ActionResult Switch()
     {
         var state = Read();
-        if (state.ActiveIsFast) return new(true, $"“{state.Active.Name}” is already active.");
+        if (state.ActiveIsFast) return new(true, $"“{state.Active.Name}” is already active.") { MessageKey = LocalizableText.Format("reply.plan_already_active", ("name", state.Active.Name)) };
         var target = state.Fast ?? Create();
         store.SetPower(new(state.Active.Id, state.Active.Name, target.Id, target.Name, DateTimeOffset.Now));
         try { Activate(target); }
         catch (InvalidOperationException) { store.ClearPower(); throw; }
-        return new(true, $"Now using “{target.Name}”. “{state.Active.Name}” is remembered so you can go back.");
+        return new(true, $"Now using “{target.Name}”. “{state.Active.Name}” is remembered so you can go back.") { MessageKey = LocalizableText.Format("reply.plan_now_using", ("name", target.Name), ("previous", state.Active.Name)) };
     }
 
     public ActionResult Restore()
@@ -138,11 +138,11 @@ public sealed partial class PowerMode(IPowerCfg powercfg, LabStore store)
         var plan = note is null ? null : state.Plans.FirstOrDefault(x => x.Id == note.PreviousId);
         // If the plan that was there before is gone, the normal one is the safest place to go.
         plan ??= state.Plans.FirstOrDefault(x => x.Id.Equals(PowerGuard.Balanced, StringComparison.OrdinalIgnoreCase)) ?? state.Plans.FirstOrDefault(x => !IsFast(x));
-        if (plan is null) return new(false, "There is no normal power plan to go back to.");
-        if (state.Active.Id == plan.Id) { store.ClearPower(); return new(true, $"“{plan.Name}” is already active."); }
+        if (plan is null) return new(false, "There is no normal power plan to go back to.") { MessageKey = LocalizableText.Get("reply.no_normal_plan") };
+        if (state.Active.Id == plan.Id) { store.ClearPower(); return new(true, $"“{plan.Name}” is already active.") { MessageKey = LocalizableText.Format("reply.plan_already_active", ("name", plan.Name)) }; }
         Activate(plan);
         store.ClearPower();
-        return new(true, $"Back to “{plan.Name}”.");
+        return new(true, $"Back to “{plan.Name}”.") { MessageKey = LocalizableText.Format("reply.plan_back_to", ("name", plan.Name)) };
     }
 
     private PowerPlan Create()
@@ -171,7 +171,11 @@ public sealed partial class PowerMode(IPowerCfg powercfg, LabStore store)
 }
 
 /// <param name="Detail">What was done to get there, one step per line, for pages that keep a record. Empty when nothing more is worth saying.</param>
-public sealed record ActionResult(bool Ok, string Message, string Detail = "");
+public sealed record ActionResult(bool Ok, string Message, string Detail = "")
+{
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? MessageKey { get; init; }
+}
 
 /// <summary>Whether this PC runs on a battery, so a plan that never saves power can be flagged for laptops.</summary>
 public static class PowerSource

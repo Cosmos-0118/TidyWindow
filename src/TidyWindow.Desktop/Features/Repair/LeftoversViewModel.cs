@@ -384,7 +384,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("leftovers-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("leftovers-scan", ToastKind.Warning, L.Get("repair.the_scan_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, what + " could not finish", ex.Message);
         }
         finally { scanning = false; RefreshRecent(); Notify(); }
@@ -419,7 +419,7 @@ public sealed class LeftoversViewModel(LeftoverScanner scanner, RecentUninstallS
         catch (OperationCanceledException) { toasts.Show("leftovers-sweep", ToastKind.Info, L.Get("repair.sweep_stopped"), L.Get("repair.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("leftovers-sweep", ToastKind.Warning, L.Get("repair.the_sweep_could_not_finish"), ToastCenter.Flat(ex.Message));
+            toasts.Show("leftovers-sweep", ToastKind.Warning, L.Get("repair.the_sweep_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Leftover sweep could not finish", ex.ToString());
         }
         finally { sweeping = false; Notify(); }
