@@ -22,6 +22,8 @@ public static class StorageIcon
     {
         if (sender is not Path path) return;
         path.UseLayoutRounding = true;
+        // Shapes mirror with a right-to-left window; a check mark or a warning sign must not.
+        path.FlowDirection = FlowDirection.LeftToRight;
         path.Data = e.NewValue is string kind ? Geometry(kind) : null;
     }
 }

@@ -23,8 +23,10 @@ internal static class DialogChrome
     }
 
     /// <summary>Lays a popup out right to left when the language reads that way.</summary>
-    public static void ApplyDirection(ContentDialog dialog) =>
-        dialog.FlowDirection = L.Current.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    public static void ApplyDirection(ContentDialog dialog) => dialog.FlowDirection = Direction;
+
+    /// <summary>The direction the chosen language is read in, for the window's content and its dialogs.</summary>
+    public static FlowDirection Direction => L.Current.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>Paints the dialog surface with the active theme and hides the unused default button bar.</summary>
     public static void Paint(ContentDialog dialog)

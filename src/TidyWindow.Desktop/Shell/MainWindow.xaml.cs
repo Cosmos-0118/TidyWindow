@@ -277,6 +277,7 @@ public sealed partial class MainWindow : Window
         operationQueue.StateChanged += QueueStateChanged;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        ApplyDirection();
         ApplyBranding();
         PrepareNav();
         preference = appearanceSettings.Load();
