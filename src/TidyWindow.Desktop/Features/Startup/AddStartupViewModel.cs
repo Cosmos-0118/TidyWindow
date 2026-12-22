@@ -58,7 +58,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
     private AddSource source = AddSource.App;
     private AppChoice? selectedApp;
     private string appQuery = "", arguments = "", name = "", workingDirectory = "", appsText = "";
-    private string destination = "", command = "", problem = "", note = "", prompt = "Choose what you want to start.", error = "", suggested = "";
+    private string destination = "", command = "", problem = "", note = "", prompt = L.Get("startup.choose_what_you_want_to_start"), error = "", suggested = "";
     private bool appsLoading, nameEdited, runElevated, runSilently = true, usePowerShell7, adding, ok;
     private int triggerIndex, delayIndex, customDelay = 45, styleIndex, methodIndex, version;
     private bool needsAdministrator, filtering;
@@ -104,29 +104,29 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
 
     public string TargetLabel => source switch
     {
-        AddSource.Script => "Script file",
-        AddSource.Link => "Website, link or folder",
-        AddSource.Command => "Command",
-        _ => "Program or file"
+        AddSource.Script => L.Get("startup.script_file"),
+        AddSource.Link => L.Get("startup.website_link_or_folder"),
+        AddSource.Command => L.Get("startup.command"),
+        _ => L.Get("startup.program_or_file")
     };
 
     public string TargetPlaceholder => source switch
     {
         AddSource.Script => @"C:\Scripts\backup.ps1, .bat, .cmd, .vbs, .js, .py, .ahk",
         AddSource.Link => @"https://example.com, steam://rungameid/730, C:\Projects or \\server\share",
-        AddSource.Command => "wt.exe, wsl.exe, ssh.exe or a full path",
+        AddSource.Command => L.Get("startup.wt_exe_wsl_exe_ssh_exe_or_a_full_path"),
         _ => @"C:\Program Files\App\app.exe or a shortcut (.lnk)"
     };
 
     public string TargetHint => source switch
     {
-        AddSource.Script => "A PowerShell, batch, Windows Script Host, Python or AutoHotkey file. TidyWindow starts it with the right program.",
-        AddSource.Link => "A web address, a link another app understands, a folder on this PC or a network share.",
-        AddSource.Command => "Anything you could type to start it. Names on the PATH, such as wt.exe, work, and so do %VARIABLES%.",
-        _ => "Type or paste a path (%VARIABLES% work), or browse. Picking a shortcut fills in its program, arguments and folder."
+        AddSource.Script => L.Get("startup.a_powershell_batch_windows_script_host"),
+        AddSource.Link => L.Get("startup.a_web_address_a_link_another_app"),
+        AddSource.Command => L.Get("startup.anything_you_could_type_to_start_it_names"),
+        _ => L.Get("startup.type_or_paste_a_path_variables_work_or")
     };
 
-    public string BrowseLabel => source == AddSource.Link ? "Browse folder…" : "Browse…";
+    public string BrowseLabel => source == AddSource.Link ? L.Get("startup.browse_folder") : L.Get("startup.browse");
 
     /// <summary>The text of the box for the open kind. Each kind keeps what was typed in it, so going back and forth loses nothing.</summary>
     public string Target
@@ -211,7 +211,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            AppsText = "The list of apps could not be read. You can still add a program, script, link or command.";
+            AppsText = L.Get("startup.the_list_of_apps_could_not_be_read_you");
         }
         finally { AppsLoading = false; }
     }
@@ -225,12 +225,12 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
             var listed = entries.FirstOrDefault(x => x.Command.Contains(app.AppId, StringComparison.OrdinalIgnoreCase));
             var own = entries.FirstOrDefault(x => x.Kind == StartupKind.StoreApp && x.Key.StartsWith(family + "|", StringComparison.OrdinalIgnoreCase));
             var note = own is not null
-                ? $"{app.Name} has its own startup switch in Windows, which is currently {(own.Enabled ? "on" : "off")}. You can change it from the Apps list. Adding it here starts it through Explorer instead."
-                : app.HasStartupTask ? $"{app.Name} has its own startup setting in Windows. Adding it here starts it through Explorer instead." : "";
+                ? own.Enabled ? L.Format("startup.own_switch_on", ("name", app.Name)) : L.Format("startup.own_switch_off", ("name", app.Name))
+                : app.HasStartupTask ? L.Format("startup.has_its_own_startup_setting_in_windows", ("name", app.Name)) : "";
             return new(app, listed is not null || own is { Enabled: true }, note);
         }
         var already = entries.Any(x => string.Equals(x.ExePath, app.Target, StringComparison.OrdinalIgnoreCase));
-        return new(app, already, already ? $"{app.Name} already starts with Windows. Adding it again would start it twice." : "");
+        return new(app, already, already ? L.Format("startup.already_starts_with_windows_adding_it", ("name", app.Name)) : "");
     }
 
     private void FilterApps()
@@ -249,7 +249,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
         finally { filtering = false; }
         if (selectedApp is not null && !shown.Contains(selectedApp)) { selectedApp = null; Refresh(); }
         Changed(nameof(SelectedApp));
-        AppsText = allApps.Count == 0 ? "" : shown.Count == 0 ? "No installed app matches that." : "";
+        AppsText = allApps.Count == 0 ? "" : shown.Count == 0 ? L.Get("startup.no_installed_app_matches_that") : "";
     }
 
     private async Task LoadAppIconsAsync()
@@ -299,8 +299,8 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
     public bool ElevatedEnabled => Triggers[triggerIndex].Trigger is not (StartupAddTrigger.AtBoot or StartupAddTrigger.RunOnce);
     public string BootNote => Triggers[triggerIndex].Trigger switch
     {
-        StartupAddTrigger.AtBoot => "Runs as the system account before anyone signs in, in the background. It cannot show a window or reach your desktop.",
-        StartupAddTrigger.RunOnce => "Runs the next time you sign in, then is gone from startup.",
+        StartupAddTrigger.AtBoot => L.Get("startup.runs_as_the_system_account_before_anyone"),
+        StartupAddTrigger.RunOnce => L.Get("startup.runs_the_next_time_you_sign_in_then_is"),
         _ => ""
     };
     public Visibility BootNoteVisibility => BootNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -337,7 +337,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
 
     public int StyleIndex { get => styleIndex; set { if (value >= 0 && Set(ref styleIndex, value)) Refresh(); } }
     public bool StyleEnabled => !(source == AddSource.Script && runSilently);
-    public string StyleNote => StyleEnabled ? "" : "Set by “Run silently”. Turn that off to pick a window style.";
+    public string StyleNote => StyleEnabled ? "" : L.Get("startup.set_by_run_silently_turn_that_off_to_pick");
     public string WorkingDirectory { get => workingDirectory; set { if (Set(ref workingDirectory, value ?? "")) Refresh(); } }
     public int MethodIndex { get => methodIndex; set { if (value >= 0 && Set(ref methodIndex, value)) Refresh(); } }
 
@@ -357,7 +357,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
     public string Error { get => error; private set { Set(ref error, value); Changed(nameof(ErrorVisibility)); } }
     public Visibility ErrorVisibility => error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AdminVisibility => needsAdministrator ? Visibility.Visible : Visibility.Collapsed;
-    public string AddText => adding ? "Adding…" : needsAdministrator && AdminPrompts.WillAsk ? "Add to startup (asks permission)" : "Add to startup";
+    public string AddText => adding ? L.Get("startup.adding") : needsAdministrator && AdminPrompts.WillAsk ? L.Get("startup.add_to_startup_asks_permission") : L.Get("startup.add_to_startup");
     public bool Adding => adding;
     public Visibility AddingVisibility => adding ? Visibility.Visible : Visibility.Collapsed;
     public bool CanAdd => ok && !adding;
@@ -411,13 +411,13 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
         if (plan is null)
         {
             Destination = ""; PreviewCommand = ""; Problem = ""; Note = "";
-            Prompt = source == AddSource.App ? "Pick an app from the list." : "Choose what you want to start.";
+            Prompt = source == AddSource.App ? L.Get("startup.pick_an_app_from_the_list") : L.Get("startup.choose_what_you_want_to_start");
             ok = false; needsAdministrator = false;
         }
         else if (!plan.Ok)
         {
             Destination = ""; PreviewCommand = ""; Note = ""; Prompt = "";
-            Problem = plan.Problem ?? "That cannot be added.";
+            Problem = plan.Problem ?? L.Get("startup.that_cannot_be_added");
             ok = false; needsAdministrator = false;
         }
         else
@@ -466,7 +466,7 @@ public sealed class AddStartupViewModel : ObservableState, IDisposable
         {
             var result = await add(spec);
             if (result.Ok) { Added = result.Row; return true; }
-            Error = result.Error ?? "Windows did not accept the change.";
+            Error = result.Error ?? L.Get("startup.windows_did_not_accept_the_change");
             return false;
         }
         finally

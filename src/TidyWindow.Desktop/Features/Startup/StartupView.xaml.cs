@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
@@ -107,7 +108,7 @@ public sealed partial class StartupView : UserControl
             if (item.Running)
             {
                 var bolt = new RunningBolt();
-                ToolTipService.SetToolTip(bolt, "Running right now — close it before resuming so it stops turning startup back on.");
+                ToolTipService.SetToolTip(bolt, L.Get("startup.running_right_now_close_it_before"));
                 head.Children.Add(bolt);
             }
             stack.Children.Add(head);
@@ -116,17 +117,17 @@ public sealed partial class StartupView : UserControl
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
 
-            var showButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, Content = "Show item" };
+            var showButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, Content = L.Get("startup.show_item") };
             showButton.Click += (_, _) => { followUp = () => { model.ShowConflict(item.Id); return Task.CompletedTask; }; dialog?.Hide(); };
             actions.Children.Add(showButton);
 
-            var resumeButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, IsEnabled = !model.Busy, Content = "Resume" };
-            ToolTipService.SetToolTip(resumeButton, "Close the app or turn off its built-in auto-start setting before resuming, or it may trigger the pause again.");
+            var resumeButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, IsEnabled = !model.Busy, Content = L.Get("startup.resume") };
+            ToolTipService.SetToolTip(resumeButton, L.Get("startup.close_the_app_or_turn_off_its_built_in"));
             resumeButton.Click += (_, _) => { followUp = () => model.ResumeByIdAsync(item.Id, item.Name); dialog?.Hide(); };
             actions.Children.Add(resumeButton);
 
-            var stopButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, IsEnabled = !model.Busy, Content = "Stop keeping off" };
-            ToolTipService.SetToolTip(stopButton, "Stops automatic Keep off for this item.");
+            var stopButton = new Button { Padding = new Thickness(10, 5, 10, 5), FontSize = 12, IsEnabled = !model.Busy, Content = L.Get("startup.stop_keeping_off") };
+            ToolTipService.SetToolTip(stopButton, L.Get("startup.stops_automatic_keep_off_for_this_item"));
             stopButton.Click += (_, _) => { followUp = () => model.StopKeepingOffAsync(item.Id, item.Name); dialog?.Hide(); };
             actions.Children.Add(stopButton);
 
@@ -137,7 +138,7 @@ public sealed partial class StartupView : UserControl
 
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         title.Children.Add(AlertIcon(18));
-        title.Children.Add(new TextBlock { Text = items.Count == 1 ? "Startup conflict" : $"{items.Count:N0} startup conflicts", VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(new TextBlock { Text = items.Count == 1 ? L.Get("startup.startup_conflict") : L.Format("startup.startup_conflicts", ("count", items.Count.ToString("N0", L.Culture))), VerticalAlignment = VerticalAlignment.Center });
 
         dialog = new ContentDialog
         {
@@ -146,7 +147,7 @@ public sealed partial class StartupView : UserControl
             Content = new ScrollViewer { Content = body, MaxHeight = 400, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             PrimaryButtonText = model.ConflictResumeLabel,
             IsPrimaryButtonEnabled = model.CanResumeConflicts,
-            CloseButtonText = "Close",
+            CloseButtonText = L.Get("common.close"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -172,15 +173,15 @@ public sealed partial class StartupView : UserControl
         var rows = model.SafeRows;
         if (rows.Count == 0) return;
         var list = new StackPanel { Spacing = 4 };
-        list.Children.Add(new TextBlock { Text = "These are safe to turn off: nothing you are likely to use depends on them, and they only add to how long Windows takes to start. Items marked Careful are not included, and every change can be undone from the Turned off tab.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        list.Children.Add(new TextBlock { Text = L.Get("startup.these_are_safe_to_turn_off_nothing_you"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
         foreach (var row in rows) list.Children.Add(new TextBlock { Text = "•  " + row.Name, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = rows.Count == 1 ? "Turn off 1 item?" : $"Turn off {rows.Count} items?",
+            Title = L.Plural("startup.turn_off_items", rows.Count),
             Content = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "Turn off",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("startup.turn_off"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -199,10 +200,10 @@ public sealed partial class StartupView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = $"Remove {row.Name} from startup?",
-            Content = new TextBlock { Text = $"This takes it out of {row.RemoveWhere}, so it no longer starts with Windows. TidyWindow keeps a copy, and you can put it back any time from Turned off.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Remove",
-            CloseButtonText = "Cancel",
+            Title = L.Format("startup.remove_from_startup_2", ("name", row.Name)),
+            Content = new TextBlock { Text = L.Format("startup.this_takes_it_out_of_so_it_no_longer", ("removeWhere", row.RemoveWhere)), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("common.remove"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -230,10 +231,10 @@ public sealed partial class StartupView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = $"Turn off {row.Name}?",
+                Title = L.Format("startup.turn_off_2", ("name", row.Name)),
                 Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Turn off",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = L.Get("startup.turn_off"),
+                CloseButtonText = L.Get("common.cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 RequestedTheme = ActualTheme
             };

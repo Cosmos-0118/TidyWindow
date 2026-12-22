@@ -30,10 +30,10 @@
     <FontIcon Glyph="&#xE710;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
    </Border>
    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-    <TextBlock Text="Add a startup item" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
-    <TextBlock Text="Choose what should start with Windows, and when. Nothing existing is ever replaced." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+    <TextBlock local:Loc.Text="startup.add_a_startup_item" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
+    <TextBlock local:Loc.Text="startup.choose_what_should_start_with_windows_and" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
    </StackPanel>
-   <Button Grid.Column="2" Click="CancelClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Top" AutomationProperties.Name="Close" ToolTipService.ToolTip="Close (Esc)">
+   <Button Grid.Column="2" Click="CancelClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Top" local:Loc.AutomationName="common.close" local:Loc.ToolTip="startup.close_esc">
     <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
    </Button>
   </Grid>
@@ -43,24 +43,24 @@
    <StackPanel Spacing="16" Padding="0,0,14,0">
 
     <StackPanel Spacing="8">
-     <TextBlock Text="What do you want to start?" Style="{StaticResource FieldLabel}" />
+     <TextBlock local:Loc.Text="startup.what_do_you_want_to_start" Style="{StaticResource FieldLabel}" />
      <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
       <StackPanel Orientation="Horizontal" Spacing="2">
-       <RadioButton GroupName="AddSource" Tag="App" IsChecked="True" Checked="SourceChecked" Content="Installed app" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Pick from the apps installed on this PC" />
-       <RadioButton GroupName="AddSource" Tag="Program" Checked="SourceChecked" Content="Program or file" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="A program, a shortcut, or any file" />
-       <RadioButton GroupName="AddSource" Tag="Script" Checked="SourceChecked" Content="Script" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="PowerShell, batch, VBScript, JScript, Python or AutoHotkey" />
-       <RadioButton GroupName="AddSource" Tag="Link" Checked="SourceChecked" Content="Website or folder" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="A web address, a link another app handles, a folder or a network share" />
-       <RadioButton GroupName="AddSource" Tag="Command" Checked="SourceChecked" Content="Command" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Anything you could type to start it" />
+       <RadioButton GroupName="AddSource" Tag="App" IsChecked="True" Checked="SourceChecked" local:Loc.Content="startup.installed_app" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="startup.pick_from_the_apps_installed_on_this_pc" />
+       <RadioButton GroupName="AddSource" Tag="Program" Checked="SourceChecked" local:Loc.Content="startup.program_or_file" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="startup.a_program_a_shortcut_or_any_file" />
+       <RadioButton GroupName="AddSource" Tag="Script" Checked="SourceChecked" local:Loc.Content="startup.script" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="startup.powershell_batch_vbscript_jscript_python" />
+       <RadioButton GroupName="AddSource" Tag="Link" Checked="SourceChecked" local:Loc.Content="startup.website_or_folder" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="startup.a_web_address_a_link_another_app_handles" />
+       <RadioButton GroupName="AddSource" Tag="Command" Checked="SourceChecked" local:Loc.Content="startup.command" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="startup.anything_you_could_type_to_start_it" />
       </StackPanel>
      </Border>
     </StackPanel>
 
     <!-- Installed apps -->
     <StackPanel Spacing="8" Visibility="{Binding AppVisibility}">
-     <TextBox PlaceholderText="Search your apps" TextChanged="AppQueryChanged" AutomationProperties.Name="Search installed apps" />
+     <TextBox local:Loc.Placeholder="startup.search_your_apps" TextChanged="AppQueryChanged" local:Loc.AutomationName="startup.search_installed_apps" />
      <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Height="220">
       <Grid>
-       <ListView ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp, Mode=TwoWay}" SelectionMode="Single" AutomationProperties.Name="Installed apps">
+       <ListView ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp, Mode=TwoWay}" SelectionMode="Single" local:Loc.AutomationName="startup.installed_apps">
         <ListView.ItemTemplate>
          <DataTemplate x:DataType="local:AppChoice">
           <Grid ColumnSpacing="12" Padding="4,6" AutomationProperties.Name="{x:Bind Name}">
@@ -70,8 +70,8 @@
             <TextBlock Text="{x:Bind Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
             <TextBlock Text="{x:Bind Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
            </StackPanel>
-           <Border Grid.Column="2" Visibility="{x:Bind AlreadyVisibility}" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" Padding="9,2" VerticalAlignment="Center" ToolTipService.ToolTip="Something that starts with Windows already runs this app">
-            <TextBlock Text="In startup" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
+           <Border Grid.Column="2" Visibility="{x:Bind AlreadyVisibility}" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" Padding="9,2" VerticalAlignment="Center" local:Loc.ToolTip="startup.something_that_starts_with_windows">
+            <TextBlock local:Loc.Text="startup.in_startup" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
            </Border>
           </Grid>
          </DataTemplate>
@@ -79,7 +79,7 @@
        </ListView>
        <StackPanel Visibility="{Binding AppsLoadingVisibility}" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
         <ProgressRing IsActive="True" Width="18" Height="18" />
-        <TextBlock Text="Looking through your apps…" Style="{StaticResource Muted}" />
+        <TextBlock local:Loc.Text="startup.looking_through_your_apps" Style="{StaticResource Muted}" />
        </StackPanel>
        <TextBlock Text="{Binding AppsText}" Visibility="{Binding AppsTextVisibility}" Style="{StaticResource Muted}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" />
       </Grid>
@@ -93,7 +93,7 @@
      <Grid ColumnSpacing="8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <TextBox Text="{Binding Target, Mode=OneWay}" TextChanged="TargetChanged" PlaceholderText="{Binding TargetPlaceholder}" AutomationProperties.Name="{Binding TargetLabel}" />
-      <Button Grid.Column="1" Click="BrowseClick" Padding="14,6" VerticalAlignment="Stretch" AutomationProperties.Name="Browse">
+      <Button Grid.Column="1" Click="BrowseClick" Padding="14,6" VerticalAlignment="Stretch" local:Loc.AutomationName="common.browse">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="{Binding BrowseLabel}" FontSize="12" /></StackPanel>
       </Button>
      </Grid>
@@ -101,87 +101,87 @@
     </StackPanel>
 
     <StackPanel Spacing="6" Visibility="{Binding ArgumentsVisibility}">
-     <TextBlock Text="Arguments (optional)" Style="{StaticResource FieldLabel}" />
-     <TextBox Text="{Binding Arguments, Mode=OneWay}" TextChanged="ArgumentsChanged" PlaceholderText="Extra text to start it with, such as --minimized" AutomationProperties.Name="Arguments" />
+     <TextBlock local:Loc.Text="startup.arguments_optional" Style="{StaticResource FieldLabel}" />
+     <TextBox Text="{Binding Arguments, Mode=OneWay}" TextChanged="ArgumentsChanged" local:Loc.Placeholder="startup.extra_text_to_start_it_with_such_as" local:Loc.AutomationName="startup.arguments" />
     </StackPanel>
 
     <StackPanel Spacing="4" Visibility="{Binding ScriptVisibility}">
-     <CheckBox IsChecked="{Binding RunSilently, Mode=TwoWay}" Content="Run silently (hide the window)" AutomationProperties.Name="Run silently" />
-     <CheckBox IsChecked="{Binding UsePowerShell7, Mode=TwoWay}" Visibility="{Binding PowerShellVisibility}" Content="Use PowerShell 7 (pwsh.exe) instead of Windows PowerShell" AutomationProperties.Name="Use PowerShell 7" />
+     <CheckBox IsChecked="{Binding RunSilently, Mode=TwoWay}" local:Loc.Content="startup.run_silently_hide_the_window" local:Loc.AutomationName="startup.run_silently" />
+     <CheckBox IsChecked="{Binding UsePowerShell7, Mode=TwoWay}" Visibility="{Binding PowerShellVisibility}" local:Loc.Content="startup.use_powershell_7_pwsh_exe_instead_of" local:Loc.AutomationName="startup.use_powershell_7" />
     </StackPanel>
 
     <StackPanel Spacing="6">
-     <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
-     <TextBox Text="{Binding Name, Mode=OneWay}" TextChanged="NameChanged" MaxLength="100" PlaceholderText="How it will be listed" AutomationProperties.Name="Name" />
+     <TextBlock local:Loc.Text="common.name" Style="{StaticResource FieldLabel}" />
+     <TextBox Text="{Binding Name, Mode=OneWay}" TextChanged="NameChanged" MaxLength="100" local:Loc.Placeholder="startup.how_it_will_be_listed" local:Loc.AutomationName="common.name" />
     </StackPanel>
 
     <!-- When -->
     <Grid ColumnSpacing="12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
      <StackPanel Spacing="6">
-      <TextBlock Text="When to run" Style="{StaticResource FieldLabel}" />
-      <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding TriggerIndex, Mode=TwoWay}" AutomationProperties.Name="When to run">
-       <ComboBoxItem Content="When I sign in" />
-       <ComboBoxItem Content="When anyone signs in  ·  needs administrator" />
-       <ComboBoxItem Content="Next time I sign in only" />
-       <ComboBoxItem Content="Next time anyone signs in only  ·  needs administrator" />
-       <ComboBoxItem Content="When I unlock this PC" />
-       <ComboBoxItem Content="When this PC starts, before sign-in  ·  needs administrator" />
+      <TextBlock local:Loc.Text="startup.when_to_run" Style="{StaticResource FieldLabel}" />
+      <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding TriggerIndex, Mode=TwoWay}" local:Loc.AutomationName="startup.when_to_run">
+       <ComboBoxItem local:Loc.Content="startup.when_i_sign_in" />
+       <ComboBoxItem local:Loc.Content="startup.when_anyone_signs_in_needs_administrator" />
+       <ComboBoxItem local:Loc.Content="startup.next_time_i_sign_in_only" />
+       <ComboBoxItem local:Loc.Content="startup.next_time_anyone_signs_in_only_needs" />
+       <ComboBoxItem local:Loc.Content="startup.when_i_unlock_this_pc" />
+       <ComboBoxItem local:Loc.Content="startup.when_this_pc_starts_before_sign_in_needs" />
       </ComboBox>
      </StackPanel>
      <StackPanel Grid.Column="1" Spacing="6">
-      <TextBlock Text="Wait before starting" Style="{StaticResource FieldLabel}" />
+      <TextBlock local:Loc.Text="startup.wait_before_starting" Style="{StaticResource FieldLabel}" />
       <Grid ColumnSpacing="8">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding DelayIndex, Mode=TwoWay}" IsEnabled="{Binding DelayEnabled}" AutomationProperties.Name="Wait before starting">
-        <ComboBoxItem Content="No wait" />
-        <ComboBoxItem Content="15 seconds" />
-        <ComboBoxItem Content="30 seconds" />
-        <ComboBoxItem Content="1 minute" />
-        <ComboBoxItem Content="2 minutes" />
-        <ComboBoxItem Content="5 minutes" />
-        <ComboBoxItem Content="Custom…" />
+       <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding DelayIndex, Mode=TwoWay}" IsEnabled="{Binding DelayEnabled}" local:Loc.AutomationName="startup.wait_before_starting">
+        <ComboBoxItem local:Loc.Content="startup.no_wait" />
+        <ComboBoxItem local:Loc.Content="startup.15_seconds" />
+        <ComboBoxItem local:Loc.Content="startup.30_seconds" />
+        <ComboBoxItem local:Loc.Content="startup.1_minute" />
+        <ComboBoxItem local:Loc.Content="startup.2_minutes" />
+        <ComboBoxItem local:Loc.Content="startup.5_minutes" />
+        <ComboBoxItem local:Loc.Content="startup.custom" />
        </ComboBox>
-       <TextBox Grid.Column="1" Text="45" Width="86" InputScope="Number" Visibility="{Binding CustomDelayVisibility}" TextChanged="CustomDelayChanged" PlaceholderText="seconds" AutomationProperties.Name="Custom wait in seconds" ToolTipService.ToolTip="Seconds, from 0 to 3600" />
+       <TextBox Grid.Column="1" Text="45" Width="86" InputScope="Number" Visibility="{Binding CustomDelayVisibility}" TextChanged="CustomDelayChanged" local:Loc.Placeholder="startup.seconds" local:Loc.AutomationName="startup.custom_wait_in_seconds" local:Loc.ToolTip="startup.seconds_from_0_to_3600" />
       </Grid>
      </StackPanel>
     </Grid>
     <TextBlock Text="{Binding BootNote}" Visibility="{Binding BootNoteVisibility}" Style="{StaticResource Muted}" FontSize="12" Margin="0,-8,0,0" />
 
     <StackPanel Orientation="Horizontal" Spacing="8">
-     <CheckBox IsChecked="{Binding RunElevated, Mode=TwoWay}" IsEnabled="{Binding ElevatedEnabled}" MinWidth="0" Content="Run as administrator (no permission prompt at sign-in)" AutomationProperties.Name="Run as administrator" />
-     <Grid Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: adding this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+     <CheckBox IsChecked="{Binding RunElevated, Mode=TwoWay}" IsEnabled="{Binding ElevatedEnabled}" MinWidth="0" local:Loc.Content="startup.run_as_administrator_no_permission_prompt" local:Loc.AutomationName="startup.run_as_administrator" />
+     <Grid Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="startup.admin_adding_this_needs_administrator" local:Loc.AutomationName="startup.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
     </StackPanel>
 
-    <Expander Header="More options" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+    <Expander local:Loc.Header="startup.more_options" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
      <StackPanel Spacing="14" Padding="0,4,0,4">
       <StackPanel Spacing="6">
-       <TextBlock Text="Window style" Style="{StaticResource FieldLabel}" />
-       <ComboBox HorizontalAlignment="Left" MinWidth="200" SelectedIndex="{Binding StyleIndex, Mode=TwoWay}" IsEnabled="{Binding StyleEnabled}" AutomationProperties.Name="Window style">
-        <ComboBoxItem Content="Normal" /><ComboBoxItem Content="Minimized" /><ComboBoxItem Content="Maximized" /><ComboBoxItem Content="Hidden" />
+       <TextBlock local:Loc.Text="startup.window_style" Style="{StaticResource FieldLabel}" />
+       <ComboBox HorizontalAlignment="Left" MinWidth="200" SelectedIndex="{Binding StyleIndex, Mode=TwoWay}" IsEnabled="{Binding StyleEnabled}" local:Loc.AutomationName="startup.window_style">
+        <ComboBoxItem local:Loc.Content="startup.normal" /><ComboBoxItem local:Loc.Content="startup.minimized" /><ComboBoxItem local:Loc.Content="startup.maximized" /><ComboBoxItem local:Loc.Content="startup.hidden" />
        </ComboBox>
        <TextBlock Text="{Binding StyleNote}" Style="{StaticResource Muted}" FontSize="12" />
       </StackPanel>
       <StackPanel Spacing="6">
-       <TextBlock Text="Start in (working folder)" Style="{StaticResource FieldLabel}" />
+       <TextBlock local:Loc.Text="startup.start_in_working_folder" Style="{StaticResource FieldLabel}" />
        <Grid ColumnSpacing="8">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <TextBox Text="{Binding WorkingDirectory, Mode=OneWay}" TextChanged="WorkChanged" PlaceholderText="Leave empty to use the default" AutomationProperties.Name="Start in folder" />
-        <Button Grid.Column="1" Click="BrowseWorkClick" Padding="14,6" VerticalAlignment="Stretch" AutomationProperties.Name="Browse for the start in folder">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Browse folder…" FontSize="12" /></StackPanel>
+        <TextBox Text="{Binding WorkingDirectory, Mode=OneWay}" TextChanged="WorkChanged" local:Loc.Placeholder="startup.leave_empty_to_use_the_default" local:Loc.AutomationName="startup.start_in_folder" />
+        <Button Grid.Column="1" Click="BrowseWorkClick" Padding="14,6" VerticalAlignment="Stretch" local:Loc.AutomationName="startup.browse_for_the_start_in_folder">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="startup.browse_folder" FontSize="12" /></StackPanel>
         </Button>
        </Grid>
       </StackPanel>
       <StackPanel Spacing="6">
-       <TextBlock Text="Where to save it" Style="{StaticResource FieldLabel}" />
-       <ComboBox HorizontalAlignment="Left" MinWidth="320" SelectedIndex="{Binding MethodIndex, Mode=TwoWay}" AutomationProperties.Name="Where to save it">
-        <ComboBoxItem Content="Automatic (recommended)" />
-        <ComboBoxItem Content="Registry · Run" />
-        <ComboBoxItem Content="Registry · RunOnce (next sign-in only)" />
-        <ComboBoxItem Content="Startup folder" />
-        <ComboBoxItem Content="Task Scheduler" />
+       <TextBlock local:Loc.Text="startup.where_to_save_it" Style="{StaticResource FieldLabel}" />
+       <ComboBox HorizontalAlignment="Left" MinWidth="320" SelectedIndex="{Binding MethodIndex, Mode=TwoWay}" local:Loc.AutomationName="startup.where_to_save_it">
+        <ComboBoxItem local:Loc.Content="startup.automatic_recommended" />
+        <ComboBoxItem local:Loc.Content="startup.registry_run" />
+        <ComboBoxItem local:Loc.Content="startup.registry_runonce_next_sign_in_only" />
+        <ComboBoxItem local:Loc.Content="startup.startup_folder" />
+        <ComboBoxItem local:Loc.Content="startup.task_scheduler" />
        </ComboBox>
-       <TextBlock Text="Automatic picks the simplest place that can do what you asked: a delay, administrator rights, unlock or boot need Task Scheduler; links, folders, files and a start folder use the Startup folder; everything else uses the registry." Style="{StaticResource Muted}" FontSize="12" />
+       <TextBlock local:Loc.Text="startup.automatic_picks_the_simplest_place_that" Style="{StaticResource Muted}" FontSize="12" />
       </StackPanel>
      </StackPanel>
     </Expander>
@@ -189,24 +189,24 @@
     <!-- Live preview: exactly what will be written -->
     <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
      <StackPanel Spacing="8">
-      <TextBlock Text="Preview" Style="{StaticResource FieldLabel}" />
+      <TextBlock local:Loc.Text="startup.preview" Style="{StaticResource FieldLabel}" />
       <TextBlock Text="{Binding Prompt}" Visibility="{Binding PromptVisibility}" Style="{StaticResource Muted}" FontSize="12.5" />
       <TextBlock Text="{Binding Problem}" Visibility="{Binding ProblemVisibility}" Foreground="{ThemeResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" />
       <StackPanel Spacing="8" Visibility="{Binding PlanVisibility}">
        <Grid ColumnSpacing="14">
         <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <TextBlock Text="Saved to" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+        <TextBlock local:Loc.Text="startup.saved_to" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
         <TextBlock Grid.Column="1" Text="{Binding Destination}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
        </Grid>
        <Grid ColumnSpacing="14" Visibility="{Binding CommandVisibility}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <TextBlock Text="Runs" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
+        <TextBlock local:Loc.Text="startup.runs" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
         <TextBlock Grid.Column="1" Text="{Binding PreviewCommand}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
        </Grid>
        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" Style="{StaticResource Muted}" FontSize="12" />
        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding AdminVisibility}">
         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
-        <TextBlock Text="Adding this needs administrator permission." FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+        <TextBlock local:Loc.Text="startup.adding_this_needs_administrator" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
        </StackPanel>
       </StackPanel>
       <TextBlock Text="{Binding Error}" Visibility="{Binding ErrorVisibility}" Foreground="{ThemeResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -219,8 +219,8 @@
   <!-- Footer -->
   <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-    <Button Click="CancelClick" IsEnabled="{Binding CanEdit}" Padding="16,7" MinWidth="84" Content="Cancel" FontSize="12" AutomationProperties.Name="Cancel" />
-    <Button Click="AddClick" IsEnabled="{Binding CanAdd}" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="150" AutomationProperties.Name="Add to startup">
+    <Button Click="CancelClick" IsEnabled="{Binding CanEdit}" Padding="16,7" MinWidth="84" local:Loc.Content="common.cancel" FontSize="12" local:Loc.AutomationName="common.cancel" />
+    <Button Click="AddClick" IsEnabled="{Binding CanAdd}" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="150" local:Loc.AutomationName="startup.add_to_startup">
      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
       <ProgressRing IsActive="True" Width="14" Height="14" Visibility="{Binding AddingVisibility}" />
       <TextBlock Text="{Binding AddText}" FontSize="12" VerticalAlignment="Center" />

@@ -21,8 +21,8 @@ public sealed class DriftRow(DriftItem item) : ObservableState
     public bool Working { get => working; set { if (Set(ref working, value)) { Changed(nameof(CanReapply)); Changed(nameof(CanDismiss)); } } }
     public bool CanReapply => !working && Item.CanReapply;
     public bool CanDismiss => !working;
-    public string ReapplyName => $"Re-apply {Name}";
-    public string DismissName => $"Accept Windows' version of {Name}";
+    public string ReapplyName => L.Format("drift.re_apply_2", ("name", Name));
+    public string DismissName => L.Format("drift.accept_windows_version_of", ("name", Name));
 }
 
 /// <summary>
@@ -43,7 +43,8 @@ public sealed class DriftViewModel : ObservableState
     private readonly Action<DriftTouched> changed;
     private readonly Action openTerminal;
     private bool checking, busy, loaded, overlayActive, overlayUsesSteps, messageWarns;
-    private string windowsLine = "Reading Windows…", checkedText = "Not checked yet", message = "", problems = "", updateNotice = "";
+    private string? windowsLine, checkedText;
+    private string message = "", problems = "", updateNotice = "";
     private string overlayHeading = "", overlayCounter = "", overlayText = "";
     private int tracked, drifted;
 
@@ -66,8 +67,8 @@ public sealed class DriftViewModel : ObservableState
     public string OverlayText => overlayText;
     public object? OverlaySteps => overlayUsesSteps ? Progress : null;
 
-    public string WindowsLine { get => windowsLine; private set => Set(ref windowsLine, value); }
-    public string CheckedText { get => checkedText; private set => Set(ref checkedText, value); }
+    public string WindowsLine { get => windowsLine ?? L.Get("drift.reading_windows"); private set => Set(ref windowsLine, value); }
+    public string CheckedText { get => checkedText ?? L.Get("drift.not_checked_yet"); private set => Set(ref checkedText, value); }
     public string Message { get => message; private set { messageWarns = false; if (Set(ref message, value)) Changed(nameof(MessageVisibility)); NotifyNote(); } }
     public string Problems { get => problems; private set { if (Set(ref problems, value)) Changed(nameof(ProblemsVisibility)); NotifyNote(); } }
 
@@ -84,7 +85,7 @@ public sealed class DriftViewModel : ObservableState
     public Visibility NoteVisibility => HasNote ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoteInfoVisibility => HasNote && !NoteWarns ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoteWarnVisibility => HasNote && NoteWarns ? Visibility.Visible : Visibility.Collapsed;
-    public string NoteTitle => NoteWarns ? "Needs a look" : "Done";
+    public string NoteTitle => NoteWarns ? L.Get("drift.needs_a_look") : L.Get("common.done");
     /// <summary>The tone name the popup header understands: Warn or Info.</summary>
     public string NoteTone => NoteWarns ? "Warn" : "Info";
     private void NotifyNote()
@@ -101,16 +102,16 @@ public sealed class DriftViewModel : ObservableState
     public bool HasDrift => drifted > 0;
     public Visibility ListVisibility => Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => Rows.Count == 0 && loaded ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyTitle => tracked == 0 ? "Nothing is being watched yet" : "Everything is as you set it";
+    public string EmptyTitle => tracked == 0 ? L.Get("drift.nothing_is_being_watched_yet") : L.Get("drift.everything_is_as_you_set_it");
     public string EmptyDetail => tracked == 0
-        ? "Changes you make in Tune, Quiet, Debloat and Startup are remembered here, and checked again after Windows updates."
-        : $"{tracked:N0} change{(tracked == 1 ? "" : "s")} TidyWindow made {(tracked == 1 ? "is" : "are")} still in place.";
-    public string ListTitle => drifted == 1 ? "1 item drifted" : $"{drifted:N0} items drifted";
+        ? L.Get("drift.changes_you_make_in_tune_quiet_debloat")
+        : L.Plural("drift.changes_tidywindow_made_are_still_in", tracked, ("count", tracked.ToString("N0", L.Culture)));
+    public string ListTitle => L.Plural("drift.items_drifted", drifted, ("count", drifted.ToString("N0", L.Culture)));
 
     public bool CanCheck => !Busy;
     public bool CanReapplyAll => !Busy && Rows.Any(x => x.Item.CanReapply);
     public bool CanTransfer => !Busy;
-    public string CheckLabel => checking ? "Checking…" : "Check again";
+    public string CheckLabel => checking ? L.Get("drift.checking") : L.Get("drift.check_again");
 
     private void Notify()
     {
@@ -154,28 +155,28 @@ public sealed class DriftViewModel : ObservableState
 
     private static string DomainLabel(DriftDomain domain) => domain switch
     {
-        DriftDomain.Quiet => "Quiet",
-        DriftDomain.Debloat => "Debloat",
-        DriftDomain.Startup => "Startup",
-        _ => "Tune"
+        DriftDomain.Quiet => L.Get("drift.quiet"),
+        DriftDomain.Debloat => L.Get("drift.debloat"),
+        DriftDomain.Startup => L.Get("drift.startup"),
+        _ => L.Get("drift.tune")
     };
 
     private static string ReapplyVerb(DriftItem item) => item.Domain switch
     {
-        DriftDomain.Debloat => "Removing via Windows. This can take a moment…",
-        DriftDomain.Quiet => "Switching background item off…",
-        DriftDomain.Startup => "Turning startup item off…",
-        _ => "Applying Windows setting…"
+        DriftDomain.Debloat => L.Get("drift.removing_via_windows_this_can_take_a"),
+        DriftDomain.Quiet => L.Get("drift.switching_background_item_off"),
+        DriftDomain.Startup => L.Get("drift.turning_startup_item_off"),
+        _ => L.Get("drift.applying_windows_setting")
     };
 
     private static string SectionVerb(ProfileSection section) => section switch
     {
-        ProfileSection.Debloat => "Removing via Windows…",
-        ProfileSection.Quiet => "Switching background item off…",
-        ProfileSection.ScoopBuckets => "Adding Scoop bucket…",
-        ProfileSection.Paths => "Updating user PATH…",
-        ProfileSection.Packages => "Adding to the install queue…",
-        _ => "Applying Windows setting…"
+        ProfileSection.Debloat => L.Get("drift.removing_via_windows"),
+        ProfileSection.Quiet => L.Get("drift.switching_background_item_off"),
+        ProfileSection.ScoopBuckets => L.Get("drift.adding_scoop_bucket"),
+        ProfileSection.Paths => L.Get("drift.updating_user_path"),
+        ProfileSection.Packages => L.Get("drift.adding_to_the_install_queue"),
+        _ => L.Get("drift.applying_windows_setting")
     };
 
     private bool Checking { get => checking; set { checking = value; Notify(); } }
@@ -186,12 +187,12 @@ public sealed class DriftViewModel : ObservableState
     {
         if (Busy) return;
         Checking = true;
-        BeginOverlay("Checking for drift", "Scanning Tune, Quiet, Debloat and Startup…", steps: true);
+        BeginOverlay(L.Get("drift.checking_for_drift"), L.Get("drift.scanning_tune_quiet_debloat_and_startup"), steps: true);
         var scanProgress = new Progress<DriftScanProgress>(p =>
         {
             var label = DomainLabel(p.Domain);
-            if (!p.Finished) UpdateOverlay(text: $"Checking {label}…");
-            else Progress.Add(p.Drifted > 0 ? $"{label} — {p.Drifted} drifted" : label);
+            if (!p.Finished) UpdateOverlay(text: L.Format("drift.checking_2", ("label", label)));
+            else Progress.Add(p.Drifted > 0 ? L.Format("drift.drifted", ("label", label), ("drifted", p.Drifted)) : label);
         });
         try
         {
@@ -202,7 +203,7 @@ public sealed class DriftViewModel : ObservableState
         catch (Exception ex)
         {
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift could not be checked", ex.ToString());
-            Warn("Drift could not be checked. Open Logs for details.");
+            Warn(L.Get("drift.drift_could_not_be_checked_open_logs_for"));
         }
         finally { EndOverlay(); Checking = false; }
     }
@@ -220,9 +221,9 @@ public sealed class DriftViewModel : ObservableState
             Show(report);
             if (report.Drifted == 0 && report.Updated is null) return;
             var title = report.Drifted > 0
-                ? report.Drifted == 1 ? "Windows undid 1 of your changes" : $"Windows undid {report.Drifted:N0} of your changes"
+                ? L.Plural("drift.windows_undid_of_your_changes", report.Drifted, ("count", report.Drifted.ToString("N0", L.Culture)))
                 : report.Updated!.Sentence;
-            toasts.Show("drift-found", ToastKind.Info, title, report.Drifted > 0 && report.Updated is not null ? report.Updated.Sentence + "." : "", "Review", () => { reveal(); return Task.CompletedTask; }, 14);
+            toasts.Show("drift-found", ToastKind.Info, title, report.Drifted > 0 && report.Updated is not null ? report.Updated.Sentence + "." : "", L.Get("drift.review"), () => { reveal(); return Task.CompletedTask; }, 14);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -234,8 +235,8 @@ public sealed class DriftViewModel : ObservableState
     {
         loaded = true;
         tracked = report.Tracked; drifted = report.Drifted;
-        WindowsLine = report.Windows.Known ? report.Windows.Text : "Windows version not reported";
-        CheckedText = $"Checked {report.CheckedAt.ToLocalTime():h:mm tt}";
+        WindowsLine = report.Windows.Known ? report.Windows.Text : L.Get("drift.windows_version_not_reported");
+        CheckedText = L.Format("drift.checked", ("toLocalTime", report.CheckedAt.ToLocalTime().ToString("h:mm tt", L.Culture)));
         UpdateNotice = report.Updated is { } update ? update.Sentence : "";
         Problems = report.Problems.Count == 0 ? "" : string.Join(" ", report.Problems);
         Rows.Sync(report.Items.Select(x => new DriftRow(x)), x => x.Item.Key);
@@ -264,25 +265,25 @@ public sealed class DriftViewModel : ObservableState
             {
                 Progress.Add(row.Name);
                 Message = outcome.Note is { Length: > 0 } note
-                    ? $"{row.Name} is back the way you set it. {note}"
-                    : $"{row.Name} is back the way you set it.";
+                    ? L.Format("drift.is_back_the_way_you_set_it", ("name", row.Name), ("note", note))
+                    : L.Format("drift.is_back_the_way_you_set_it_2", ("name", row.Name));
                 changed(Touched([row.Item]));
             }
             else if (outcome.Declined)
             {
-                Message = "Nothing was changed: the permission prompt was declined.";
+                Message = L.Get("drift.nothing_was_changed_the_permission_prompt");
             }
             else
             {
-                Progress.Add($"Failed: {row.Name}");
+                Progress.Add(L.Format("drift.failed", ("name", row.Name)));
                 Warn($"{row.Name}: {outcome.Error}");
                 log.Write(ActivityLevel.Warning, ActivityArea.App, $"Drift: {row.Name} could not be re-applied", outcome.Error ?? "");
             }
-            UpdateOverlay(text: "Checking changes…");
+            UpdateOverlay(text: L.Get("drift.checking_changes"));
             await RefreshAfterChangeAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Warn($"{row.Name} could not be re-applied: {ex.Message}"); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift re-apply failed", ex.ToString()); }
+        catch (Exception ex) { Warn(L.Format("drift.could_not_be_re_applied", ("name", row.Name), ("message", ex.Message))); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift re-apply failed", ex.ToString()); }
         finally { EndOverlay(); Working = false; }
     }
 
@@ -292,12 +293,12 @@ public sealed class DriftViewModel : ObservableState
         var items = Rows.Select(x => x.Item).Where(x => x.CanReapply).ToList();
         if (items.Count == 0) return;
         Working = true;
-        BeginOverlay(items[0].Name, ReapplyVerb(items[0]), steps: true, counter: $"1 of {items.Count}");
+        BeginOverlay(items[0].Name, ReapplyVerb(items[0]), steps: true, counter: L.Format("drift.1_of", ("count", items.Count)));
         var stepProgress = new Progress<DriftStepProgress>(p =>
         {
             if (!p.Finished)
             {
-                UpdateOverlay(heading: p.Item.Name, text: ReapplyVerb(p.Item), counter: $"{p.Index} of {p.Total}");
+                UpdateOverlay(heading: p.Item.Name, text: ReapplyVerb(p.Item), counter: L.Format("drift.of", ("index", p.Index), ("total", p.Total)));
             }
             else if (p.Outcome is { Ok: true })
             {
@@ -305,7 +306,7 @@ public sealed class DriftViewModel : ObservableState
             }
             else if (p.Outcome is { Declined: false })
             {
-                Progress.Add($"Failed: {p.Item.Name}");
+                Progress.Add(L.Format("drift.failed", ("name", p.Item.Name)));
             }
         });
         try
@@ -315,16 +316,16 @@ public sealed class DriftViewModel : ObservableState
             var notes = batch.Results.Where(x => x.Outcome.Ok && !string.IsNullOrWhiteSpace(x.Outcome.Note)).Select(x => x.Outcome.Note!).Distinct().ToList();
             var suffix = notes.Count > 0 ? " " + string.Join(" ", notes) : "";
             Message = batch.Declined
-                ? fixedItems.Count > 0 ? $"{fixedItems.Count} put back. The rest was not changed: the permission prompt was declined.{suffix}" : "Nothing was changed: the permission prompt was declined."
-                : batch.Failed > 0 ? $"{fixedItems.Count} put back, {batch.Failed} could not be. Open Logs for why.{suffix}" : $"{fixedItems.Count} put back the way you set {(fixedItems.Count == 1 ? "it" : "them")}.{suffix}";
+                ? fixedItems.Count > 0 ? L.Format("drift.put_back_the_rest_was_not_changed_the", ("count", fixedItems.Count), ("suffix", suffix)) : L.Get("drift.nothing_was_changed_the_permission_prompt")
+                : batch.Failed > 0 ? L.Format("drift.put_back_could_not_be_open_logs_for_why", ("count", fixedItems.Count), ("failed", batch.Failed), ("suffix", suffix)) : L.Plural("drift.put_back_the_way_you_set_them", fixedItems.Count, ("suffix", suffix));
             foreach (var (item, outcome) in batch.Results.Where(x => !x.Outcome.Ok && !x.Outcome.Declined))
                 log.Write(ActivityLevel.Warning, ActivityArea.App, $"Drift: {item.Name} could not be re-applied", outcome.Error ?? "");
             if (fixedItems.Count > 0) changed(Touched(fixedItems));
-            UpdateOverlay(heading: "Checking for drift", text: "Verifying your changes…", counter: "");
+            UpdateOverlay(heading: L.Get("drift.checking_for_drift"), text: L.Get("drift.verifying_your_changes"), counter: "");
             await RefreshAfterChangeAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Warn($"Re-apply stopped: {ex.Message}"); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift re-apply failed", ex.ToString()); }
+        catch (Exception ex) { Warn(L.Format("drift.re_apply_stopped", ("message", ex.Message))); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift re-apply failed", ex.ToString()); }
         finally { EndOverlay(); Working = false; }
     }
 
@@ -332,17 +333,17 @@ public sealed class DriftViewModel : ObservableState
     {
         if (Busy) return;
         Working = true;
-        BeginOverlay(row.Name, "Accepting Windows' version…");
+        BeginOverlay(row.Name, L.Get("drift.accepting_windows_version"));
         try
         {
             var outcome = await drift.DismissAsync(row.Item);
-            Message = outcome.Ok ? $"{row.Name} is left as Windows has it, and is no longer watched." : outcome.Declined ? "Nothing was changed: the permission prompt was declined." : $"{row.Name}: {outcome.Error}";
+            Message = outcome.Ok ? L.Format("drift.is_left_as_windows_has_it_and_is_no", ("name", row.Name)) : outcome.Declined ? L.Get("drift.nothing_was_changed_the_permission_prompt") : $"{row.Name}: {outcome.Error}";
             if (outcome.Ok) changed(Touched([row.Item]));
-            UpdateOverlay(text: "Refreshing list…");
+            UpdateOverlay(text: L.Get("drift.refreshing_list"));
             await RefreshAfterChangeAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Warn($"{row.Name} could not be dismissed: {ex.Message}"); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift dismiss failed", ex.ToString()); }
+        catch (Exception ex) { Warn(L.Format("drift.could_not_be_dismissed", ("name", row.Name), ("message", ex.Message))); log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift dismiss failed", ex.ToString()); }
         finally { EndOverlay(); Working = false; }
     }
 
@@ -374,7 +375,7 @@ public sealed class DriftViewModel : ObservableState
         Working = true;
         try
         {
-            BeginOverlay("Export profile", "Reading your tweaks, apps and packages…");
+            BeginOverlay(L.Get("drift.export_profile"), L.Get("drift.reading_your_tweaks_apps_and_packages"));
             var inventory = await profiles.ReadInventoryAsync();
             EndOverlay();
 
@@ -384,16 +385,16 @@ public sealed class DriftViewModel : ObservableState
             if (string.IsNullOrWhiteSpace(path)) return;
             if (!path.EndsWith(TidyProfile.Extension, StringComparison.OrdinalIgnoreCase)) path += TidyProfile.Extension;
 
-            BeginOverlay("Export profile", "Writing .tidywindow file…");
+            BeginOverlay(L.Get("drift.export_profile"), L.Get("drift.writing_tidywindow_file"));
             var profile = profiles.Build(inventory, model.Chosen, model.Name, model.Description);
             await TidyProfileFile.WriteAsync(path, profile);
             var total = model.Chosen.Sum(inventory.Count);
-            Message = $"Saved {total:N0} item{(total == 1 ? "" : "s")} to {Path.GetFileName(path)}.";
+            Message = L.Plural("drift.saved_items_to", total, ("count", total.ToString("N0", L.Culture)), ("getFileName", Path.GetFileName(path)));
             log.Write(ActivityLevel.Info, ActivityArea.App, "A profile was exported", $"{path}: {string.Join(", ", model.Chosen.Select(x => $"{x} {inventory.Count(x)}"))}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Warn($"The profile could not be saved: {ex.Message}");
+            Warn(L.Format("drift.the_profile_could_not_be_saved", ("message", ex.Message)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "A profile could not be exported", ex.ToString());
         }
         finally { EndOverlay(); Working = false; }
@@ -408,7 +409,7 @@ public sealed class DriftViewModel : ObservableState
             var path = await pickOpen();
             if (string.IsNullOrWhiteSpace(path)) return;
 
-            BeginOverlay("Import profile", "Reading and comparing with this PC…");
+            BeginOverlay(L.Get("drift.import_profile"), L.Get("drift.reading_and_comparing_with_this_pc"));
             var parse = await TidyProfileFile.ReadAsync(path);
             if (!parse.Ok) { EndOverlay(); await showProblem(Path.GetFileName(path), parse.Errors); return; }
             var plan = await profiles.PlanAsync(parse.Profile!);
@@ -417,16 +418,16 @@ public sealed class DriftViewModel : ObservableState
             var model = new ProfileImportModel(Path.GetFileName(path), plan, parse.Warnings);
             if (!await showImport(model) || model.Chosen.Count == 0) return;
 
-            BeginOverlay("Importing profile", "Starting…", steps: true);
+            BeginOverlay(L.Get("drift.importing_profile"), L.Get("drift.starting"), steps: true);
             var applyProgress = new Progress<ProfileApplyProgress>(p =>
             {
                 if (!p.Finished)
                 {
-                    UpdateOverlay(heading: p.Name, text: SectionVerb(p.Section), counter: p.Total > 1 ? $"{p.Index} of {p.Total}" : "");
+                    UpdateOverlay(heading: p.Name, text: SectionVerb(p.Section), counter: p.Total > 1 ? L.Format("drift.of", ("index", p.Index), ("total", p.Total)) : "");
                 }
                 else
                 {
-                    Progress.Add(p.Ok ? p.Name : $"Failed: {p.Name}");
+                    Progress.Add(p.Ok ? p.Name : L.Format("drift.failed", ("name", p.Name)));
                 }
             });
             var result = await profiles.ApplyAsync(plan, model.Chosen, progress: applyProgress);
@@ -443,23 +444,23 @@ public sealed class DriftViewModel : ObservableState
             if (touched != DriftTouched.None) changed(touched);
 
             Message = result.Declined
-                ? $"{result.Applied} applied. The rest was not changed: the permission prompt was declined."
-                : result.Failed > 0 ? $"{result.Applied} applied, {result.Failed} could not be. Open Logs for why." : $"{result.Applied} applied from {Path.GetFileName(path)}.";
+                ? L.Format("drift.applied_the_rest_was_not_changed_the", ("applied", result.Applied))
+                : result.Failed > 0 ? L.Format("drift.applied_could_not_be_open_logs_for_why", ("applied", result.Applied), ("failed", result.Failed)) : L.Format("drift.applied_from", ("applied", result.Applied), ("getFileName", Path.GetFileName(path)));
             foreach (var line in result.Lines.Where(x => !x.Ok)) log.Write(ActivityLevel.Warning, ActivityArea.App, $"Import: {line.Section} {line.Name} was not applied", line.Message);
             log.Write(ActivityLevel.Info, ActivityArea.App, "A profile was imported", $"{path}: {result.Applied} applied, {result.Failed} failed.");
 
             var terminal = plan.Sections.Any(x => x.Section == ProfileSection.Terminal && x.Items.Any(i => i.Status == PlanStatus.Manual));
-            if (terminal) toasts.Show("drift-terminal", ToastKind.Info, "This profile also had a terminal look", "It installs apps and replaces terminal files, so it is set up from the Terminal tab.", "Open Terminal", () => { openTerminal(); return Task.CompletedTask; }, 14);
+            if (terminal) toasts.Show("drift-terminal", ToastKind.Info, L.Get("drift.this_profile_also_had_a_terminal_look"), L.Get("drift.it_installs_apps_and_replaces_terminal"), L.Get("drift.open_terminal"), () => { openTerminal(); return Task.CompletedTask; }, 14);
             if (result.Applied > 0)
             {
-                UpdateOverlay(heading: "Checking for drift", text: "Verifying your setup…", counter: "");
+                UpdateOverlay(heading: L.Get("drift.checking_for_drift"), text: L.Get("drift.verifying_your_setup"), counter: "");
                 await RefreshAfterChangeAsync();
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Warn($"The profile could not be imported: {ex.Message}");
+            Warn(L.Format("drift.the_profile_could_not_be_imported", ("message", ex.Message)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "A profile could not be imported", ex.ToString());
         }
         finally { EndOverlay(); Working = false; }

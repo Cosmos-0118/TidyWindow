@@ -15,7 +15,7 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
 
     public TuneEntry Entry => current;
     public string Id => current.Id;
-    public string Name => current.Item.Name;
+    public string Name => current.Item.DisplayName();
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.Applied; set { } }
     /// <summary>Rows that are off step back, so what is on stands out at a glance.</summary>
@@ -40,8 +40,8 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         get
         {
             var count = current.Targets.Count;
-            var parts = count == 1 ? "1 setting" : $"{count} settings";
-            return current.Item.Topic.Length > 0 ? $"{current.Item.Topic} · {parts}" : parts;
+            var parts = L.Plural("tune.settings", count);
+            return current.Item.Topic.Length > 0 ? $"{CatalogLocalization.TuneTopic(current.Item.Topic)} · {parts}" : parts;
         }
     }
 
@@ -55,15 +55,15 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     public Visibility RevertedVisibility => reverted && !current.Applied && !current.Partly ? Visibility.Visible : Visibility.Collapsed;
     public string TakesText => Takes(current.Item.Takes);
     public Visibility TakesVisibility => current.Item.Takes == TuneEffect.Now ? Visibility.Collapsed : Visibility.Visible;
-    public string AutomationName => $"{Name} is on";
-    public string DetailsName => $"Details for {Name}";
+    public string AutomationName => L.Format("tune.is_on", ("name", Name));
+    public string DetailsName => L.Format("tune.details_for", ("name", Name));
 
     private static string Takes(TuneEffect effect) => effect switch
     {
-        TuneEffect.Explorer => "Restarts Explorer",
-        TuneEffect.SignOut => "After sign-in",
-        TuneEffect.Restart => "After restart",
-        _ => "At once"
+        TuneEffect.Explorer => L.Get("tune.restarts_explorer"),
+        TuneEffect.SignOut => L.Get("tune.after_sign_in"),
+        TuneEffect.Restart => L.Get("tune.after_restart"),
+        _ => L.Get("tune.at_once")
     };
 
     /// <summary>TidyWindow changed this earlier and something has put it back, as a Windows update or a policy sometimes does.</summary>
@@ -80,21 +80,21 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         var list = new List<StartupFact>();
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add("What you notice", item.Summary);
-        Add("What you give up", item.Effect);
-        Add("Right now", current.Applied ? "On" : current.Partly ? "Partly on" : "Off");
-        Add("Takes effect", item.Takes switch
+        Add(L.Get("tune.what_you_notice"), item.DisplaySummary());
+        Add(L.Get("tune.what_you_give_up"), item.DisplayEffect());
+        Add(L.Get("tune.right_now"), current.Applied ? L.Get("tune.on") : current.Partly ? L.Get("tune.partly_on") : L.Get("tune.off"));
+        Add(L.Get("tune.takes_effect"), item.Takes switch
         {
-            TuneEffect.Explorer => "When File Explorer restarts. TidyWindow can do that for you.",
-            TuneEffect.SignOut => "The next time you sign in.",
-            TuneEffect.Restart => "The next time you restart Windows.",
-            _ => "Straight away."
+            TuneEffect.Explorer => L.Get("tune.when_file_explorer_restarts_tidywindow"),
+            TuneEffect.SignOut => L.Get("tune.the_next_time_you_sign_in"),
+            TuneEffect.Restart => L.Get("tune.the_next_time_you_restart_windows"),
+            _ => L.Get("tune.straight_away")
         });
-        Add("Changes", item.Scope == TuneScope.Machine ? "Settings for every user. Needs administrator permission." : "Settings for your account only.");
+        Add(L.Get("tune.changes"), item.Scope == TuneScope.Machine ? L.Get("tune.settings_for_every_user_needs") : L.Get("tune.settings_for_your_account_only"));
         var width = current.Targets.Select(x => NameOf(x.Target).Length).DefaultIfEmpty(0).Max();
-        Add("Includes", string.Join("\n", current.Targets.Select(x => Describe(x, width))), true);
-        Add("Source", string.Join(", ", item.Sources));
-        if (current.Lock is { } rule) Add("Why it is locked", rule);
+        Add(L.Get("tune.includes"), string.Join("\n", current.Targets.Select(x => Describe(x, width))), true);
+        Add(L.Get("tune.source"), string.Join(", ", item.Sources));
+        if (current.Lock is { } rule) Add(L.Get("tune.why_it_is_locked"), rule);
         return list;
     }
 
@@ -105,8 +105,8 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     {
         var target = state.Target;
         var name = NameOf(target).PadRight(width);
-        var now = state.Current is { Kind: not TuneKind.Other } value ? (value.Text.Length > 0 ? value.Text : "empty") : state.Current is null ? "not set" : "other";
-        return state.Applied ? $"{name}  {now}  (set)" : $"{name}  {now} → {(TuneRules.Wanted(target, state.Current) is { Length: > 0 } wanted ? wanted : "empty")}";
+        var now = state.Current is { Kind: not TuneKind.Other } value ? (value.Text.Length > 0 ? value.Text : L.Get("tune.empty")) : state.Current is null ? L.Get("tune.not_set") : L.Get("tune.other");
+        return state.Applied ? L.Format("tune.set", ("name", name), ("now", now)) : $"{name}  {now} → {(TuneRules.Wanted(target, state.Current) is { Length: > 0 } wanted ? wanted : L.Get("tune.empty"))}";
     }
 
     public void Update(TuneEntry updated)
@@ -124,8 +124,8 @@ public sealed class TuneChangeRow(TuneChange change, string glyph) : ObservableS
     public TuneChange Change { get; } = change;
     public string Glyph { get; } = glyph;
     public string Name => Change.Name;
-    public string Sub => $"Changed {Change.When.ToLocalTime():d MMM yyyy, h:mm tt}";
-    public string AutomationName => $"Put {Name} back";
+    public string Sub => L.Format("tune.changed_2", ("toLocalTime", Change.When.ToLocalTime().ToString("d MMM yyyy, h:mm tt", L.Culture)));
+    public string AutomationName => L.Format("tune.put_back_2", ("name", Name));
 }
 
 public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> catalog, TuneManager manager, ActivityLog log, ToastCenter toasts, Func<Task>? restartExplorer = null) : ObservableState, IDisposable
@@ -147,7 +147,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     public bool Busy => scanning || working;
     public bool CanScan => !Busy;
     public bool CanRestore => !Busy && Changes.Count > 0;
-    public string ScanLabel => scanning ? "Checking…" : "Refresh";
+    public string ScanLabel => scanning ? L.Get("tune.checking") : L.Get("common.refresh");
     public string CheckedText => checkedAt;
     public bool ScanOverlay => scanning && all.Count == 0;
 
@@ -159,19 +159,19 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
 
     public string TabNote => tab switch
     {
-        TuneTab.Speed => "Things you wait for: big folders, thumbnails, menus, shutdown, and background overhead.",
-        TuneTab.Cleaner => "Stop Windows suggesting, installing and recording things you did not ask for.",
-        TuneTab.Comfort => "Small annoyances fixed, so Windows behaves the way you expect.",
-        _ => "Everything TidyWindow has changed is kept here, even after you close the app. Putting a tweak back restores the value it had before."
+        TuneTab.Speed => L.Get("tune.things_you_wait_for_big_folders"),
+        TuneTab.Cleaner => L.Get("tune.stop_windows_suggesting_installing_and"),
+        TuneTab.Comfort => L.Get("tune.small_annoyances_fixed_so_windows_behaves"),
+        _ => L.Get("tune.everything_tidywindow_has_changed_is_kept")
     };
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
     public string TabTitle => tab switch
     {
-        TuneTab.Speed => "Speed",
-        TuneTab.Cleaner => "Cleaner",
-        TuneTab.Comfort => "Comfort",
-        _ => "Changed"
+        TuneTab.Speed => L.Get("tune.speed"),
+        TuneTab.Cleaner => L.Get("tune.cleaner"),
+        TuneTab.Comfort => L.Get("tune.comfort"),
+        _ => L.Get("tune.changed")
     };
 
     public Visibility ListVisibility => tab == TuneTab.Changes ? Visibility.Collapsed : Visibility.Visible;
@@ -179,21 +179,21 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     public Visibility EmptyVisibility => scanned && tab != TuneTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Sliders;
-    public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { TuneFilter.On => "Nothing is on", TuneFilter.Off => "Nothing is off", _ => "Nothing here on this PC" };
-    public string EmptyText => query.Length > 0 ? "Try a different word." : filter switch
+    public string EmptyTitle => query.Length > 0 ? L.Get("tune.no_matches") : filter switch { TuneFilter.On => L.Get("tune.nothing_is_on"), TuneFilter.Off => L.Get("tune.nothing_is_off"), _ => L.Get("tune.nothing_here_on_this_pc") };
+    public string EmptyText => query.Length > 0 ? L.Get("tune.try_a_different_word") : filter switch
     {
-        TuneFilter.On => "None of these tweaks is on yet.",
-        TuneFilter.Off => "Every tweak in this list is already on.",
-        _ => "None of these settings exist on this PC."
+        TuneFilter.On => L.Get("tune.none_of_these_tweaks_is_on_yet"),
+        TuneFilter.Off => L.Get("tune.every_tweak_in_this_list_is_already_on"),
+        _ => L.Get("tune.none_of_these_settings_exist_on_this_pc")
     };
 
-    public string FooterNote => $"Only settings with a clear, noticeable effect are listed. Popular “registry boosters” with no proof behind them are left out on purpose. Every change keeps the original value so it can be put back exactly.{(notOnThisPc > 0 ? $" {notOnThisPc:N0} more are for other versions of Windows." : "")}";
+    public string FooterNote => L.Get("tune.footer_note") + (notOnThisPc > 0 ? " " + L.Plural("tune.more_for_other_versions", notOnThisPc) : "");
 
     // Turned on by TidyWindow earlier and put back since, such as by a Windows update. Only those that can be changed again are offered.
     private IReadOnlyList<TuneRow> RevertedRows => all.Where(x => x.Reverted && !x.Entry.Applied && !x.Entry.Partly && x.Entry.CanChange).ToList();
     public int RevertedCount => RevertedRows.Count;
     public Visibility RevertedVisibility => RevertedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string RevertedTitle => RevertedCount == 1 ? "Something turned 1 tweak back off" : $"Something turned {RevertedCount:N0} tweaks back off";
+    public string RevertedTitle => L.Plural("tune.something_turned_tweaks_back_off", RevertedCount, ("count", RevertedCount.ToString("N0", L.Culture)));
     public bool CanTurnOnAgain => !Busy && RevertedCount > 0;
 
     // A tweak that is read by File Explorer was changed since Explorer last restarted, so the person can change several and restart once.
@@ -239,7 +239,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
                 try { manager.History.Remove(change.Id); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Tune history could not be tidied", $"{change.Name}: {ex.Message}"); }
             }
-            checkedAt = $"Checked {DateTime.Now:h:mm tt}";
+            checkedAt = L.Format("tune.checked", ("now", DateTime.Now.ToString("h:mm tt", L.Culture)));
             ApplyFilter(keepPosition: true);
             RefreshChanges();
             foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText) }) Changed(name);
@@ -247,16 +247,16 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             var back = all.Where(x => x.Reverted).ToList();
             if (back.Count > 0)
             {
-                var title = back.Count == 1 ? $"{back[0].Name} was changed back" : $"{back.Count} tweaks were changed back";
+                var title = back.Count == 1 ? L.Format("tune.was_changed_back", ("name", back[0].Name)) : L.Plural("tune.tweaks_were_changed_back", back.Count);
                 const string why = "Something, such as a Windows update, put them back.";
-                if (RevertedRows.Count > 0) toasts.Show("tune-reverted", ToastKind.Info, title, why, "Turn on again", TurnOnAgainAsync, 12);
-                else toasts.Show("tune-reverted", ToastKind.Info, title, why + " You can turn them on again here.", seconds: 10);
+                if (RevertedRows.Count > 0) toasts.Show("tune-reverted", ToastKind.Info, title, why, L.Get("tune.turn_on_again"), TurnOnAgainAsync, 12);
+                else toasts.Show("tune-reverted", ToastKind.Info, title, why + L.Get("tune.you_can_turn_them_on_again_here"), seconds: 10);
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("tune-scan", ToastKind.Warning, "Settings could not be read", ToastCenter.Flat(ex.Message));
+            toasts.Show("tune-scan", ToastKind.Warning, L.Get("tune.settings_could_not_be_read"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Tune scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -307,7 +307,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
 
     /// <summary>What turning this on will mean, shown before the person confirms. Null when no confirmation is needed.</summary>
     public static string? Warning(TuneRow row) => row.Entry.Item.Risk == TuneRisk.Careful
-        ? row.Entry.Item.Effect + " You can turn it off from this page at any time."
+        ? row.Entry.Item.DisplayEffect() + L.Get("tune.you_can_turn_it_off_from_this_page_at_any")
         : null;
 
     /// <summary>Turns one tweak on or off. Returns false if nothing changed, so the switch can go back to where it was.</summary>
@@ -315,7 +315,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     {
         if (Busy) return false;
         // A locked item has no switch, but its Changes entry still has a Put back button; say why nothing happens.
-        if (!row.Entry.CanChange) { if (row.Entry.Lock is { } why) toasts.Show("tune", ToastKind.Info, $"{row.Name} is left alone", why); return false; }
+        if (!row.Entry.CanChange) { if (row.Entry.Lock is { } why) toasts.Show("tune", ToastKind.Info, L.Format("tune.is_left_alone", ("name", row.Name)), why); return false; }
         // Nothing to do when it is already fully on, or already off everywhere; a partly applied item can still be put back in full.
         if (enable ? row.Entry.Applied : !row.Entry.Applied && !row.Entry.Partly) return false;
         working = true; Notify();
@@ -355,33 +355,33 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
                 if (announce)
                 {
                     // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
-                    if (enable) toasts.Show("tune", ToastKind.Success, $"{row.Name} is on", outcome.Note ?? "You can turn it off any time.", restart ? "Restart Explorer…" : "Turn off", restart ? RestartExplorerAsync : () => SetByIdAsync(row.Id, false), 12);
-                    else toasts.Show("tune", ToastKind.Success, $"{row.Name} is off", outcome.Note ?? "Put back the way it was.", restart ? "Restart Explorer…" : "", restart ? RestartExplorerAsync : null, 12);
+                    if (enable) toasts.Show("tune", ToastKind.Success, L.Format("tune.is_on", ("name", row.Name)), outcome.Note ?? L.Get("tune.you_can_turn_it_off_any_time"), restart ? L.Get("tune.restart_explorer_2") : L.Get("tune.turn_off"), restart ? RestartExplorerAsync : () => SetByIdAsync(row.Id, false), 12);
+                    else toasts.Show("tune", ToastKind.Success, L.Format("tune.is_off", ("name", row.Name)), outcome.Note ?? L.Get("tune.put_back_the_way_it_was"), restart ? L.Get("tune.restart_explorer_2") : "", restart ? RestartExplorerAsync : null, 12);
                 }
-                log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Tweak turned on" : "Tweak turned off", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
+                log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Tweak turned on" : "Tweak turned off", $"{row.Entry.Item.Name}.{(outcome.Note is { } note ? " " + note : "")}");
                 return Attempt.Done;
             }
-            toasts.Show("tune", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
-            log.Write(ActivityLevel.Warning, ActivityArea.App, "Tweak could not be changed", $"{row.Name}: {outcome.Error}");
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("tune.windows_did_not_accept_the_change")));
+            log.Write(ActivityLevel.Warning, ActivityArea.App, "Tweak could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
             if (await Task.Run(() => TuneScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             return Attempt.Failed;
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("tune", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("tune", ToastKind.Info, L.Get("tune.administrator_permission_was_declined"), L.Get("tune.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Tweak change stopped", "Administrator permission was declined.");
             return Attempt.Declined;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("tune", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweak could not be changed", ex.Message);
             return Attempt.Failed;
         }
         catch (Exception ex)
         {
             // Anything else is a fault in the app, not in Windows. It is reported like a failure rather than ending the app from a switch.
-            toasts.Show("tune", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Format("tune.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweak could not be changed", ex.ToString());
             return Attempt.Failed;
         }
@@ -404,8 +404,8 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
                 // Declining the permission prompt once means the rest would only ask again.
                 else if (result == Attempt.Declined) break;
             }
-            if (done == rows.Count) toasts.Show("tune", ToastKind.Success, done == 1 ? "1 tweak turned on again" : $"{done} tweaks turned on again", "You can turn any of them off here.", seconds: 12);
-            else if (done > 0) toasts.Show("tune", ToastKind.Warning, $"{done} of {rows.Count} turned on again", "The rest could not be changed. They are still marked on this page.", seconds: 12);
+            if (done == rows.Count) toasts.Show("tune", ToastKind.Success, L.Plural("tune.tweaks_turned_on_again", done), L.Get("tune.you_can_turn_any_of_them_off_here"), seconds: 12);
+            else if (done > 0) toasts.Show("tune", ToastKind.Warning, L.Format("tune.of_turned_on_again", ("done", done), ("count", rows.Count)), L.Get("tune.the_rest_could_not_be_changed_they_are"), seconds: 12);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Tweaks turned on again", $"{done} of {rows.Count}.");
         }
         finally { Finish(); }
@@ -425,7 +425,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
         }
         catch (Exception ex)
         {
-            toasts.Show("tune-explorer", ToastKind.Warning, "File Explorer could not be restarted", ToastCenter.Flat(ex.Message));
+            toasts.Show("tune-explorer", ToastKind.Warning, L.Get("tune.file_explorer_could_not_be_restarted"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "File Explorer could not be restarted", ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }
@@ -443,15 +443,15 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             var results = await manager.RestoreAllAsync(system, catalog);
             var done = results.Count(x => x.Outcome.Ok);
             if (results.Any(x => x.Outcome.Ok && catalog.FirstOrDefault(c => string.Equals(c.Id, x.Change.Id, StringComparison.OrdinalIgnoreCase)) is { Takes: TuneEffect.Explorer })) explorerStale = true;
-            if (results.Count == 0) toasts.Show("tune", ToastKind.Info, "Nothing to put back");
-            else if (done == results.Count) toasts.Show("tune", ToastKind.Success, done == 1 ? "1 tweak put back" : $"{done} tweaks put back");
-            else toasts.Show("tune", ToastKind.Warning, $"{done} of {results.Count} put back", ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            if (results.Count == 0) toasts.Show("tune", ToastKind.Info, L.Get("tune.nothing_to_put_back"));
+            else if (done == results.Count) toasts.Show("tune", ToastKind.Success, L.Plural("tune.tweaks_put_back", done));
+            else toasts.Show("tune", ToastKind.Warning, L.Format("tune.of_put_back", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Tweaks put back", $"{done} of {results.Count}.");
         }
-        catch (OperationCanceledException) { toasts.Show("tune", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) { toasts.Show("tune", ToastKind.Info, L.Get("tune.administrator_permission_was_declined"), L.Get("tune.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("tune", ToastKind.Warning, "Could not put everything back", ToastCenter.Flat(ex.Message));
+            toasts.Show("tune", ToastKind.Warning, L.Get("tune.could_not_put_everything_back"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Tweaks could not all be put back", ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }

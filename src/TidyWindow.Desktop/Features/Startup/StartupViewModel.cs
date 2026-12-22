@@ -51,9 +51,9 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
     public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
     public bool CanResume => Paused && !busy && pageBusy?.Invoke() != true;
-    public string KeepOffName => $"Keep {Name} off";
-    public string StopKeepingName => $"Stop keeping {Name} off";
-    public string ResumeName => $"Resume keeping {Name} off";
+    public string KeepOffName => L.Format("startup.keep_off_2", ("name", Name));
+    public string StopKeepingName => L.Format("startup.stop_keeping_off_2", ("name", Name));
+    public string ResumeName => L.Format("startup.resume_keeping_off", ("name", Name));
 
     public void SetLock(StartupLockRule? ruleNow, StartupLockStatus? status)
     {
@@ -72,17 +72,17 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
 
     public string Kind => current.Kind switch
     {
-        StartupKind.RunKey => "Startup entry",
-        StartupKind.StartupFolder => "Startup folder",
-        StartupKind.ScheduledTask => "Scheduled task",
-        StartupKind.Service => "Background service",
-        StartupKind.StoreApp => "Store app",
-        _ => "Windows setting"
+        StartupKind.RunKey => L.Get("startup.startup_entry"),
+        StartupKind.StartupFolder => L.Get("startup.startup_folder"),
+        StartupKind.ScheduledTask => L.Get("startup.scheduled_task"),
+        StartupKind.Service => L.Get("startup.background_service"),
+        StartupKind.StoreApp => L.Get("startup.store_app"),
+        _ => L.Get("startup.windows_setting")
     };
 
     // A setting of this user that can be cleared is not Windows' own, so it is not credited to Windows.
     private bool WindowsOwnSetting => current.Kind == StartupKind.WindowsSetting && !current.CanChange;
-    private string Publisher => current.Publisher.Length > 0 ? current.Publisher : WindowsOwnSetting ? "Windows" : "Unknown publisher";
+    private string Publisher => current.Publisher.Length > 0 ? current.Publisher : WindowsOwnSetting ? "Windows" : L.Get("startup.unknown_publisher");
     public string Sub => $"{Publisher} · {Kind}";
     // Locked items say why right on the row, so nobody has to guess why there is no switch.
     public string Note => current.Reason;
@@ -105,16 +105,16 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     /// because this is read for every row as the list is drawn; whether the file is really there is only checked when the person clicks.
     /// </summary>
     public string RevealPath => !current.FileMissing && current.ExePath.Length > 0 ? current.ExePath : current.FolderPath;
-    public string RemoveName => $"Remove {Name} from startup";
+    public string RemoveName => L.Format("startup.remove_from_startup_3", ("name", Name));
     public string RemoveWhere => current.Kind switch
     {
-        StartupKind.StartupFolder => "the Startup folder",
-        StartupKind.ScheduledTask => "Task Scheduler",
-        StartupKind.WindowsSetting => "your sign-in settings in the registry",
-        _ => "the registry list of programs that start with Windows"
+        StartupKind.StartupFolder => L.Get("startup.the_startup_folder"),
+        StartupKind.ScheduledTask => L.Get("startup.task_scheduler"),
+        StartupKind.WindowsSetting => L.Get("startup.your_sign_in_settings_in_the_registry"),
+        _ => L.Get("startup.the_registry_list_of_programs_that_start")
     };
-    public string AutomationName => $"{Name} starts with Windows";
-    public string DetailsName => $"Details for {Name}";
+    public string AutomationName => L.Format("startup.starts_with_windows", ("name", Name));
+    public string DetailsName => L.Format("startup.details_for", ("name", Name));
 
     public ImageSource? Icon => icon;
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
@@ -132,18 +132,18 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     {
         var list = new List<StartupFact>();
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
-        if (!string.Equals(current.Description, Name, StringComparison.OrdinalIgnoreCase)) Add("About", current.Description);
-        Add("Safety", current.Reason);
-        Add("Publisher", PublisherFact());
-        Add("Runs", current.Command, true);
-        Add("Where", current.Location);
-        if (current.Kind != StartupKind.StoreApp) Add("Applies to", current.Scope == StartupScope.User ? "Just you" : "Everyone who uses this PC");
+        if (!string.Equals(current.Description, Name, StringComparison.OrdinalIgnoreCase)) Add(L.Get("startup.about"), current.Description);
+        Add(L.Get("startup.safety"), current.Reason);
+        Add(L.Get("common.publisher"), PublisherFact());
+        Add(L.Get("startup.runs"), current.Command, true);
+        Add(L.Get("startup.where"), current.Location);
+        if (current.Kind != StartupKind.StoreApp) Add(L.Get("startup.applies_to"), current.Scope == StartupScope.User ? L.Get("startup.just_you") : L.Get("startup.everyone_who_uses_this_pc"));
         // The Store re-signs a package as a whole, and not every helper program inside it carries a signature of its own, so a Store app is vouched for by its package.
-        Add("Signature", current.Kind == StartupKind.StoreApp && current.PublisherFrom == PublisherSource.Package && current.Trust != StartupTrust.Verified ? "Verified by its Microsoft Store package" : current.Trust switch
+        Add(L.Get("startup.signature"), current.Kind == StartupKind.StoreApp && current.PublisherFrom == PublisherSource.Package && current.Trust != StartupTrust.Verified ? L.Get("startup.verified_by_its_microsoft_store_package") : current.Trust switch
         {
-            StartupTrust.Verified => "Signed, and the signature checks out",
-            StartupTrust.Unsigned => "Not signed",
-            StartupTrust.Invalid => "The signature does not check out",
+            StartupTrust.Verified => L.Get("startup.signed_and_the_signature_checks_out"),
+            StartupTrust.Unsigned => L.Get("startup.not_signed"),
+            StartupTrust.Invalid => L.Get("startup.the_signature_does_not_check_out"),
             _ => ""
         });
         return list;
@@ -152,12 +152,12 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     // Says where the name came from, so a person can tell a signed company from a guess, and admits it when nothing could name the publisher.
     private string PublisherFact() => WindowsOwnSetting ? "" : current.PublisherFrom switch
     {
-        PublisherSource.FileProperties => $"{current.Publisher}, as the program's own file details say",
-        PublisherSource.Package => $"{current.Publisher}, as its Store package says",
-        PublisherSource.Signature => $"{current.Publisher}, who signed the program",
-        PublisherSource.InstalledApp => $"{current.Publisher}, as listed in Installed apps",
-        PublisherSource.TaskAuthor => $"{current.Publisher}, as named by the scheduled task",
-        _ => "Not named by the program, its signature, its Store package or the Installed apps list"
+        PublisherSource.FileProperties => L.Format("startup.as_the_programs_own_file_details_say", ("publisher", current.Publisher)),
+        PublisherSource.Package => L.Format("startup.as_its_store_package_says", ("publisher", current.Publisher)),
+        PublisherSource.Signature => L.Format("startup.who_signed_the_program", ("publisher", current.Publisher)),
+        PublisherSource.InstalledApp => L.Format("startup.as_listed_in_installed_apps", ("publisher", current.Publisher)),
+        PublisherSource.TaskAuthor => L.Format("startup.as_named_by_the_scheduled_task", ("publisher", current.Publisher)),
+        _ => L.Get("startup.not_named_by_the_program_its_signature")
     };
 
     public void Update(StartupEntry updated)
@@ -195,20 +195,20 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public string When => Change.When.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
     public string Kind => Change.Kind switch
     {
-        StartupKind.ScheduledTask => "Scheduled task",
-        StartupKind.Service => "Background service",
-        StartupKind.StoreApp => "Microsoft Store app",
-        StartupKind.StartupFolder => "Startup folder",
-        StartupKind.WindowsSetting => "Windows setting",
-        _ => "Startup entry"
+        StartupKind.ScheduledTask => L.Get("startup.scheduled_task"),
+        StartupKind.Service => L.Get("startup.background_service"),
+        StartupKind.StoreApp => L.Get("startup.microsoft_store_app"),
+        StartupKind.StartupFolder => L.Get("startup.startup_folder"),
+        StartupKind.WindowsSetting => L.Get("startup.windows_setting"),
+        _ => L.Get("startup.startup_entry")
     };
-    public string Sub => $"{Kind} · {(Change.Removed ? "removed" : "turned off")} {When}";
+    public string Sub => $"{Kind} · {(Change.Removed ? L.Get("startup.removed_2") : L.Get("startup.turned_off_2"))} {When}";
     public ImageSource? Icon => icon;
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     public string Glyph => StartupGlyph.For(Change.Kind);
-    public string ActionText => Change.Removed ? "Put back" : "Turn back on";
-    public string ActionTip => Change.Removed ? "Put this back where it was, so it starts with Windows again" : "Start this with Windows again";
-    public string AutomationName => Change.Removed ? $"Put {Name} back" : $"Turn {Name} back on";
+    public string ActionText => Change.Removed ? L.Get("startup.put_back") : L.Get("startup.turn_back_on");
+    public string ActionTip => Change.Removed ? L.Get("startup.put_this_back_where_it_was_so_it_starts") : L.Get("startup.start_this_with_windows_again");
+    public string AutomationName => Change.Removed ? L.Format("startup.put_back_2", ("name", Name)) : L.Format("startup.turn_back_on_2", ("name", Name));
 
     // ---- Keep off ----
     private StartupLockRule? rule;
@@ -225,10 +225,10 @@ public sealed class ChangeRow(StartupChange change, Func<bool>? pageBusy = null)
     public Visibility PausedVisibility => Paused ? Visibility.Visible : Visibility.Collapsed;
     public string PausedText => StartupLockText.Conflict(Name, lockStatus) ?? "";
     public bool CanResume => Paused && pageBusy?.Invoke() != true;
-    public string KeepOffText => Change.Removed ? "Keep removed" : "Keep off";
-    public string KeepOffTip => Change.Removed ? "If it comes back, take it out again" : "If it switches itself back on, switch it off again";
-    public string KeepOffName => $"Keep {Name} off";
-    public string ResumeName => $"Resume keeping {Name} off";
+    public string KeepOffText => Change.Removed ? L.Get("startup.keep_removed") : L.Get("startup.keep_off");
+    public string KeepOffTip => Change.Removed ? L.Get("startup.if_it_comes_back_take_it_out_again") : L.Get("startup.if_it_switches_itself_back_on_switch_it");
+    public string KeepOffName => L.Format("startup.keep_off_2", ("name", Name));
+    public string ResumeName => L.Format("startup.resume_keeping_off", ("name", Name));
 
     public void SetLock(StartupLockRule? ruleNow, StartupLockStatus? status)
     {
@@ -278,7 +278,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public bool CanScan => !Busy;
     public bool CanAddItem => !Busy && scanned;
     public bool CanRestore => !Busy && Changes.Count > 0;
-    public string ScanLabel => scanning ? "Checking…" : "Refresh";
+    public string ScanLabel => scanning ? L.Get("startup.checking") : L.Get("common.refresh");
     public string CheckedText => checkedAt;
     public bool ScanOverlay => scanning && all.Count == 0;
 
@@ -293,32 +293,32 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public Visibility EmptyVisibility => scanned && tab != StartupTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Startup;
-    public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { StartupFilter.Running => "Nothing is running", StartupFilter.On => "Nothing is turned on", StartupFilter.Off => "Nothing is turned off", _ => tab == StartupTab.Background ? "No background items" : "Nothing starts here" };
-    public string EmptyText => query.Length > 0 ? "Try a different name, publisher or part of the command." : filter switch
+    public string EmptyTitle => query.Length > 0 ? L.Get("startup.no_matches") : filter switch { StartupFilter.Running => L.Get("startup.nothing_is_running"), StartupFilter.On => L.Get("startup.nothing_is_turned_on"), StartupFilter.Off => L.Get("startup.nothing_is_turned_off"), _ => tab == StartupTab.Background ? L.Get("startup.no_background_items") : L.Get("startup.nothing_starts_here") };
+    public string EmptyText => query.Length > 0 ? L.Get("startup.try_a_different_name_publisher_or_part_of") : filter switch
     {
-        StartupFilter.Running => "None of the items in this list is running right now.",
-        StartupFilter.On => "Everything in this list is already switched off.",
-        StartupFilter.Off => "Everything in this list still starts with Windows.",
-        _ => tab == StartupTab.Background ? "No scheduled tasks or services from other companies start with Windows." : "No apps start with Windows."
+        StartupFilter.Running => L.Get("startup.none_of_the_items_in_this_list_is_running"),
+        StartupFilter.On => L.Get("startup.everything_in_this_list_is_already"),
+        StartupFilter.Off => L.Get("startup.everything_in_this_list_still_starts_with"),
+        _ => tab == StartupTab.Background ? L.Get("startup.no_scheduled_tasks_or_services_from_other") : L.Get("startup.no_apps_start_with_windows")
     };
     public string TabNote => tab switch
     {
-        StartupTab.Apps => "Programs that open when you sign in to Windows. Switching one off keeps it installed; it just stops starting with Windows.",
-        StartupTab.Background => "Scheduled tasks and services from other companies. Switching one off stops it starting; nothing is deleted.",
-        StartupTab.Protected => "Windows and security software. Shown so nothing is hidden, but never changed here.",
-        _ => "Everything TidyWindow has turned off or removed is kept here, even after you close the app. Turning an item back on puts it exactly as it was."
+        StartupTab.Apps => L.Get("startup.programs_that_open_when_you_sign_in_to_2"),
+        StartupTab.Background => L.Get("startup.scheduled_tasks_and_services_from_other_2"),
+        StartupTab.Protected => L.Get("startup.windows_and_security_software_shown_so_2"),
+        _ => L.Get("startup.everything_tidywindow_has_turned_off_or")
     };
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
     public string TabTitle => tab switch
     {
-        StartupTab.Apps => "Apps",
-        StartupTab.Background => "Background",
-        StartupTab.Protected => "Protected",
-        _ => "Turned off"
+        StartupTab.Apps => L.Get("startup.apps"),
+        StartupTab.Background => L.Get("startup.background"),
+        StartupTab.Protected => L.Get("startup.protected"),
+        _ => L.Get("startup.turned_off")
     };
 
-    public string HiddenNote => $"These belong to Windows or to security software, so they cannot be changed here. Also left out: {hiddenTasks:N0} Windows tasks and {hiddenServices:N0} Windows services.";
+    public string HiddenNote => L.Format("startup.these_belong_to_windows_or_to_security", ("hiddenTasks", hiddenTasks.ToString("N0", L.Culture)), ("hiddenServices", hiddenServices.ToString("N0", L.Culture)));
 
     // Switched on, can be switched, and nothing but start-up time is at stake. A Careful item is never part of this.
     private static bool IsSafe(StartupRow row) => row.Entry.Enabled && row.Entry.CanToggle && row.Entry.Risk == StartupRisk.Optional;
@@ -327,7 +327,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private IReadOnlyList<StartupRow> RevertedRows => all.Where(x => x.Reverted && x.Entry.Enabled && x.Entry.CanToggle).ToList();
     public int RevertedCount => RevertedRows.Count;
     public Visibility RevertedVisibility => RevertedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string RevertedTitle => RevertedCount == 1 ? "1 item turned itself back on" : $"{RevertedCount:N0} items turned themselves back on";
+    public string RevertedTitle => L.Plural("startup.items_turned_themselves_back_on", RevertedCount, ("count", RevertedCount.ToString("N0", L.Culture)));
     public bool CanTurnOffAgain => !Busy && RevertedCount > 0;
     /// <summary>"Turn off & keep off" is offered wherever "Turn off again" is, once this build has a watcher to keep things off with.</summary>
     public bool CanKeepOffAgain => CanTurnOffAgain && Locks is not null;
@@ -340,11 +340,11 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         locks.Values.Where(x => x.Status.State == StartupLockState.Conflict).OrderBy(x => x.Rule.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     public int ConflictCount => ConflictLocks.Count;
     public Visibility ConflictVisibility => ConflictCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string ConflictButtonName => ConflictCount == 1 ? "1 startup conflict — open details" : $"{ConflictCount:N0} startup conflicts — open details";
+    public string ConflictButtonName => L.Plural("startup.startup_conflicts_open_details", ConflictCount, ("count", ConflictCount.ToString("N0", L.Culture)));
     public string ConflictTitle => StartupLockText.ConflictBannerTitle(ConflictLocks.Select(x => x.Rule.Name).ToList());
-    public string ConflictButtonTip => ConflictCount == 0 ? "" : $"{ConflictTitle}. Click to review.";
+    public string ConflictButtonTip => ConflictCount == 0 ? "" : L.Format("startup.click_to_review", ("conflictTitle", ConflictTitle));
     public string ConflictNote => StartupLockText.ConflictBannerNote(ConflictCount);
-    public string ConflictResumeLabel => ConflictCount == 1 ? "Resume" : "Resume all";
+    public string ConflictResumeLabel => ConflictCount == 1 ? L.Get("startup.resume") : L.Get("startup.resume_all");
     public bool CanResumeConflicts => !Busy && ConflictCount > 0 && Locks is not null;
 
     /// <summary>Every conflicting item ready for the header pop-up, with live Running status when the row is in the current scan.</summary>
@@ -353,12 +353,12 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var row = all.FirstOrDefault(r => string.Equals(r.Id, x.Rule.Id, StringComparison.OrdinalIgnoreCase));
         var kind = x.Rule.Kind switch
         {
-            StartupKind.ScheduledTask => "Scheduled task",
-            StartupKind.Service => "Background service",
-            StartupKind.StoreApp => "Microsoft Store app",
-            StartupKind.StartupFolder => "Startup folder",
-            StartupKind.WindowsSetting => "Windows setting",
-            _ => "Startup entry"
+            StartupKind.ScheduledTask => L.Get("startup.scheduled_task"),
+            StartupKind.Service => L.Get("startup.background_service"),
+            StartupKind.StoreApp => L.Get("startup.microsoft_store_app"),
+            StartupKind.StartupFolder => L.Get("startup.startup_folder"),
+            StartupKind.WindowsSetting => L.Get("startup.windows_setting"),
+            _ => L.Get("startup.startup_entry")
         };
         var running = row?.Entry.Running ?? x.Status.RunningWhenPaused;
         var detail = StartupLockText.Conflict(x.Rule.Name, x.Status) ?? "";
@@ -367,7 +367,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     public IReadOnlyList<StartupRow> SafeRows => tab is StartupTab.Apps or StartupTab.Background
         ? (tab == StartupTab.Apps ? Apps() : Background()).Where(IsSafe).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
         : [];
-    public string SafeLabel => SafeRows.Count > 0 ? $"Turn off safe items ({SafeRows.Count:N0})" : "Turn off safe items";
+    public string SafeLabel => SafeRows.Count > 0 ? L.Format("startup.turn_off_safe_items_2", ("count", SafeRows.Count.ToString("N0", L.Culture))) : L.Get("startup.turn_off_safe_items");
     public bool CanTurnOffSafe => !Busy && SafeRows.Count > 0;
     public Visibility SafeVisibility => tab is StartupTab.Apps or StartupTab.Background ? Visibility.Visible : Visibility.Collapsed;
 
@@ -437,7 +437,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             hiddenTasks = scan.WindowsTasks; hiddenServices = scan.WindowsServices;
             scanned = true;
             foreach (var row in all) row.Reverted = row.Entry.Enabled && kept.TryGetValue(row.Id, out var change) && !change.Removed;
-            checkedAt = $"Checked {DateTime.Now:h:mm tt}";
+            checkedAt = L.Format("startup.checked", ("now", DateTime.Now.ToString("h:mm tt", L.Culture)));
             ApplyLocks();
             ApplyFilter(keepPosition: true);
             RefreshChanges();
@@ -451,7 +451,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("startup-scan", ToastKind.Warning, "Startup could not be read", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup-scan", ToastKind.Warning, L.Get("startup.startup_could_not_be_read"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -478,9 +478,9 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     private void ShowReverted(IReadOnlyList<StartupRow> back)
     {
         if (back.Count == 0) return;
-        var title = back.Count == 1 ? $"{back[0].Name} turned itself back on" : $"{back.Count} items turned themselves back on";
+        var title = back.Count == 1 ? L.Format("startup.turned_itself_back_on", ("name", back[0].Name)) : L.Plural("startup.items_turned_themselves_back_on_2", back.Count);
         const string why = "Something, such as an app update or Windows, switched them back on.";
-        if (RevertedRows.Count > 0) toasts.Show("startup-reverted", ToastKind.Info, title, why, "Turn off again", TurnOffAgainAsync, 12, "Turn off & keep off", TurnOffAndKeepOffAsync);
+        if (RevertedRows.Count > 0) toasts.Show("startup-reverted", ToastKind.Info, title, why, L.Get("startup.turn_off_again"), TurnOffAgainAsync, 12, L.Get("startup.turn_off_keep_off"), TurnOffAndKeepOffAsync);
         else toasts.Show("startup-reverted", ToastKind.Info, title, why, seconds: 12);
     }
 
@@ -544,7 +544,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var text = StartupLockText.Conflict(held.Rule.Name, held.Status) ?? "";
             var targetId = id;
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Keep off paused", $"{held.Rule.Name}: {text} Blocked {held.Status.BlockedCount:N0} times in all.");
-            toasts.Show("startup-paused", ToastKind.Warning, $"{held.Rule.Name} keeps turning itself back on", text, "Show", () => { ShowConflict(targetId); return Task.CompletedTask; }, 20);
+            toasts.Show("startup-paused", ToastKind.Warning, L.Format("startup.keeps_turning_itself_back_on", ("name", held.Rule.Name)), text, L.Get("startup.show"), () => { ShowConflict(targetId); return Task.CompletedTask; }, 20);
         }
         foreach (var name in new[] { nameof(ConflictCount), nameof(ConflictVisibility), nameof(ConflictButtonName), nameof(ConflictTitle), nameof(ConflictButtonTip), nameof(ConflictNote), nameof(ConflictResumeLabel), nameof(CanResumeConflicts) }) Changed(name);
     }
@@ -577,8 +577,8 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { } known) return await KeepOffAsync(known);
             StartupEntry? found;
             try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
-            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, $"{change.Name} could not be kept off", ToastCenter.Flat(ex.Message)); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
-            if (found is null) { toasts.Show("startup", ToastKind.Info, $"{change.Name} is no longer on this PC", "There is nothing to keep off."); return false; }
+            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", change.Name)), ToastCenter.Flat(ex.Message)); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
+            if (found is null) { toasts.Show("startup", ToastKind.Info, L.Format("startup.is_no_longer_on_this_pc", ("name", change.Name)), L.Get("startup.there_is_nothing_to_keep_off")); return false; }
             return await KeepOffAsync(AddOrUpdate(found));
         }
         working = true; Notify();
@@ -609,27 +609,30 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     {
         if (outcome.Ok)
         {
-            if (!quiet) toasts.Show("startup-keep", ToastKind.Success, removed ? $"{name} will be kept removed" : $"{name} will be kept off", "If it comes back or switches itself back on, TidyWindow puts it right again. Stop this any time from its details.", seconds: 10);
+            if (!quiet) toasts.Show("startup-keep", ToastKind.Success, removed ? L.Format("startup.will_be_kept_removed", ("name", name)) : L.Format("startup.will_be_kept_off", ("name", name)), L.Get("startup.if_it_comes_back_or_switches_itself_back"), seconds: 10);
             log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item kept off", name);
             return true;
         }
-        var why = outcome.Error ?? "Windows did not accept the change.";
-        toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, $"{name} could not be kept off", ToastCenter.Flat(why), seconds: 15);
-        log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be kept off", $"{name}: {outcome.Lock?.Note ?? why}");
+        var why = outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
+        toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", name)), ToastCenter.Flat(why), seconds: 15);
+        log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be kept off", $"{name}: {outcome.Lock?.Note ?? outcome.Error ?? "Windows did not accept the change."}");
         return false;
     }
 
     private void Declined()
     {
-        toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+        toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed"));
         log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
     }
 
     private void Failed(string name, Exception ex, string action = "kept off")
     {
-        toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be {action}", ToastCenter.Flat(ex.Message));
+        toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be", ("name", name), ("action", ActionWords(action))), ToastCenter.Flat(ex.Message));
         log.Write(ActivityLevel.Error, ActivityArea.App, $"Startup item could not be {action}", Detail(ex));
     }
+
+    // The log keeps the English word; the toast says it in the language on screen.
+    private static string ActionWords(string action) => action switch { "released" => L.Get("startup.released"), "resumed" => L.Get("startup.resumed"), _ => L.Get("startup.kept_off") };
 
     /// <summary>Stops keeping an item off. It stays as it is now (off or removed); the person can turn it back on whenever they like.</summary>
     public async Task<bool> StopKeepingOffAsync(string id, string name)
@@ -641,8 +644,8 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         {
             var outcome = await keeper.ClearAsync(id);
             done = outcome.Ok;
-            if (done) toasts.Show("startup-keep", ToastKind.Success, $"{name} is no longer kept off", "It stays as it is now. You can turn it back on any time.", seconds: 8);
-            else toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be released", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+            if (done) toasts.Show("startup-keep", ToastKind.Success, L.Format("startup.is_no_longer_kept_off", ("name", name)), L.Get("startup.it_stays_as_it_is_now_you_can_turn_it"), seconds: 8);
+            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_released", ("name", name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
         }
         catch (OperationCanceledException) { Declined(); }
         catch (Exception ex) { Failed(name, ex, "released"); }
@@ -690,8 +693,8 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         {
             var outcome = await keeper.ResumeAsync(id);
             done = outcome.Ok;
-            if (done) { pausedShown.Remove(id); toasts.Show("startup-keep", ToastKind.Success, $"Keeping {name} off again", seconds: 8); }
-            else toasts.Show("startup-keep", ToastKind.Warning, $"{name} could not be resumed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+            if (done) { pausedShown.Remove(id); toasts.Show("startup-keep", ToastKind.Success, L.Format("startup.keeping_off_again", ("name", name)), seconds: 8); }
+            else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.could_not_be_resumed", ("name", name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
             log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Keep off resumed" : "Keep off could not be resumed", $"{name}: {outcome.Error}".TrimEnd(' ', ':'));
         }
         catch (OperationCanceledException) { Declined(); }
@@ -731,9 +734,9 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             foreach (var r in rows) r!.Busy = false;
             working = false; Notify(); await RefreshLocksAsync();
         }
-        if (declined) toasts.Show("startup-keep", ToastKind.Info, "Administrator permission was declined", done > 0 ? $"Resumed {done:N0} before that. The rest that need it were left paused." : "Nothing was changed.", seconds: 12);
-        else if (failed.Count == 0) toasts.Show("startup-keep", ToastKind.Success, $"Keeping {done:N0} items off again", seconds: 8);
-        else toasts.Show("startup-keep", ToastKind.Warning, $"Resumed {done:N0} of {paused.Count:N0}", ToastCenter.Flat(string.Join(" ", failed)), seconds: 15);
+        if (declined) toasts.Show("startup-keep", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), done > 0 ? L.Format("startup.resumed_before_that_the_rest_that_need_it", ("done", done.ToString("N0", L.Culture))) : L.Get("startup.nothing_was_changed"), seconds: 12);
+        else if (failed.Count == 0) toasts.Show("startup-keep", ToastKind.Success, L.Plural("startup.keeping_items_off_again", done, ("count", done.ToString("N0", L.Culture))), seconds: 8);
+        else toasts.Show("startup-keep", ToastKind.Warning, L.Format("startup.resumed_of", ("done", done.ToString("N0", L.Culture)), ("count", paused.Count.ToString("N0", L.Culture))), ToastCenter.Flat(string.Join(" ", failed)), seconds: 15);
         log.Write(failed.Count == 0 && !declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, "Keep off resumed", $"{done} of {paused.Count}.{(declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Failed: " + string.Join(", ", failed) : "")}");
     }
     // ---- Live watching and the re-check after a switch-off ----
@@ -960,7 +963,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
 
     /// <summary>What turning this off will mean, shown before the person confirms. Null when no confirmation is needed.</summary>
     public static string? Warning(StartupRow row) => row.Entry.Risk == StartupRisk.Careful
-        ? row.Entry.Reason + (row.Entry.Kind == StartupKind.Service ? " Windows can still start it when an app asks for it." : "") + " You can turn it back on from this page at any time."
+        ? row.Entry.Reason + (row.Entry.Kind == StartupKind.Service ? L.Get("startup.windows_can_still_start_it_when_an_app") : "") + L.Get("startup.you_can_turn_it_back_on_from_this_page_at")
         : null;
 
     /// <summary>Turns one item on or off. Returns false if nothing changed, so the switch can go back to where it was.</summary>
@@ -981,28 +984,28 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
                 // Turning it back on ended its Keep off rule first; the row and the Turned off list stop showing it as kept.
                 if (enable) { locks = locks.Where(x => !string.Equals(x.Key, row.Id, StringComparison.OrdinalIgnoreCase)).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase); row.SetLock(null, null); }
                 else ScheduleVerify([row.Id]);
-                var note = !enable && row.Entry.Running ? " It is running now, so this takes effect the next time you start Windows." : "";
-                if (enable) toasts.Show("startup", ToastKind.Success, $"{row.Name} will start with Windows");
+                var note = !enable && row.Entry.Running ? L.Get("startup.it_is_running_now_so_this_takes_effect") : "";
+                if (enable) toasts.Show("startup", ToastKind.Success, L.Format("startup.will_start_with_windows", ("name", row.Name)));
                 // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
-                else toasts.Show("startup", ToastKind.Success, $"{row.Name} will not start with Windows", (row.Entry.Kind == StartupKind.Service ? "It starts only when something needs it. " : "") + "You can turn it back on any time." + note, "Turn back on", () => SetByIdAsync(row.Id, true), 12);
+                else toasts.Show("startup", ToastKind.Success, L.Format("startup.will_not_start_with_windows", ("name", row.Name)), (row.Entry.Kind == StartupKind.Service ? L.Get("startup.it_starts_only_when_something_needs_it") : "") + L.Get("startup.you_can_turn_it_back_on_any_time") + note, L.Get("startup.turn_back_on"), () => SetByIdAsync(row.Id, true), 12);
                 log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Startup item turned on" : "Startup item turned off", $"{row.Name} ({row.Kind}).");
             }
             else
             {
-                toasts.Show("startup", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be changed", $"{row.Name}: {outcome.Error}");
                 if (outcome.Entry is { } current) row.Update(current);
             }
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
         }
         catch (Exception ex)
         {
             // Whatever stopped the change (the helper could not start, a policy, a damaged file), the page is told and stays up.
-            toasts.Show("startup", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be changed", Detail(ex));
         }
         finally
@@ -1029,7 +1032,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, $"{change.Name} could not be turned back on", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_turned_back_on", ("name", change.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex));
             return false;
         }
@@ -1038,7 +1041,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             // Uninstalled since: there is nothing to turn back on, and the note about it can go.
             try { await Task.Run(() => service.History.Remove(change.Change.Id)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup history could not be tidied", ex.Message); }
-            toasts.Show("startup", ToastKind.Info, $"{change.Name} is no longer on this PC", "There is nothing to turn back on.");
+            toasts.Show("startup", ToastKind.Info, L.Format("startup.is_no_longer_on_this_pc", ("name", change.Name)), L.Get("startup.there_is_nothing_to_turn_back_on"));
             RefreshChanges();
             return false;
         }
@@ -1048,7 +1051,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             // Already back on by itself.
             try { await Task.Run(() => service.History.Remove(change.Change.Id)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup history could not be tidied", ex.Message); }
-            toasts.Show("startup", ToastKind.Info, $"{change.Name} already starts with Windows");
+            toasts.Show("startup", ToastKind.Info, L.Format("startup.already_starts_with_windows", ("name", change.Name)));
             RefreshChanges();
             ApplyFilter(keepPosition: true);
             return true;
@@ -1070,12 +1073,15 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var kept = 0;
         foreach (var row in rows.Where(x => !x.Entry.Enabled && !x.KeptOff).ToList())
             if (await KeepOffCoreAsync(row.Entry, row.Name)) kept++;
-        if (kept > 0) toasts.Show("startup-keep", ToastKind.Success, kept == 1 ? "1 item will be kept off" : $"{kept} items will be kept off", "If one switches itself back on, TidyWindow switches it off again. Stop it any time from the item's details.", seconds: 12);
+        if (kept > 0) toasts.Show("startup-keep", ToastKind.Success, L.Plural("startup.items_will_be_kept_off", kept), L.Get("startup.if_one_switches_itself_back_on_tidywindow"), seconds: 12);
         await RefreshLocksAsync();
     }
 
     /// <summary>Turns off the safe items of the open tab. The page has already shown the person exactly which ones (<see cref="SafeRows"/>).</summary>
     public Task TurnOffSafeAsync(IReadOnlyList<StartupRow> rows) => TurnOffManyAsync(rows, "turned off");
+
+    // The log keeps the English words; the toast says them in the language on screen.
+    private static string Words(string what) => what == "turned off again" ? L.Get("startup.turned_off_again") : L.Get("startup.turned_off_2");
 
     private async Task TurnOffManyAsync(IReadOnlyList<StartupRow> rows, string what)
     {
@@ -1087,7 +1093,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         catch (Exception ex)
         {
             // Each item's own failure is in the batch, so only a fault in the app gets here. It runs from a toast as well as a button, so it must never end the app.
-            toasts.Show("startup", ToastKind.Warning, $"Items could not be {what}", ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(ex.Message), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, $"Startup items could not be {what}", Detail(ex));
         }
         finally
@@ -1117,10 +1123,10 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     {
         var done = batch.Results.Count(x => x.Outcome.Ok);
         var failed = batch.Results.Where(x => !x.Outcome.Ok).ToList();
-        var title = done == 1 ? $"1 item {what}" : $"{done} items {what}";
-        if (batch.Declined) toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", done > 0 ? $"{title} before that. The rest that need it were not changed." : "Nothing was changed.", seconds: 12);
-        else if (failed.Count == 0) toasts.Show("startup", ToastKind.Success, title, "Find them under Turned off to undo.", seconds: 12);
-        else toasts.Show("startup", ToastKind.Warning, $"{done} of {asked} {what}", ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.Error}"))), seconds: 15);
+        var title = L.Plural("startup.items", done, ("what", Words(what)));
+        if (batch.Declined) toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), done > 0 ? L.Format("startup.before_that_the_rest_that_need_it_were", ("title", title)) : L.Get("startup.nothing_was_changed"), seconds: 12);
+        else if (failed.Count == 0) toasts.Show("startup", ToastKind.Success, title, L.Get("startup.find_them_under_turned_off_to_undo"), seconds: 12);
+        else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Name}: {x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Startup items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Name)) + "." : "")}");
     }
 
@@ -1134,7 +1140,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     /// </summary>
     public async Task<StartupAddResult> AddItemAsync(StartupAddSpec spec)
     {
-        if (Busy) return new(false, "Another change is still being made. Wait a moment and try again.", null);
+        if (Busy) return new(false, L.Get("startup.another_change_is_still_being_made_wait_a"), null);
         working = true; Notify();
         StartupAddResult result;
         try
@@ -1145,24 +1151,24 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
                 var row = AddOrUpdate(entry);
                 row.Reverted = false;
                 result = new(true, null, row);
-                toasts.Show("startup", ToastKind.Success, $"{row.Name} will start with Windows", $"Added: {entry.Location}. You can switch it off or remove it from this page any time.", seconds: 10);
+                toasts.Show("startup", ToastKind.Success, L.Format("startup.will_start_with_windows", ("name", row.Name)), L.Format("startup.added_you_can_switch_it_off_or_remove_it", ("location", entry.Location)), seconds: 10);
                 log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item added", $"{row.Name} ({row.Kind}): {entry.Command}");
             }
             else
             {
-                var why = outcome.Error ?? "Windows did not accept the change.";
+                var why = outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
                 result = new(false, why, null);
-                log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be added", $"{spec.Name}: {why}");
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be added", $"{spec.Name}: {outcome.Error ?? "Windows did not accept the change."}");
             }
         }
         catch (OperationCanceledException)
         {
-            result = new(false, "Administrator permission was declined, so nothing was added.", null);
+            result = new(false, L.Get("startup.administrator_permission_was_declined_so"), null);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
         }
         catch (Exception ex)
         {
-            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : "The item could not be added. " + ex.Message, null);
+            result = new(false, ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : L.Get("startup.the_item_could_not_be_added") + ex.Message, null);
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be added", Detail(ex));
         }
         finally { working = false; Notify(); }
@@ -1196,23 +1202,23 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
                 removed = true;
                 all = all.Where(x => x.Id != row.Id).ToList();
                 var saved = service.History.Get(row.Id);
-                toasts.Show("startup", ToastKind.Success, $"{row.Name} removed from startup", "It no longer starts with Windows. You can put it back any time from Turned off.", saved is null ? "" : "Put back", saved is null ? null : () => PutBackAsync(saved), 12);
+                toasts.Show("startup", ToastKind.Success, L.Format("startup.removed_from_startup", ("name", row.Name)), L.Get("startup.it_no_longer_starts_with_windows_you_can"), saved is null ? "" : L.Get("startup.put_back"), saved is null ? null : () => PutBackAsync(saved), 12);
                 log.Write(ActivityLevel.Success, ActivityArea.App, "Startup item removed", $"{row.Name} ({row.Kind}).");
             }
             else
             {
-                toasts.Show("startup", ToastKind.Warning, $"{row.Name} could not be removed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+                toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be removed", $"{row.Name}: {outcome.Error}");
             }
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup change stopped", "Administrator permission was declined.");
         }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, $"{row.Name} could not be removed", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_removed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be removed", Detail(ex));
         }
         finally
@@ -1236,14 +1242,14 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var outcome = await service.RestoreAsync(change);
             done = outcome.Ok;
             if (outcome.Ok && outcome.Entry is { } restored) restoredRow = AddOrUpdate(restored);
-            if (done) toasts.Show("startup", ToastKind.Success, $"{change.Name} will start with Windows");
-            else toasts.Show("startup", ToastKind.Warning, $"{change.Name} could not be put back", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
+            if (done) toasts.Show("startup", ToastKind.Success, L.Format("startup.will_start_with_windows", ("name", change.Name)));
+            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change")));
             log.Write(done ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, done ? "Startup item put back" : "Startup item could not be put back", $"{change.Name}: {outcome.Error}".TrimEnd(' ', ':'));
         }
-        catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, $"{change.Name} could not be put back", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_put_back", ("name", change.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be put back", Detail(ex));
         }
         finally { working = false; Notify(); }
@@ -1276,15 +1282,15 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         {
             var results = await service.RestoreAllAsync(system);
             var done = results.Count(x => x.Outcome.Ok);
-            if (results.Count == 0) toasts.Show("startup", ToastKind.Info, "Nothing to turn back on");
-            else if (done == results.Count) toasts.Show("startup", ToastKind.Success, done == 1 ? "1 item turned back on" : $"{done} items turned back on");
-            else toasts.Show("startup", ToastKind.Warning, $"{done} of {results.Count} turned back on", ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            if (results.Count == 0) toasts.Show("startup", ToastKind.Info, L.Get("startup.nothing_to_turn_back_on"));
+            else if (done == results.Count) toasts.Show("startup", ToastKind.Success, L.Plural("startup.items_turned_back_on", done));
+            else toasts.Show("startup", ToastKind.Warning, L.Format("startup.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Startup items turned back on", $"{done} of {results.Count}.");
         }
-        catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) { toasts.Show("startup", ToastKind.Info, L.Get("startup.administrator_permission_was_declined"), L.Get("startup.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("startup", ToastKind.Warning, "Could not turn everything back on", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup", ToastKind.Warning, L.Get("startup.could_not_turn_everything_back_on"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Startup restore could not finish", Detail(ex));
         }
 
@@ -1313,11 +1319,11 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
             package.SetText(text);
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            toasts.Show("startup-copy", ToastKind.Success, "Command copied", seconds: 4);
+            toasts.Show("startup-copy", ToastKind.Success, L.Get("startup.command_copied"), seconds: 4);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
         {
-            toasts.Show("startup-copy", ToastKind.Warning, "The command could not be copied", ToastCenter.Flat(ex.Message));
+            toasts.Show("startup-copy", ToastKind.Warning, L.Get("startup.the_command_could_not_be_copied"), ToastCenter.Flat(ex.Message));
         }
     }
 

@@ -25,7 +25,7 @@
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-        <TextBlock Text="Something changed this back after you turned it on." Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        <TextBlock local:Loc.Text="tune.something_changed_this_back_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
        <!-- Fixed 16px cue slots so each icon keeps its own vertical rail whether or not its neighbours show. -->
@@ -33,15 +33,15 @@
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Partly on: some of its settings are on and some are not. Turn it on to set all of them." AutomationProperties.Name="Partly on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
+        <Grid Grid.Column="0" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.partly_on_some_of_its_settings_are_on_and" local:Loc.AutomationName="tune.partly_on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
         <Grid Grid.Column="1" Visibility="{Binding TakesVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
-        <Grid Grid.Column="2" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful: this has a trade-off. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: changing this needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+        <Grid Grid.Column="2" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.careful_this_has_a_trade_off_you_will_be" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.admin_changing_this_needs_administrator" local:Loc.AutomationName="tune.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
        </Grid>
 
        <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" ToolTipService.ToolTip="This cannot be changed on this PC" />
+        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" local:Loc.ToolTip="tune.this_cannot_be_changed_on_this_pc" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
@@ -59,27 +59,27 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Title, the three groups and the list of changes as tabs with their counts, and the scan -->
-  <local:PageHeader Title="Tune" Margin="0,0,0,16" InfoSummary="Reviewed Windows settings that make a noticeable difference. Every change can be put back." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+  <local:PageHeader local:Loc.Title="tune.tune" Margin="0,0,0,16" local:Loc.InfoSummary="tune.reviewed_windows_settings_that_make_a" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Speed" ToolTipService.ToolTip="Things you wait for">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Speed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding SpeedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.speed" local:Loc.ToolTip="tune.things_you_wait_for">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.speed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding SpeedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="TuneTabs" Tag="Cleaner" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Cleaner" ToolTipService.ToolTip="Stop Windows suggesting and recording things you did not ask for">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Cleaner" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding CleanerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="TuneTabs" Tag="Cleaner" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.cleaner" local:Loc.ToolTip="tune.stop_windows_suggesting_and_recording">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.cleaner" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding CleanerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="TuneTabs" Tag="Comfort" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Comfort" ToolTipService.ToolTip="Small annoyances fixed">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Comfort" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComfortCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="TuneTabs" Tag="Comfort" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.comfort" local:Loc.ToolTip="tune.small_annoyances_fixed">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.comfort" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComfortCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="TuneTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Changed" ToolTipService.ToolTip="Everything TidyWindow has changed, ready to put back">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Changed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="TuneTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.changed" local:Loc.ToolTip="tune.everything_tidywindow_has_changed_ready">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.changed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
      <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.check_again">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
      </Button>
     </StackPanel>
@@ -89,12 +89,12 @@
   <!-- Search and the On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <TextBox x:Name="SearchBox" PlaceholderText="Search tweaks" TextChanged="QueryChanged" AutomationProperties.Name="Search tweaks" VerticalAlignment="Center" />
+   <TextBox x:Name="SearchBox" local:Loc.Placeholder="tune.search_tweaks" TextChanged="QueryChanged" local:Loc.AutomationName="tune.search_tweaks" VerticalAlignment="Center" />
    <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="TuneFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
-     <RadioButton GroupName="TuneFilter" Tag="On" Checked="FilterChecked" Content="On" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is already on" />
-     <RadioButton GroupName="TuneFilter" Tag="Off" Checked="FilterChecked" Content="Off" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is not on yet" />
+     <RadioButton GroupName="TuneFilter" Tag="All" IsChecked="True" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource SegmentStyle}" />
+     <RadioButton GroupName="TuneFilter" Tag="On" Checked="FilterChecked" local:Loc.Content="tune.on" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="tune.only_what_is_already_on" />
+     <RadioButton GroupName="TuneFilter" Tag="Off" Checked="FilterChecked" local:Loc.Content="tune.off" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="tune.only_what_is_not_on_yet" />
     </StackPanel>
    </Border>
   </Grid>
@@ -110,10 +110,10 @@
        <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding RevertedTitle}" FontSize="13" FontWeight="SemiBold" />
-        <TextBlock Text="Something, such as a Windows update, put them back. The ones marked below can be turned on again together." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="tune.something_such_as_a_windows_update_put" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
        </StackPanel>
-       <Button Grid.Column="2" Click="TurnOnAgainClick" IsEnabled="{Binding CanTurnOnAgain}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn on again">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Turn on again" FontSize="12" /></StackPanel>
+       <Button Grid.Column="2" Click="TurnOnAgainClick" IsEnabled="{Binding CanTurnOnAgain}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.turn_on_again">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="tune.turn_on_again" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
      </Border>
@@ -123,17 +123,17 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
        <FontIcon Glyph="&#xE72C;" FontSize="16" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="Restart File Explorer to finish" FontSize="13" FontWeight="SemiBold" />
-        <TextBlock Text="Some of the changes you made show up once File Explorer restarts. The taskbar and open folders close for a moment. Change as many as you like first." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="tune.restart_file_explorer_to_finish" FontSize="13" FontWeight="SemiBold" />
+        <TextBlock local:Loc.Text="tune.some_of_the_changes_you_made_show_up_once" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
        </StackPanel>
-       <Button Grid.Column="2" Click="RestartExplorerClick" IsEnabled="{Binding CanRestartExplorer}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Restart File Explorer now">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Restart File Explorer now" FontSize="12" /></StackPanel>
+       <Button Grid.Column="2" Click="RestartExplorerClick" IsEnabled="{Binding CanRestartExplorer}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.restart_file_explorer_now">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="tune.restart_file_explorer_now" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
      </Border>
       <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
-       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TuneRowTemplate}" AutomationProperties.Name="Tweaks"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TuneRowTemplate}" local:Loc.AutomationName="tune.tweaks"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
         <local:EmptyStateIcon Kind="{Binding Scene}" />
         <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -149,11 +149,11 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Put everything back">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put everything back" FontSize="12" /></StackPanel>
+       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.put_everything_back">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_everything_back" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
-      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Changes}" AutomationProperties.Name="Tweaks changed">
+      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Changes}" local:Loc.AutomationName="tune.tweaks_changed">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -166,8 +166,8 @@
             <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
             <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
            </StackPanel>
-           <Button Grid.Column="2" Click="PutBackClick" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Restore the value it had before">
-            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+           <Button Grid.Column="2" Click="PutBackClick" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="tune.restore_the_value_it_had_before">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_back" FontSize="12" /></StackPanel>
            </Button>
           </Grid>
          </Border>
@@ -176,14 +176,14 @@
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
       <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
-       <TextBlock Text="Nothing changed yet" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="When you turn a tweak on, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" />
+       <TextBlock local:Loc.Text="tune.nothing_changed_yet" Style="{StaticResource EmptyTitle}" />
+       <TextBlock local:Loc.Text="tune.when_you_turn_a_tweak_on_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
      </Grid>
     </Border>
    </Grid>
   </ScrollViewer>
 
-  <local:LoadingOverlay Grid.Row="3" IsActive="{Binding ScanOverlay}" Text="Checking your Windows settings…" />
+  <local:LoadingOverlay Grid.Row="3" IsActive="{Binding ScanOverlay}" local:Loc.Text="tune.checking_your_windows_settings" />
  </Grid>
 </UserControl>

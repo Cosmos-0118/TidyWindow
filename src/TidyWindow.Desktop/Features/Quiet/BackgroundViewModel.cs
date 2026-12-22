@@ -16,14 +16,14 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
 
     public BackgroundEntry Entry => current;
     public string Id => current.Id;
-    public string Name => current.Item.Name;
+    public string Name => current.Item.DisplayName();
     // Two-way only so the switch stays attached to this value after the person flips it; the change itself is made by the page, and the switch snaps to the real state when this is raised.
     public bool Enabled { get => current.On; set { } }
     public bool CanToggle => current.CanChange && !busy && pageBusy?.Invoke() != true;
     public int PresentTargetCount => current.Targets.Count(x => x.Present);
     public Visibility CustomizeVisibility => PresentTargetCount > 1 ? Visibility.Visible : Visibility.Collapsed;
     public bool CanCustomize => PresentTargetCount > 1 && !busy && pageBusy?.Invoke() != true;
-    public string CustomizeName => $"Customize parts of {Name}";
+    public string CustomizeName => L.Format("quiet.customize_parts_of", ("name", Name));
     public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanToggle)); Changed(nameof(CanCustomize)); } } }
     /// <summary>The page started or finished a change; the switch follows.</summary>
     public void PageBusyChanged() { Changed(nameof(CanToggle)); Changed(nameof(CanCustomize)); }
@@ -40,7 +40,7 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         _ => 0xE713
     });
 
-    public string Sub => current.Item.Topic.Length > 0 ? $"{current.Item.Topic} · {Parts}" : Parts;
+    public string Sub => current.Item.Topic.Length > 0 ? $"{CatalogLocalization.BackgroundTopic(current.Item.Topic)} · {Parts}" : Parts;
 
     private string Parts
     {
@@ -50,8 +50,8 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
             var pieces = new List<string>();
             void Add(BackgroundTargetKind kind, string one, string many) { var n = present.Count(x => x == kind); if (n > 0) pieces.Add(n == 1 ? $"1 {one}" : $"{n} {many}"); }
             Add(BackgroundTargetKind.Service, "service", "services");
-            Add(BackgroundTargetKind.Task, "scheduled task", "scheduled tasks");
-            Add(BackgroundTargetKind.Policy, "Windows setting", "Windows settings");
+            Add(BackgroundTargetKind.Task, L.Get("quiet.scheduled_task"), L.Get("quiet.scheduled_tasks"));
+            Add(BackgroundTargetKind.Policy, L.Get("quiet.windows_setting"), L.Get("quiet.windows_settings"));
             return string.Join(", ", pieces);
         }
     }
@@ -65,8 +65,8 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     public Visibility CarefulVisibility => current.Item.Risk == BackgroundRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PartlyVisibility => current.On && !current.FullyOn ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RevertedVisibility => reverted && current.FullyOn ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"{Name} is allowed in the background";
-    public string DetailsName => $"Details for {Name}";
+    public string AutomationName => L.Format("quiet.is_allowed_in_the_background", ("name", Name));
+    public string DetailsName => L.Format("quiet.details_for", ("name", Name));
 
     /// <summary>TidyWindow turned this off earlier and something has switched it back on, as a Windows update sometimes does.</summary>
     public bool Reverted { get => reverted; set { if (Set(ref reverted, value)) Changed(nameof(RevertedVisibility)); } }
@@ -82,33 +82,33 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         var list = new List<StartupFact>();
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add("What it does", item.Summary);
-        Add("If you turn it off", item.Effect);
-        Add("Right now", current.Running ? RunningText() : current.On ? (current.FullyOn ? "Allowed, but not running" : "Partly turned off") : "Turned off");
-        Add("Changes", "Settings for every user of this PC. Needs administrator permission.");
-        if (current.WakesPc) Add("Wakes the PC", "A scheduled task here is set to wake this PC from sleep to run.");
-        Add("Seen as", string.Join(", ", item.Processes));
+        Add(L.Get("quiet.what_it_does"), item.DisplaySummary());
+        Add(L.Get("quiet.if_you_turn_it_off"), item.DisplayEffect());
+        Add(L.Get("quiet.right_now"), current.Running ? RunningText() : current.On ? (current.FullyOn ? L.Get("quiet.allowed_but_not_running") : L.Get("quiet.partly_turned_off")) : L.Get("quiet.turned_off"));
+        Add(L.Get("quiet.changes"), L.Get("quiet.settings_for_every_user_of_this_pc_needs"));
+        if (current.WakesPc) Add(L.Get("quiet.wakes_the_pc"), L.Get("quiet.a_scheduled_task_here_is_set_to_wake_this"));
+        Add(L.Get("quiet.seen_as"), string.Join(", ", item.Processes));
         var present = current.Targets.Where(x => x.Present).ToList();
         // Pad the kind to the widest one in this row so the target names line up in a column (a lone target gets no extra spaces).
         var kindWidth = present.Count == 0 ? 0 : present.Max(x => KindName(x).Length);
-        Add("Includes", string.Join("\n", present.Select(x => Describe(x, kindWidth))), true);
-        if (current.Lock is { } rule && current.On) Add("Why it is locked", rule);
+        Add(L.Get("quiet.includes"), string.Join("\n", present.Select(x => Describe(x, kindWidth))), true);
+        if (current.Lock is { } rule && current.On) Add(L.Get("quiet.why_it_is_locked"), rule);
         return list;
     }
 
     // The process id is what Task Manager's Details tab shows, so a person can find exactly what is running. Services often share one process.
     private string RunningText() => current.ProcessIds switch
     {
-        [] => "Running",
-        [var one] => $"Running (PID {one})",
-        var many => $"Running (PID {string.Join(", ", many)})"
+        [] => L.Get("quiet.running"),
+        [var one] => L.Format("quiet.running_pid_2", ("one", one)),
+        var many => L.Format("quiet.running_pid_3", ("value", string.Join(", ", many)))
     };
 
     private static string KindName(BackgroundTargetState state) => state.Target.Kind switch
     {
-        BackgroundTargetKind.Service => "Service",
-        BackgroundTargetKind.Task => "Task",
-        _ => "Setting"
+        BackgroundTargetKind.Service => L.Get("quiet.service"),
+        BackgroundTargetKind.Task => L.Get("quiet.task"),
+        _ => L.Get("quiet.setting")
     };
 
     private static string Describe(BackgroundTargetState state, int kindWidth) =>
@@ -135,8 +135,8 @@ public sealed class BackgroundChangeRow(BackgroundChange change, string glyph, I
     public IconQuery? IconQuery { get; } = query;
     public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
     public string Name => Change.Name;
-    public string Sub => $"Turned off {Change.When.ToLocalTime():d MMM yyyy, h:mm tt}";
-    public string AutomationName => $"Turn {Name} back on";
+    public string Sub => L.Format("quiet.turned_off_2", ("toLocalTime", Change.When.ToLocalTime().ToString("d MMM yyyy, h:mm tt", L.Culture)));
+    public string AutomationName => L.Format("quiet.turn_back_on_2", ("name", Name));
 }
 
 public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<BackgroundItem> catalog, BackgroundManager manager, ActivityLog log, ToastCenter toasts, IconService? iconService = null, IProcessMonitor? processMonitor = null) : ObservableState, IDisposable
@@ -163,7 +163,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     public bool Busy => scanning || working;
     public bool CanScan => !Busy;
     public bool CanRestore => !Busy && Changes.Count > 0;
-    public string ScanLabel => scanning ? "Checking…" : "Refresh";
+    public string ScanLabel => scanning ? L.Get("quiet.checking") : L.Get("common.refresh");
     public string CheckedText => checkedAt;
     public bool ScanOverlay => scanning && all.Count == 0;
 
@@ -175,19 +175,19 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
 
     public string TabNote => tab switch
     {
-        BackgroundTab.Telemetry => "Diagnostic and usage data sent to Microsoft. Nothing you use depends on it, so this is the safest group.",
-        BackgroundTab.Ai => "Features that watch your screen or run AI on this PC. Turning one off does not uninstall it.",
-        BackgroundTab.Optional => "Features many people never use. Each one says what you would lose, and Windows can still start the ones set to “when needed”.",
-        _ => "Everything TidyWindow has turned off is kept here, even after you close the app. Turning an item back on puts it exactly as it was before."
+        BackgroundTab.Telemetry => L.Get("quiet.diagnostic_and_usage_data_sent_to"),
+        BackgroundTab.Ai => L.Get("quiet.features_that_watch_your_screen_or_run_ai"),
+        BackgroundTab.Optional => L.Get("quiet.features_many_people_never_use_each_one"),
+        _ => L.Get("quiet.everything_tidywindow_has_turned_off_is")
     };
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
     public string TabTitle => tab switch
     {
-        BackgroundTab.Telemetry => "Telemetry",
-        BackgroundTab.Ai => "Windows AI",
-        BackgroundTab.Optional => "Optional",
-        _ => "Turned off"
+        BackgroundTab.Telemetry => L.Get("quiet.telemetry"),
+        BackgroundTab.Ai => L.Get("quiet.windows_ai"),
+        BackgroundTab.Optional => L.Get("quiet.optional"),
+        _ => L.Get("quiet.turned_off")
     };
 
     public Visibility ListVisibility => tab == BackgroundTab.Changes ? Visibility.Collapsed : Visibility.Visible;
@@ -195,22 +195,22 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     public Visibility EmptyVisibility => scanned && tab != BackgroundTab.Changes && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoChangesVisibility => Changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : EmptyScene.Sleep;
-    public string EmptyTitle => query.Length > 0 ? "No matches" : filter switch { BackgroundFilter.Running => "Nothing is running", BackgroundFilter.On => "Nothing is allowed", BackgroundFilter.Off => "Nothing is turned off", _ => "Nothing here on this PC" };
-    public string EmptyText => query.Length > 0 ? "Try a different name or the name you saw in Task Manager." : filter switch
+    public string EmptyTitle => query.Length > 0 ? L.Get("quiet.no_matches") : filter switch { BackgroundFilter.Running => L.Get("quiet.nothing_is_running"), BackgroundFilter.On => L.Get("quiet.nothing_is_allowed"), BackgroundFilter.Off => L.Get("quiet.nothing_is_turned_off"), _ => L.Get("quiet.nothing_here_on_this_pc") };
+    public string EmptyText => query.Length > 0 ? L.Get("quiet.try_a_different_name_or_the_name_you_saw") : filter switch
     {
-        BackgroundFilter.Running => "None of the items in this list is running right now.",
-        BackgroundFilter.On => "Everything in this list is already turned off.",
-        BackgroundFilter.Off => "Everything in this list is still allowed to run.",
-        _ => "None of these features exist on this PC."
+        BackgroundFilter.Running => L.Get("quiet.none_of_the_items_in_this_list_is_running"),
+        BackgroundFilter.On => L.Get("quiet.everything_in_this_list_is_already_turned"),
+        BackgroundFilter.Off => L.Get("quiet.everything_in_this_list_is_still_allowed"),
+        _ => L.Get("quiet.none_of_these_features_exist_on_this_pc")
     };
 
-    public string FooterNote => $"Some things are never offered here because other apps depend on them: Windows Update, Windows Search, notifications, audio, printing, Microsoft Edge updates and security services. Other companies' background apps are on the Startup page.{(notOnThisPc > 0 ? $" {notOnThisPc:N0} more known items are not on this PC." : "")}";
+    public string FooterNote => L.Get("quiet.footer_note") + (notOnThisPc > 0 ? " " + L.Plural("quiet.more_not_on_this_pc", notOnThisPc) : "");
 
     // Turned off by TidyWindow earlier and switched back on since, such as by a Windows update. Only those that can be changed again are offered.
     private IReadOnlyList<BackgroundRow> RevertedRows => all.Where(x => x.Reverted && x.Entry.FullyOn && x.Entry.CanChange).ToList();
     public int RevertedCount => RevertedRows.Count;
     public Visibility RevertedVisibility => RevertedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string RevertedTitle => RevertedCount == 1 ? "Windows turned 1 item back on" : $"Windows turned {RevertedCount:N0} items back on";
+    public string RevertedTitle => L.Plural("quiet.windows_turned_items_back_on", RevertedCount, ("count", RevertedCount.ToString("N0", L.Culture)));
     public bool CanTurnOffAgain => !Busy && RevertedCount > 0;
 
     /// <summary>What "Turn off safe items" would switch off in the open tab: allowed to run, can be changed, and not marked Careful. The search and filter do not narrow it, so the person always sees the whole set.</summary>
@@ -224,7 +224,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         }
     }
 
-    public string SafeLabel => SafeRows.Count > 0 ? $"Turn off safe items ({SafeRows.Count:N0})" : "Turn off safe items";
+    public string SafeLabel => SafeRows.Count > 0 ? L.Format("quiet.turn_off_safe_items_2", ("count", SafeRows.Count.ToString("N0", L.Culture))) : L.Get("quiet.turn_off_safe_items");
     public bool CanTurnOffSafe => !Busy && SafeRows.Count > 0;
     public Visibility SafeVisibility => tab == BackgroundTab.Changes ? Visibility.Collapsed : Visibility.Visible;
 
@@ -354,7 +354,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
                 try { manager.History.Remove(change.Id); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Background history could not be tidied", $"{change.Name}: {ex.Message}"); }
             }
-            checkedAt = $"Checked {DateTime.Now:h:mm tt}";
+            checkedAt = L.Format("quiet.checked", ("now", DateTime.Now.ToString("h:mm tt", L.Culture)));
             ApplyFilter(keepPosition: true);
             RefreshChanges();
             if (pageActive) StartFollowing();
@@ -363,16 +363,16 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             var back = all.Where(x => x.Reverted).ToList();
             if (back.Count > 0)
             {
-                var title = back.Count == 1 ? $"{back[0].Name} was turned back on" : $"{back.Count} items were turned back on";
+                var title = back.Count == 1 ? L.Format("quiet.was_turned_back_on", ("name", back[0].Name)) : L.Plural("quiet.items_were_turned_back_on", back.Count);
                 const string why = "Something, such as a Windows update, switched them back on.";
-                if (RevertedRows.Count > 0) toasts.Show("background-reverted", ToastKind.Info, title, why, "Turn off again", TurnOffAgainAsync, 12);
+                if (RevertedRows.Count > 0) toasts.Show("background-reverted", ToastKind.Info, title, why, L.Get("quiet.turn_off_again"), TurnOffAgainAsync, 12);
                 else toasts.Show("background-reverted", ToastKind.Info, title, why, seconds: 12);
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            toasts.Show("background-scan", ToastKind.Warning, "Background items could not be read", ToastCenter.Flat(ex.Message));
+            toasts.Show("background-scan", ToastKind.Warning, L.Get("quiet.background_items_could_not_be_read"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Background scan could not finish", ex.Message);
         }
         finally { scanning = false; Notify(); }
@@ -388,7 +388,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         // A search then puts the best match first and leaves ties in that order.
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query, x =>
         {
-            var fields = new List<SearchField> { new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Item.Summary, 1.5) };
+            var fields = new List<SearchField> { new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Item.DisplaySummary(), 1.5) };
             fields.AddRange(x.Entry.Item.Processes.Select(p => new SearchField(p, 1.5)));
             fields.AddRange(x.Entry.Targets.Select(t => new SearchField(t.Target.Name, 1)));
             return fields;
@@ -459,7 +459,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
 
     /// <summary>What turning this off will mean, shown before the person confirms. Null when no confirmation is needed.</summary>
     public static string? Warning(BackgroundRow row) => row.Entry.Item.Risk == BackgroundRisk.Careful
-        ? row.Entry.Item.Effect + " You can turn it back on from this page at any time."
+        ? row.Entry.Item.DisplayEffect() + L.Get("quiet.you_can_turn_it_back_on_from_this_page_at")
         : null;
 
     /// <summary>Turns one item on or off. Returns false if nothing changed, so the switch can go back to where it was.</summary>
@@ -477,32 +477,32 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
                 changed = true;
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } after) row.Update(after);
                 row.Reverted = false;
-                if (enable) toasts.Show("background", ToastKind.Success, $"{row.Name} turned back on", outcome.Note ?? "");
+                if (enable) toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_back_on", ("name", row.Name)), outcome.Note ?? "");
                 // The toast outlives a refresh, so it finds the row again by id rather than keeping one that may since have been replaced.
-                else toasts.Show("background", ToastKind.Success, $"{row.Name} turned off", outcome.Note ?? "You can turn it back on any time.", "Turn back on", () => SetByIdAsync(row.Id, true), 12);
-                log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Background item turned on" : "Background item turned off", $"{row.Name}.{(outcome.Note is { } note ? " " + note : "")}");
+                else toasts.Show("background", ToastKind.Success, L.Format("quiet.turned_off_3", ("name", row.Name)), outcome.Note ?? L.Get("quiet.you_can_turn_it_back_on_any_time"), L.Get("quiet.turn_back_on"), () => SetByIdAsync(row.Id, true), 12);
+                log.Write(ActivityLevel.Success, ActivityArea.App, enable ? "Background item turned on" : "Background item turned off", $"{row.Entry.Item.Name}.{(outcome.Note is { } note ? " " + note : "")}");
             }
             else
             {
-                toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
-                log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item could not be changed", $"{row.Name}: {outcome.Error}");
+                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             }
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("background", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), L.Get("quiet.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background change stopped", "Administrator permission was declined.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item could not be changed", ex.Message);
         }
         catch (Exception ex)
         {
             // Anything else is a fault in the app, not in Windows. It is reported like a failure rather than ending the app from a switch.
-            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item could not be changed", ex.ToString());
         }
         finally
@@ -564,34 +564,34 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
                 var on = choices.Count(x => x.Enable);
                 var summary = (on, off) switch
                 {
-                    (> 0, 0) => on == 1 ? "1 part turned on." : $"{on} parts turned on.",
-                    (0, > 0) => off == 1 ? "1 part turned off." : $"{off} parts turned off.",
-                    _ => $"{on} turned on, {off} turned off."
+                    (> 0, 0) => L.Plural("quiet.parts_turned_on", on),
+                    (0, > 0) => L.Plural("quiet.parts_turned_off", off),
+                    _ => L.Format("quiet.turned_on_turned_off", ("on", on), ("off", off))
                 };
                 var detail = outcome.Note is { Length: > 0 } note ? $"{summary} {note}" : summary;
-                toasts.Show("background", ToastKind.Success, $"{row.Name} updated", detail);
-                log.Write(ActivityLevel.Success, ActivityArea.App, "Background item parts updated", $"{row.Name}: {detail}");
+                toasts.Show("background", ToastKind.Success, L.Format("quiet.updated", ("name", row.Name)), detail);
+                log.Write(ActivityLevel.Success, ActivityArea.App, "Background item parts updated", $"{row.Entry.Item.Name}: {detail}");
             }
             else
             {
-                toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(outcome.Error ?? "Windows did not accept the change."));
-                log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item parts could not be changed", $"{row.Name}: {outcome.Error}");
+                toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(outcome.Error ?? L.Get("quiet.windows_did_not_accept_the_change")));
+                log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item parts could not be changed", $"{row.Entry.Item.Name}: {outcome.Error}");
                 if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } current) row.Update(current);
             }
         }
         catch (OperationCanceledException)
         {
-            toasts.Show("background", ToastKind.Info, "Administrator permission was declined", "Nothing was changed.");
+            toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), L.Get("quiet.nothing_was_changed"));
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background change stopped", "Administrator permission was declined.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.Message);
         }
         catch (Exception ex)
         {
-            toasts.Show("background", ToastKind.Warning, $"{row.Name} could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.could_not_be_changed", ("name", row.Name)), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background item parts could not be changed", ex.ToString());
         }
         finally
@@ -613,6 +613,9 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     /// <summary>Turns off the safe items of the open tab. The page has already shown the person exactly which ones (<see cref="SafeRows"/>).</summary>
     public Task TurnOffSafeAsync(IReadOnlyList<BackgroundRow> rows) => TurnOffManyAsync(rows, "turned off");
 
+    // The log keeps the English words; the toast says them in the language on screen.
+    private static string Words(string what) => what == "turned off again" ? L.Get("quiet.turned_off_again") : L.Get("quiet.turned_off_2");
+
     private async Task TurnOffManyAsync(IReadOnlyList<BackgroundRow> rows, string what)
     {
         var todo = rows.Where(x => x.Entry.CanChange).ToList();
@@ -623,7 +626,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         catch (Exception ex)
         {
             // Each item's own failure is in the batch, so only a fault in the app gets here. It runs from a toast as well as a button, so it must never end the app.
-            toasts.Show("background", ToastKind.Warning, $"Items could not be {what}", ToastCenter.Flat(ex.Message), seconds: 15);
+            toasts.Show("background", ToastKind.Warning, L.Format("quiet.items_could_not_be", ("what", Words(what))), ToastCenter.Flat(ex.Message), seconds: 15);
             log.Write(ActivityLevel.Error, ActivityArea.App, $"Background items could not be {what}", ex.ToString());
         }
         finally
@@ -632,7 +635,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
             foreach (var row in todo)
             {
                 try { if (await Task.Run(() => BackgroundScan.Find(system, catalog, row.Id)) is { } now) row.Update(now); }
-                catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item could not be read back", $"{row.Name}: {ex.Message}"); }
+                catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Background item could not be read back", $"{row.Entry.Item.Name}: {ex.Message}"); }
                 row.Busy = false;
                 if (batch?.Results.Any(x => x.Entry.Id == row.Id && x.Outcome.Ok) == true) row.Reverted = false;
             }
@@ -647,10 +650,10 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         var done = batch.Results.Count(x => x.Outcome.Ok);
         var failed = batch.Results.Where(x => !x.Outcome.Ok).ToList();
         var notes = string.Join(" ", batch.Results.Select(x => x.Outcome.Note).Where(x => !string.IsNullOrEmpty(x)).Distinct());
-        var title = done == 1 ? $"1 item {what}" : $"{done} items {what}";
-        if (batch.Declined) toasts.Show("background", ToastKind.Info, "Administrator permission was declined", done > 0 ? $"{title} before that. The rest were not changed." : "Nothing was changed.", seconds: 12);
-        else if (failed.Count == 0) toasts.Show("background", ToastKind.Success, title, notes.Length > 0 ? ToastCenter.Flat(notes) : "Find them under Turned off to undo.", seconds: 12);
-        else toasts.Show("background", ToastKind.Warning, $"{done} of {asked} {what}", ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
+        var title = L.Plural("quiet.items", done, ("what", Words(what)));
+        if (batch.Declined) toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), done > 0 ? L.Format("quiet.before_that_the_rest_were_not_changed", ("title", title)) : L.Get("quiet.nothing_was_changed"), seconds: 12);
+        else if (failed.Count == 0) toasts.Show("background", ToastKind.Success, title, notes.Length > 0 ? ToastCenter.Flat(notes) : L.Get("quiet.find_them_under_turned_off_to_undo"), seconds: 12);
+        else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of", ("done", done), ("asked", asked), ("what", Words(what))), ToastCenter.Flat(string.Join(" ", failed.Select(x => $"{x.Entry.Item.Name}: {x.Outcome.Error}"))), seconds: 15);
         log.Write(failed.Count == 0 && !batch.Declined ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, $"Background items {what}", $"{done} of {asked}.{(batch.Declined ? " Administrator permission was declined." : "")}{(failed.Count > 0 ? " Not changed: " + string.Join(", ", failed.Select(x => x.Entry.Item.Name)) + "." : "")}");
     }
 
@@ -665,15 +668,15 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         {
             var results = await manager.RestoreAllAsync(system, catalog);
             var done = results.Count(x => x.Outcome.Ok);
-            if (results.Count == 0) toasts.Show("background", ToastKind.Info, "Nothing to turn back on");
-            else if (done == results.Count) toasts.Show("background", ToastKind.Success, done == 1 ? "1 item turned back on" : $"{done} items turned back on");
-            else toasts.Show("background", ToastKind.Warning, $"{done} of {results.Count} turned back on", ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
+            if (results.Count == 0) toasts.Show("background", ToastKind.Info, L.Get("quiet.nothing_to_turn_back_on"));
+            else if (done == results.Count) toasts.Show("background", ToastKind.Success, L.Plural("quiet.items_turned_back_on", done));
+            else toasts.Show("background", ToastKind.Warning, L.Format("quiet.of_turned_back_on", ("done", done), ("count", results.Count)), ToastCenter.Flat(string.Join(" ", results.Where(x => !x.Outcome.Ok).Select(x => $"{x.Change.Name}: {x.Outcome.Error}"))), seconds: 15);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Background items turned back on", $"{done} of {results.Count}.");
         }
-        catch (OperationCanceledException) { toasts.Show("background", ToastKind.Info, "Administrator permission was declined", "Nothing was changed."); }
+        catch (OperationCanceledException) { toasts.Show("background", ToastKind.Info, L.Get("quiet.administrator_permission_was_declined"), L.Get("quiet.nothing_was_changed")); }
         catch (Exception ex)
         {
-            toasts.Show("background", ToastKind.Warning, "Could not turn everything back on", ToastCenter.Flat(ex.Message));
+            toasts.Show("background", ToastKind.Warning, L.Get("quiet.could_not_turn_everything_back_on"), ToastCenter.Flat(ex.Message));
             log.Write(ActivityLevel.Error, ActivityArea.App, "Background restore could not finish", ex is IOException or UnauthorizedAccessException or InvalidOperationException ? ex.Message : ex.ToString());
         }
         finally { working = false; Notify(); }
