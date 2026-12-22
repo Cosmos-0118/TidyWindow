@@ -2,7 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="using:TidyWindow.Next.Desktop"
- Title="Add a folder to PATH" PrimaryButtonText="Add to PATH" CloseButtonText="Cancel" DefaultButton="Primary"
+ local:Loc.Title="paths.add_a_folder_to_path" local:Loc.PrimaryButton="paths.add_to_path" local:Loc.CloseButton="common.cancel" DefaultButton="Primary"
  IsPrimaryButtonEnabled="{Binding CanAdd}" PrimaryButtonClick="PrimaryClick">
  <ContentDialog.Resources>
   <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
@@ -12,9 +12,9 @@
  <Grid Width="660" RowSpacing="14">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="320" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
 
-  <TextBlock Text="Pick a folder that holds the programs you want to run by name. TidyWindow looks through the places programs usually live, so you do not have to know the path." Style="{StaticResource Muted}" />
+  <TextBlock local:Loc.Text="paths.pick_a_folder_that_holds_the_programs_you" Style="{StaticResource Muted}" />
 
-  <TextBox Grid.Row="1" PlaceholderText="Search by program or folder, e.g. ffmpeg, cargo, or paste a path" TextChanged="QueryChanged" AutomationProperties.Name="Search for a folder" />
+  <TextBox Grid.Row="1" local:Loc.Placeholder="paths.search_by_program_or_folder_e_g_ffmpeg" TextChanged="QueryChanged" local:Loc.AutomationName="paths.search_for_a_folder" />
 
   <Grid Grid.Row="2" ColumnSpacing="10">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -24,13 +24,13 @@
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Visibility="{Binding ScanVisibility}" VerticalAlignment="Center">
     <ProgressRing IsActive="True" Width="16" Height="16" />
-    <TextBlock Text="Looking through your programs…" Style="{StaticResource Muted}" FontSize="12" />
+    <TextBlock local:Loc.Text="paths.looking_through_your_programs" Style="{StaticResource Muted}" FontSize="12" />
    </StackPanel>
   </Grid>
 
   <Border Grid.Row="3" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8">
    <Grid>
-    <ListView ItemsSource="{Binding Results}" SelectedItem="{Binding Selected, Mode=TwoWay}" SelectionMode="Single" DoubleTapped="ResultDoubleTapped" AutomationProperties.Name="Folders you can add">
+    <ListView ItemsSource="{Binding Results}" SelectedItem="{Binding Selected, Mode=TwoWay}" SelectionMode="Single" DoubleTapped="ResultDoubleTapped" local:Loc.AutomationName="paths.folders_you_can_add">
      <ListView.ItemTemplate><DataTemplate x:DataType="local:FolderResult">
       <Grid ColumnSpacing="12" Padding="4,8">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -49,9 +49,9 @@
   <Border Grid.Row="4" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="16,10">
    <Grid ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-    <TextBlock Text="Cannot find it? Pick the folder yourself in File Explorer." Style="{StaticResource Muted}" VerticalAlignment="Center" />
+    <TextBlock local:Loc.Text="paths.cannot_find_it_pick_the_folder_yourself" Style="{StaticResource Muted}" VerticalAlignment="Center" />
     <Button Grid.Column="1" Click="BrowseClick" Padding="14,6">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Browse…" FontSize="13" /></StackPanel>
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="paths.browse" FontSize="13" /></StackPanel>
     </Button>
    </Grid>
   </Border>

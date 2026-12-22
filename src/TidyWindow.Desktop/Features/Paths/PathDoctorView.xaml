@@ -35,9 +35,9 @@
               <TextBlock Text="{Binding Badge}" Visibility="{Binding InfoBadgeVisibility}" FontSize="13" Foreground="{ThemeResource MutedBrush}" />
              </Grid>
              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" HorizontalAlignment="Right" Visibility="{Binding EditVisibility}">
-              <Button Click="UpClick" IsEnabled="{Binding CanUp}" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="Search this folder earlier" AutomationProperties.Name="Move up"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
-              <Button Click="DownClick" IsEnabled="{Binding CanDown}" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="Search this folder later" AutomationProperties.Name="Move down"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
-              <Button Click="RemoveClick" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="Remove from PATH. The folder itself is not deleted." AutomationProperties.Name="Remove from PATH"><FontIcon Glyph="&#xE74D;" FontSize="12" /></Button>
+              <Button Click="UpClick" IsEnabled="{Binding CanUp}" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="paths.search_this_folder_earlier" local:Loc.AutomationName="paths.move_up"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+              <Button Click="DownClick" IsEnabled="{Binding CanDown}" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="paths.search_this_folder_later" local:Loc.AutomationName="paths.move_down"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+              <Button Click="RemoveClick" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="paths.remove_from_path_the_folder_itself_is_not" local:Loc.AutomationName="paths.remove_from_path"><FontIcon Glyph="&#xE74D;" FontSize="12" /></Button>
              </StackPanel>
             </Grid>
            </Border>
@@ -77,22 +77,22 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Page header -->
-  <local:PageHeader x:Name="PathHeader" Title="Path Doctor" InfoSummary="See which program runs when you type a command, and fix the folder list that decides it.">
+  <local:PageHeader x:Name="PathHeader" local:Loc.Title="paths.path_doctor" local:Loc.InfoSummary="paths.see_which_program_runs_when_you_type_a">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton x:Name="ProgramsItem" GroupName="PathTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Programs" AutomationProperties.Name="Programs" />
-     <RadioButton x:Name="FoldersItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Your folders" AutomationProperties.Name="Your folders" />
-     <RadioButton x:Name="MachineItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Windows-wide" AutomationProperties.Name="Windows-wide" />
+     <RadioButton x:Name="ProgramsItem" GroupName="PathTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.programs" local:Loc.AutomationName="paths.programs" />
+     <RadioButton x:Name="FoldersItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.your_folders" local:Loc.AutomationName="paths.your_folders" />
+     <RadioButton x:Name="MachineItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.windows_wide" local:Loc.AutomationName="paths.windows_wide" />
      <RadioButton x:Name="ToolsItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding ToolsTabTitle}" AutomationProperties.Name="{Binding ToolsTabTitle}" />
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="10">
      <Button Click="UndoClick" Visibility="{Binding UndoVisibility}" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding UndoText}">
-      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo last change" FontSize="12" /></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="paths.undo_last_change" FontSize="12" /></StackPanel>
      </Button>
-     <Button Click="RefreshClick" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
-      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Check again" FontSize="12" /></StackPanel>
+     <Button Click="RefreshClick" IsEnabled="{Binding CanChange}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="paths.check_again">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="paths.check_again" FontSize="12" /></StackPanel>
      </Button>
     </StackPanel>
    </local:PageHeader.Actions>
@@ -110,27 +110,27 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-         <TextBlock Text="Java is set up two different ways" Style="{StaticResource ItemTitle}" />
+         <TextBlock local:Loc.Text="paths.java_is_set_up_two_different_ways" Style="{StaticResource ItemTitle}" />
          <TextBlock Text="{Binding JavaNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
-        <Button Grid.Column="2" Click="JavaFixClick" Visibility="{Binding JavaFixVisibility}" IsEnabled="{Binding CanChange}" Padding="14,8" VerticalAlignment="Center" ToolTipService.ToolTip="Sets JAVA_HOME to the folder of the java that runs when you type java.">
-         <TextBlock Text="Use the Java that runs" FontSize="12" />
+        <Button Grid.Column="2" Click="JavaFixClick" Visibility="{Binding JavaFixVisibility}" IsEnabled="{Binding CanChange}" Padding="14,8" VerticalAlignment="Center" local:Loc.ToolTip="paths.sets_java_home_to_the_folder_of_the_java">
+         <TextBlock local:Loc.Text="paths.use_the_java_that_runs" FontSize="12" />
         </Button>
        </Grid>
       </Border>
-      <TextBox Width="280" HorizontalAlignment="Left" Text="{Binding LookupText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Look up a command, e.g. ffmpeg" KeyDown="LookupKeyDown" AutomationProperties.Name="Look up a command" />
+      <TextBox Width="280" HorizontalAlignment="Left" Text="{Binding LookupText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" local:Loc.Placeholder="paths.look_up_a_command_e_g_ffmpeg" KeyDown="LookupKeyDown" local:Loc.AutomationName="paths.look_up_a_command" />
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="0">
        <StackPanel>
         <Border Background="{ThemeResource PanelBrush}" CornerRadius="8,8,0,0" Padding="24,10">
          <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="120" /></Grid.ColumnDefinitions>
-          <TextBlock Text="Command" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="1" Text="Runs from" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="2" Text="Version" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="3" Text="Copies" Style="{StaticResource ColumnLabel}" HorizontalAlignment="Right" />
+          <TextBlock local:Loc.Text="paths.command" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="1" local:Loc.Text="paths.runs_from" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="2" local:Loc.Text="common.version" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="3" local:Loc.Text="paths.copies" Style="{StaticResource ColumnLabel}" HorizontalAlignment="Right" />
          </Grid>
         </Border>
-        <ItemsControl ItemsSource="{Binding Commands}" AutomationProperties.Name="Commands and the programs they run">
+        <ItemsControl ItemsSource="{Binding Commands}" local:Loc.AutomationName="paths.commands_and_the_programs_they_run">
          <ItemsControl.ItemTemplate><DataTemplate>
           <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
            <StackPanel>
@@ -148,7 +148,7 @@
               </Grid>
               <TextBlock Grid.Column="2" Text="{Binding VersionText}" FontSize="13" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
-               <Border Style="{StaticResource Chip}" Visibility="{Binding ExpandableVisibility}" Background="{ThemeResource BadgeBrush}" ToolTipService.ToolTip="Open to see every copy and choose which one runs.">
+               <Border Style="{StaticResource Chip}" Visibility="{Binding ExpandableVisibility}" Background="{ThemeResource BadgeBrush}" local:Loc.ToolTip="paths.open_to_see_every_copy_and_choose_which">
                 <TextBlock Text="{Binding Headline}" Style="{StaticResource ChipText}" Foreground="{ThemeResource MutedBrush}" />
                </Border>
                <FontIcon Glyph="{Binding Chevron}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding ExpandableVisibility}" VerticalAlignment="Center" />
@@ -168,23 +168,23 @@
                   <Grid.ColumnDefinitions><ColumnDefinition Width="72" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <Grid VerticalAlignment="Center">
                    <Border Style="{StaticResource Chip}" Visibility="{Binding RunsVisibility}" Background="{ThemeResource GoodSoftBrush}" HorizontalAlignment="Left">
-                    <TextBlock Text="Active" Style="{StaticResource ChipText}" Foreground="{ThemeResource GoodBrush}" />
+                    <TextBlock local:Loc.Text="paths.active" Style="{StaticResource ChipText}" Foreground="{ThemeResource GoodBrush}" />
                    </Border>
-                   <Border Style="{StaticResource Chip}" Visibility="{Binding HiddenVisibility}" Background="{ThemeResource BadgeBrush}" HorizontalAlignment="Left" ToolTipService.ToolTip="Hidden by the copy above it, so it never runs.">
-                    <TextBlock Text="Hidden" Style="{StaticResource ChipText}" Foreground="{ThemeResource MutedBrush}" />
+                   <Border Style="{StaticResource Chip}" Visibility="{Binding HiddenVisibility}" Background="{ThemeResource BadgeBrush}" HorizontalAlignment="Left" local:Loc.ToolTip="paths.hidden_by_the_copy_above_it_so_it_never">
+                    <TextBlock local:Loc.Text="paths.hidden" Style="{StaticResource ChipText}" Foreground="{ThemeResource MutedBrush}" />
                    </Border>
-                   <Border Style="{StaticResource Chip}" Visibility="{Binding NotInPathVisibility}" Background="{ThemeResource WarnSoftBrush}" HorizontalAlignment="Left" ToolTipService.ToolTip="Installed here, but this folder is not in PATH, so typing the command cannot reach it. Run this one adds the folder.">
-                    <TextBlock Text="Not in PATH" Style="{StaticResource ChipText}" Foreground="{ThemeResource WarnBrush}" />
+                   <Border Style="{StaticResource Chip}" Visibility="{Binding NotInPathVisibility}" Background="{ThemeResource WarnSoftBrush}" HorizontalAlignment="Left" local:Loc.ToolTip="paths.installed_here_but_this_folder_is_not_in">
+                    <TextBlock local:Loc.Text="paths.not_in_path" Style="{StaticResource ChipText}" Foreground="{ThemeResource WarnBrush}" />
                    </Border>
-                   <Border Style="{StaticResource Chip}" Visibility="{Binding StoreLinkVisibility}" Background="{ThemeResource WarnSoftBrush}" HorizontalAlignment="Left" ToolTipService.ToolTip="This only opens the Microsoft Store. Nothing is installed.">
-                    <TextBlock Text="Store link" Style="{StaticResource ChipText}" Foreground="{ThemeResource WarnBrush}" />
+                   <Border Style="{StaticResource Chip}" Visibility="{Binding StoreLinkVisibility}" Background="{ThemeResource WarnSoftBrush}" HorizontalAlignment="Left" local:Loc.ToolTip="paths.this_only_opens_the_microsoft_store">
+                    <TextBlock local:Loc.Text="paths.store_link" Style="{StaticResource ChipText}" Foreground="{ThemeResource WarnBrush}" />
                    </Border>
                   </Grid>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Opacity="{Binding Emphasis}">
                    <TextBlock Text="{Binding File}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" local:TrimTip.Enabled="True" />
                    <TextBlock Text="{Binding Version}" Style="{StaticResource RowSub}" />
                   </StackPanel>
-                  <Button Grid.Column="2" Content="Run this one" Visibility="{Binding MakeFirstVisibility}" Click="MakeFirstClick" FontSize="12" Padding="14,6" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" local:Loc.Content="paths.run_this_one" Visibility="{Binding MakeFirstVisibility}" Click="MakeFirstClick" FontSize="12" Padding="14,6" VerticalAlignment="Center" />
                  </Grid>
                 </Border>
                </DataTemplate></ItemsControl.ItemTemplate>
@@ -205,7 +205,7 @@
      <!-- Tab 2: PATH folders -->
      <StackPanel x:Name="FoldersTab" Spacing="14" Visibility="Collapsed">
       <Button Click="AddClick" IsEnabled="{Binding CanChange}" Padding="14,8" HorizontalAlignment="Right">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add a folder" FontSize="13" /></StackPanel>
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock local:Loc.Text="paths.add_a_folder" FontSize="13" /></StackPanel>
       </Button>
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="0">
        <StackPanel>
@@ -213,11 +213,11 @@
          <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="112" /></Grid.ColumnDefinitions>
           <TextBlock Text="#" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="1" Text="Folder" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="1" local:Loc.Text="paths.folder" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="2" local:Loc.Text="common.status" Style="{StaticResource ColumnLabel}" />
          </Grid>
         </Border>
-        <ItemsControl ItemsSource="{Binding UserFolders}" ItemTemplate="{StaticResource FolderRow}" AutomationProperties.Name="Your PATH folders in search order" />
+        <ItemsControl ItemsSource="{Binding UserFolders}" ItemTemplate="{StaticResource FolderRow}" local:Loc.AutomationName="paths.your_path_folders_in_search_order" />
        </StackPanel>
       </Border>
      </StackPanel>
@@ -227,10 +227,10 @@
       <Grid ColumnSpacing="10" Visibility="{Binding MachineUnlockedVisibility}">
        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button Click="MachineUndoClick" Visibility="{Binding MachineUndoVisibility}" IsEnabled="{Binding CanChange}" Padding="12,8" ToolTipService.ToolTip="{Binding MachineUndoText}">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo last change" FontSize="13" /></StackPanel>
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="paths.undo_last_change" FontSize="13" /></StackPanel>
         </Button>
         <Button Click="AddMachineClick" IsEnabled="{Binding CanChange}" Padding="14,8">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add a folder" FontSize="13" /></StackPanel>
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock local:Loc.Text="paths.add_a_folder" FontSize="13" /></StackPanel>
         </Button>
        </StackPanel>
       </Grid>
@@ -241,11 +241,11 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource WarnSoftBrush}" VerticalAlignment="Top"><FontIcon Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource WarnBrush}" /></Border>
         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-         <TextBlock Text="Changing these folders needs administrator permission" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
-         <TextBlock Text="Windows will ask for your OK. A small helper then changes only the Windows-wide PATH, and closes when you lock editing or leave it idle." Style="{StaticResource Muted}" />
+         <TextBlock local:Loc.Text="paths.changing_these_folders_needs" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
+         <TextBlock local:Loc.Text="paths.windows_will_ask_for_your_ok_a_small" Style="{StaticResource Muted}" />
         </StackPanel>
         <Button Grid.Column="2" Click="UnlockClick" IsEnabled="{Binding CanChange}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" VerticalAlignment="Center">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="13" /><TextBlock Text="Unlock editing" FontSize="13" FontWeight="SemiBold" /></StackPanel>
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="13" /><TextBlock local:Loc.Text="paths.unlock_editing" FontSize="13" FontWeight="SemiBold" /></StackPanel>
         </Button>
        </Grid>
       </Border>
@@ -255,12 +255,12 @@
        <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <FontIcon Glyph="&#xE785;" FontSize="15" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="Editing is unlocked. Changes apply to every user on this PC." FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <TextBlock Grid.Column="1" local:Loc.Text="paths.editing_is_unlocked_changes_apply_to" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" />
         <Button Grid.Column="2" Click="MachineFixClick" Visibility="{Binding MachineFixVisibility}" IsEnabled="{Binding CanChange}" Padding="12,6" VerticalAlignment="Center">
          <TextBlock Text="{Binding MachineFixLabel}" FontSize="12" />
         </Button>
-        <Button Grid.Column="3" Click="LockClick" Padding="12,6" VerticalAlignment="Center" ToolTipService.ToolTip="Stop the administrator helper. Folders become read-only again.">
-         <TextBlock Text="Lock editing" FontSize="12" />
+        <Button Grid.Column="3" Click="LockClick" Padding="12,6" VerticalAlignment="Center" local:Loc.ToolTip="paths.stop_the_administrator_helper_folders">
+         <TextBlock local:Loc.Text="paths.lock_editing" FontSize="12" />
         </Button>
        </Grid>
       </Border>
@@ -271,11 +271,11 @@
          <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="112" /></Grid.ColumnDefinitions>
           <TextBlock Text="#" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="1" Text="Folder" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="1" local:Loc.Text="paths.folder" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="2" local:Loc.Text="common.status" Style="{StaticResource ColumnLabel}" />
          </Grid>
         </Border>
-        <ItemsControl ItemsSource="{Binding MachineFolders}" ItemTemplate="{StaticResource FolderRow}" AutomationProperties.Name="Windows-wide PATH folders in search order" />
+        <ItemsControl ItemsSource="{Binding MachineFolders}" ItemTemplate="{StaticResource FolderRow}" local:Loc.AutomationName="paths.windows_wide_path_folders_in_search_order" />
        </StackPanel>
       </Border>
      </StackPanel>
@@ -288,8 +288,8 @@
        <Button Grid.Column="1" Click="AddAllClick" Visibility="{Binding AddAllVisibility}" IsEnabled="{Binding CanChange}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" VerticalAlignment="Center">
         <TextBlock Text="{Binding AddAllLabel}" FontSize="13" FontWeight="SemiBold" />
        </Button>
-       <Button Grid.Column="2" Click="AddClick" IsEnabled="{Binding CanChange}" Padding="14,8" VerticalAlignment="Center" ToolTipService.ToolTip="Pick any other folder that holds programs you want to run by name.">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Choose a folder" FontSize="13" /></StackPanel>
+       <Button Grid.Column="2" Click="AddClick" IsEnabled="{Binding CanChange}" Padding="14,8" VerticalAlignment="Center" local:Loc.ToolTip="paths.pick_any_other_folder_that_holds_programs">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="paths.choose_a_folder" FontSize="13" /></StackPanel>
        </Button>
       </Grid>
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="0">
@@ -297,12 +297,12 @@
         <Border Background="{ThemeResource PanelBrush}" CornerRadius="8,8,0,0" Padding="24,10">
          <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="130" /></Grid.ColumnDefinitions>
-          <TextBlock Text="Tool" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="1" Text="Folder" Style="{StaticResource ColumnLabel}" />
-          <TextBlock Grid.Column="2" Text="Status" Style="{StaticResource ColumnLabel}" />
+          <TextBlock local:Loc.Text="paths.tool" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="1" local:Loc.Text="paths.folder" Style="{StaticResource ColumnLabel}" />
+          <TextBlock Grid.Column="2" local:Loc.Text="common.status" Style="{StaticResource ColumnLabel}" />
          </Grid>
         </Border>
-        <ItemsControl ItemsSource="{Binding Tools}" AutomationProperties.Name="Developer tools and whether they are in PATH">
+        <ItemsControl ItemsSource="{Binding Tools}" local:Loc.AutomationName="paths.developer_tools_and_whether_they_are_in">
          <ItemsControl.ItemTemplate><DataTemplate>
           <Grid>
            <Border Background="{ThemeResource WarnSoftBrush}" Visibility="{Binding WarnVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" />
@@ -328,21 +328,21 @@
               </StackPanel>
               <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding NotInstalledVisibility}" />
              </Grid>
-             <Button Grid.Column="3" Content="Add to PATH" Visibility="{Binding AddVisibility}" Click="AddToolClick" IsEnabled="{Binding CanChange}" HorizontalAlignment="Right" FontSize="12" Padding="14,6" VerticalAlignment="Center" />
+             <Button Grid.Column="3" local:Loc.Content="paths.add_to_path" Visibility="{Binding AddVisibility}" Click="AddToolClick" IsEnabled="{Binding CanChange}" HorizontalAlignment="Right" FontSize="12" Padding="14,6" VerticalAlignment="Center" />
             </Grid>
            </Border>
           </Grid>
          </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource PanelBrush}" CornerRadius="0,0,8,8" Padding="24,11">
-         <TextBlock Text="Only tools found in their usual install folders are listed. A tool that is not installed needs to be installed first; the Install Hub can do that." Style="{StaticResource Muted}" FontSize="12" />
+         <TextBlock local:Loc.Text="paths.only_tools_found_in_their_usual_install" Style="{StaticResource Muted}" FontSize="12" />
         </Border>
        </StackPanel>
       </Border>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
-   <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Text="Checking your PATH…" />
+   <local:LoadingOverlay IsActive="{Binding ScanOverlay}" local:Loc.Text="paths.checking_your_path" />
   </Grid>
  </Grid>
 </UserControl>

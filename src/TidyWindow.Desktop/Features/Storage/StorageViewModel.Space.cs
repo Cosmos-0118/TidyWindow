@@ -73,12 +73,12 @@ public sealed partial class StorageViewModel
     public bool ScanOverlay => scanning;
     public string ScanHeading { get => scanHeading; private set => Set(ref scanHeading, value); }
     public string ScanCounter { get => scanCounter; private set => Set(ref scanCounter, value); }
-    public string ScanText => scanning && target is not null ? $"Reading {target}" : "";
+    public string ScanText => scanning && target is not null ? L.Format("storage.reading", ("target", target)) : "";
     public string? Target => target;
     public bool CanGoUp => tree is not null && currentId != tree.Root.Id;
     public bool CanPickFolder => !scanning;
     public bool CanSpaceAction => scanning || target is not null;
-    public string SpaceActionLabel => scanning ? "Stop" : "Scan again";
+    public string SpaceActionLabel => scanning ? L.Get("common.stop") : L.Get("storage.scan_again");
 
     public SpaceList List
     {
@@ -90,22 +90,22 @@ public sealed partial class StorageViewModel
     public bool FoldersActive => list == SpaceList.Folders;
     public bool FilesActive => list == SpaceList.Files;
     public string MapTitle => tree?.Find(currentId)?.Name ?? "";
-    public string MapSubtitle => tree is null || tree.Find(currentId) is not { } node ? "" : $"{StorageText.Size(node.AllocatedBytes)} · {node.FileCount:N0} files · {node.FolderCount:N0} folders";
+    public string MapSubtitle => tree is null || tree.Find(currentId) is not { } node ? "" : L.Plural("storage.files_folders", node.FileCount, ("count", node.FileCount.ToString("N0", L.Culture)), ("size", StorageText.Size(node.AllocatedBytes)), ("folderCount", node.FolderCount.ToString("N0", L.Culture)));
 
     /// <summary>A finished scan of a drive or folder, kept so opening it again is instant. <paramref name="Path"/> is what was scanned.</summary>
     private sealed record CachedSpaceScan(string Path, SpaceTree Tree, string? Note);
 
     /// <summary>How long a scan took, in the unit that reads best: milliseconds when it was quick (a refresh from the change journal is), seconds otherwise.</summary>
-    internal static string TookText(TimeSpan elapsed) => elapsed.TotalMilliseconds < 1000 ? $"{Math.Clamp((int)Math.Round(elapsed.TotalMilliseconds), 1, 999)} ms"
+    internal static string TookText(TimeSpan elapsed) => elapsed.TotalMilliseconds < 1000 ? L.Format("storage.ms", ("round", Math.Clamp((int)Math.Round(elapsed.TotalMilliseconds), 1, 999)))
         : elapsed.TotalSeconds < 10 ? $"{elapsed.TotalSeconds:0.0} s" : $"{elapsed.TotalSeconds:0} s";
 
     private IEnumerable<StatItem> SpaceStats()
     {
         if (tree is not { } map) yield break;
         var result = map.Result;
-        yield return new StatItem("Found", StorageText.Size(result.ScannedAllocatedBytes));
-        yield return new StatItem("Files", result.TotalFiles.ToString("N0"));
-        yield return new StatItem("Took", TookText(result.Elapsed));
+        yield return new StatItem(L.Get("storage.found"), StorageText.Size(result.ScannedAllocatedBytes));
+        yield return new StatItem(L.Get("storage.files_2"), result.TotalFiles.ToString("N0"));
+        yield return new StatItem(L.Get("storage.took"), TookText(result.Elapsed));
     }
 
     public void RefreshDrives()
@@ -142,7 +142,7 @@ public sealed partial class StorageViewModel
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return; }
         if (AddedFolders.Any(x => SamePath(x.Path, folder)) || Drives.Any(x => SamePath(x.Root, folder)))
         {
-            toasts.Show("storage-folder", ToastKind.Info, "That folder is already on the page", ToastCenter.Flat(folder));
+            toasts.Show("storage-folder", ToastKind.Info, L.Get("storage.that_folder_is_already_on_the_page"), ToastCenter.Flat(folder));
             return;
         }
         AddedFolders.Add(new SpaceFolderRow(folder));
@@ -210,11 +210,11 @@ public sealed partial class StorageViewModel
         var path = typed.Trim().Trim('"');
         if (path.Length == 0 || scanning) return;
         try { path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Length == 2 && path[1] == ':' ? path + '\\' : path)); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { toasts.Show("storage-path", ToastKind.Info, "That is not a path", ToastCenter.Flat(typed)); return; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { toasts.Show("storage-path", ToastKind.Info, L.Get("storage.that_is_not_a_path"), ToastCenter.Flat(typed)); return; }
         if (tree?.FindFolder(path) is { } node) { Navigate(node.Id); return; }
         // A folder inside a drive or folder read earlier is in memory too, as long as the map kept it.
         if (Recall(path) is { } remembered) { Restore(remembered.Scan, remembered.Folder); return; }
-        if (!Directory.Exists(path)) { toasts.Show("storage-path", ToastKind.Info, "That folder is not there", path); return; }
+        if (!Directory.Exists(path)) { toasts.Show("storage-path", ToastKind.Info, L.Get("storage.that_folder_is_not_there"), path); return; }
         await ScanAsync(path).ConfigureAwait(true);
     }
 
@@ -296,7 +296,7 @@ public sealed partial class StorageViewModel
         Crumbs.Reset([]); Rows.Reset([]); Largest.Reset([]); Categories.Reset([]);
         foreach (var row in Drives) row.IsSelected = false;
         SyncFolders();
-        SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Ready", "Pick a drive or a folder to read.");
+        SetStatus(StorageTab.SpaceMap, CleanupTone.Info, L.Get("storage.ready"), L.Get("storage.pick_a_drive_or_a_folder_to_read"));
         NotifySpace();
         NotifyStatus();
     }
@@ -312,10 +312,10 @@ public sealed partial class StorageViewModel
         var current = ++scanGeneration;
         scanWork?.Dispose(); scanWork = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = scanWork.Token;
-        target = path; scanning = true; ScanHeading = "Reading the drive"; ScanCounter = "";
+        target = path; scanning = true; ScanHeading = L.Get("storage.reading_the_drive"); ScanCounter = "";
         foreach (var row in Drives) row.IsSelected = IsTarget(row.Root);
         SyncFolders();
-        SetStatus(StorageTab.SpaceMap, CleanupTone.Info, "Working", $"Reading {path}…");
+        SetStatus(StorageTab.SpaceMap, CleanupTone.Info, L.Get("storage.working"), L.Format("storage.reading_2", ("path", path)));
         NotifySpace();
         try
         {
@@ -323,7 +323,7 @@ public sealed partial class StorageViewModel
             {
                 if (current != scanGeneration) return;
                 ScanHeading = value.Phase;
-                ScanCounter = value.RecordsScanned > 0 ? $"{value.RecordsScanned:N0} items" : "";
+                ScanCounter = value.RecordsScanned > 0 ? L.Plural("storage.items_2", value.RecordsScanned, ("count", value.RecordsScanned.ToString("N0", L.Culture))) : "";
             })), token).ConfigureAwait(true);
             if (current != scanGeneration) return;
             // Laying a whole drive's nodes out for walking is real work; it is done off the page's thread so the progress overlay keeps moving.
@@ -333,12 +333,12 @@ public sealed partial class StorageViewModel
         }
         catch (OperationCanceledException)
         {
-            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, "Scan stopped", tree is null ? "The scan was stopped before it finished." : "The scan was stopped. The map shown is from before.");
+            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, L.Get("storage.scan_stopped"), tree is null ? L.Get("storage.the_scan_was_stopped_before_it_finished") : L.Get("storage.the_scan_was_stopped_the_map_shown_is"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, "Needs a look", "The scan could not finish: " + ToastPolicy.Brief(ex.Message));
-            toasts.Show("storage-scan", ToastKind.Warning, "The scan could not finish", ToastPolicy.Brief(ex.Message));
+            SetStatus(StorageTab.SpaceMap, CleanupTone.Warn, L.Get("storage.needs_a_look"), L.Get("storage.the_scan_could_not_finish") + ToastPolicy.Brief(ex.Message));
+            toasts.Show("storage-scan", ToastKind.Warning, L.Get("storage.the_scan_could_not_finish_2"), ToastPolicy.Brief(ex.Message));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Storage scan could not finish", ex.Message);
         }
         finally
@@ -354,8 +354,8 @@ public sealed partial class StorageViewModel
         var result = outcome.Result;
         Remember(target ?? result.TargetPath, built, outcome.Note);
         SyncFolders();
-        var summary = Present(built, outcome.Note, remembered: false);
-        log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {summary} Method: {result.Method}.");
+        Present(built, outcome.Note, remembered: false);
+        log.Write(ActivityLevel.Info, ActivityArea.App, "Storage scan finished", $"{result.TargetPath}: {StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files. Method: {result.Method}.");
     }
 
     /// <summary>Puts a finished scan on the page: the map, the kinds of file and what the scan has to say about itself. Returns the one-line summary.</summary>
@@ -370,13 +370,13 @@ public sealed partial class StorageViewModel
         NotifySpace();
         var problems = new List<string>();
         if (scanNote is not null) problems.Add(scanNote);
-        if (result.AccessDeniedCount > 0) problems.Add($"{result.AccessDeniedCount:N0} folders could not be opened, so their size is missing.");
-        var summary = remembered ? $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, as last read. Scan again to check for changes."
-            : $"{StorageText.Size(result.ScannedAllocatedBytes)} in {result.TotalFiles:N0} files, read in {TookText(result.Elapsed)}.";
+        if (result.AccessDeniedCount > 0) problems.Add(L.Plural("storage.folders_could_not_be_opened_so_their_size", result.AccessDeniedCount, ("count", result.AccessDeniedCount.ToString("N0", L.Culture))));
+        var summary = remembered ? L.Plural("storage.in_files_as_last_read_scan_again_to_check", result.TotalFiles, ("count", result.TotalFiles.ToString("N0", L.Culture)), ("size", StorageText.Size(result.ScannedAllocatedBytes)))
+            : L.Plural("storage.in_files_read_in", result.TotalFiles, ("count", result.TotalFiles.ToString("N0", L.Culture)), ("size", StorageText.Size(result.ScannedAllocatedBytes)), ("tookText", TookText(result.Elapsed)));
         // The stat strip already shows the size, the file count and the time, so the popup only adds where it looked and anything that went wrong.
         var detail = problems.Count > 0 ? $"{result.TargetPath} · {string.Join(" ", problems)}"
-            : remembered ? $"{result.TargetPath} · As last read. Scan again to check for changes." : result.TargetPath;
-        SetStatus(StorageTab.SpaceMap, problems.Count > 0 ? CleanupTone.Warn : CleanupTone.Good, problems.Count > 0 ? "Needs a look" : "Scan finished", string.Join(" ", problems.Prepend(summary)), detail);
+            : remembered ? L.Format("storage.as_last_read_scan_again_to_check_for", ("targetPath", result.TargetPath)) : result.TargetPath;
+        SetStatus(StorageTab.SpaceMap, problems.Count > 0 ? CleanupTone.Warn : CleanupTone.Good, problems.Count > 0 ? L.Get("storage.needs_a_look") : L.Get("storage.scan_finished"), string.Join(" ", problems.Prepend(summary)), detail);
         return summary;
     }
 
@@ -462,7 +462,7 @@ public sealed partial class StorageViewModel
 
     /// <summary>What a tile's tooltip says besides its size: how much is inside a folder, or when a file last changed.</summary>
     public string DescribeTile(TreemapTile tile) => tree?.Find(tile.NodeId) is not { } node || tile.IsOther ? ""
-        : node.IsFile ? (node.Modified is { } when ? $"Changed {when.ToLocalTime():d MMM yyyy}" : "") : $"{node.FileCount:N0} files, {node.FolderCount:N0} folders";
+        : node.IsFile ? (node.Modified is { } when ? L.Format("storage.changed_2", ("toLocalTime", when.ToLocalTime().ToString("d MMM yyyy", L.Culture))) : "") : L.Plural("storage.files_folders_2", node.FileCount, ("count", node.FileCount.ToString("N0", L.Culture)), ("folderCount", node.FolderCount.ToString("N0", L.Culture)));
 
     public void RunTileCommand(TreemapTile tile, TreemapCommand command)
     {

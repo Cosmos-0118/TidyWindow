@@ -19,11 +19,11 @@ public sealed record ScoutRow(ScoutEntry Entry)
     /// <summary>The folder as shown: the name is on the line above, so it is never repeated, and the profile folder is a ~.</summary>
     public string Directory => Shorten(FolderPath, Profile);
     public string ModifiedText => FormatModified(Entry.Modified, DateTimeOffset.Now);
-    public string ModifiedTooltip => Entry.Modified is { } when ? when.ToLocalTime().ToString("dddd, d MMMM yyyy, HH:mm:ss", CultureInfo.CurrentCulture) : "No modified date is known";
+    public string ModifiedTooltip => Entry.Modified is { } when ? when.ToLocalTime().ToString("dddd, d MMMM yyyy, HH:mm:ss", CultureInfo.CurrentCulture) : L.Get("scout.no_modified_date_is_known");
     public string SizeText => FormatSize(Entry.Size, Entry.IsFolder);
     public string Glyph => Entry.IsFolder ? "" : "";
-    public string OpenLabel => $"Show {Name} in File Explorer";
-    public string CopyLabel => $"Copy the path to {Name}";
+    public string OpenLabel => L.Format("scout.show_in_file_explorer", ("name", Name));
+    public string CopyLabel => L.Format("scout.copy_the_path_to", ("name", Name));
     public override string ToString() => $"{Name}. {SizeText}. {ModifiedText}. {Directory}";
 
     /// <summary>1.42 GB, 24.5 MB, 148 KB, 512 B; a dash for a folder (it has no size here) or when the size is not known.</summary>
@@ -44,7 +44,7 @@ public sealed record ScoutRow(ScoutEntry Entry)
         if (modified is not { } value) return Dash;
         var local = value.ToLocalTime(); var today = now.ToLocalTime().Date;
         var time = local.ToString("t", culture);
-        return local.Date == today ? "Today, " + time : local.Date == today.AddDays(-1) ? "Yesterday, " + time : local.ToString("d MMM yyyy", culture);
+        return local.Date == today ? L.Format("scout.today_at", ("time", time)) : local.Date == today.AddDays(-1) ? L.Format("scout.yesterday_at", ("time", time)) : local.ToString("d MMM yyyy", culture);
     }
 
     /// <summary>The profile folder written as ~, so a long common start does not push the useful part of a path out of view.</summary>
@@ -61,24 +61,24 @@ public sealed record ScoutRow(ScoutEntry Entry)
 /// <summary>The drop-down filters beside the Scout search box. Each choice is a filter as it would be typed, added to the search text.</summary>
 public static class ScoutChoices
 {
-    public static readonly (string Label, string Token)[] Types =
+    public static (string Label, string Token)[] Types =>
     [
-        ("All items", ""), ("Files", "kind:file"), ("Folders", "kind:folder"),
+        (L.Get("scout.all_items"), ""), (L.Get("scout.files"), "kind:file"), (L.Get("scout.folders"), "kind:folder"),
         .. ScoutCategories.All.Select(x => (x.Label, "kind:" + x.Key))
     ];
-    public static readonly (string Label, string Token)[] Modified =
+    public static (string Label, string Token)[] Modified =>
     [
-        ("Any time", ""), ("Today", "date:today"), ("Last 7 days", "date:7d"), ("Last 30 days", "date:30d"), ("Last 3 months", "date:3m"), ("Last year", "date:1y"), ("Older than a year", "before:1y")
+        (L.Get("scout.any_time"), ""), (L.Get("common.today"), "date:today"), (L.Get("scout.last_7_days"), "date:7d"), (L.Get("scout.last_30_days"), "date:30d"), (L.Get("scout.last_3_months"), "date:3m"), (L.Get("scout.last_year"), "date:1y"), (L.Get("scout.older_than_a_year"), "before:1y")
     ];
-    public static readonly (string Label, string Token)[] Sizes =
+    public static (string Label, string Token)[] Sizes =>
     [
-        ("Any size", ""), ("Empty", "size:empty"), ("Tiny · under 10 KB", "size:tiny"), ("Small · 10 KB to 1 MB", "size:small"), ("Medium · 1 to 100 MB", "size:medium"),
-        ("Large · 100 MB to 1 GB", "size:large"), ("Huge · over 1 GB", "size:huge")
+        (L.Get("scout.any_size"), ""), (L.Get("scout.empty"), "size:empty"), (L.Get("scout.tiny_under_10_kb"), "size:tiny"), (L.Get("scout.small_10_kb_to_1_mb"), "size:small"), (L.Get("scout.medium_1_to_100_mb"), "size:medium"),
+        (L.Get("scout.large_100_mb_to_1_gb"), "size:large"), (L.Get("scout.huge_over_1_gb"), "size:huge")
     ];
-    public static readonly (string Label, string Token)[] Sorts =
+    public static (string Label, string Token)[] Sorts =>
     [
-        ("Best match", ""), ("Newest first", "sort:newest"), ("Oldest first", "sort:oldest"), ("Largest first", "sort:largest"), ("Smallest first", "sort:smallest"), ("Name A to Z", "sort:name"),
-        ("Most used", "sort:used")
+        (L.Get("scout.best_match"), ""), (L.Get("scout.newest_first"), "sort:newest"), (L.Get("scout.oldest_first"), "sort:oldest"), (L.Get("scout.largest_first"), "sort:largest"), (L.Get("scout.smallest_first"), "sort:smallest"), (L.Get("scout.name_a_to_z"), "sort:name"),
+        (L.Get("scout.most_used"), "sort:used")
     ];
 
     /// <summary>The drop-down entry that stands for a sort order, so a click on a column title and the Sort box always agree.</summary>
@@ -133,8 +133,8 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public bool NeedsInstallation => !backend.Installed;
     public bool NeedsBackendCheck => backend.Installed && !Indexed;
     public bool CanSetup => !installing && !checkingBackend && !backend.Indexing;
-    public string SetupLabel => installing ? "Installing…" : checkingBackend ? "Checking…" : NeedsInstallation ? "Enable instant search" : backend.Indexing ? "Indexing…" : "Retry instant search";
-    private string BackendInstruction => NeedsInstallation ? "Enable instant search, or choose a folder to search without it." : backend.Error ?? "Everything is installed; its index is not ready yet. Retry instant search, or choose a folder.";
+    public string SetupLabel => installing ? L.Get("scout.installing") : checkingBackend ? L.Get("scout.checking") : NeedsInstallation ? L.Get("scout.enable_instant_search") : backend.Indexing ? L.Get("scout.indexing") : L.Get("scout.retry_instant_search");
+    private string BackendInstruction => NeedsInstallation ? L.Get("scout.enable_instant_search_or_choose_a_folder") : backend.Error ?? L.Get("scout.everything_is_installed_its_index_is_not");
     public bool Searching { get => searching; private set { Set(ref searching, value); Changed(nameof(ProgressVisibility)); Changed(nameof(StripVisibility)); Changed(nameof(EmptyVisibility)); Changed(nameof(MoreEnabled)); } }
     public Visibility ProgressVisibility => Searching ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyVisibility => Rows.Count == 0 && !Searching ? Visibility.Visible : Visibility.Collapsed;
@@ -144,9 +144,9 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     /// <summary>The resting picture shows only before anything has been searched, never over a result, an error or a no-match message.</summary>
     public Visibility IdleVisibility => query.Length == 0 && Error.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => Error.Length > 0 ? EmptyScene.Trouble : query.Length == 0 ? EmptyScene.Scout : EmptyScene.Search;
-    public string EmptyTitle => query.Length == 0 ? (backend.Indexing ? "Preparing instant search" : "Find files and folders") : Error.Length > 0 ? "Search needs attention" : "No matching items";
-    public string EmptyDetail => query.Length == 0 ? (Indexed ? "Type a name, or add a filter like kind:pdf." : "Searching your user folder. Choose another folder any time.")
-        : Error.Length > 0 ? "Open Logs for details, or choose a folder." : Notice.Length > 0 ? Notice : "Try another name or loosen the filters.";
+    public string EmptyTitle => query.Length == 0 ? (backend.Indexing ? L.Get("scout.preparing_instant_search") : L.Get("scout.find_files_and_folders")) : Error.Length > 0 ? L.Get("scout.search_needs_attention") : L.Get("scout.no_matching_items");
+    public string EmptyDetail => query.Length == 0 ? (Indexed ? L.Get("scout.type_a_name_or_add_a_filter_like_kind_pdf") : L.Get("scout.searching_your_user_folder_choose_another"))
+        : Error.Length > 0 ? L.Get("scout.open_logs_for_details_or_choose_a_folder") : Notice.Length > 0 ? Notice : L.Get("scout.try_another_name_or_loosen_the_filters");
     private string notice = "";
     /// <summary>Worth knowing, not a failure: instant search is off so the user folder is searched instead, the search text needs a change, or the folder index may be out of date. Never raised as a problem.</summary>
     public string Notice { get => notice; private set { if (Set(ref notice, value)) { Changed(nameof(NoticeVisibility)); Changed(nameof(EmptyDetail)); NotifyInfo(); } } }
@@ -184,17 +184,17 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public bool HasMore { get => hasMore; private set { if (Set(ref hasMore, value)) { Changed(nameof(MoreVisibility)); } } }
     public Visibility MoreVisibility => HasMore && Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool MoreEnabled => !loadingMore && !Searching;
-    public string MoreLabel => loadingMore ? "Loading…" : "Load more results";
+    public string MoreLabel => loadingMore ? L.Get("common.loading") : L.Get("scout.load_more_results");
 
     // ---- the status button: what ran, how it went and what the index is ----
     private bool UsedFolder => last is not null && !lastUsedIndex;
     private string? EngineVersion => lastUsedIndex && last?.EngineVersion is { Length: > 0 } version ? version : backend.EngineVersion;
     /// <summary>Which engine answers: Everything with its version, or a folder search (and when it is only standing in).</summary>
-    public string InfoTitle => UsedFolder ? (usingFallback ? "Folder search (fallback)" : "Folder search")
-        : Indexed ? ("Everything " + EngineVersion).Trim() : backend.Indexing ? "Preparing instant search" : "Folder search (fallback)";
+    public string InfoTitle => UsedFolder ? (usingFallback ? L.Get("scout.folder_search_fallback") : L.Get("scout.folder_search"))
+        : Indexed ? ("Everything " + EngineVersion).Trim() : backend.Indexing ? L.Get("scout.preparing_instant_search") : L.Get("scout.folder_search_fallback");
     public string InfoStatus => Error.Length > 0 ? Error
-        : UsedFolder ? (usingFallback ? "Instant search is off, so your user folder is searched." : "Searching the folder you chose.")
-        : Indexed ? "Instant search is ready." : backend.Indexing ? "Everything is still building its index." : BackendInstruction;
+        : UsedFolder ? (usingFallback ? L.Get("scout.instant_search_is_off_so_your_user_folder") : L.Get("scout.searching_the_folder_you_chose"))
+        : Indexed ? L.Get("scout.instant_search_is_ready") : backend.Indexing ? L.Get("scout.everything_is_still_building_its_index") : BackendInstruction;
     /// <summary>The one line the button's tooltip shows.</summary>
     public string InfoSummary => query.Length > 0 && Status.Length > 0 ? Status : InfoTitle;
     /// <summary>The button turns amber when results come from a stand-in, the index is not ready, something failed, or the ranking only looked at the top candidates.</summary>
@@ -206,22 +206,22 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     private bool HasResult => query.Length > 0 && last is not null && Error.Length == 0;
     public Visibility MetricsVisibility => HasResult ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>150 shown of 6,121 matches</summary>
-    public string MatchesLine => !HasResult ? "" : lastUsedIndex && last!.Checked > Rows.Count ? $"{Rows.Count:N0} shown of {last.Checked:N0} matches" : $"{Rows.Count:N0} {(Rows.Count == 1 ? "match" : "matches")}";
+    public string MatchesLine => !HasResult ? "" : lastUsedIndex && last!.Checked > Rows.Count ? L.Plural("scout.shown_of_matches", last.Checked, ("count", last.Checked.ToString("N0", L.Culture)), ("shown", Rows.Count.ToString("N0", L.Culture))) : L.Plural("scout.match_count", Rows.Count, ("count", Rows.Count.ToString("N0", L.Culture)));
     /// <summary>5,840 files · 281 folders; empty when the index did not say.</summary>
-    public string BreakdownLine => HasResult && last!.TotalFiles + last.TotalFolders > 0 ? $"{last.TotalFiles:N0} files · {last.TotalFolders:N0} folders" : "";
+    public string BreakdownLine => HasResult && last!.TotalFiles + last.TotalFolders > 0 ? L.Plural("scout.files_folders", last.TotalFiles, ("count", last.TotalFiles.ToString("N0", L.Culture)), ("totalFolders", last.TotalFolders.ToString("N0", L.Culture))) : "";
     public Visibility BreakdownVisibility => BreakdownLine.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>24 ms</summary>
-    public string SpeedLine => HasResult && last!.ElapsedMs > 0 ? $"{last.ElapsedMs:N0} ms" : "";
+    public string SpeedLine => HasResult && last!.ElapsedMs > 0 ? L.Format("scout.ms", ("elapsedMs", last.ElapsedMs.ToString("N0", L.Culture))) : "";
     public Visibility SpeedVisibility => SpeedLine.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Says whether the order is across every match or only across the best candidates, and that more can be loaded, so a page is never mistaken for the whole.</summary>
-    public string OrderLine => !HasResult || Rows.Count == 0 ? "" : last!.Limited ? "Ranked from top candidates" : HasMore ? "More matches available" : "All matches shown";
+    public string OrderLine => !HasResult || Rows.Count == 0 ? "" : last!.Limited ? L.Get("scout.ranked_from_top_candidates") : HasMore ? L.Get("scout.more_matches_available") : L.Get("scout.all_matches_shown");
     public Visibility OrderVisibility => OrderLine.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string SkippedLine => HasResult && last!.Skipped > 0 ? $"{last.Skipped:N0} inaccessible {(last.Skipped == 1 ? "folder was" : "folders were")} skipped" : "";
+    public string SkippedLine => HasResult && last!.Skipped > 0 ? L.Plural("scout.inaccessible_folders_were_skipped", last.Skipped, ("count", last.Skipped.ToString("N0", L.Culture))) : "";
     public Visibility SkippedVisibility => SkippedLine.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     private long IndexedItems => lastUsedIndex && last is { IndexedItems: > 0 } ? last.IndexedItems : backend.IndexedItems;
     /// <summary>1,634,650 items indexed</summary>
-    public string IndexLine => Indexed && IndexedItems > 0 ? $"{IndexedItems:N0} items indexed" : "";
-    public string FastSortLine => !Indexed || EngineVersion is null ? "" : (lastUsedIndex && last is not null ? last.FastSort : backend.FastSort) ? "Fast sorting is on" : "Fast sorting is off in Everything, so sorted results can be slower";
+    public string IndexLine => Indexed && IndexedItems > 0 ? L.Plural("scout.items_indexed", IndexedItems, ("count", IndexedItems.ToString("N0", L.Culture))) : "";
+    public string FastSortLine => !Indexed || EngineVersion is null ? "" : (lastUsedIndex && last is not null ? last.FastSort : backend.FastSort) ? L.Get("scout.fast_sorting_is_on") : L.Get("scout.fast_sorting_is_off_in_everything_so");
     public Visibility IndexVisibility => Indexed ? Visibility.Visible : Visibility.Collapsed;
     private static readonly string[] InfoProperties =
     [
@@ -248,7 +248,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
             Notice = Indexed ? "" : BackendInstruction; Error = "";
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Error = "Instant search could not be checked. " + ex.Message; }
+        catch (Exception ex) { Error = L.Get("scout.instant_search_could_not_be_checked") + ex.Message; }
         finally { checkingBackend = false; NotifyBackend(); }
     }
     private void NotifyBackend()
@@ -282,8 +282,8 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
         var useIndex = Indexed && !directFolder;
         // Text the search cannot use (too many words, a wildcard carrying index commands) is pointed out here, not sent on to come back as a failure.
         try { _ = new ScoutQuery(query); }
-        catch (ArgumentException ex) { Rows.Reset([]); last = null; Searching = false; Notice = ex.Message; Status = "Check the search text"; Changed(nameof(EmptyVisibility)); return; }
-        Searching = true; Status = useIndex ? "Searching the local index…" : fallback ? "Searching your user folder…" : "Searching folder index…";
+        catch (ArgumentException ex) { Rows.Reset([]); last = null; Searching = false; Notice = ex.Message; Status = L.Get("scout.check_the_search_text"); Changed(nameof(EmptyVisibility)); return; }
+        Searching = true; Status = useIndex ? L.Get("scout.searching_the_local_index") : fallback ? L.Get("scout.searching_your_user_folder") : L.Get("scout.searching_folder_index");
         if (fallback) Notice = BackendInstruction;
         try
         {
@@ -297,7 +297,7 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (current == generation) { Error = ex.Message; Status = "Search could not finish"; log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout search could not finish", ex.Message); }
+            if (current == generation) { Error = ex.Message; Status = L.Get("scout.search_could_not_finish"); log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout search could not finish", ex.Message); }
         }
         finally { if (current == generation) { Searching = false; Changed(nameof(EmptyVisibility)); NotifyInfo(); } }
     }
@@ -337,11 +337,11 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
         }
         last = result; lastUsedIndex = useIndex;
         HasMore = result.HasMore && result.Entries.Count > 0 && result.Error is null;
-        var head = useIndex && result.Checked > Rows.Count ? $"{Rows.Count:N0} shown of {result.Checked:N0} matches" : $"{Rows.Count:N0} shown";
-        Status = head + $" · {result.Engine}" + (usingFallback ? " (your user folder; the whole-computer index is not ready)" : "") + (!result.Complete ? $" · indexing {result.Checked:N0} items…" : "")
-            + (result.ElapsedMs > 0 ? $" · {result.ElapsedMs:N0} ms" : "")
-            + (result.Skipped > 0 ? $" · {result.Skipped:N0} folders inaccessible" : "")
-            + (result.Limited ? " · ranked from top candidates" : "")
+        var head = useIndex && result.Checked > Rows.Count ? L.Plural("scout.shown_of_matches", result.Checked, ("count", result.Checked.ToString("N0", L.Culture)), ("shown", Rows.Count.ToString("N0", L.Culture))) : L.Format("scout.shown", ("count", Rows.Count.ToString("N0", L.Culture)));
+        Status = head + $" · {result.Engine}" + (usingFallback ? L.Get("scout.your_user_folder_the_whole_computer_index") : "") + (!result.Complete ? L.Plural("scout.indexing_items", result.Checked, ("count", result.Checked.ToString("N0", L.Culture))) : "")
+            + (result.ElapsedMs > 0 ? L.Format("scout.ms_2", ("elapsedMs", result.ElapsedMs.ToString("N0", L.Culture))) : "")
+            + (result.Skipped > 0 ? L.Plural("scout.folders_inaccessible", result.Skipped, ("count", result.Skipped.ToString("N0", L.Culture))) : "")
+            + (result.Limited ? L.Get("scout.ranked_from_top_candidates_2") : "")
             + (result.Notice is { } note ? " · " + note : "");
         Error = result.Error ?? "";
         Notice = string.Join(" ", new[] { usingFallback ? BackendInstruction : "", result.Notice ?? "" }.Where(x => x.Length > 0));
@@ -350,8 +350,8 @@ public sealed class ScoutViewModel : ObservableState, IDisposable
     public void RefreshFolder() => service.RefreshFolder();
     /// <summary>Tells Everything this was opened, so its run history ranks it higher next time. Best effort.</summary>
     public void Touch(string fullPath) => service.Touch(fullPath);
-    public void ReportError(string message) { Cancel(); Error = message; Status = "Search needs attention"; }
-    public void Cancel() { ++generation; searchCancellation?.Cancel(); CancelMore(); Searching = false; Status = "Search stopped"; }
+    public void ReportError(string message) { Cancel(); Error = message; Status = L.Get("scout.search_needs_attention"); }
+    public void Cancel() { ++generation; searchCancellation?.Cancel(); CancelMore(); Searching = false; Status = L.Get("scout.search_stopped"); }
     private void CancelMore()
     {
         var more = Interlocked.Exchange(ref moreCancellation, null);

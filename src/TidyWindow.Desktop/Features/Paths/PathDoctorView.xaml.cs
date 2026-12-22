@@ -19,10 +19,10 @@ public sealed partial class PathDoctorView : UserControl
         if (PathHeader is null) return;
         const string reopen = "Programs that are already open keep the old PATH until you reopen them.";
         (PathHeader.InfoSectionTitle, PathHeader.InfoSectionNote, PathHeader.InfoNote) =
-            ReferenceEquals(tab, FoldersItem) ? ("Your PATH folders", "The folders Windows searches, top to bottom, when you type a command. Folders higher up win. Changes only affect your account, and every change can be undone.", reopen)
-            : ReferenceEquals(tab, MachineItem) ? ("Windows-wide folders", "Shared by every user on this PC and searched before your own folders. Changing them needs administrator permission, and every change can be undone.", reopen)
-            : ReferenceEquals(tab, ToolsItem) ? ("Add tools to PATH", "Installed developer tools whose folder is missing from your PATH, so their command is not recognized in a terminal. Add them here, or pick another folder that holds programs.", reopen)
-            : ("Which program runs", "Windows runs the first copy it finds, checking the folders in order. Open a row to choose a different one to run instead.", reopen);
+            ReferenceEquals(tab, FoldersItem) ? (L.Get("paths.your_path_folders"), L.Get("paths.the_folders_windows_searches_top_to"), reopen)
+            : ReferenceEquals(tab, MachineItem) ? (L.Get("paths.windows_wide_folders"), L.Get("paths.shared_by_every_user_on_this_pc_and"), reopen)
+            : ReferenceEquals(tab, ToolsItem) ? (L.Get("paths.add_tools_to_path"), L.Get("paths.installed_developer_tools_whose_folder_is"), reopen)
+            : (L.Get("paths.which_program_runs"), L.Get("paths.windows_runs_the_first_copy_it_finds"), reopen);
     }
 
     private PathDoctorViewModel? Model => DataContext as PathDoctorViewModel;
@@ -52,9 +52,9 @@ public sealed partial class PathDoctorView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-                Title = "Remove this folder for everyone?",
-                Content = new TextBlock { Text = $"{row.Folder}\n\nThis changes the Windows-wide list of folders, which every account on this PC uses.{(AdminPrompts.WillAsk ? " Windows asks for permission, and you can undo it afterwards." : " You can undo it afterwards.")}", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
-                PrimaryButtonText = "Remove", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+                Title = L.Get("paths.remove_this_folder_for_everyone"),
+                Content = new TextBlock { Text = row.Folder + "\n\n" + L.Get("paths.this_changes_the_windows_wide_list") + " " + (AdminPrompts.WillAsk ? L.Get("paths.asks_permission_undo_afterwards") : L.Get("paths.you_can_undo_it_afterwards")), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                PrimaryButtonText = L.Get("common.remove"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;
         }

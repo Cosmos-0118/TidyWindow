@@ -28,15 +28,15 @@ public static class CleanupTreeBuilder
         switch (finding.Rule.Action)
         {
             case CleanupAction.RecycleBin:
-                return [new TreeEntry("Open Recycle Bin", "shell:RecycleBinFolder", TreeKind.RecycleBin, finding.Bytes, finding.Files, [])];
+                return [new TreeEntry(L.Get("cleanup.open_recycle_bin"), "shell:RecycleBinFolder", TreeKind.RecycleBin, finding.Bytes, finding.Files, [])];
             case CleanupAction.Hibernation:
                 var drive = variable("SYSTEMDRIVE") is { Length: > 0 } system ? system : "C:";
                 var file = Path.Combine(drive + Path.DirectorySeparatorChar, "hiberfil.sys");
                 return [new TreeEntry(file, file, TreeKind.File, finding.Bytes, finding.Files, [])];
             case CleanupAction.ComponentStore:
-                return [Info("Windows runs: DISM /Online /Cleanup-Image /StartComponentCleanup")];
+                return [Info(L.Get("cleanup.windows_runs_dism_online_cleanup_image"))];
             case CleanupAction.DiskCleanup:
-                return finding.Rule.Handlers.Select(handler => Info("Disk Cleanup: " + handler)).ToArray();
+                return finding.Rule.Handlers.Select(handler => Info(L.Get("cleanup.disk_cleanup") + handler)).ToArray();
             default:
                 var locations = finding.Locations ?? finding.Roots.Select(root => new CleanupLocation(root, 0, 0)).ToArray();
                 return Build(locations, Prefixes(variable));

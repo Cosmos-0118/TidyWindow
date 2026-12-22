@@ -22,33 +22,33 @@ public static class CleanupDetails
         var rule = finding.Rule;
         var facts = new List<CleanupFact>();
         facts.Add(rule.Level == CleanupLevel.Recommended
-            ? new("ShieldCheck", "Safe", "Plain caches and temporary files that apps and Windows make again.", CleanupTone.Good)
-            : new("Eye", "Review first", "Look at what it is before you tick it. It is never ticked for you.", CleanupTone.Warn));
+            ? new("ShieldCheck", L.Get("common.safe"), L.Get("cleanup.plain_caches_and_temporary_files_that"), CleanupTone.Good)
+            : new("Eye", L.Get("cleanup.review_first"), L.Get("cleanup.look_at_what_it_is_before_you_tick_it_it"), CleanupTone.Warn));
         if (rule.Quarantine)
-            facts.Add(new("Cleanup", "Undoable", "Files are held for 14 days, so you can put them back from this page.", CleanupTone.Muted));
+            facts.Add(new("Cleanup", L.Get("cleanup.undoable"), L.Get("cleanup.files_are_held_for_14_days_so_you_can_put"), CleanupTone.Muted));
         if (rule.RemoveRoot)
-            facts.Add(new("Package", "Made again by your next build", "Only build output that was proven rebuildable is listed, and the folders go once they are empty. Source files, Git-tracked files and virtual environments are never touched.", CleanupTone.Muted));
+            facts.Add(new("Package", L.Get("cleanup.made_again_by_your_next_build"), L.Get("cleanup.only_build_output_that_was_proven"), CleanupTone.Muted));
         if (rule.IsSystemAction)
-            facts.Add(new("Shield", "Done by Windows", AdminPrompts.WillAsk ? "Windows' own tools do this clean. Ticking it asks for administrator permission." : "Windows' own tools do this clean.", CleanupTone.Muted));
+            facts.Add(new("Shield", L.Get("cleanup.done_by_windows"), AdminPrompts.WillAsk ? L.Get("cleanup.windows_own_tools_do_this_clean_ticking") : L.Get("cleanup.windows_own_tools_do_this_clean"), CleanupTone.Muted));
         else if (finding.NeedsAdmin)
-            facts.Add(new("Shield", "Needs administrator permission", AdminPrompts.WillAsk ? "Some of these files belong to Windows. Ticking it asks for permission, then it is measured." : "Some of these files belong to Windows. Ticking it measures them.", CleanupTone.Muted));
+            facts.Add(new("Shield", L.Get("cleanup.needs_administrator_permission"), AdminPrompts.WillAsk ? L.Get("cleanup.some_of_these_files_belong_to_windows") : L.Get("cleanup.some_of_these_files_belong_to_windows_2"), CleanupTone.Muted));
         if (rule.MinAgeDays > 0)
-            facts.Add(new("Clock", "Recent files are kept", $"Anything changed in the last {Days(rule.MinAgeDays)} is left alone.", CleanupTone.Muted));
+            facts.Add(new("Clock", L.Get("cleanup.recent_files_are_kept"), L.Format("cleanup.anything_changed_in_the_last_is_left", ("days", Days(rule.MinAgeDays))), CleanupTone.Muted));
         if (rule.Masks is { Length: > 0 } masks)
-            facts.Add(new("List", "Only some files", $"Only files matching {string.Join(", ", masks)} are removed.", CleanupTone.Muted));
+            facts.Add(new("List", L.Get("cleanup.only_some_files"), L.Format("cleanup.only_files_matching_are_removed", ("value", string.Join(", ", masks))), CleanupTone.Muted));
         if (rule.Processes.Length > 0)
         {
-            var apps = rule.Processes.Length == 1 ? rule.Processes[0] : string.Join(", ", rule.Processes[..^1]) + " or " + rule.Processes[^1];
+            var apps = rule.Processes.Length == 1 ? rule.Processes[0] : string.Join(", ", rule.Processes[..^1]) + L.Get("cleanup.or") + rule.Processes[^1];
             facts.Add(finding.AppRunning
-                ? new("Lock", "App open", "An app that uses these files is open now, so the files it is using will be skipped, not forced.", CleanupTone.Warn)
-                : new("Lock", "Files in use are skipped", $"If {apps} is running, the files it is using are skipped, not forced.", CleanupTone.Muted));
+                ? new("Lock", L.Get("cleanup.app_open"), L.Get("cleanup.an_app_that_uses_these_files_is_open_now"), CleanupTone.Warn)
+                : new("Lock", L.Get("cleanup.files_in_use_are_skipped"), L.Format("cleanup.if_is_running_the_files_it_is_using_are", ("apps", apps)), CleanupTone.Muted));
         }
         if (finding.Unmeasured)
-            facts.Add(new("Info", "Size shown after cleaning", "Windows can only tell how much this frees once it has run.", CleanupTone.Muted));
+            facts.Add(new("Info", L.Get("cleanup.size_shown_after_cleaning"), L.Get("cleanup.windows_can_only_tell_how_much_this_frees"), CleanupTone.Muted));
         if (finding.Unreadable > 0)
-            facts.Add(new("Info", "Some files could not be read", $"{finding.Unreadable:N0} {(finding.Unreadable == 1 ? "file" : "files")} could not be read, so the size shown is a lower bound.", CleanupTone.Muted));
+            facts.Add(new("Info", L.Get("cleanup.some_files_could_not_be_read"), L.Plural("cleanup.files_could_not_be_read_so_the_size_shown", finding.Unreadable, ("count", finding.Unreadable.ToString("N0", L.Culture))), CleanupTone.Muted));
         return facts;
     }
 
-    private static string Days(int days) => days == 1 ? "day" : days == 7 ? "week" : $"{days} days";
+    private static string Days(int days) => days == 1 ? L.Get("cleanup.day") : days == 7 ? L.Get("cleanup.week") : L.Plural("cleanup.days", days);
 }
