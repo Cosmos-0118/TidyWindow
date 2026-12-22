@@ -27,11 +27,11 @@
       </StackPanel>
      </StackPanel>
      <Button x:Name="CopyButton" Grid.Column="1" Width="32" Height="32" Padding="0" Margin="0,-6,0,0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
-      Click="CopyClicked" ToolTipService.ToolTip="Copy this entry" AutomationProperties.Name="Copy this entry">
+      Click="CopyClicked" local:Loc.ToolTip="logs.copy_this_entry" local:Loc.AutomationName="logs.copy_this_entry">
       <FontIcon x:Name="CopyIcon" FontSize="13" />
      </Button>
      <Button x:Name="ChevronButton" Grid.Column="2" Width="30" Height="30" Padding="0" Margin="0,-5,0,0" CornerRadius="6" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
-      Click="ChevronClicked" PointerEntered="ChevronEntered" PointerExited="ChevronExited" ToolTipService.ToolTip="Details" AutomationProperties.Name="Details">
+      Click="ChevronClicked" PointerEntered="ChevronEntered" PointerExited="ChevronExited" local:Loc.ToolTip="common.details" local:Loc.AutomationName="common.details">
       <!-- Lucide ChevronDown on its 24-unit grid: drawn muted, with an ink copy that fades in on hover and while open. It turns half a revolution when the entry opens. -->
       <Viewbox x:Name="ChevronGlyph" Width="14" Height="14" UseLayoutRounding="True" IsHitTestVisible="False">
        <Grid Width="24" Height="24">

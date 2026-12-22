@@ -7,13 +7,13 @@ namespace TidyWindow.Next.Desktop;
 
 public enum FixesTab { Windows, Network, Devices, Apps }
 
-public sealed class FixOptionRow(FixOption option, Action changed) : ObservableState
+public sealed class FixOptionRow(FixItem item, FixOption option, Action changed) : ObservableState
 {
     private bool on = option.Default;
     public string Id => option.Id;
-    public string Label => option.Label;
-    public string Detail => option.Detail;
-    public string ShortDetail => FixText.FirstSentence(option.Detail);
+    public string Label => option.DisplayLabel(item);
+    public string Detail => option.DisplayDetail(item);
+    public string ShortDetail => FixText.FirstSentence(Detail);
     public Visibility DetailVisibility => option.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsOn { get => on; set { if (Set(ref on, value)) changed(); } }
 }
@@ -28,13 +28,13 @@ public sealed class FixRow : ObservableState
     public FixRow(FixItem item)
     {
         Item = item;
-        Options = item.Options.Select(x => new FixOptionRow(x, OptionsChanged)).ToList();
+        Options = item.Options.Select(x => new FixOptionRow(item, x, OptionsChanged)).ToList();
     }
 
     public FixItem Item { get; }
 
     /// <summary>The tab this fix lives on, shown beside it while a search lists fixes from every tab.</summary>
-    public string GroupText => Item.Group.ToString();
+    public string GroupText => Item.Group switch { FixGroup.Windows => L.Get("fixes.windows"), FixGroup.Network => L.Get("fixes.network"), FixGroup.Devices => L.Get("fixes.devices"), _ => L.Get("fixes.apps") };
     private bool showGroup;
     public Visibility GroupVisibility => showGroup ? Visibility.Visible : Visibility.Collapsed;
     public void ShowGroup(bool value) { if (showGroup == value) return; showGroup = value; Changed(nameof(GroupVisibility)); }
@@ -43,16 +43,22 @@ public sealed class FixRow : ObservableState
     /// <summary>What a search looks in, heaviest first: the name, then what it is for, then what it does and the commands it runs.</summary>
     public IReadOnlyList<SearchField> SearchFields => searchFields ??=
     [
-        new(Item.Name, 4), new(Item.Id.Replace('-', ' '), 2), new(Item.Summary, 2), new(Item.Effect, 1), new(GroupText, 0.8),
-        new(string.Join(' ', Item.Steps.Select(x => x.Title)), 1), new(string.Join(' ', Item.Steps.Select(FixPlan.Describe)), 0.6)
+        new(Name, 4), new(Item.Id.Replace('-', ' '), 2), new(Summary, 2), new(Effect, 1), new(GroupText, 0.8),
+        new(string.Join(' ', Item.Steps.Select(x => x.DisplayTitle(Item))), 1), new(string.Join(' ', Item.Steps.Select(FixPlan.Describe)), 0.6)
     ];
 
+    protected override void Relocalize()
+    {
+        searchFields = null;
+        NotifyAllChanged();
+    }
+
     public string Id => Item.Id;
-    public string Name => Item.Name;
-    public string Summary => Item.Summary;
-    public string ShortSummary => FixText.ShortSummary(Item.Summary);
-    public string Effect => Item.Effect;
-    public string ShortEffect => FixText.FirstSentence(Item.Effect);
+    public string Name => Item.DisplayName();
+    public string Summary => Item.DisplaySummary();
+    public string ShortSummary => FixText.ShortSummary(Summary);
+    public string Effect => Item.DisplayEffect();
+    public string ShortEffect => FixText.FirstSentence(Effect);
     public bool HasExtraNotes => !string.Equals(ShortEffect, Effect.Trim(), StringComparison.Ordinal) || !IsCareful && Effect.Length > 0 || Item.Sources.Length > 0;
     public Visibility ExtraNotesVisibility => HasExtraNotes ? Visibility.Visible : Visibility.Collapsed;
     public string Glyph => char.ConvertFromUtf32(int.TryParse(Item.Icon, System.Globalization.NumberStyles.HexNumber, null, out var code) ? code : 0xE90F);
@@ -64,21 +70,21 @@ public sealed class FixRow : ObservableState
     public Visibility CarefulVisibility => IsCareful ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NotCarefulVisibility => IsCareful ? Visibility.Collapsed : Visibility.Visible;
     public Visibility RestartVisibility => Item.Restart != FixRestart.Never ? Visibility.Visible : Visibility.Collapsed;
-    public string RestartText => Item.Restart == FixRestart.Always ? "Restart" : "May restart";
-    public string RestartTip => Item.Restart == FixRestart.Always ? "Needs a restart to finish" : "May ask for a restart when finished";
-    public string PermissionText => Item.Scope == FixScope.Machine ? "Admin required" : "No admin needed";
+    public string RestartText => Item.Restart == FixRestart.Always ? L.Get("fixes.restart") : L.Get("fixes.may_restart");
+    public string RestartTip => Item.Restart == FixRestart.Always ? L.Get("fixes.needs_a_restart_to_finish") : L.Get("fixes.may_ask_for_a_restart_when_finished");
+    public string PermissionText => Item.Scope == FixScope.Machine ? L.Get("fixes.admin_required") : L.Get("fixes.no_admin_needed");
     public string PermissionNote => Item.Scope == FixScope.Machine
-        ? (AdminPrompts.WillAsk ? "Asks for administrator permission once when it starts." : "Runs with administrator rights.")
-        : "Runs as your user account, without administrator permission.";
-    public string DurationText => Item.Duration;
+        ? (AdminPrompts.WillAsk ? L.Get("fixes.asks_for_administrator_permission_once") : L.Get("fixes.runs_with_administrator_rights"))
+        : L.Get("fixes.runs_as_your_user_account_without");
+    public string DurationText => Item.DisplayDuration();
     public Visibility DurationVisibility => Item.Duration.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string ShortDuration => FixText.ShortDuration(Item.Duration);
+    public string ShortDuration => FixText.ShortDuration(Item.Duration, DurationText);
     /// <summary>The quiet line in a card's footer: about how long it takes and how many steps it has.</summary>
     public string MetaText => ShortDuration.Length > 0 ? $"{ShortDuration} · {FixText.StepCount(ActiveStepCount)}" : FixText.StepCount(ActiveStepCount);
-    public string MetaTip => Item.Duration.Length > 0 ? $"Usually takes: {Item.Duration}\n{FixText.StepCount(ActiveStepCount)} with the current options" : $"{FixText.StepCount(ActiveStepCount)} with the current options";
-    public string SourceLine => "Source: " + string.Join(", ", Item.Sources);
+    public string MetaTip => Item.Duration.Length > 0 ? L.Format("fixes.usually_takes_with_the_current_options", ("duration", DurationText), ("stepCount", FixText.StepCount(ActiveStepCount))) : L.Format("fixes.with_the_current_options", ("stepCount", FixText.StepCount(ActiveStepCount)));
+    public string SourceLine => L.Get("fixes.source") + string.Join(", ", Item.Sources);
     /// <summary>Compact header subtitle in the popup: tab and short duration.</summary>
-    public string DialogMeta => string.Join(" · ", new[] { GroupText, ShortDuration.Length > 0 ? ShortDuration : Item.Duration }.Where(x => x.Length > 0));
+    public string DialogMeta => string.Join(" · ", new[] { GroupText, ShortDuration.Length > 0 ? ShortDuration : DurationText }.Where(x => x.Length > 0));
     public Visibility SourceVisibility => Item.Sources.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- Options and the steps they switch on ----
@@ -89,15 +95,15 @@ public sealed class FixRow : ObservableState
     public IReadOnlyList<string> SelectedOptions => Options.Where(x => x.IsOn).Select(x => x.Id).ToList();
     public string OptionsBadgeText => FixText.OptionsBadge(Item.Options, SelectedOptions.ToList());
     public string OptionsCountShort => Options.Count == 0 ? "" : Options.Any(x => x.IsOn != Item.Options.First(o => o.Id == x.Id).Default) ? $"{Options.Count(x => x.IsOn)}/{Options.Count}" : $"{Options.Count}";
-    public string OptionsName => $"Options for {Name}: {OptionsBadgeText}";
-    public string OptionsTip => $"{OptionsBadgeText} — click to configure";
-    public string OptionsNote => Options.Count == 0 ? "" : $"{Options.Count(x => x.IsOn)}/{Options.Count} options on";
+    public string OptionsName => L.Format("fixes.options_for", ("name", Name), ("optionsBadgeText", OptionsBadgeText));
+    public string OptionsTip => L.Format("fixes.click_to_configure", ("optionsBadgeText", OptionsBadgeText));
+    public string OptionsNote => Options.Count == 0 ? "" : L.Format("fixes.options_on", ("count", Options.Count(x => x.IsOn)), ("count2", Options.Count));
 
     /// <summary>Only the steps the ticked options switch on, exactly as the runner will take them.</summary>
     public IReadOnlyList<FixStepView> ActiveSteps => steps ??= FixText.BuildSteps(Item, SelectedOptions);
     public int ActiveStepCount => ActiveSteps.Count;
-    public string CommandsTabLabel => $"Commands ({ActiveStepCount})";
-    public string StepsHeading => $"Steps ({ActiveStepCount})";
+    public string CommandsTabLabel => L.Format("fixes.commands_2", ("activeStepCount", ActiveStepCount));
+    public string StepsHeading => L.Format("fixes.steps_2", ("activeStepCount", ActiveStepCount));
     public string CommandsHint => FixText.StepCount(ActiveStepCount);
     public string AllCommandsText => FixText.CopyAll(Name, ActiveSteps);
     private void OptionsChanged()
@@ -118,24 +124,24 @@ public sealed class FixRow : ObservableState
     public bool Running => entry?.State == QueueItemState.Running;
     public bool Busy => Queued || Running;
     public bool CanRun => !Busy;
-    public string ButtonText => Running ? "Running…" : Queued ? "Queued" : "Run";
-    public string DialogRunText => Running ? "Running…" : Queued ? "Queued" : "Run fix";
-    public string BusyStatusText => Queued ? "Queued · waiting…" : Progress is { } p ? $"Working · {p.Text}" : "Working…";
-    public string AutomationName => $"Run {Name}";
-    public string DetailsName => $"Details for {Name}";
-    public string CommandsName => $"Commands for {Name}";
-    public string WatchName => $"Watch output for {Name}";
+    public string ButtonText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : L.Get("common.run");
+    public string DialogRunText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : L.Get("fixes.run_fix");
+    public string BusyStatusText => Queued ? L.Get("fixes.queued_waiting") : Progress is { } p ? L.Format("fixes.working", ("text", p.Text)) : L.Get("fixes.working_2");
+    public string AutomationName => L.Format("fixes.run_2", ("name", Name));
+    public string DetailsName => L.Format("fixes.details_for", ("name", Name));
+    public string CommandsName => L.Format("fixes.commands_for", ("name", Name));
+    public string WatchName => L.Format("fixes.watch_output_for", ("name", Name));
 
     /// <summary>One line about what is happening now, or how the last run went.</summary>
     public string Live
     {
         get
         {
-            if (Queued) return "Waiting for its turn in the queue.";
+            if (Queued) return L.Get("fixes.waiting_for_its_turn_in_the_queue");
             if (Running)
             {
                 var line = LastLine(entry!.Output);
-                return line.Length > 0 ? line : entry.Notice.Length > 0 ? entry.Notice : "Starting…";
+                return line.Length > 0 ? line : entry.Notice.Length > 0 ? entry.Notice : L.Get("fixes.starting");
             }
             if (entry is { State: QueueItemState.Finished, Result: { } result }) return result.Message;
             return "";
@@ -199,7 +205,7 @@ public sealed class FixRow : ObservableState
         get
         {
             if (entry is null) return note is null ? "" : $"{FixText.OutcomeWords(note.Outcome)} · {FixText.FullTime(note.When.ToLocalTime())}\n{LastRunDetail}";
-            var text = entry.Output.Length > 0 ? entry.Output : entry.State == QueueItemState.Finished ? entry.Result?.Detail ?? "" : entry.State == QueueItemState.Waiting ? "Output will appear when this fix starts." : "";
+            var text = entry.Output.Length > 0 ? entry.Output : entry.State == QueueItemState.Finished ? entry.Result?.Detail ?? "" : entry.State == QueueItemState.Waiting ? L.Get("fixes.output_will_appear_when_this_fix_starts") : "";
             return string.Concat(PackageOutputParser.Clean(text).Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !char.IsControl(c) || c is '\n' or '\t'));
         }
     }
@@ -210,11 +216,11 @@ public sealed class FixRow : ObservableState
     public Visibility ProgressVisibility => Progress is null ? Visibility.Collapsed : Visibility.Visible;
     public string StatusLabel => entry switch
     {
-        { State: QueueItemState.Running } => Progress is { } progress ? $"Running… {progress.Percent}%" : "Running…",
-        { State: QueueItemState.Waiting } => "Queued",
-        { State: QueueItemState.Cancelled } => "Removed from the queue",
-        { Result: { } result } => result.Outcome switch { ActionOutcome.Completed => "Completed", ActionOutcome.RestartRequired => "Completed, restart needed", ActionOutcome.Unverified => "Finished with warnings", _ => "Failed" },
-        _ => note is null ? "Not run yet" : FixText.OutcomeWords(note.Outcome)
+        { State: QueueItemState.Running } => Progress is { } progress ? L.Format("fixes.running_2", ("percent", progress.Percent)) : L.Get("fixes.running"),
+        { State: QueueItemState.Waiting } => L.Get("fixes.queued"),
+        { State: QueueItemState.Cancelled } => L.Get("fixes.removed_from_the_queue"),
+        { Result: { } result } => result.Outcome switch { ActionOutcome.Completed => L.Get("fixes.completed"), ActionOutcome.RestartRequired => L.Get("fixes.completed_restart_needed"), ActionOutcome.Unverified => L.Get("fixes.finished_with_warnings"), _ => L.Get("fixes.failed") },
+        _ => note is null ? L.Get("fixes.not_run_yet") : FixText.OutcomeWords(note.Outcome)
     };
     public string StatusMessage => entry switch
     {
@@ -317,38 +323,38 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         {
             if (!Searching || Rows.Count == 0) return "";
             var kind = filter switch { FixFilter.Safe => " safe", FixFilter.Careful => " careful", _ => "" };
-            return $"{Rows.Count:N0}{kind} {(Rows.Count == 1 ? "match" : "matches")} across all tabs";
+            return L.Plural("fixes.matches_across_all_tabs", Rows.Count, ("count", Rows.Count.ToString("N0", L.Culture)), ("kind", kind));
         }
     }
     public Visibility SearchSummaryVisibility => SearchSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
-    public string TabTitle => tab switch { FixesTab.Windows => "Windows", FixesTab.Network => "Network", FixesTab.Devices => "Devices", _ => "Apps" };
+    public string TabTitle => tab switch { FixesTab.Windows => L.Get("fixes.windows"), FixesTab.Network => L.Get("fixes.network"), FixesTab.Devices => L.Get("fixes.devices"), _ => L.Get("fixes.apps") };
 
     public string TabNote => tab switch
     {
-        FixesTab.Windows => "System files, updates, drives, clock, search, fonts and WMI.",
-        FixesTab.Network => "Internet, DNS, Wi-Fi, proxy and network discovery.",
-        FixesTab.Devices => "Printers, sound, Bluetooth, cameras, USB and controllers.",
-        _ => "Store, Start menu, icons, OneDrive, Security, WinGet and Xbox."
+        FixesTab.Windows => L.Get("fixes.system_files_updates_drives_clock_search"),
+        FixesTab.Network => L.Get("fixes.internet_dns_wi_fi_proxy_and_network"),
+        FixesTab.Devices => L.Get("fixes.printers_sound_bluetooth_cameras_usb_and"),
+        _ => L.Get("fixes.store_start_menu_icons_onedrive_security")
     };
 
-    public string FooterNote => "Click any fix to configure options, inspect its exact commands, or watch live output.";
+    public string FooterNote => L.Get("fixes.click_any_fix_to_configure_options");
     public string RunningText
     {
         get
         {
             var running = all.Count(x => x.Running); var waiting = all.Count(x => x.Queued);
-            return running + waiting == 0 ? "" : $"{running:N0} running · {waiting:N0} waiting";
+            return running + waiting == 0 ? "" : L.Format("fixes.running_waiting", ("running", running.ToString("N0", L.Culture)), ("waiting", waiting.ToString("N0", L.Culture)));
         }
     }
 
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => Searching ? EmptyScene.Search : EmptyScene.Wrench;
-    public string EmptyTitle => Searching ? "No matches" : filter == FixFilter.Careful ? "No careful fixes here" : "No fixes here";
+    public string EmptyTitle => Searching ? L.Get("fixes.no_matches") : filter == FixFilter.Careful ? L.Get("fixes.no_careful_fixes_here") : L.Get("fixes.no_fixes_here");
     public string EmptyText => Searching
-        ? filter == FixFilter.All ? "Every tab was searched. Try a different word, such as printer, internet, sound or update; small typos are forgiven." : "Every tab was searched. Try a different word, or show all fixes instead of only the " + (filter == FixFilter.Safe ? "safe" : "careful") + " ones."
-        : "Nothing on this tab matches the filter. Pick All to see every fix.";
+        ? filter == FixFilter.All ? L.Get("fixes.every_tab_was_searched_try_a_different") : L.Get("fixes.every_tab_was_searched_try_a_different_2") + (filter == FixFilter.Safe ? "safe" : "careful") + " ones."
+        : L.Get("fixes.nothing_on_this_tab_matches_the_filter");
 
     public string Query { get => query; set { if (Set(ref query, value)) ApplyFilter(); } }
     public FixesTab Tab { get => tab; set { if (Set(ref tab, value)) ApplyFilter(); } }
@@ -389,8 +395,8 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     {
         var parts = new List<string>();
         if (pendingRestart is not null)
-            parts.Add($"Windows has a restart pending: {pendingRestart}. Restart first. Run before that and this fix can fail, report problems it cannot repair, or cut an update off half way.");
-        if (row.Item.Risk == FixRisk.Careful) parts.Add(row.Item.Effect);
+            parts.Add(L.Format("fixes.windows_has_a_restart_pending_restart", ("pendingRestart", pendingRestart)));
+        if (row.Item.Risk == FixRisk.Careful) parts.Add(row.Effect);
         return parts.Count == 0 ? null : string.Join("\n\n", parts);
     }
 
@@ -399,8 +405,8 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     {
         if (row.Busy) return false;
         queue.Enqueue([PackageOperation.ForFix(row.Item, row.SelectedOptions)]);
-        toasts.Show("fix-" + row.Id, ToastKind.Info, $"{row.Name} added to the queue",
-            row.Item.Scope == FixScope.Machine ? (AdminPrompts.WillAsk ? "It will ask for administrator permission when it starts." : "It starts as soon as nothing else is running.") : "It starts as soon as nothing else is running.", "Watch output", () => { openQueue(); return Task.CompletedTask; }, 8);
+        toasts.Show("fix-" + row.Id, ToastKind.Info, L.Format("fixes.added_to_the_queue", ("name", row.Name)),
+            row.Item.Scope == FixScope.Machine ? (AdminPrompts.WillAsk ? L.Get("fixes.it_will_ask_for_administrator_permission") : L.Get("fixes.it_starts_as_soon_as_nothing_else_is")) : L.Get("fixes.it_starts_as_soon_as_nothing_else_is"), L.Get("fixes.watch_output"), () => { openQueue(); return Task.CompletedTask; }, 8);
         Refresh();
         return true;
     }
@@ -426,18 +432,18 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         var shutdown = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shutdown.exe");
         try
         {
-            Start(shutdown, "/r", "/t", "30", "/c", "TidyWindow: restarting to finish a fix.");
-            toasts.Show("fix-restart", ToastKind.Warning, "Windows will restart in 30 seconds", "Save your work now.", "Cancel restart", () => { CancelRestart(shutdown); return Task.CompletedTask; }, 30);
+            Start(shutdown, "/r", "/t", "30", "/c", L.Get("fixes.tidywindow_restarting_to_finish_a_fix"));
+            toasts.Show("fix-restart", ToastKind.Warning, L.Get("fixes.windows_will_restart_in_30_seconds"), L.Get("fixes.save_your_work_now"), L.Get("fixes.cancel_restart"), () => { CancelRestart(shutdown); return Task.CompletedTask; }, 30);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            toasts.Show("fix-restart", ToastKind.Warning, "Couldn’t restart Windows", "Restart it from the Start menu.", seconds: 8);
+            toasts.Show("fix-restart", ToastKind.Warning, L.Get("fixes.couldnt_restart_windows"), L.Get("fixes.restart_it_from_the_start_menu"), seconds: 8);
         }
     }
 
     private void CancelRestart(string shutdown)
     {
-        try { Start(shutdown, "/a"); toasts.Show("fix-restart", ToastKind.Info, "Restart cancelled", seconds: 5); }
+        try { Start(shutdown, "/a"); toasts.Show("fix-restart", ToastKind.Info, L.Get("fixes.restart_cancelled"), seconds: 5); }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
     }
 

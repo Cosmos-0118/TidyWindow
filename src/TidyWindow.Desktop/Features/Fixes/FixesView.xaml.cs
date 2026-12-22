@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class FixesView : UserControl
 {
@@ -78,10 +79,10 @@ public sealed partial class FixesView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Restart Windows now?",
-            Content = new TextBlock { Text = "Windows restarts after a 30 second countdown that you can cancel. Save your work and close your apps first.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Restart",
-            CloseButtonText = "Not now",
+            Title = L.Get("fixes.restart_windows_now"),
+            Content = new TextBlock { Text = L.Get("fixes.windows_restarts_after_a_30_second"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("fixes.restart"),
+            CloseButtonText = L.Get("common.not_now"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -103,10 +104,10 @@ public sealed partial class FixesView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = $"Run {row.Name}?",
+                Title = L.Format("fixes.run", ("name", row.Name)),
                 Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Run",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = L.Get("common.run"),
+                CloseButtonText = L.Get("common.cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 RequestedTheme = ActualTheme
             };

@@ -162,7 +162,7 @@
        <Border Visibility="{Binding BarVisibility}" Padding="18,14,18,16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource BarBlock}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
        </Border>
-       <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource FactRow}" IsTabStop="False" AutomationProperties.Name="Battery facts" />
+       <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource FactRow}" IsTabStop="False" local:Loc.AutomationName="health.battery_facts" />
       </StackPanel>
      </Border>
     </StackPanel>
@@ -178,19 +178,19 @@
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
     <TextBlock Text="{Binding CheckedText}" Visibility="{Binding CheckedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.LiveSetting="Polite" />
-    <Button Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Refresh system information" ToolTipService.ToolTip="Read this PC again">
+    <Button Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" FontSize="12" CornerRadius="6" local:Loc.AutomationName="health.refresh_system_information" local:Loc.ToolTip="health.read_this_pc_again">
      <StackPanel Orientation="Horizontal" Spacing="8">
       <Viewbox x:Name="RefreshGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Refresh" /></Viewbox>
       <TextBlock Text="{Binding RefreshText}" FontSize="12" />
      </StackPanel>
     </Button>
-    <Button Click="CopyClick" IsEnabled="{Binding CanCopy}" Style="{StaticResource PrimaryButton}" Padding="13,7" AutomationProperties.Name="Copy system specifications" ToolTipService.ToolTip="Copy every spec as plain text">
+    <Button Click="CopyClick" IsEnabled="{Binding CanCopy}" Style="{StaticResource PrimaryButton}" Padding="13,7" local:Loc.AutomationName="health.copy_system_specifications" local:Loc.ToolTip="health.copy_every_spec_as_plain_text">
      <StackPanel Orientation="Horizontal" Spacing="8">
       <Grid>
        <Viewbox x:Name="CopyGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource PrimaryTextBrush}" local:HealthIcon.Kind="Copy" /></Viewbox>
        <Viewbox x:Name="CopyDone" Style="{StaticResource ButtonGlyph}" Visibility="Collapsed"><Path Style="{StaticResource IconStroke}" StrokeThickness="2.6" Stroke="{ThemeResource PrimaryTextBrush}" local:HealthIcon.Kind="Check" /></Viewbox>
       </Grid>
-      <TextBlock x:Name="CopyLabel" Text="Copy specs" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="CopyLabel" local:Loc.Text="health.copy_specs" FontSize="12" AutomationProperties.LiveSetting="Polite" />
      </StackPanel>
     </Button>
    </StackPanel>
@@ -200,7 +200,7 @@
   <Grid x:Name="DetailsHeader" Visibility="{Binding DetailsVisibility}">
    <Grid ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-    <Button Click="BackClick" Style="{StaticResource BackSquare}" AutomationProperties.Name="Back to System info" ToolTipService.ToolTip="Back to System info">
+    <Button Click="BackClick" Style="{StaticResource BackSquare}" local:Loc.AutomationName="health.back_to_system_info" local:Loc.ToolTip="health.back_to_system_info">
      <Viewbox Width="14" Height="14"><Path Style="{StaticResource IconStroke}" StrokeThickness="2.2" local:HealthIcon.Kind="ArrowLeft" /></Viewbox>
     </Button>
     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -208,22 +208,22 @@
      <local:PageInfoButton Margin="0,2,0,0" Heading="{Binding DetailsInfoHeading}" Summary="{Binding DetailsInfoSummary}" SectionNote="{Binding DetailsInfoSectionNote}" Note="{Binding DetailsInfoNote}" />
     </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-     <Button Click="CopySectionClick" IsEnabled="{Binding CanCopySection}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Copy this section" ToolTipService.ToolTip="Copy this part's specs as plain text">
+     <Button Click="CopySectionClick" IsEnabled="{Binding CanCopySection}" Padding="12,7" FontSize="12" CornerRadius="6" local:Loc.AutomationName="health.copy_this_section" local:Loc.ToolTip="health.copy_this_parts_specs_as_plain_text">
       <StackPanel Orientation="Horizontal" Spacing="8">
        <Grid>
         <Viewbox x:Name="SectionCopyGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Copy" /></Viewbox>
         <Viewbox x:Name="SectionCopyDone" Style="{StaticResource ButtonGlyph}" Visibility="Collapsed"><Path Style="{StaticResource IconStroke}" StrokeThickness="2.6" local:HealthIcon.Kind="Check" /></Viewbox>
        </Grid>
-       <TextBlock x:Name="SectionCopyLabel" Text="Copy section" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+       <TextBlock x:Name="SectionCopyLabel" local:Loc.Text="health.copy_section" FontSize="12" AutomationProperties.LiveSetting="Polite" />
       </StackPanel>
      </Button>
-     <Button Click="CheckClick" Visibility="{Binding BatteryDetailsVisibility}" IsEnabled="{Binding Battery.CanCheck}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Check the battery again">
+     <Button Click="CheckClick" Visibility="{Binding BatteryDetailsVisibility}" IsEnabled="{Binding Battery.CanCheck}" Padding="12,7" FontSize="12" CornerRadius="6" local:Loc.AutomationName="health.check_the_battery_again">
       <StackPanel Orientation="Horizontal" Spacing="8">
        <Viewbox x:Name="BatteryRefreshGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Refresh" /></Viewbox>
        <TextBlock Text="{Binding Battery.ButtonText}" FontSize="12" />
       </StackPanel>
      </Button>
-     <Button Click="RefreshClick" Visibility="{Binding SectionDetailsVisibility}" IsEnabled="{Binding CanRefresh}" Padding="12,7" FontSize="12" CornerRadius="6" AutomationProperties.Name="Refresh system information">
+     <Button Click="RefreshClick" Visibility="{Binding SectionDetailsVisibility}" IsEnabled="{Binding CanRefresh}" Padding="12,7" FontSize="12" CornerRadius="6" local:Loc.AutomationName="health.refresh_system_information">
       <StackPanel Orientation="Horizontal" Spacing="8">
        <Viewbox x:Name="SectionRefreshGlyph" Style="{StaticResource ButtonGlyph}"><Path Style="{StaticResource IconStroke}" local:HealthIcon.Kind="Refresh" /></Viewbox>
        <TextBlock Text="{Binding RefreshText}" FontSize="12" />
@@ -245,12 +245,12 @@
      </Grid>
     </Border>
 
-    <TextBlock Text="Reading this PC…" Visibility="{Binding LoadingVisibility}" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite" />
+    <TextBlock local:Loc.Text="health.reading_this_pc" Visibility="{Binding LoadingVisibility}" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite" />
 
     <!-- The parts, one row each. Open one to see everything about it. -->
     <Border Visibility="{Binding ContentVisibility}" Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
      <!-- The last row's hairline sits under the card's own border instead of beside it. -->
-     <ItemsControl ItemsSource="{Binding Parts}" ItemTemplate="{StaticResource PartRow}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Parts of this PC" />
+     <ItemsControl ItemsSource="{Binding Parts}" ItemTemplate="{StaticResource PartRow}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="health.parts_of_this_pc" />
     </Border>
 
    </StackPanel>
@@ -261,7 +261,7 @@
    <StackPanel Spacing="22" Margin="0,0,0,16" DataContext="{Binding Selected}">
     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AttentionTemplate}" Visibility="{Binding WarnVisibility}" IsTabStop="False" HorizontalContentAlignment="Stretch" />
 
-    <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" IsTabStop="False" AutomationProperties.Name="Details">
+    <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" IsTabStop="False" local:Loc.AutomationName="common.details">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     </ItemsControl>
 
@@ -280,7 +280,7 @@
      </Grid>
     </Border>
 
-    <ItemsControl ItemsSource="{Binding Batteries}" ItemTemplate="{StaticResource BatteryTemplate}" IsTabStop="False" AutomationProperties.Name="Batteries">
+    <ItemsControl ItemsSource="{Binding Batteries}" ItemTemplate="{StaticResource BatteryTemplate}" IsTabStop="False" local:Loc.AutomationName="health.batteries">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="28" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     </ItemsControl>
    </StackPanel>
