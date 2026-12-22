@@ -42,6 +42,9 @@ public sealed class DriftViewModel : ObservableState
     private readonly Func<string, IReadOnlyList<string>, Task> showProblem;
     private readonly Action<DriftTouched> changed;
     private readonly Action openTerminal;
+    /// <summary>The least time a check stays on screen, so a quick one reads as a step and not as a flicker.</summary>
+    private static readonly TimeSpan ShortestCheck = TimeSpan.FromMilliseconds(700);
+    private string checkingText = "";
     private bool checking, busy, loaded, overlayActive, overlayUsesSteps, messageWarns;
     private string? windowsLine, checkedText;
     private string message = "", problems = "", updateNotice = "";
@@ -100,8 +103,11 @@ public sealed class DriftViewModel : ObservableState
     public string TrackedText => tracked.ToString("N0");
     public string DriftedText => drifted.ToString("N0");
     public bool HasDrift => drifted > 0;
-    public Visibility ListVisibility => Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility EmptyVisibility => Rows.Count == 0 && loaded ? Visibility.Visible : Visibility.Collapsed;
+    // While a check runs the body says only that, so an old answer is never shown as if it were the new one.
+    public Visibility CheckingVisibility => checking ? Visibility.Visible : Visibility.Collapsed;
+    public string CheckingText => checkingText;
+    public Visibility ListVisibility => !checking && Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyVisibility => !checking && Rows.Count == 0 && loaded ? Visibility.Visible : Visibility.Collapsed;
     public string EmptyTitle => tracked == 0 ? L.Get("drift.nothing_is_being_watched_yet") : L.Get("drift.everything_is_as_you_set_it");
     public string EmptyDetail => tracked == 0
         ? L.Get("drift.changes_you_make_in_tune_quiet_debloat")
@@ -115,7 +121,7 @@ public sealed class DriftViewModel : ObservableState
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(IsChecking), nameof(CanCheck), nameof(CanReapplyAll), nameof(CanTransfer), nameof(CheckLabel) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(IsChecking), nameof(CanCheck), nameof(CanReapplyAll), nameof(CanTransfer), nameof(CheckLabel), nameof(CheckingVisibility), nameof(ListVisibility), nameof(EmptyVisibility) }) Changed(name);
     }
 
     private void BeginOverlay(string heading, string text, bool steps = false, string counter = "")
@@ -179,7 +185,8 @@ public sealed class DriftViewModel : ObservableState
         _ => L.Get("drift.applying_windows_setting")
     };
 
-    private bool Checking { get => checking; set { checking = value; Notify(); } }
+    private bool Checking { get => checking; set { if (value) SetCheckingText(L.Get("drift.scanning_tune_quiet_debloat_and_startup")); checking = value; Notify(); } }
+    private void SetCheckingText(string text) { checkingText = text; Changed(nameof(CheckingText)); }
     private bool Working { get => busy; set { busy = value; Notify(); foreach (var row in Rows) row.Working = value; } }
 
     /// <summary>Reads the Windows build and asks every page what drifted. Safe to call again at any time.</summary>
@@ -187,16 +194,15 @@ public sealed class DriftViewModel : ObservableState
     {
         if (Busy) return;
         Checking = true;
-        BeginOverlay(L.Get("drift.checking_for_drift"), L.Get("drift.scanning_tune_quiet_debloat_and_startup"), steps: true);
         var scanProgress = new Progress<DriftScanProgress>(p =>
         {
-            var label = DomainLabel(p.Domain);
-            if (!p.Finished) UpdateOverlay(text: L.Format("drift.checking_2", ("label", label)));
-            else Progress.Add(p.Drifted > 0 ? L.Format("drift.drifted", ("label", label), ("drifted", p.Drifted)) : label);
+            if (checking && !p.Finished) SetCheckingText(L.Format("drift.checking_2", ("label", DomainLabel(p.Domain))));
         });
         try
         {
+            var shortest = Task.Delay(ShortestCheck);
             var report = await drift.CheckAsync(progress: scanProgress);
+            await shortest;
             Show(report);
         }
         catch (OperationCanceledException) { }
@@ -205,7 +211,7 @@ public sealed class DriftViewModel : ObservableState
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Drift could not be checked", ex.ToString());
             Warn(L.Get("drift.drift_could_not_be_checked_open_logs_for"));
         }
-        finally { EndOverlay(); Checking = false; }
+        finally { Checking = false; }
     }
 
     /// <summary>The check after launch: silent unless Windows updated or something drifted, and then one toast that leads here.</summary>
@@ -216,9 +222,9 @@ public sealed class DriftViewModel : ObservableState
             if (Busy) return;
             Checking = true;
             DriftReport report;
-            try { report = await drift.CheckAsync(); }
+            // Shown before the checking state ends, so the last answer never comes back for a frame.
+            try { report = await drift.CheckAsync(); Show(report); }
             finally { Checking = false; }
-            Show(report);
             if (report.Drifted == 0 && report.Updated is null) return;
             var title = report.Drifted > 0
                 ? L.Plural("drift.windows_undid_of_your_changes", report.Drifted, ("count", report.Drifted.ToString("N0", L.Culture)))

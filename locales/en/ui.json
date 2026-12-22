@@ -832,7 +832,6 @@
   "drift.description_optional": "Description (optional)",
   "drift.dismiss_the_windows_update_notice": "Dismiss the Windows update notice",
   "drift.drift_could_not_be_checked_open_logs_for": "Drift could not be checked. Open Logs for details.",
-  "drift.drifted": "{label} — {drifted} drifted",
   "drift.everything_is_as_you_set_it": "Everything is as you set it",
   "drift.export_a_profile": "Export a profile",
   "drift.export_profile": "Export profile",

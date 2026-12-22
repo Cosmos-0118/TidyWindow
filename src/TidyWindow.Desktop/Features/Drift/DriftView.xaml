@@ -95,6 +95,15 @@
     </Border>
    </ScrollViewer>
 
+   <!-- A check in progress: in the answer's own place and shape, so the answer takes over without anything jumping -->
+   <StackPanel x:Name="CheckingCard" Visibility="{Binding CheckingVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
+    <Grid Width="56" Height="56" Margin="0,0,0,8" HorizontalAlignment="Center">
+     <ProgressRing Width="28" Height="28" IsActive="{Binding IsChecking}" AutomationProperties.AccessibilityView="Raw" />
+    </Grid>
+    <TextBlock local:Loc.Text="drift.checking_for_drift" Style="{StaticResource EmptyTitle}" />
+    <TextBlock Text="{Binding CheckingText}" Style="{StaticResource Muted}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+   </StackPanel>
+
    <!-- Nothing drifted -->
    <StackPanel x:Name="EmptyCard" Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
     <local:EmptyStateIcon Kind="Clear" />
