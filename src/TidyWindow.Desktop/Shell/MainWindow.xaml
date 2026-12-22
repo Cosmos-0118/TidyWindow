@@ -24,59 +24,59 @@
       <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Enabled" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" ZoomMode="Disabled" ViewChanged="NavScrolled" SizeChanged="NavScrollSized">
       <Grid x:Name="NavItems" SizeChanged="NavItemsSized">
       <StackPanel Spacing="4">
-     <Button x:Name="OverviewNav" Style="{StaticResource NavButton}" Click="OverviewClick" AutomationProperties.Name="Overview">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE80F;" FontSize="15" /><TextBlock x:Name="OverviewLabel" Text="Overview" FontSize="13" /></StackPanel>
+     <Button x:Name="OverviewNav" Style="{StaticResource NavButton}" Click="OverviewClick" local:Loc.AutomationName="nav.overview">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE80F;" FontSize="15" /><TextBlock x:Name="OverviewLabel" local:Loc.Text="nav.overview" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="InstallNav" Style="{StaticResource NavButton}" Click="InstallClick" AutomationProperties.Name="Install Hub">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE7B8;" FontSize="15" /><TextBlock x:Name="InstallLabel" Text="Install Hub" FontSize="13" /></StackPanel>
+     <Button x:Name="InstallNav" Style="{StaticResource NavButton}" Click="InstallClick" local:Loc.AutomationName="nav.install_hub">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE7B8;" FontSize="15" /><TextBlock x:Name="InstallLabel" local:Loc.Text="nav.install_hub" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="InstalledNav" Style="{StaticResource NavButton}" Click="InstalledClick" AutomationProperties.Name="Installed apps">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74C;" FontSize="15" /><TextBlock x:Name="InstalledLabel" Text="Installed" FontSize="13" /></StackPanel>
+     <Button x:Name="InstalledNav" Style="{StaticResource NavButton}" Click="InstalledClick" local:Loc.AutomationName="nav.installed_apps">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74C;" FontSize="15" /><TextBlock x:Name="InstalledLabel" local:Loc.Text="nav.installed" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="ScoutNav" Style="{StaticResource NavButton}" Click="ScoutClick" AutomationProperties.Name="Scout file search">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE721;" FontSize="15" /><TextBlock x:Name="ScoutLabel" Text="Scout" FontSize="13" /></StackPanel>
+     <Button x:Name="ScoutNav" Style="{StaticResource NavButton}" Click="ScoutClick" local:Loc.AutomationName="nav.scout_file_search">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE721;" FontSize="15" /><TextBlock x:Name="ScoutLabel" local:Loc.Text="nav.scout" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="CleanupNav" Style="{StaticResource NavButton}" Click="CleanupClick" AutomationProperties.Name="Cleanup">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74D;" FontSize="15" /><TextBlock x:Name="CleanupLabel" Text="Cleanup" FontSize="13" /></StackPanel>
+     <Button x:Name="CleanupNav" Style="{StaticResource NavButton}" Click="CleanupClick" local:Loc.AutomationName="nav.cleanup">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE74D;" FontSize="15" /><TextBlock x:Name="CleanupLabel" local:Loc.Text="nav.cleanup" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="StorageNav" Style="{StaticResource NavButton}" Click="StorageClick" AutomationProperties.Name="Storage Lens">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xEDA2;" FontSize="15" /><TextBlock x:Name="StorageLabel" Text="Storage Lens" FontSize="13" /></StackPanel>
+     <Button x:Name="StorageNav" Style="{StaticResource NavButton}" Click="StorageClick" local:Loc.AutomationName="nav.storage_lens">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xEDA2;" FontSize="15" /><TextBlock x:Name="StorageLabel" local:Loc.Text="nav.storage_lens" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="PathsNav" Style="{StaticResource NavButton}" Click="PathsClick" AutomationProperties.Name="Path Doctor">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="15" /><TextBlock x:Name="PathsLabel" Text="Path Doctor" FontSize="13" /></StackPanel>
+     <Button x:Name="PathsNav" Style="{StaticResource NavButton}" Click="PathsClick" local:Loc.AutomationName="nav.path_doctor">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="15" /><TextBlock x:Name="PathsLabel" local:Loc.Text="nav.path_doctor" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="RepairNav" Style="{StaticResource NavButton}" Click="RepairClick" AutomationProperties.Name="Repair">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE90F;" FontSize="15" /><TextBlock x:Name="RepairLabel" Text="Repair" FontSize="13" /></StackPanel>
+     <Button x:Name="RepairNav" Style="{StaticResource NavButton}" Click="RepairClick" local:Loc.AutomationName="nav.repair">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE90F;" FontSize="15" /><TextBlock x:Name="RepairLabel" local:Loc.Text="nav.repair" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="StartupNav" Style="{StaticResource NavButton}" Click="StartupClick" AutomationProperties.Name="Startup">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE7E8;" FontSize="15" /><TextBlock x:Name="StartupLabel" Text="Startup" FontSize="13" /></StackPanel>
+     <Button x:Name="StartupNav" Style="{StaticResource NavButton}" Click="StartupClick" local:Loc.AutomationName="nav.startup">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE7E8;" FontSize="15" /><TextBlock x:Name="StartupLabel" local:Loc.Text="nav.startup" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="QuietNav" Style="{StaticResource NavButton}" Click="QuietClick" AutomationProperties.Name="Quiet Windows">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE708;" FontSize="15" /><TextBlock x:Name="QuietLabel" Text="Quiet" FontSize="13" /></StackPanel>
+     <Button x:Name="QuietNav" Style="{StaticResource NavButton}" Click="QuietClick" local:Loc.AutomationName="nav.quiet_windows">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE708;" FontSize="15" /><TextBlock x:Name="QuietLabel" local:Loc.Text="nav.quiet" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="TuneNav" Style="{StaticResource NavButton}" Click="TuneClick" AutomationProperties.Name="Tune">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9E9;" FontSize="15" /><TextBlock x:Name="TuneLabel" Text="Tune" FontSize="13" /></StackPanel>
+     <Button x:Name="TuneNav" Style="{StaticResource NavButton}" Click="TuneClick" local:Loc.AutomationName="nav.tune">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9E9;" FontSize="15" /><TextBlock x:Name="TuneLabel" local:Loc.Text="nav.tune" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="DebloatNav" Style="{StaticResource NavButton}" Click="DebloatClick" AutomationProperties.Name="Debloat">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE738;" FontSize="15" /><TextBlock x:Name="DebloatLabel" Text="Debloat" FontSize="13" /></StackPanel>
+     <Button x:Name="DebloatNav" Style="{StaticResource NavButton}" Click="DebloatClick" local:Loc.AutomationName="nav.debloat">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE738;" FontSize="15" /><TextBlock x:Name="DebloatLabel" local:Loc.Text="nav.debloat" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="FixesNav" Style="{StaticResource NavButton}" Click="FixesClick" AutomationProperties.Name="Fixes">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xEC7A;" FontSize="15" /><TextBlock x:Name="FixesLabel" Text="Fixes" FontSize="13" /></StackPanel>
+     <Button x:Name="FixesNav" Style="{StaticResource NavButton}" Click="FixesClick" local:Loc.AutomationName="nav.fixes">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xEC7A;" FontSize="15" /><TextBlock x:Name="FixesLabel" local:Loc.Text="nav.fixes" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="UnstickNav" Style="{StaticResource NavButton}" Click="UnstickClick" AutomationProperties.Name="Unstick">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE72C;" FontSize="15" /><TextBlock x:Name="UnstickLabel" Text="Unstick" FontSize="13" /></StackPanel>
+     <Button x:Name="UnstickNav" Style="{StaticResource NavButton}" Click="UnstickClick" local:Loc.AutomationName="nav.unstick">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE72C;" FontSize="15" /><TextBlock x:Name="UnstickLabel" local:Loc.Text="nav.unstick" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="LabNav" Style="{StaticResource NavButton}" Click="LabClick" AutomationProperties.Name="Lab">
-      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="15" /><TextBlock x:Name="LabLabel" Text="Lab" FontSize="13" /></StackPanel>
+     <Button x:Name="LabNav" Style="{StaticResource NavButton}" Click="LabClick" local:Loc.AutomationName="nav.lab">
+      <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="15" /><TextBlock x:Name="LabLabel" local:Loc.Text="nav.lab" FontSize="13" /></StackPanel>
      </Button>
-     <Button x:Name="CrashesNav" Style="{StaticResource NavButton}" Click="CrashesClick" AutomationProperties.Name="Crashes">
+     <Button x:Name="CrashesNav" Style="{StaticResource NavButton}" Click="CrashesClick" local:Loc.AutomationName="nav.crashes">
       <StackPanel Orientation="Horizontal" Spacing="10">
        <Grid>
         <FontIcon Glyph="&#xE7BA;" FontSize="15" />
         <!-- Something new since the page was last opened; visible even when the sidebar is only the icon rail. -->
         <Ellipse Width="8" Height="8" Fill="{ThemeResource WarnBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-4,0" Visibility="{Binding UnseenVisibility}" />
        </Grid>
-       <TextBlock x:Name="CrashesLabel" Text="Crashes" FontSize="13" />
+       <TextBlock x:Name="CrashesLabel" local:Loc.Text="nav.crashes" FontSize="13" />
        <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" Visibility="{Binding UnseenVisibility}"><TextBlock Text="{Binding UnseenText}" FontSize="11" Foreground="{ThemeResource WarnBrush}" /></Border>
       </StackPanel>
      </Button>
@@ -97,18 +97,18 @@
     <Grid x:Name="ToastShadowPlane" IsHitTestVisible="False" />
     <Grid x:Name="OverviewPage" HorizontalAlignment="Stretch">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-       <local:PageHeader x:Name="OverviewHeader" Title="Overview" InfoSummary="Manage your apps, personalize your terminal, check hardware health and see what Windows undid." Margin="0,0,0,16">
+       <local:PageHeader x:Name="OverviewHeader" local:Loc.Title="common.overview" local:Loc.InfoSummary="main.manage_your_apps_personalize_your" Margin="0,0,0,16">
         <local:PageHeader.Tabs>
          <StackPanel Orientation="Horizontal" Spacing="2">
-          <RadioButton x:Name="ManagersTab" GroupName="OverviewTabs" Tag="Managers" IsChecked="True" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Package managers" AutomationProperties.Name="Package managers" />
-          <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Terminal" AutomationProperties.Name="Configure your terminal" />
-          <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="System info" AutomationProperties.Name="System info" />
-          <RadioButton x:Name="DriftTab" GroupName="OverviewTabs" Tag="Drift" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" Content="Drift guard" AutomationProperties.Name="Drift guard" />
+          <RadioButton x:Name="ManagersTab" GroupName="OverviewTabs" Tag="Managers" IsChecked="True" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="main.package_managers" local:Loc.AutomationName="main.package_managers" />
+          <RadioButton x:Name="TerminalTab" GroupName="OverviewTabs" Tag="Terminal" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="main.terminal" local:Loc.AutomationName="main.configure_your_terminal" />
+          <RadioButton x:Name="HealthTab" GroupName="OverviewTabs" Tag="Health" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="main.system_info" local:Loc.AutomationName="main.system_info" />
+          <RadioButton x:Name="DriftTab" GroupName="OverviewTabs" Tag="Drift" Checked="OverviewTabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="main.drift_guard" local:Loc.AutomationName="main.drift_guard" />
          </StackPanel>
         </local:PageHeader.Tabs>
         <local:PageHeader.Actions>
-         <Button x:Name="OverviewRefresh" Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Refresh package managers">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
+         <Button x:Name="OverviewRefresh" Click="RefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="main.refresh_package_managers">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="common.refresh" FontSize="12" /></StackPanel>
          </Button>
         </local:PageHeader.Actions>
        </local:PageHeader>
@@ -116,7 +116,7 @@
       <StackPanel Spacing="24" Padding="0,0,0,12">
        <Grid>
         <!-- One card per manager: who it is and how it is doing on the first line, anything it is busy with or can expand into underneath. -->
-        <ItemsControl ItemsSource="{Binding Managers}" IsTabStop="False" AutomationProperties.Name="Package managers">
+        <ItemsControl ItemsSource="{Binding Managers}" IsTabStop="False" local:Loc.AutomationName="main.package_managers">
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
          <ItemsControl.ItemTemplate><DataTemplate>
           <Border Style="{StaticResource Card}" Padding="0">
@@ -136,17 +136,17 @@
                <Border Visibility="{Binding VersionVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Version}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
                </Border>
-               <TextBlock Visibility="{Binding UpdateVisibility}" Text="{Binding AvailableVersion}" FontFamily="Cascadia Mono, Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="A newer release is available" AutomationProperties.Name="{Binding UpdateName}" />
+               <TextBlock Visibility="{Binding UpdateVisibility}" Text="{Binding AvailableVersion}" FontFamily="Cascadia Mono, Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" local:Loc.ToolTip="main.a_newer_release_is_available" AutomationProperties.Name="{Binding UpdateName}" />
               </StackPanel>
               <TextBlock Text="{Binding Summary}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
              </StackPanel>
-             <Button Grid.Column="2" Margin="16,0,0,0" Visibility="{Binding StatusTextVisibility}" Background="Transparent" Padding="0,4" MinWidth="0" MinHeight="0" VerticalAlignment="Center" HorizontalAlignment="Left" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Status details"><Button.Template><ControlTemplate TargetType="Button"><Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"><ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" /><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.65" /></VisualState.Setters></VisualState><VisualState x:Name="Disabled" /></VisualStateGroup></VisualStateManager.VisualStateGroups></Grid></ControlTemplate></Button.Template>
+             <Button Grid.Column="2" Margin="16,0,0,0" Visibility="{Binding StatusTextVisibility}" Background="Transparent" Padding="0,4" MinWidth="0" MinHeight="0" VerticalAlignment="Center" HorizontalAlignment="Left" UseSystemFocusVisuals="True" local:Loc.ToolTip="main.status_details"><Button.Template><ControlTemplate TargetType="Button"><Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"><ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" /><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.65" /></VisualState.Setters></VisualState><VisualState x:Name="Disabled" /></VisualStateGroup></VisualStateManager.VisualStateGroups></Grid></ControlTemplate></Button.Template>
               <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="Medium" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" />
              <Button.Flyout><Flyout FlyoutPresenterStyle="{StaticResource PopoverPresenterWideStyle}"><ScrollViewer Padding="16,13,16,14" MaxHeight="240"><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12.5" LineHeight="18" Foreground="{ThemeResource InkBrush}" /></ScrollViewer></Flyout></Button.Flyout>
              </Button>
              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
-              <Button Visibility="{Binding BucketsToggleVisibility}" Click="BucketsToggleClick" Padding="12,6" AutomationProperties.Name="{Binding BucketsName}" ToolTipService.ToolTip="Choose which app lists Scoop searches">
-               <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Buckets" FontSize="12" /><FontIcon Glyph="{Binding BucketsChevron}" FontSize="9" /></StackPanel>
+              <Button Visibility="{Binding BucketsToggleVisibility}" Click="BucketsToggleClick" Padding="12,6" AutomationProperties.Name="{Binding BucketsName}" local:Loc.ToolTip="main.choose_which_app_lists_scoop_searches">
+               <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock local:Loc.Text="main.buckets" FontSize="12" /><FontIcon Glyph="{Binding BucketsChevron}" FontSize="9" /></StackPanel>
               </Button>
               <Button Content="{Binding UpdateAction}" IsEnabled="{Binding CanRecover}" Visibility="{Binding UpdateVisibility}" Click="ManagerUpdateClick" Style="{StaticResource AccentButtonStyle}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding UpdateName}" />
               <Button Content="{Binding SetupAction}" IsEnabled="{Binding CanRecover}" Visibility="{Binding SetupVisibility}" Click="ManagerRecoveryClick" FontSize="12" Padding="12,6" />
@@ -162,14 +162,14 @@
              <!-- The panel's own bindings read the buckets model; the visibility above must still read the manager row, so the context changes here, not on the border. -->
              <StackPanel Spacing="24" DataContext="{Binding Buckets}">
               <StackPanel Orientation="Horizontal" Spacing="2">
-               <TextBlock Text="Scoop buckets" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-               <local:PageInfoButton Margin="0,1,0,0" Heading="About Scoop buckets" Summary="Buckets are lists of apps Scoop can install. Searching Install apps only covers the buckets you have added." Note="Community buckets are run by volunteers, not by Scoop. Apps installed from a bucket follow that bucket's instructions, so add only ones you trust." />
+               <TextBlock local:Loc.Text="main.scoop_buckets" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+               <local:PageInfoButton Margin="0,1,0,0" local:Loc.Heading="main.about_scoop_buckets" local:Loc.Summary="main.buckets_are_lists_of_apps_scoop_can" local:Loc.Note="main.community_buckets_are_run_by_volunteers" />
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding LoadingVisibility}"><ProgressRing Width="14" Height="14" IsActive="True" /><TextBlock Text="Reading your buckets…" FontSize="12" Style="{StaticResource Muted}" /></StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding LoadingVisibility}"><ProgressRing Width="14" Height="14" IsActive="True" /><TextBlock local:Loc.Text="main.reading_your_buckets" FontSize="12" Style="{StaticResource Muted}" /></StackPanel>
               <StackPanel Spacing="10" Visibility="{Binding AddedVisibility}">
                <TextBlock Text="{Binding AddedTitle}" Style="{StaticResource GroupLabel}" />
                <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8">
-                <ItemsControl ItemsSource="{Binding Added}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Added Scoop buckets">
+                <ItemsControl ItemsSource="{Binding Added}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="main.added_scoop_buckets">
                  <ItemsControl.ItemTemplate><DataTemplate>
                   <Grid ColumnSpacing="16" Padding="16,12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                    <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" FontSize="13" />
@@ -182,9 +182,9 @@
               <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Message="{Binding GitNote}" Visibility="{Binding GitVisibility}" />
               <StackPanel Spacing="10">
                <TextBlock Text="{Binding AvailableTitle}" Style="{StaticResource GroupLabel}" />
-               <TextBlock Text="Every bucket in the list is already added." FontSize="12" Style="{StaticResource Muted}" Visibility="{Binding NothingToAddVisibility}" />
+               <TextBlock local:Loc.Text="main.every_bucket_in_the_list_is_already_added" FontSize="12" Style="{StaticResource Muted}" Visibility="{Binding NothingToAddVisibility}" />
                <Border Visibility="{Binding AvailableVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8">
-                <ItemsControl ItemsSource="{Binding Available}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Scoop buckets you can add">
+                <ItemsControl ItemsSource="{Binding Available}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="main.scoop_buckets_you_can_add">
                  <ItemsControl.ItemTemplate><DataTemplate>
                   <Grid ColumnSpacing="16" Padding="16,14" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                    <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -202,18 +202,18 @@
                </Border>
               </StackPanel>
               <InfoBar IsOpen="True" IsClosable="False" Severity="{Binding MessageSeverity}" Message="{Binding Message}" Visibility="{Binding MessageVisibility}" />
-              <Expander Header="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
+              <Expander local:Loc.Header="common.details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
              </StackPanel>
             </Border>
            </StackPanel>
           </Border>
          </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
-        <local:LoadingOverlay IsActive="{Binding Detecting}" Text="Checking package managers…" />
+        <local:LoadingOverlay IsActive="{Binding Detecting}" local:Loc.Text="main.checking_package_managers" />
        </Grid>
        <StackPanel Spacing="10" Visibility="{Binding RecoveryVisibility}">
         <StackPanel Orientation="Horizontal" Spacing="10"><ProgressRing Width="14" Height="14" IsActive="{Binding Recovering}" Visibility="{Binding RecoveryProgressVisibility}" /><TextBlock Text="{Binding RecoveryMessage}" FontSize="13" TextWrapping="Wrap" /></StackPanel>
-        <Expander Header="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><ScrollViewer MaxHeight="180"><TextBlock Text="{Binding RecoveryDetail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
+        <Expander local:Loc.Header="common.details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><ScrollViewer MaxHeight="180"><TextBlock Text="{Binding RecoveryDetail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
        </StackPanel>
       </StackPanel>
      </ScrollViewer>
@@ -221,7 +221,7 @@
        <!-- Terminal setup keeps its own view model and scroll position. -->
        <StackPanel x:Name="TerminalSection" Spacing="16" Padding="0,0,0,12">
         <Border Style="{StaticResource Card}" Padding="0">
-         <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Terminal setup steps">
+         <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="main.terminal_setup_steps">
           <ItemsControl.ItemTemplate><DataTemplate>
            <Grid Padding="20,16" ColumnSpacing="16" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -231,11 +231,11 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
              <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding GoodVisibility}" VerticalAlignment="Center" ToolTipService.ToolTip="Done" AutomationProperties.Name="Done" />
-              <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" Visibility="{Binding PendingVisibility}" VerticalAlignment="Center" ToolTipService.ToolTip="Not done yet" AutomationProperties.Name="Not done yet" />
+              <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding GoodVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="common.done" local:Loc.AutomationName="common.done" />
+              <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" Visibility="{Binding PendingVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="main.not_done_yet" local:Loc.AutomationName="main.not_done_yet" />
              </StackPanel>
              <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
-             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding ProgressIndeterminate}" Visibility="{Binding ProgressVisibility}" Height="4" MinHeight="4" Margin="0,4,0,0" CornerRadius="2" IsTabStop="False" AutomationProperties.Name="Progress" />
+             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding ProgressIndeterminate}" Visibility="{Binding ProgressVisibility}" Height="4" MinHeight="4" Margin="0,4,0,0" CornerRadius="2" IsTabStop="False" local:Loc.AutomationName="main.progress" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
              <Button Content="{Binding Secondary}" IsEnabled="{Binding CanSecondary}" Visibility="{Binding SecondaryVisibility}" Tag="secondary" Click="TerminalActClick" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding SecondaryName}" />
@@ -246,21 +246,21 @@
          </ItemsControl>
         </Border>
         <InfoBar IsOpen="True" IsClosable="False" Severity="{Binding MessageSeverity}" Message="{Binding Message}" Visibility="{Binding MessageVisibility}" />
-        <Expander Header="Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
+        <Expander local:Loc.Header="common.details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{Binding DetailVisibility}"><ScrollViewer MaxHeight="160"><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></ScrollViewer></Expander>
        </StackPanel>
      </ScrollViewer>
     </Grid>
     <Grid x:Name="InstallPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <local:PageHeader Title="Install apps" InfoSummary="Search WinGet, the Microsoft Store, Chocolatey and Scoop, then install in one step." />
+     <local:PageHeader local:Loc.Title="main.install_apps" local:Loc.InfoSummary="main.search_winget_the_microsoft_store" />
      <Grid x:Name="SearchControls" Grid.Row="1" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="FilterColumn" Width="150" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBox x:Name="SearchBox" PlaceholderText="Search apps or package IDs" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="SearchTextChanged" KeyDown="SearchKeyDown" AutomationProperties.Name="Search packages" />
-      <ComboBox x:Name="SourceFilter" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="SourceChanged" AutomationProperties.Name="Package source">
-       <ComboBoxItem Content="All sources" /><ComboBoxItem Content="WinGet" /><ComboBoxItem Content="Microsoft Store" /><ComboBoxItem Content="Chocolatey" /><ComboBoxItem Content="Scoop" />
+      <TextBox x:Name="SearchBox" local:Loc.Placeholder="main.search_apps_or_package_ids" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="SearchTextChanged" KeyDown="SearchKeyDown" local:Loc.AutomationName="main.search_packages" />
+      <ComboBox x:Name="SourceFilter" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="SourceChanged" local:Loc.AutomationName="main.package_source">
+       <ComboBoxItem local:Loc.Content="main.all_sources" /><ComboBoxItem local:Loc.Content="main.winget" /><ComboBoxItem local:Loc.Content="main.microsoft_store" /><ComboBoxItem local:Loc.Content="main.chocolatey" /><ComboBoxItem local:Loc.Content="main.scoop" />
       </ComboBox>
-      <Button x:Name="SearchButton" Grid.Column="2" Content="Search" Click="SearchClick" Padding="16,8" Height="38" />
+      <Button x:Name="SearchButton" Grid.Column="2" local:Loc.Content="common.search" Click="SearchClick" Padding="16,8" Height="38" />
      </Grid>
      <Grid Grid.Row="2">
       <Grid>
@@ -273,13 +273,13 @@
         <!-- The header stays on a narrow window too, so the select-all tick is always in reach; only the column names that no longer fit go. -->
         <Border x:Name="ResultsHeader" Grid.Row="3" Height="36" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
          <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="85" /></Grid.ColumnDefinitions>
-          <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllResultsClick" AutomationProperties.Name="Select all shown" />
-          <TextBlock Grid.Column="1" Text="Name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="2" Text="Version" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="3" Text="Source" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+          <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllResultsClick" local:Loc.AutomationName="main.select_all_shown" />
+          <TextBlock Grid.Column="1" local:Loc.Text="common.name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" local:Loc.Text="common.version" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="3" local:Loc.Text="main.source" Visibility="{Binding ResultsHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
          </Grid>
         </Border>
-        <ListView x:Name="ResultsList" Loaded="ResultsListLoaded" Grid.Row="4" ItemsSource="{Binding Packages}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Package search results">
+        <ListView x:Name="ResultsList" Loaded="ResultsListLoaded" Grid.Row="4" ItemsSource="{Binding Packages}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="main.package_search_results">
          <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /></Style></ListView.ItemContainerStyle>
          <ListView.ItemTemplate><DataTemplate>
           <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,14">
@@ -299,8 +299,8 @@
         </ListView>
         <local:SelectionBar Grid.Row="4" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=ResultsList}" ClearClick="ClearResultsSelectionClick">
          <local:SelectionBar.Actions>
-          <Button Click="InstallSelectedClick" IsEnabled="{Binding CanInstallSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Install the selected apps">
-           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock Text="Install" FontSize="12" /></StackPanel>
+          <Button Click="InstallSelectedClick" IsEnabled="{Binding CanInstallSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" local:Loc.AutomationName="main.install_the_selected_apps">
+           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock local:Loc.Text="common.install" FontSize="12" /></StackPanel>
           </Button>
          </local:SelectionBar.Actions>
         </local:SelectionBar>
@@ -310,23 +310,23 @@
         <TextBlock Text="{Binding SearchSummary}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" />
        </StackPanel>
-       <local:LoadingOverlay IsActive="{Binding SearchLoading}" Text="Searching your sources…" CancelText="Cancel" Cancelled="CancelSearchClick" />
+       <local:LoadingOverlay IsActive="{Binding SearchLoading}" local:Loc.Text="main.searching_your_sources" local:Loc.CancelText="common.cancel" Cancelled="CancelSearchClick" />
       </Grid>
      </Grid>
     </Grid>
     <Grid x:Name="InstalledPage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <local:PageHeader Title="Installed apps" InfoSummary="Every app on this PC, from Windows and your package managers, and which have updates." InfoNote="Windows’ own list is read first, then WinGet, Chocolatey and Scoop. Scoop checks against your current local buckets.">
+     <local:PageHeader local:Loc.Title="main.installed_apps" local:Loc.InfoSummary="main.every_app_on_this_pc_from_windows_and" local:Loc.InfoNote="main.windows_own_list_is_read_first_then">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="QueueClick" Visibility="{Binding QueueVisibility}" Padding="12,7" ToolTipService.ToolTip="See what is queued and what finished" AutomationProperties.Name="Open the queue">
+        <Button Click="QueueClick" Visibility="{Binding QueueVisibility}" Padding="12,7" local:Loc.ToolTip="main.see_what_is_queued_and_what_finished" local:Loc.AutomationName="main.open_the_queue">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8FD;" FontSize="12" /><TextBlock Text="{Binding QueueLabel}" FontSize="12" /></StackPanel>
         </Button>
-        <Button Style="{StaticResource AccentButtonStyle}" Click="UpdateAllClick" Visibility="{Binding UpdateAllVisibility}" IsEnabled="{Binding CanUpdateAll}" Padding="12,7" ToolTipService.ToolTip="Queue every app that has an update" AutomationProperties.Name="Update all apps that have an update">
+        <Button Style="{StaticResource AccentButtonStyle}" Click="UpdateAllClick" Visibility="{Binding UpdateAllVisibility}" IsEnabled="{Binding CanUpdateAll}" Padding="12,7" local:Loc.ToolTip="main.queue_every_app_that_has_an_update" local:Loc.AutomationName="main.update_all_apps_that_have_an_update">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74A;" FontSize="12" /><TextBlock Text="{Binding UpdateAllLabel}" FontSize="12" /></StackPanel>
         </Button>
-        <Button Click="InstalledRefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" ToolTipService.ToolTip="Refresh apps and check for updates. Scoop uses your current local buckets." AutomationProperties.Name="Refresh installed apps">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Refresh" FontSize="12" /></StackPanel>
+        <Button Click="InstalledRefreshClick" IsEnabled="{Binding CanRefresh}" Padding="12,7" local:Loc.ToolTip="main.refresh_apps_and_check_for_updates_scoop" local:Loc.AutomationName="main.refresh_installed_apps">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="common.refresh" FontSize="12" /></StackPanel>
         </Button>
        </StackPanel>
       </local:PageHeader.Actions>
@@ -336,9 +336,9 @@
      <Grid ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="InstalledFilterColumn" Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBox x:Name="InstalledSearch" PlaceholderText="Find an installed app" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="InstalledFilterChanged" AutomationProperties.Name="Find an installed app" />
-      <ComboBox x:Name="InstalledFilter" Grid.Column="1" SelectedIndex="0" MinWidth="164" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="InstalledFilterChanged" AutomationProperties.Name="Installed apps filter">
-       <ComboBoxItem Content="All apps" /><ComboBoxItem Content="Updates available" /><ComboBoxItem Content="Managed &amp; updatable" /><ComboBoxItem Content="Other installed apps" />
+      <TextBox x:Name="InstalledSearch" local:Loc.Placeholder="main.find_an_installed_app" MaxLength="100" Height="38" VerticalContentAlignment="Center" TextChanged="InstalledFilterChanged" local:Loc.AutomationName="main.find_an_installed_app" />
+      <ComboBox x:Name="InstalledFilter" Grid.Column="1" SelectedIndex="0" MinWidth="164" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectionChanged="InstalledFilterChanged" local:Loc.AutomationName="main.installed_apps_filter">
+       <ComboBoxItem local:Loc.Content="main.all_apps" /><ComboBoxItem local:Loc.Content="main.updates_available" /><ComboBoxItem local:Loc.Content="main.managed_updatable" /><ComboBoxItem local:Loc.Content="main.other_installed_apps" />
       </ComboBox>
      </Grid>
      </StackPanel>
@@ -348,14 +348,14 @@
       <Border x:Name="InstalledHeader" Visibility="{Binding ListHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
        <Grid ColumnSpacing="16">
         <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="2.5*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="244" /></Grid.ColumnDefinitions>
-        <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllInstalledClick" AutomationProperties.Name="Select all shown" />
-        <TextBlock Grid.Column="1" Text="App" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="Source" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="3" Text="Installed" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="4" Text="Available" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <local:SelectAllCheck State="{Binding AllSelected}" IsEnabled="{Binding CanSelect}" Requested="SelectAllInstalledClick" local:Loc.AutomationName="main.select_all_shown" />
+        <TextBlock Grid.Column="1" local:Loc.Text="main.app" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" local:Loc.Text="main.source" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" local:Loc.Text="main.installed" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" local:Loc.Text="main.available" Visibility="{Binding TableHeaderVisibility}" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" />
        </Grid>
       </Border>
-      <ListView x:Name="InstalledList" Loaded="InstalledListLoaded" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" ContainerContentChanging="InstalledRowRealized" AutomationProperties.Name="Installed packages">
+      <ListView x:Name="InstalledList" Loaded="InstalledListLoaded" Grid.Row="1" ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" Padding="0,0,0,12" HorizontalContentAlignment="Stretch" ContainerContentChanging="InstalledRowRealized" local:Loc.AutomationName="main.installed_packages">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        <!-- The list changes under the person while it is read: rows settle into place quietly instead of every row flying in or hopping one after another. -->
        <ListView.ItemContainerTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /><AddDeleteThemeTransition /></TransitionCollection></ListView.ItemContainerTransitions>
@@ -379,12 +379,12 @@
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableAccentVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
           <TextBlock Grid.Column="4" Text="{Binding Available}" Visibility="{Binding AvailableMutedVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding AvailableTip}" ToolTipService.Placement="Bottom" />
           <!-- A failure is a red pill with a glitching, smoking badge (a blown fuse); it opens the Logs. -->
-          <Button Grid.Column="4" Visibility="{Binding FailedVisibility}" Click="FailedStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open the Logs to see why this failed" AutomationProperties.Name="Failed. Open the Logs">
+          <Button Grid.Column="4" Visibility="{Binding FailedVisibility}" Click="FailedStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" local:Loc.ToolTip="main.open_the_logs_to_see_why_this_failed" local:Loc.AutomationName="main.failed_open_the_logs">
            <Button.Template><ControlTemplate TargetType="Button">
             <Border x:Name="Root" Background="{ThemeResource ErrorSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
              <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
               <local:PixelSprite Art="Failed" Visibility="{Binding FailedVisibility}" />
-              <TextBlock Text="Failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
+              <TextBlock local:Loc.Text="main.failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
               <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
@@ -392,12 +392,12 @@
            </ControlTemplate></Button.Template>
           </Button>
           <!-- Running: an accent pill where bars drop and stack in a little pixel well; it opens the entry in the Queue. -->
-          <Button Grid.Column="4" Visibility="{Binding WorkingVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
+          <Button Grid.Column="4" Visibility="{Binding WorkingVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" local:Loc.ToolTip="main.open_this_in_the_queue" AutomationProperties.Name="{Binding QueueLinkName}">
            <Button.Template><ControlTemplate TargetType="Button">
             <Border x:Name="Root" Background="{ThemeResource AccentSoftBrush}" CornerRadius="6" Padding="7,4,10,4">
              <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
               <local:PixelSprite Art="Working" Visibility="{Binding WorkingVisibility}" />
-              <TextBlock Text="Working" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+              <TextBlock local:Loc.Text="main.working" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
               <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
@@ -405,7 +405,7 @@
            </ControlTemplate></Button.Template>
           </Button>
           <!-- Waiting, or needing a look: the status opens its entry in the Queue. -->
-          <Button Grid.Column="4" Visibility="{Binding QueueLinkVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" ToolTipService.ToolTip="Open this in the Queue" AutomationProperties.Name="{Binding QueueLinkName}">
+          <Button Grid.Column="4" Visibility="{Binding QueueLinkVisibility}" Click="QueueStatusClick" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0" UseSystemFocusVisuals="True" local:Loc.ToolTip="main.open_this_in_the_queue" AutomationProperties.Name="{Binding QueueLinkName}">
            <Button.Template><ControlTemplate TargetType="Button">
             <Border x:Name="Root" Background="Transparent" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3,10,3">
              <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.AccessibilityView="Raw">
@@ -418,12 +418,12 @@
           </Button>
           <Grid Grid.Column="5" ColumnSpacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
            <Grid.ColumnDefinitions><ColumnDefinition Width="104" /><ColumnDefinition Width="84" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>
-           <Button Content="Open in Store" Visibility="{Binding StoreVisibility}" Click="OpenInStoreClick" FontSize="12" Padding="10,6" HorizontalAlignment="Right" AutomationProperties.Name="{Binding StoreName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
-           <Button Content="Get update" Visibility="{Binding ReleaseVisibility}" Click="GetReleaseClick" FontSize="12" Padding="10,6" HorizontalAlignment="Right" AutomationProperties.Name="{Binding ReleaseName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
-           <Button Content="Update" Visibility="{Binding UpdateVisibility}" IsEnabled="{Binding CanUpdate}" Click="UpdateInstalledClick" FontSize="12" Padding="10,6" MinWidth="72" HorizontalAlignment="Right" AutomationProperties.Name="{Binding UpdateName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
-           <Button Grid.Column="1" Content="Uninstall" Visibility="{Binding UninstallVisibility}" IsEnabled="{Binding CanAct}" Click="UninstallInstalledClick" FontSize="12" Padding="10,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding UninstallName}" />
-           <Button Grid.Column="1" Content="Open folder" Visibility="{Binding FolderVisibility}" Click="OpenFolderClick" FontSize="12" Padding="8,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding FolderName}" />
-           <Button Grid.Column="2" Visibility="{Binding MoreVisibility}" Click="InstalledMoreClick" PointerEntered="InstalledMoreEntered" Padding="0,6" MinWidth="0" Width="32" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding MoreName}" ToolTipService.ToolTip="More ways to update or find this app">
+           <Button local:Loc.Content="main.open_in_store" Visibility="{Binding StoreVisibility}" Click="OpenInStoreClick" FontSize="12" Padding="10,6" HorizontalAlignment="Right" AutomationProperties.Name="{Binding StoreName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
+           <Button local:Loc.Content="main.get_update" Visibility="{Binding ReleaseVisibility}" Click="GetReleaseClick" FontSize="12" Padding="10,6" HorizontalAlignment="Right" AutomationProperties.Name="{Binding ReleaseName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
+           <Button local:Loc.Content="common.update" Visibility="{Binding UpdateVisibility}" IsEnabled="{Binding CanUpdate}" Click="UpdateInstalledClick" FontSize="12" Padding="10,6" MinWidth="72" HorizontalAlignment="Right" AutomationProperties.Name="{Binding UpdateName}" ToolTipService.ToolTip="{Binding UpdateDetail}" />
+           <Button Grid.Column="1" local:Loc.Content="common.uninstall" Visibility="{Binding UninstallVisibility}" IsEnabled="{Binding CanAct}" Click="UninstallInstalledClick" FontSize="12" Padding="10,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding UninstallName}" />
+           <Button Grid.Column="1" local:Loc.Content="common.open_folder" Visibility="{Binding FolderVisibility}" Click="OpenFolderClick" FontSize="12" Padding="8,6" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding FolderName}" />
+           <Button Grid.Column="2" Visibility="{Binding MoreVisibility}" Click="InstalledMoreClick" PointerEntered="InstalledMoreEntered" Padding="0,6" MinWidth="0" Width="32" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding MoreName}" local:Loc.ToolTip="main.more_ways_to_update_or_find_this_app">
             <local:MoreDots />
            </Button>
            <local:NoDots Grid.Column="2" Visibility="{Binding NoMoreVisibility}" />
@@ -444,11 +444,11 @@
       <local:SelectionBar x:Name="InstalledSelectionBar" Grid.Row="1" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=InstalledList}" ClearClick="ClearInstalledSelectionClick">
        <local:SelectionBar.Actions>
         <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Click="UpdateSelectedClick" IsEnabled="{Binding CanUpdateSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Update the selected apps">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74A;" FontSize="12" /><TextBlock Text="Update" FontSize="12" /></StackPanel>
+         <Button Click="UpdateSelectedClick" IsEnabled="{Binding CanUpdateSelected}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" local:Loc.AutomationName="main.update_the_selected_apps">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74A;" FontSize="12" /><TextBlock local:Loc.Text="common.update" FontSize="12" /></StackPanel>
          </Button>
-         <Button Click="UninstallSelectedClick" IsEnabled="{Binding CanUninstallSelected}" Padding="14,7" AutomationProperties.Name="Uninstall the selected apps">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Uninstall" FontSize="12" /></StackPanel>
+         <Button Click="UninstallSelectedClick" IsEnabled="{Binding CanUninstallSelected}" Padding="14,7" local:Loc.AutomationName="main.uninstall_the_selected_apps">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock local:Loc.Text="common.uninstall" FontSize="12" /></StackPanel>
          </Button>
         </StackPanel>
        </local:SelectionBar.Actions>
@@ -457,19 +457,19 @@
     </Grid>
     <Grid x:Name="ScoutPage" Visibility="Collapsed" RowSpacing="0">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <local:PageHeader Title="Scout" InfoSummary="Look up any file or folder on this PC.">
+     <local:PageHeader local:Loc.Title="main.scout" local:Loc.InfoSummary="main.look_up_any_file_or_folder_on_this_pc">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Button Content="{Binding SetupLabel}" Click="ScoutSetupClick" Visibility="{Binding SetupVisibility}" IsEnabled="{Binding CanSetup}" FontSize="12" Padding="10,7" />
         <!-- Only while a search is running, so it can still be stopped now that the status line is gone. -->
-        <Button Click="ScoutCancelClick" Visibility="{Binding ProgressVisibility}" Padding="10,7" AutomationProperties.Name="Stop searching" ToolTipService.ToolTip="Stop searching">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="12" /><TextBlock Text="Stop" FontSize="12" /></StackPanel>
+        <Button Click="ScoutCancelClick" Visibility="{Binding ProgressVisibility}" Padding="10,7" local:Loc.AutomationName="main.stop_searching" local:Loc.ToolTip="main.stop_searching">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="12" /><TextBlock local:Loc.Text="common.stop" FontSize="12" /></StackPanel>
         </Button>
-        <Button Click="ScoutClearClick" Visibility="{Binding ClearVisibility}" Padding="10,7" AutomationProperties.Name="Clear search and filters" ToolTipService.ToolTip="Clear search and filters">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE894;" FontSize="12" /><TextBlock Text="Clear" FontSize="12" /></StackPanel>
+        <Button Click="ScoutClearClick" Visibility="{Binding ClearVisibility}" Padding="10,7" local:Loc.AutomationName="main.clear_search_and_filters" local:Loc.ToolTip="main.clear_search_and_filters">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE894;" FontSize="12" /><TextBlock local:Loc.Text="common.clear" FontSize="12" /></StackPanel>
         </Button>
         <!-- What ran and how it went lives behind one quiet icon, as on Cleanup: blue normally, amber when results come from a stand-in, the index is not ready, or the ranking only saw the top candidates. -->
-        <Button x:Name="ScoutInfoButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Search status" ToolTipService.ToolTip="{Binding InfoSummary}">
+        <Button x:Name="ScoutInfoButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="main.search_status" ToolTipService.ToolTip="{Binding InfoSummary}">
          <Grid Width="16" Height="16">
           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
@@ -480,23 +480,23 @@
             <local:PopoverHeader Tone="{Binding InfoTone}" Title="{Binding InfoTitle}" Subtitle="{Binding InfoStatus}" />
             <Border Visibility="{Binding MetricsVisibility}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,13">
              <StackPanel Spacing="6">
-              <TextBlock Text="This search" Style="{StaticResource PopoverSectionLabel}" />
+              <TextBlock local:Loc.Text="main.this_search" Style="{StaticResource PopoverSectionLabel}" />
               <TextBlock Text="{Binding MatchesLine}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding BreakdownLine}" Visibility="{Binding BreakdownVisibility}" Style="{StaticResource PopoverBody}" FontSize="12" />
               <Grid ColumnSpacing="12" Margin="0,2,0,0" Visibility="{Binding SpeedVisibility}">
                <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-               <TextBlock Text="Speed" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding SpeedLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+               <TextBlock local:Loc.Text="main.speed" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding SpeedLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
               </Grid>
               <Grid ColumnSpacing="12" Margin="0,2,0,0" Visibility="{Binding OrderVisibility}">
                <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-               <TextBlock Text="Order" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding OrderLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+               <TextBlock local:Loc.Text="main.order" FontSize="12" Foreground="{ThemeResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding OrderLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
               </Grid>
               <TextBlock Text="{Binding SkippedLine}" Visibility="{Binding SkippedVisibility}" Style="{StaticResource PopoverFootnote}" />
              </StackPanel>
             </Border>
             <Border Visibility="{Binding IndexVisibility}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,13">
              <StackPanel Spacing="4">
-              <TextBlock Text="Index" Style="{StaticResource PopoverSectionLabel}" />
+              <TextBlock local:Loc.Text="main.index" Style="{StaticResource PopoverSectionLabel}" />
               <TextBlock Text="{Binding IndexLine}" FontSize="12.5" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding FastSortLine}" Style="{StaticResource PopoverBody}" FontSize="12" />
              </StackPanel>
@@ -508,30 +508,30 @@
           </Flyout>
          </Button.Flyout>
         </Button>
-        <Button Click="ScoutRefreshClick" Padding="10,7" AutomationProperties.Name="Refresh search index" ToolTipService.ToolTip="Refresh search index"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
+        <Button Click="ScoutRefreshClick" Padding="10,7" local:Loc.AutomationName="main.refresh_search_index" local:Loc.ToolTip="main.refresh_search_index"><FontIcon Glyph="&#xE72C;" FontSize="12" /></Button>
        </StackPanel>
       </local:PageHeader.Actions>
      </local:PageHeader>
      <Grid Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="10" RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="ScoutLocationColumn" Width="180" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
-      <TextBox x:Name="ScoutSearchBox" PlaceholderText="Search names and paths, or add kind:pdf size:&gt;10mb date:7d…" MaxLength="200" Height="38" VerticalContentAlignment="Center" TextChanged="ScoutTextChanged" AutomationProperties.Name="Search file and folder names" />
-      <ComboBox x:Name="ScoutLocation" Grid.Column="1" SelectedIndex="0" SelectionChanged="ScoutLocationChanged" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" AutomationProperties.Name="Search location">
-         <ComboBoxItem Content="Home" /><ComboBoxItem Content="This PC" /><ComboBoxItem Content="Choose folder…" /><ComboBoxItem x:Name="ScoutFolderChoice" Visibility="Collapsed" />
+      <TextBox x:Name="ScoutSearchBox" local:Loc.Placeholder="main.search_names_and_paths_or_add_kind_pdf" MaxLength="200" Height="38" VerticalContentAlignment="Center" TextChanged="ScoutTextChanged" local:Loc.AutomationName="main.search_file_and_folder_names" />
+      <ComboBox x:Name="ScoutLocation" Grid.Column="1" SelectedIndex="0" SelectionChanged="ScoutLocationChanged" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" local:Loc.AutomationName="main.search_location">
+         <ComboBoxItem local:Loc.Content="main.home" /><ComboBoxItem local:Loc.Content="main.this_pc" /><ComboBoxItem local:Loc.Content="main.choose_folder" /><ComboBoxItem x:Name="ScoutFolderChoice" Visibility="Collapsed" />
       </ComboBox>
-      <ComboBox x:Name="ScoutType" Grid.Column="2" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" AutomationProperties.Name="Filter by kind of file" ToolTipService.ToolTip="Only show this kind of file" />
+      <ComboBox x:Name="ScoutType" Grid.Column="2" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" local:Loc.AutomationName="main.filter_by_kind_of_file" local:Loc.ToolTip="main.only_show_this_kind_of_file" />
       <!-- The other filters. Each one is added to the search as a filter you could type, so the two always agree. -->
       <Grid Grid.Row="2" Grid.ColumnSpan="3" ColumnSpacing="8">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <ComboBox x:Name="ScoutModified" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="150" AutomationProperties.Name="Filter by date modified" ToolTipService.ToolTip="Only show things changed this recently" />
-       <ComboBox x:Name="ScoutSize" Grid.Column="1" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="190" AutomationProperties.Name="Filter by size" ToolTipService.ToolTip="Only show files of this size" />
-       <ComboBox x:Name="ScoutSort" Grid.Column="2" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="150" AutomationProperties.Name="Sort results" ToolTipService.ToolTip="How the results are ordered" />
+       <ComboBox x:Name="ScoutModified" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="150" local:Loc.AutomationName="main.filter_by_date_modified" local:Loc.ToolTip="main.only_show_things_changed_this_recently" />
+       <ComboBox x:Name="ScoutSize" Grid.Column="1" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="190" local:Loc.AutomationName="main.filter_by_size" local:Loc.ToolTip="main.only_show_files_of_this_size" />
+       <ComboBox x:Name="ScoutSort" Grid.Column="2" SelectedIndex="0" SelectionChanged="ScoutTypeChanged" MinWidth="150" local:Loc.AutomationName="main.sort_results" local:Loc.ToolTip="main.how_the_results_are_ordered" />
       <local:SearchTipsButton Grid.Column="4" Guide="Files" />
       </Grid>
      </Grid>
      <!-- How the typed filters were read, and a thin bar while a search runs. The status line that used to sit here is behind the status button; nothing here takes room when there is nothing to show. -->
      <StackPanel Grid.Row="2" Spacing="8" Margin="0,12,0,0" Visibility="{Binding StripVisibility}">
-      <ItemsControl ItemsSource="{Binding Chips}" Visibility="{Binding ChipsVisibility}" AutomationProperties.Name="How the search was read">
+      <ItemsControl ItemsSource="{Binding Chips}" Visibility="{Binding ChipsVisibility}" local:Loc.AutomationName="main.how_the_search_was_read">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
         <Border Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="9,2"><TextBlock Text="{Binding}" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Border>
@@ -545,22 +545,22 @@
       <Border x:Name="ScoutHeader" Visibility="{Binding ListHeaderVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0" Height="34">
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="88" /></Grid.ColumnDefinitions>
-       <Button Tag="Name" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,8,0" AutomationProperties.Name="Sort by name" ToolTipService.ToolTip="Sort by name">
-         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding NameSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+       <Button Tag="Name" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,8,0" local:Loc.AutomationName="main.sort_by_name" local:Loc.ToolTip="main.sort_by_name">
+         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="common.name" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding NameSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
         </Button>
        <Grid Grid.Column="1" Width="148" Margin="0,0,16,0" Visibility="{Binding DateColumnVisibility}">
-         <Button Tag="Modified" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" AutomationProperties.Name="Sort by date modified" ToolTipService.ToolTip="Sort by date modified">
-          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date modified" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding ModifiedSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+         <Button Tag="Modified" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" local:Loc.AutomationName="main.sort_by_date_modified" local:Loc.ToolTip="main.sort_by_date_modified">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="main.date_modified" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="{Binding ModifiedSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
          </Button>
         </Grid>
        <Grid Grid.Column="2" Width="96" Margin="0,0,16,0" Visibility="{Binding SizeColumnVisibility}">
-         <Button Tag="Size" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="Sort by size" ToolTipService.ToolTip="Sort by size">
-          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding SizeSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock Text="Size" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
+         <Button Tag="Size" Click="ScoutColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Right" Margin="0,0,-8,0" local:Loc.AutomationName="main.sort_by_size" local:Loc.ToolTip="main.sort_by_size">
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding SizeSortGlyph}" FontSize="9" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /><TextBlock local:Loc.Text="common.size" Style="{StaticResource ColumnLabel}" VerticalAlignment="Center" /></StackPanel>
          </Button>
         </Grid>
        </Grid>
       </Border>
-      <ListView x:Name="ScoutList" Grid.Row="1" Loaded="ScoutListLoaded" ItemsSource="{Binding Rows}" SelectionMode="None" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="File search results">
+      <ListView x:Name="ScoutList" Grid.Row="1" Loaded="ScoutListLoaded" ItemsSource="{Binding Rows}" SelectionMode="None" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" local:Loc.AutomationName="main.file_search_results">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="IsTabStop" Value="False" /><Setter Property="MinHeight" Value="0" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
         <!-- Double-click opens it; right-click (or the menu key) gives the other things to do. -->
@@ -578,15 +578,15 @@
           <TextBlock Grid.Column="1" Text="{Binding ModifiedText}" Visibility="{Binding DataContext.DateColumnVisibility, ElementName=ScoutPage}" Width="148" Margin="0,0,16,0" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ModifiedTooltip}" />
           <TextBlock Grid.Column="2" Text="{Binding SizeText}" Visibility="{Binding DataContext.SizeColumnVisibility, ElementName=ScoutPage}" Width="96" Margin="0,0,16,0" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
           <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
-           <Button Click="ScoutCopyClick" Padding="8,6" ToolTipService.ToolTip="Copy path" AutomationProperties.Name="{Binding CopyLabel}"><FontIcon Glyph="&#xE8C8;" FontSize="12" /></Button>
-           <Button Click="ScoutOpenClick" Padding="8,6" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="{Binding OpenLabel}"><FontIcon Glyph="&#xE838;" FontSize="12" /></Button>
+           <Button Click="ScoutCopyClick" Padding="8,6" local:Loc.ToolTip="main.copy_path" AutomationProperties.Name="{Binding CopyLabel}"><FontIcon Glyph="&#xE8C8;" FontSize="12" /></Button>
+           <Button Click="ScoutOpenClick" Padding="8,6" local:Loc.ToolTip="main.show_in_file_explorer" AutomationProperties.Name="{Binding OpenLabel}"><FontIcon Glyph="&#xE838;" FontSize="12" /></Button>
           </StackPanel>
          </Grid>
         </Border>
        </DataTemplate></ListView.ItemTemplate>
        <ListView.Footer>
         <Grid Padding="0,14,0,6" Visibility="{Binding DataContext.MoreVisibility, ElementName=ScoutPage}">
-         <Button Content="{Binding DataContext.MoreLabel, ElementName=ScoutPage}" IsEnabled="{Binding DataContext.MoreEnabled, ElementName=ScoutPage}" Click="ScoutMoreClick" HorizontalAlignment="Center" FontSize="12" Padding="16,7" AutomationProperties.Name="Load more results" />
+         <Button Content="{Binding DataContext.MoreLabel, ElementName=ScoutPage}" IsEnabled="{Binding DataContext.MoreEnabled, ElementName=ScoutPage}" Click="ScoutMoreClick" HorizontalAlignment="Center" FontSize="12" Padding="16,7" local:Loc.AutomationName="main.load_more_results" />
         </Grid>
        </ListView.Footer>
       </ListView>
@@ -600,22 +600,22 @@
     <!-- Cleanup, Path Doctor, Repair, Startup, Quiet, Tune, Debloat, Fixes, Unstick, Lab, Crashes, Logs and Settings are not declared here: MainWindow builds each one the first time it is opened, so launch only pays for the page that is showing. -->
     <Grid x:Name="QueuePage" Visibility="Collapsed" HorizontalAlignment="Stretch" RowSpacing="16">
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <local:PageHeader Title="Queue" InfoSummary="Installs and updates you have added, with their output.">
+     <local:PageHeader local:Loc.Title="main.queue" local:Loc.InfoSummary="main.installs_and_updates_you_have_added_with">
       <local:PageHeader.Actions>
        <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="InstalledClick" Padding="10,7" ToolTipService.ToolTip="Back to the apps installed on this PC" AutomationProperties.Name="Open Installed apps">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74C;" FontSize="12" /><TextBlock Text="Installed apps" FontSize="12" /></StackPanel>
+        <Button Click="InstalledClick" Padding="10,7" local:Loc.ToolTip="main.back_to_the_apps_installed_on_this_pc" local:Loc.AutomationName="main.open_installed_apps">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74C;" FontSize="12" /><TextBlock local:Loc.Text="main.installed_apps" FontSize="12" /></StackPanel>
         </Button>
-        <Button Click="InstallerOptionsClick" FontSize="12" Padding="10,7" AutomationProperties.Name="{Binding InstallerOptionsName}" ToolTipService.ToolTip="Applies to new WinGet installs and updates. Opens installer options when the package supports them. Chocolatey and Scoop always install silently with the package's own settings.">
+        <Button Click="InstallerOptionsClick" FontSize="12" Padding="10,7" AutomationProperties.Name="{Binding InstallerOptionsName}" local:Loc.ToolTip="main.applies_to_new_winget_installs_and">
          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding InstallerOptionsGlyph}" FontSize="12" /><TextBlock Text="{Binding InstallerOptionsLabel}" FontSize="12" /></StackPanel>
         </Button>
-        <Button Content="Clear waiting" Click="ClearWaitingClick" IsEnabled="{Binding CanClear}" FontSize="12" Padding="10,7" />
-        <Button Content="Clear finished" Click="ClearFinishedQueueClick" IsEnabled="{Binding CanClearFinished}" FontSize="12" Padding="10,7" />
+        <Button local:Loc.Content="main.clear_waiting" Click="ClearWaitingClick" IsEnabled="{Binding CanClear}" FontSize="12" Padding="10,7" />
+        <Button local:Loc.Content="main.clear_finished" Click="ClearFinishedQueueClick" IsEnabled="{Binding CanClearFinished}" FontSize="12" Padding="10,7" />
        </StackPanel>
       </local:PageHeader.Actions>
      </local:PageHeader>
      <Grid Grid.Row="1">
-      <ListView ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" AutomationProperties.Name="Package queue">
+      <ListView ItemsSource="{Binding Rows}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Padding="0,0,0,12" local:Loc.AutomationName="main.package_queue">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0,0,0,10" /><Setter Property="IsTabStop" Value="False" /><Setter Property="MinHeight" Value="0" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
         <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8">
@@ -636,9 +636,9 @@
              </StackPanel>
             </Grid>
            </Button>
-           <Button Grid.Column="1" Click="StopRunningClick" Visibility="{Binding StopVisibility}" Background="Transparent" BorderThickness="0" Padding="8" Margin="0,0,6,0" VerticalAlignment="Center" ToolTipService.ToolTip="Stop" AutomationProperties.Name="{Binding StopName}"><FontIcon Glyph="&#xE71A;" FontSize="12" /></Button>
-           <Button Grid.Column="1" Click="StopWaitingClick" Visibility="{Binding StopWaitingVisibility}" Content="Stop waiting" FontSize="12" Background="Transparent" BorderThickness="0" Padding="8,6" Margin="0,0,6,0" VerticalAlignment="Center" ToolTipService.ToolTip="Let the queue move on while this keeps finishing in the background" AutomationProperties.Name="{Binding StopWaitingName}" />
-           <Button Grid.Column="1" Click="RemoveQueuedClick" Visibility="{Binding CancelVisibility}" Background="Transparent" BorderThickness="0" Padding="8" Margin="0,0,6,0" VerticalAlignment="Center" ToolTipService.ToolTip="Remove from queue" AutomationProperties.Name="{Binding CancelName}"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
+           <Button Grid.Column="1" Click="StopRunningClick" Visibility="{Binding StopVisibility}" Background="Transparent" BorderThickness="0" Padding="8" Margin="0,0,6,0" VerticalAlignment="Center" local:Loc.ToolTip="common.stop" AutomationProperties.Name="{Binding StopName}"><FontIcon Glyph="&#xE71A;" FontSize="12" /></Button>
+           <Button Grid.Column="1" Click="StopWaitingClick" Visibility="{Binding StopWaitingVisibility}" local:Loc.Content="main.stop_waiting" FontSize="12" Background="Transparent" BorderThickness="0" Padding="8,6" Margin="0,0,6,0" VerticalAlignment="Center" local:Loc.ToolTip="main.let_the_queue_move_on_while_this_keeps" AutomationProperties.Name="{Binding StopWaitingName}" />
+           <Button Grid.Column="1" Click="RemoveQueuedClick" Visibility="{Binding CancelVisibility}" Background="Transparent" BorderThickness="0" Padding="8" Margin="0,0,6,0" VerticalAlignment="Center" local:Loc.ToolTip="main.remove_from_queue" AutomationProperties.Name="{Binding CancelName}"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
           </Grid>
           <Border Visibility="{Binding OutputVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,12">
            <StackPanel Spacing="10">
@@ -655,14 +655,14 @@
       </ListView>
       <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="380" Padding="24">
        <local:EmptyStateIcon Kind="Queue" />
-       <TextBlock Text="Your queue is empty" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="Add installs or updates. Select an operation here to see its output." Style="{StaticResource Muted}" TextAlignment="Center" />
+       <TextBlock local:Loc.Text="main.your_queue_is_empty" Style="{StaticResource EmptyTitle}" />
+       <TextBlock local:Loc.Text="main.add_installs_or_updates_select_an" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
      </Grid>
     </Grid>
     <!-- Toasts: every page reports here, so messages never push the page around. Pages built later are added after this in the same grid and would draw over it, so it is pinned above them. -->
     <ScrollViewer x:Name="ToastScroll" Canvas.ZIndex="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="392" Margin="0,0,-24,-24" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-     <local:ToastList x:Name="ToastStack" IsTabStop="False" AutomationProperties.Name="Notifications">
+     <local:ToastList x:Name="ToastStack" IsTabStop="False" local:Loc.AutomationName="main.notifications">
       <!-- Only moving the others when one goes. Coming and going is played by each card itself, so nothing waits for anything else. Margin gives ThemeShadow room to breathe inside the ScrollViewer. -->
       <local:ToastList.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" Margin="24,14,24,24"><StackPanel.ChildrenTransitions><TransitionCollection><RepositionThemeTransition IsStaggeringEnabled="False" /></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel></ItemsPanelTemplate></local:ToastList.ItemsPanel>
      </local:ToastList>

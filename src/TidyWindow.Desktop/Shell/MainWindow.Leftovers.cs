@@ -48,9 +48,9 @@ public sealed partial class MainWindow
             Post(() =>
             {
                 repair.LoadPostUninstallFindings(fingerprint, result);
-                toasts.Show("leftovers:" + fingerprint.Id, ToastKind.Info, $"Leftovers found for {fingerprint.Name}",
-                    $"{found.Count} {(found.Count == 1 ? "item" : "items")}{(bytes > 0 ? $" ({StorageText.Size(bytes)})" : "")} left in AppData, ProgramData, or Registry.",
-                    "Review leftovers", () => { ShowPage(Page.Repair); (PageElement(Page.Repair) as RepairView)?.SelectLeftoversTab(); return Task.CompletedTask; }, 12);
+                toasts.Show("leftovers:" + fingerprint.Id, ToastKind.Info, L.Format("main.leftovers_found_for", ("name", fingerprint.Name)),
+                    L.Plural("main.items_left_behind", found.Count, ("size", bytes > 0 ? $" ({StorageText.Size(bytes)})" : "")),
+                    L.Get("main.review_leftovers"), () => { ShowPage(Page.Repair); (PageElement(Page.Repair) as RepairView)?.SelectLeftoversTab(); return Task.CompletedTask; }, 12);
             });
         }
         catch (OperationCanceledException) { }

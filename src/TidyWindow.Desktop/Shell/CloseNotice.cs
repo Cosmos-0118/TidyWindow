@@ -7,10 +7,9 @@ internal static class CloseNotice
 {
     public static string Finishing(QueueEntry? running)
     {
-        if (running is null) return "Wrapping up. This window closes by itself.";
+        if (running is null) return L.Get("app.wrapping_up_this_window_closes_by_itself");
         if (running.Operation.Fix is not null)
-            return $"{running.Operation.Name} is finishing the step it is on. Ending that step half way could leave Windows damaged, so TidyWindow waits for it, puts back anything it changed, and then closes by itself.\n\n" +
-                "Close now ends the wait. Do that only if you have to: the fix may be left half done.";
-        return $"Stopping {running.Operation.Name}. This window closes by itself.\n\nClose now ends the wait; what was running may be left half done.";
+            return L.Format("app.is_finishing_the_step_it_is_on_ending", ("name", running.Operation.Name));
+        return L.Format("app.stopping_this_window_closes_by_itself", ("name", running.Operation.Name));
     }
 }

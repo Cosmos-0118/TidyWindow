@@ -48,7 +48,7 @@ public sealed class AppCloseNotifier : IAppClosePrompt, IDisposable
             lock (gate) current = (id, answer);
             var (title, detail) = Words(request);
             var primary = request.CanAutoClose ? AppCloseDecision.CloseAndRetry : AppCloseDecision.Retry;
-            var primaryLabel = request.CanAutoClose ? "Close & retry" : "Retry";
+            var primaryLabel = request.CanAutoClose ? L.Get("app.close_retry") : L.Get("common.retry");
             var clock = Stopwatch.StartNew();
             while (true)
             {
@@ -63,7 +63,7 @@ public sealed class AppCloseNotifier : IAppClosePrompt, IDisposable
                 if (clock.Elapsed >= Timeout)
                 {
                     log?.Write(ActivityLevel.Info, ActivityArea.App, $"Updating {request.AppName} was skipped", $"Nobody answered the question about closing it within {Timeout.TotalMinutes:0} minutes.");
-                    post(() => toasts.Show("app-close-timeout", ToastKind.Info, $"Skipped updating {request.AppName}", "No one answered in time. Update it again when it can be closed."));
+                    post(() => toasts.Show("app-close-timeout", ToastKind.Info, L.Format("app.skipped_updating", ("appName", request.AppName)), L.Get("app.no_one_answered_in_time_update_it_again")));
                     answer.TrySetResult(AppCloseDecision.Skip);
                 }
             }
@@ -88,13 +88,13 @@ public sealed class AppCloseNotifier : IAppClosePrompt, IDisposable
     {
         if (wanted == Surface.Notification)
         {
-            var buttons = new NoticeButton[] { new(primaryLabel, ActionName, id + ":" + primary), new("Skip", ActionName, id + ":" + AppCloseDecision.Skip) };
+            var buttons = new NoticeButton[] { new(primaryLabel, ActionName, id + ":" + primary), new(L.Get("app.skip"), ActionName, id + ":" + AppCloseDecision.Skip) };
             if (notifications!.Show(Tag, title, detail, buttons)) { if (shown == Surface.Toast) Withdraw(Surface.Toast); return Surface.Notification; }
             // It could not be shown, so the toast carries the question from now on.
             notificationFailed = true;
         }
         post(() => toasts.Show(Key, ToastKind.Warning, title, detail, primaryLabel, () => { answer.TrySetResult(primary); return Task.CompletedTask; }, seconds: 0,
-            secondAction: "Skip", runSecond: () => { answer.TrySetResult(AppCloseDecision.Skip); return Task.CompletedTask; }, onDismiss: () => answer.TrySetResult(AppCloseDecision.Skip)));
+            secondAction: L.Get("app.skip"), runSecond: () => { answer.TrySetResult(AppCloseDecision.Skip); return Task.CompletedTask; }, onDismiss: () => answer.TrySetResult(AppCloseDecision.Skip)));
         if (shown == Surface.Notification) Withdraw(Surface.Notification);
         return Surface.Toast;
     }
@@ -120,19 +120,19 @@ public sealed class AppCloseNotifier : IAppClosePrompt, IDisposable
         var app = request.AppName;
         var lines = new List<string>();
         if (request.RetriedAfterWindowStayedOpen && request.WindowedProcesses.Count > 0)
-            lines.Add($"{string.Join(", ", request.WindowedProcesses)} did not close. It may be asking you to save your work.");
+            lines.Add(L.Format("app.did_not_close_it_may_be_asking_you_to", ("value", string.Join(", ", request.WindowedProcesses))));
         else if (request.WindowedProcesses.Count > 0)
-            lines.Add($"{app} is open ({string.Join(", ", request.WindowedProcesses)}). Save your work first.");
+            lines.Add(L.Format("app.is_open_save_your_work_first", ("app", app), ("value", string.Join(", ", request.WindowedProcesses))));
         if (request.Services.Count > 0)
-            lines.Add($"The background service {string.Join(", ", request.Services.Select(x => x.ServiceName))} is running from {app}’s files.");
+            lines.Add(L.Format("app.the_background_service_is_running_from_s", ("value", string.Join(", ", request.Services.Select(x => x.ServiceName))), ("app", app)));
         if (request.BackgroundProcesses.Count > 0)
-            lines.Add($"{string.Join(", ", request.BackgroundProcesses)} is running in the background.");
+            lines.Add(L.Format("app.is_running_in_the_background", ("value", string.Join(", ", request.BackgroundProcesses))));
         if (request.ElevatedProcesses.Count > 0)
-            lines.Add($"{string.Join(", ", request.ElevatedProcesses)} runs with administrator rights, so only you can close it (from its tray icon or Task Manager).");
-        if (lines.Count == 0) lines.Add($"Windows says {app} is still in use. Close it (including its tray icon), then retry.");
-        else lines.Add(request.CanAutoClose ? $"Close & retry closes what it can and updates {app} again." : $"Close it, then retry.");
-        if (request.IsDeferredUpgrade) lines.Add("The new version is already downloaded and finishes once it is closed.");
-        var title = request.RetriedAfterWindowStayedOpen ? $"{app} is still open" : $"Close {app} to finish updating";
+            lines.Add(L.Format("app.runs_with_administrator_rights_so_only", ("value", string.Join(", ", request.ElevatedProcesses))));
+        if (lines.Count == 0) lines.Add(L.Format("app.windows_says_is_still_in_use_close_it", ("app", app)));
+        else lines.Add(request.CanAutoClose ? L.Format("app.close_retry_closes_what_it_can_and", ("app", app)) : L.Get("app.close_it_then_retry"));
+        if (request.IsDeferredUpgrade) lines.Add(L.Get("app.the_new_version_is_already_downloaded_and"));
+        var title = request.RetriedAfterWindowStayedOpen ? L.Format("app.is_still_open", ("app", app)) : L.Format("app.close_to_finish_updating", ("app", app));
         return (title, string.Join(" ", lines));
     }
 
