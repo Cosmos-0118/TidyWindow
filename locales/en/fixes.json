@@ -1,0 +1,1311 @@
+{
+  "items": {
+    "repair-windows-files": {
+      "name": "Repair Windows system files",
+      "summary": "For crashes, errors about missing files, or Windows features that stopped working. Checks Windows' own files and replaces damaged ones.",
+      "effect": "Only damaged Windows files are replaced. It can take a long time and may ask for a restart. When it ends, the files that were repaired or could not be repaired are listed in the output.",
+      "duration": "20 to 60 minutes",
+      "options": {
+        "restore-point": {
+          "label": "Create a restore point first",
+          "detail": "Windows allows one restore point every 24 hours, and System Protection must be on for the system drive (the Create a restore point fix can turn it on). If it declines, the repair goes on and the output says why."
+        },
+        "cleanup": {
+          "label": "Also clean up old update files afterwards",
+          "detail": "Frees some space; old updates can no longer be uninstalled."
+        }
+      },
+      "steps": {
+        "create-a-restore-point": {
+          "title": "Create a restore point"
+        },
+        "repair-the-windows-component-store-dism": {
+          "title": "Repair the Windows component store (DISM)"
+        },
+        "check-and-repair-system-files-sfc": {
+          "title": "Check and repair system files (SFC)"
+        },
+        "list-the-files-sfc-repaired-or-could-not-repair": {
+          "title": "List the files SFC repaired or could not repair"
+        },
+        "clean-up-old-update-files": {
+          "title": "Clean up old update files"
+        }
+      }
+    },
+    "reset-windows-update": {
+      "name": "Reset Windows Update",
+      "summary": "For updates that fail, get stuck downloading, or never finish checking. Stops the update services, clears what they downloaded, and starts them again.",
+      "effect": "Downloaded update files are renamed to .bak and the Delivery Optimization cache is emptied (Windows downloads them again). Your installed updates are not removed. If something has turned one of the update services off, the fix says so and stops, unless you tick the option to turn them back on: only then does it set a turned-off update service to the startup type Windows ships it with. Afterwards open Settings > Windows Update and check for updates.",
+      "duration": "A few minutes",
+      "options": {
+        "deep": {
+          "label": "Also reset the update database and certificate store",
+          "detail": "Use only if the first try did not help. The list of past updates in Settings starts empty."
+        },
+        "enable": {
+          "label": "Turn the update services on if something switched them off",
+          "detail": "Sets a turned-off Cryptographic Services and Update Orchestrator to Automatic and Background Intelligent Transfer and Windows Update to Manual, which is how Windows ships them. Leave this off if you turned them off on purpose to stop updates."
+        }
+      },
+      "steps": {
+        "clear-the-delivery-optimization-cache": {
+          "title": "Clear the Delivery Optimization cache"
+        },
+        "turn-on-cryptographic-services-if-it-is-turned-off": {
+          "title": "Turn on Cryptographic Services if it is turned off"
+        },
+        "turn-on-background-intelligent-transfer-if-it-is-turned-off": {
+          "title": "Turn on Background Intelligent Transfer if it is turned off"
+        },
+        "turn-on-windows-update-if-it-is-turned-off": {
+          "title": "Turn on Windows Update if it is turned off"
+        },
+        "turn-on-update-orchestrator-if-it-is-turned-off": {
+          "title": "Turn on Update Orchestrator if it is turned off"
+        },
+        "stop-background-intelligent-transfer": {
+          "title": "Stop Background Intelligent Transfer"
+        },
+        "stop-windows-update": {
+          "title": "Stop Windows Update"
+        },
+        "stop-update-orchestrator": {
+          "title": "Stop Update Orchestrator"
+        },
+        "stop-cryptographic-services": {
+          "title": "Stop Cryptographic Services"
+        },
+        "remove-the-old-download-queue-files": {
+          "title": "Remove the old download queue files"
+        },
+        "set-aside-the-downloaded-update-files": {
+          "title": "Set aside the downloaded update files"
+        },
+        "set-aside-the-update-database": {
+          "title": "Set aside the update database"
+        },
+        "set-aside-the-update-certificate-store": {
+          "title": "Set aside the update certificate store"
+        },
+        "start-cryptographic-services": {
+          "title": "Start Cryptographic Services"
+        },
+        "start-background-intelligent-transfer": {
+          "title": "Start Background Intelligent Transfer"
+        },
+        "start-windows-update": {
+          "title": "Start Windows Update"
+        },
+        "start-update-orchestrator": {
+          "title": "Start Update Orchestrator"
+        }
+      }
+    },
+    "check-disk": {
+      "name": "Check the drive for errors",
+      "summary": "For slow or freezing PCs, files that will not open, or strange crashes. Reads the health, wear and error counts of your drives and scans the system drive for problems.",
+      "effect": "Nothing is changed; this only reads and reports. If errors are reported, open an administrator Command Prompt and run chkdsk C: /f; Windows repairs the drive at the next restart.",
+      "duration": "A few minutes",
+      "steps": {
+        "read-drive-health": {
+          "title": "Read drive health"
+        },
+        "read-drive-wear-temperature-and-error-counts": {
+          "title": "Read drive wear, temperature and error counts"
+        },
+        "read-the-system-drive-s-health": {
+          "title": "Read the system drive’s health"
+        },
+        "scan-the-system-drive": {
+          "title": "Scan the system drive"
+        }
+      }
+    },
+    "create-restore-point": {
+      "name": "Create a restore point",
+      "summary": "A save point to go back to if something goes wrong after a change. Good to do before repairs or installing drivers.",
+      "effect": "Uses a little disk space. Windows allows one restore point every 24 hours; if one is already there, this says when it was made. If System Protection is off for your system drive, the option below turns it on (it is off by default on many new PCs).",
+      "duration": "About a minute",
+      "options": {
+        "protect": {
+          "label": "Turn on System Protection for the system drive if it is off",
+          "detail": "Without it Windows cannot make restore points. Nothing changes if it is already on."
+        }
+      },
+      "steps": {
+        "turn-on-system-protection": {
+          "title": "Turn on System Protection"
+        },
+        "create-the-restore-point": {
+          "title": "Create the restore point"
+        }
+      }
+    },
+    "sync-clock": {
+      "name": "Fix the clock",
+      "summary": "For a clock that is a few minutes off, which also causes website certificate errors and sign-in problems. Starts the time service and asks the internet to set the time.",
+      "effect": "Only the time is corrected. The time zone is not changed; set it in Settings > Time & language if it is wrong. At the end the output shows which time server Windows is using.",
+      "duration": "A few seconds",
+      "options": {
+        "servers": {
+          "label": "Also reset the time server list",
+          "detail": "Use if syncing fails with “no time data was available”. Sets time.windows.com and pool.ntp.org as the servers. A PC joined to a work or school domain is left alone."
+        }
+      },
+      "steps": {
+        "start-the-windows-time-service": {
+          "title": "Start the Windows Time service"
+        },
+        "reset-the-time-servers": {
+          "title": "Reset the time servers"
+        },
+        "re-read-the-time-settings": {
+          "title": "Re-read the time settings"
+        },
+        "set-the-time-from-the-internet": {
+          "title": "Set the time from the internet"
+        },
+        "make-sure-the-windows-time-service-is-still-running": {
+          "title": "Make sure the Windows Time service is still running"
+        },
+        "show-where-the-time-comes-from": {
+          "title": "Show where the time comes from"
+        }
+      }
+    },
+    "rebuild-search-index": {
+      "name": "Rebuild the search index",
+      "summary": "For Windows search that finds nothing, shows old files, or uses a lot of the disk. Deletes the search database (Windows.edb, or Windows.db and its journal files on Windows 11) so Windows builds a fresh one.",
+      "effect": "Search results are incomplete while Windows re-indexes, which can take from a few minutes to over an hour and is quicker when you leave the PC alone.",
+      "duration": "A minute, then Windows indexes in the background",
+      "options": {
+        "locations": {
+          "label": "Also put the indexed folders back to Windows’ defaults",
+          "detail": "Use if search still misses files you know are there. Folders you added to the index, and folders you excluded from it, go back to Windows’ defaults; set them again in Indexing Options."
+        }
+      },
+      "steps": {
+        "stop-windows-search": {
+          "title": "Stop Windows Search"
+        },
+        "reset-the-list-of-indexed-folders": {
+          "title": "Reset the list of indexed folders"
+        },
+        "delete-the-old-search-database": {
+          "title": "Delete the old search database"
+        },
+        "start-windows-search": {
+          "title": "Start Windows Search"
+        }
+      }
+    },
+    "defender-quick-scan": {
+      "name": "Update Defender and run a quick scan",
+      "summary": "Gets the latest virus definitions and scans the places malware usually hides.",
+      "effect": "Nothing is removed without Defender's own decision. Says so plainly, and stops, if another antivirus has turned Microsoft Defender off. The output ends with the threats on record, or says none were found.",
+      "duration": "5 to 20 minutes",
+      "options": {
+        "full": {
+          "label": "Run a full scan instead of a quick one",
+          "detail": "Reads every file. Can take an hour or more, and the PC may feel slower meanwhile."
+        }
+      },
+      "steps": {
+        "check-that-defender-is-the-active-antivirus": {
+          "title": "Check that Defender is the active antivirus"
+        },
+        "update-the-virus-definitions": {
+          "title": "Update the virus definitions"
+        },
+        "run-a-quick-scan": {
+          "title": "Run a quick scan"
+        },
+        "run-a-full-scan": {
+          "title": "Run a full scan"
+        },
+        "show-what-defender-found": {
+          "title": "Show what Defender found"
+        }
+      }
+    },
+    "refresh-network": {
+      "name": "Refresh the network connection",
+      "summary": "For websites that will not load while others work, or after switching networks. Clears the saved addresses Windows remembers and optionally asks the router for a new one.",
+      "effect": "Your connection may drop for a few seconds. Nothing is reset to defaults, so settings such as a fixed IP address are kept. At the end it checks that the router gave this PC an address, that the internet answers (1.1.1.1 and 8.8.8.8) and that website names resolve, and says which fix to try next if they do not. An adapter that is switched off is reported; tick the option to switch it on.",
+      "duration": "Under a minute",
+      "options": {
+        "renew": {
+          "label": "Ask the router for a new IP address",
+          "detail": "The usual fix for “connected, no internet”."
+        },
+        "adapters": {
+          "label": "Restart the network adapters",
+          "detail": "Disconnects Wi-Fi and Ethernet for a few seconds. This happens first, so the new IP address is asked for once the adapters are back."
+        },
+        "enable-adapters": {
+          "label": "Switch on network adapters that are switched off",
+          "detail": "Turns on a Wi-Fi or Ethernet adapter that was disabled, and restarts hardware network adapters that report an error in Device Manager. Leave this off if you switched an adapter off on purpose."
+        },
+        "enable-services": {
+          "label": "Turn core network services on if something switched them off",
+          "detail": "DHCP Client, Windows Connection Manager, WLAN AutoConfig and Network Location Awareness are set to the startup type Windows ships them with if they were turned off, and are started."
+        }
+      },
+      "steps": {
+        "clear-the-dns-cache": {
+          "title": "Clear the DNS cache"
+        },
+        "clear-the-address-table-arp-cache": {
+          "title": "Clear the address table (ARP cache)"
+        },
+        "clear-the-ipv6-neighbor-table": {
+          "title": "Clear the IPv6 neighbor table"
+        },
+        "clear-the-netbios-name-cache": {
+          "title": "Clear the NetBIOS name cache"
+        },
+        "turn-on-dhcp-client-if-it-is-turned-off": {
+          "title": "Turn on DHCP Client if it is turned off"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Turn on Windows Connection Manager if it is turned off"
+        },
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Turn on WLAN AutoConfig if it is turned off"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Turn on Network Location Awareness if it is turned off"
+        },
+        "start-dhcp-client": {
+          "title": "Start DHCP Client"
+        },
+        "start-windows-connection-manager": {
+          "title": "Start Windows Connection Manager"
+        },
+        "start-wlan-autoconfig": {
+          "title": "Start WLAN AutoConfig"
+        },
+        "start-network-location-awareness": {
+          "title": "Start Network Location Awareness"
+        },
+        "switch-on-network-adapters-that-are-switched-off": {
+          "title": "Switch on network adapters that are switched off"
+        },
+        "restart-network-adapters-that-report-an-error": {
+          "title": "Restart network adapters that report an error"
+        },
+        "restart-the-network-adapters": {
+          "title": "Restart the network adapters"
+        },
+        "release-the-current-ip-address": {
+          "title": "Release the current IP address"
+        },
+        "get-a-new-ip-address": {
+          "title": "Get a new IP address"
+        },
+        "register-this-pc-s-name-again": {
+          "title": "Register this PC’s name again"
+        },
+        "check-that-the-router-and-internet-answer": {
+          "title": "Check that the router and internet answer"
+        }
+      }
+    },
+    "diagnose-network": {
+      "name": "Diagnose internet and network problems",
+      "summary": "For no internet, a network icon with a warning, or websites that will not load. Checks the adapters, services, address, VPN, proxy and DNS one layer at a time and says which TidyWindow fix to run.",
+      "effect": "Nothing is changed or restarted; this only reads and tests. It checks adapters and Airplane Mode, the core network services, the address, router and DNS of each connected adapter, VPN and virtual adapters and which one owns the default route, the proxy and the hosts file, and then tests the router, the internet by address (1.1.1.1 and 8.8.8.8 on port 443, which works even when pings are blocked) and DNS with this PC's servers and with Cloudflare's. It finishes with a plain verdict, and a warning when it finds a problem.",
+      "duration": "About 15 seconds",
+      "steps": {
+        "check-the-network-layer-by-layer": {
+          "title": "Check the network layer by layer"
+        }
+      }
+    },
+    "reset-dns": {
+      "name": "Fix DNS and websites not loading",
+      "summary": "For websites that will not load, or errors such as DNS_PROBE_FINISHED or ERR_NAME_NOT_RESOLVED, while the internet itself works: often after a VPN was removed or a DNS server stopped answering. Puts the DNS servers back to automatic, or to public ones, and clears the DNS cache.",
+      "effect": "Wi-Fi and Ethernet adapters go back to getting their DNS servers from the router, which removes DNS servers set by hand, including the ones a removed VPN left behind. Release and renew do not do this. With the public option they use Cloudflare (1.1.1.1) and Google (8.8.8.8) instead, until you change it. The connection does not drop and no restart is needed. DNS servers you want, such as a Pi-hole or a work server, must be entered again. At the end it checks that website names resolve.",
+      "duration": "A few seconds",
+      "options": {
+        "public": {
+          "label": "Use Cloudflare and Google DNS (1.1.1.1 and 8.8.8.8) instead of automatic",
+          "detail": "Use if the DNS servers your router or internet provider gives are broken or slow. Applies to connected Wi-Fi and Ethernet adapters only."
+        }
+      },
+      "steps": {
+        "show-the-dns-servers-now": {
+          "title": "Show the DNS servers now"
+        },
+        "put-the-dns-servers-back-to-automatic": {
+          "title": "Put the DNS servers back to automatic"
+        },
+        "use-cloudflare-and-google-dns": {
+          "title": "Use Cloudflare and Google DNS"
+        },
+        "clear-the-dns-cache": {
+          "title": "Clear the DNS cache"
+        },
+        "check-that-website-names-resolve": {
+          "title": "Check that website names resolve"
+        }
+      }
+    },
+    "reset-network": {
+      "name": "Reset the network stack",
+      "summary": "For when Refresh did not help: no internet on any app, or network adapters that are missing or stuck. Puts Windows' network settings back to their defaults.",
+      "effect": "A fixed IP address, custom DNS servers or a manually set proxy may need to be entered again, and VPN software may need reinstalling. Needs a restart to finish. With the enable option, core network services that something turned off are set back to the startup type Windows ships them with. With the DNS option, DNS servers set by hand are removed.",
+      "duration": "A minute, then restart",
+      "options": {
+        "proxy": {
+          "label": "Also clear the system proxy",
+          "detail": "For the proxy that Windows services and Windows Update use. Browsers and apps use a different one: the fix for a stuck proxy turns that off."
+        },
+        "dns": {
+          "label": "Also reset custom DNS servers back to automatic",
+          "detail": "Removes DNS servers set by hand on Wi-Fi and Ethernet adapters, including ones a removed VPN left behind. Leave this off if you use a DNS server on purpose."
+        },
+        "enable": {
+          "label": "Turn core network services on if something switched them off",
+          "detail": "DHCP Client, Windows Connection Manager, WLAN AutoConfig and Network Location Awareness are set to the startup type Windows ships them with if they were turned off."
+        }
+      },
+      "steps": {
+        "turn-on-dhcp-client-if-it-is-turned-off": {
+          "title": "Turn on DHCP Client if it is turned off"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Turn on Windows Connection Manager if it is turned off"
+        },
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Turn on WLAN AutoConfig if it is turned off"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Turn on Network Location Awareness if it is turned off"
+        },
+        "reset-the-winsock-catalog": {
+          "title": "Reset the Winsock catalog"
+        },
+        "reset-the-tcp-ip-settings": {
+          "title": "Reset the TCP/IP settings"
+        },
+        "put-the-dns-servers-back-to-automatic": {
+          "title": "Put the DNS servers back to automatic"
+        },
+        "clear-the-system-proxy": {
+          "title": "Clear the system proxy"
+        },
+        "clear-the-dns-cache": {
+          "title": "Clear the DNS cache"
+        }
+      }
+    },
+    "fix-printing": {
+      "name": "Clear stuck print jobs",
+      "summary": "For a printer that says “printing” forever, or documents that cannot be cancelled. Stops the print service, empties the print queue and starts it again.",
+      "effect": "All waiting print jobs are cancelled. Printers and their drivers are not touched. If the print service is stuck and will not stop, it is ended, which Windows then starts again by itself. With the enable option a Print Spooler that something turned off is set back to Automatic, which is how Windows ships it.",
+      "duration": "A few seconds, or a minute if the print service is stuck",
+      "options": {
+        "enable": {
+          "label": "Turn the print service on if something switched it off",
+          "detail": "Sets a turned-off Print Spooler to Automatic, which is how Windows ships it."
+        }
+      },
+      "steps": {
+        "stop-the-print-service-end-it-if-it-is-stuck": {
+          "title": "Stop the print service (end it if it is stuck)"
+        },
+        "turn-on-the-print-service-if-it-is-turned-off": {
+          "title": "Turn on the print service if it is turned off"
+        },
+        "empty-the-print-queue": {
+          "title": "Empty the print queue"
+        },
+        "start-the-print-service": {
+          "title": "Start the print service"
+        }
+      }
+    },
+    "restart-audio": {
+      "name": "Restart sound services",
+      "summary": "For no sound, crackling, or a speaker, headset or pair of wired headphones that Windows does not see. Restarts the services that run audio, can also restart the sound hardware so Windows looks for the headphone jack again, and ends by listing what Windows sees.",
+      "effect": "Sound stops for a few seconds, and apps playing audio may need to be restarted. Audio helper services that stopped with Windows Audio (such as the Realtek one) are started again, and so are installed sound add-on services that should be running. The options go further: turning a disabled sound service back on changes how it starts; restarting the sound hardware switches each sound chip, USB headset or HDMI audio device off and on for a few seconds (virtual sound drivers are left alone). The last step lists the sound devices Windows sees and says which fix to try if the headphones are still not noticed.",
+      "duration": "A few seconds",
+      "options": {
+        "bluetooth": {
+          "label": "Also restart Bluetooth support",
+          "detail": "Includes the services for Bluetooth headsets and their buttons. Bluetooth devices disconnect for a moment and reconnect by themselves."
+        },
+        "enable": {
+          "label": "Turn sound services on if something switched them off",
+          "detail": "Windows Audio, Windows Audio Endpoint Builder and Multimedia Class Scheduler are set to Automatic, and with the Bluetooth option the Bluetooth services to Manual, but only if they were turned off (Disabled)."
+        },
+        "devices": {
+          "label": "Also restart the sound hardware",
+          "detail": "Switches the sound chip (Realtek, Intel, AMD), USB headset or DAC and HDMI audio off and on, so the driver starts again and Windows looks for the 3.5 mm headphone jack again. Sound and any video call pause for a few seconds."
+        },
+        "enable-endpoints": {
+          "label": "Also switch on sound devices that are switched off",
+          "detail": "Code 22 in Device Manager. Leave this off if you turned a sound device off on purpose."
+        }
+      },
+      "steps": {
+        "turn-on-windows-audio-if-it-is-turned-off": {
+          "title": "Turn on Windows Audio if it is turned off"
+        },
+        "turn-on-windows-audio-endpoint-builder-if-it-is-turned-off": {
+          "title": "Turn on Windows Audio Endpoint Builder if it is turned off"
+        },
+        "turn-on-multimedia-class-scheduler-if-it-is-turned-off": {
+          "title": "Turn on Multimedia Class Scheduler if it is turned off"
+        },
+        "turn-on-bluetooth-support-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth Support if it is turned off"
+        },
+        "turn-on-bluetooth-avctp-service-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth AVCTP Service if it is turned off"
+        },
+        "turn-on-bluetooth-audio-gateway-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth Audio Gateway if it is turned off"
+        },
+        "stop-windows-audio": {
+          "title": "Stop Windows Audio"
+        },
+        "stop-windows-audio-endpoint-builder": {
+          "title": "Stop Windows Audio Endpoint Builder"
+        },
+        "stop-bluetooth-audio-gateway": {
+          "title": "Stop Bluetooth Audio Gateway"
+        },
+        "stop-bluetooth-avctp-service": {
+          "title": "Stop Bluetooth AVCTP Service"
+        },
+        "stop-bluetooth-support": {
+          "title": "Stop Bluetooth Support"
+        },
+        "restart-the-sound-hardware": {
+          "title": "Restart the sound hardware"
+        },
+        "switch-on-sound-devices-that-are-switched-off": {
+          "title": "Switch on sound devices that are switched off"
+        },
+        "start-windows-audio-endpoint-builder": {
+          "title": "Start Windows Audio Endpoint Builder"
+        },
+        "start-windows-audio": {
+          "title": "Start Windows Audio"
+        },
+        "start-bluetooth-support": {
+          "title": "Start Bluetooth Support"
+        },
+        "start-bluetooth-avctp-service": {
+          "title": "Start Bluetooth AVCTP Service"
+        },
+        "start-bluetooth-audio-gateway": {
+          "title": "Start Bluetooth Audio Gateway"
+        },
+        "start-multimedia-class-scheduler": {
+          "title": "Start Multimedia Class Scheduler"
+        },
+        "start-installed-sound-add-on-services-that-are-stopped": {
+          "title": "Start installed sound add-on services that are stopped"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        },
+        "check-which-sound-devices-windows-sees": {
+          "title": "Check which sound devices Windows sees"
+        }
+      }
+    },
+    "diagnose-audio": {
+      "name": "Diagnose sound and wired headphones",
+      "summary": "For no sound, wired headphones or a USB headset that Windows does not notice, or sound that is too quiet. Reads the sound devices, services, drivers and settings behind it and says what is wrong and which fix to run.",
+      "effect": "Nothing is changed unless you tick the option, and nothing is restarted. It names the default speakers and microphone and whether they are muted or at 0%, lists which sound devices are active, unplugged or switched off in Sound settings, and checks the sound services, the drivers, audio enhancements, microphone privacy and Fast Startup. It finishes with a warning when it finds something, so you can read it in the output.",
+      "duration": "A few seconds",
+      "options": {
+        "unmute": {
+          "label": "Also unmute the default sound device if it is muted or at 0%",
+          "detail": "Unmutes the default speakers or headphones, and raises the volume to 35% if it is at 0%. Nothing else is changed. Leave this off if you muted it on purpose."
+        }
+      },
+      "steps": {
+        "check-the-default-sound-devices-and-their-volume": {
+          "title": "Check the default sound devices and their volume"
+        },
+        "check-the-sound-services-drivers-and-settings": {
+          "title": "Check the sound services, drivers and settings"
+        },
+        "unmute-the-default-sound-device": {
+          "title": "Unmute the default sound device"
+        }
+      }
+    },
+    "restart-bluetooth": {
+      "name": "Restart Bluetooth",
+      "summary": "For Bluetooth headphones, a mouse or a keyboard that shows as connected but does nothing, or will not pair. Restarts the Bluetooth service and the two services for Bluetooth audio and headset buttons.",
+      "effect": "Bluetooth devices disconnect for a moment and reconnect by themselves. Nothing is unpaired. With the adapter option the Bluetooth radio is switched off and on, which also takes a few seconds, and a radio that is switched off in Device Manager is switched on. With the enable option a Bluetooth service that something turned off is set back to Manual, which is how Windows ships it. The last step checks Airplane Mode, the Bluetooth service and the adapter, and says what to do next.",
+      "duration": "A few seconds",
+      "options": {
+        "adapter": {
+          "label": "Also turn the Bluetooth adapter off and on",
+          "detail": "Use if Bluetooth vanished after sleep or Device Manager shows a warning on the adapter. Paired devices stay paired. An adapter that is switched off in Device Manager is switched on."
+        },
+        "enable": {
+          "label": "Turn Bluetooth services on if something switched them off",
+          "detail": "Sets a turned-off Bluetooth Support, Bluetooth AVCTP and Bluetooth Audio Gateway service to Manual, which is how Windows ships them. Use if Start Bluetooth Support fails because the service is turned off."
+        }
+      },
+      "steps": {
+        "turn-on-bluetooth-support-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth Support if it is turned off"
+        },
+        "turn-on-bluetooth-avctp-service-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth AVCTP Service if it is turned off"
+        },
+        "turn-on-bluetooth-audio-gateway-if-it-is-turned-off": {
+          "title": "Turn on Bluetooth Audio Gateway if it is turned off"
+        },
+        "stop-bluetooth-audio-gateway": {
+          "title": "Stop Bluetooth Audio Gateway"
+        },
+        "stop-bluetooth-avctp-service": {
+          "title": "Stop Bluetooth AVCTP Service"
+        },
+        "stop-bluetooth-support": {
+          "title": "Stop Bluetooth Support"
+        },
+        "turn-the-bluetooth-adapter-off-and-on": {
+          "title": "Turn the Bluetooth adapter off and on"
+        },
+        "start-bluetooth-support": {
+          "title": "Start Bluetooth Support"
+        },
+        "start-bluetooth-avctp-service": {
+          "title": "Start Bluetooth AVCTP Service"
+        },
+        "start-bluetooth-audio-gateway": {
+          "title": "Start Bluetooth Audio Gateway"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        },
+        "check-airplane-mode-and-the-bluetooth-adapter": {
+          "title": "Check Airplane Mode and the Bluetooth adapter"
+        }
+      }
+    },
+    "rescan-devices": {
+      "name": "Rescan hardware",
+      "summary": "For a USB device, drive or dock that was plugged in but does not show up. Asks Windows to look for hardware changes, like Device Manager’s Scan button, and then lists any device that reports an error.",
+      "effect": "Nothing is removed or changed; devices Windows finds are set up as usual. It finishes with a warning when a device reports an error, so you can see which one in the output.",
+      "duration": "A few seconds",
+      "steps": {
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        },
+        "check-which-devices-report-a-problem": {
+          "title": "Check which devices report a problem"
+        }
+      }
+    },
+    "reset-store": {
+      "name": "Reset Microsoft Store",
+      "summary": "For a Store that will not open, loads forever, or fails to download or update apps.",
+      "effect": "Clears the Store's cache. You stay signed in and keep your apps. If your account has lost the Store or its purchase app, Windows registers it again first. A service the Store needs that has been turned off is reported, not changed. The Store opens by itself when the reset finishes. Windows requires administrator permission for this tool.",
+      "duration": "A minute",
+      "steps": {
+        "check-the-microsoft-store-install-service": {
+          "title": "Check the Microsoft Store Install Service"
+        },
+        "check-the-client-license-service": {
+          "title": "Check the Client License Service"
+        },
+        "check-the-appx-deployment-service": {
+          "title": "Check the AppX Deployment Service"
+        },
+        "register-the-store-again-if-this-account-lost-it": {
+          "title": "Register the Store again if this account lost it"
+        },
+        "clear-the-store-cache": {
+          "title": "Clear the Store cache"
+        }
+      }
+    },
+    "repair-start-menu": {
+      "name": "Fix Start menu and taskbar",
+      "summary": "For a Start menu or search box that will not open, a blank or frozen taskbar, or a Settings app that closes at once. Registers Windows’ own shell apps again, also the ones this account has lost after an update.",
+      "effect": "The taskbar disappears for a few seconds while File Explorer restarts. Your pinned items and settings are kept.",
+      "duration": "1 to 3 minutes",
+      "steps": {
+        "register-the-start-menu-taskbar-search-and-settings-apps-again": {
+          "title": "Register the Start menu, taskbar, search and Settings apps again"
+        },
+        "restart-file-explorer": {
+          "title": "Restart File Explorer"
+        }
+      }
+    },
+    "rebuild-icon-cache": {
+      "name": "Fix wrong or blank icons",
+      "summary": "For icons that show the wrong picture, a plain white page, or thumbnails that never appear. Deletes the saved icon pictures so Windows draws them fresh.",
+      "effect": "The taskbar and desktop disappear for a few seconds, and folders may be slow to show thumbnails the first time afterwards. Turn the thumbnail option off to keep the previews of your photos and videos and only fix the icons.",
+      "duration": "Under a minute",
+      "options": {
+        "thumbnails": {
+          "label": "Also delete the picture and video thumbnails",
+          "detail": "Folder previews of photos, videos and documents are drawn again the first time you open a folder. Turn this off to keep them and only fix the icons."
+        }
+      },
+      "steps": {
+        "close-file-explorer": {
+          "title": "Close File Explorer"
+        },
+        "delete-the-icon-cache": {
+          "title": "Delete the icon cache"
+        },
+        "delete-the-saved-icons": {
+          "title": "Delete the saved icons"
+        },
+        "delete-the-saved-thumbnails": {
+          "title": "Delete the saved thumbnails"
+        },
+        "start-file-explorer": {
+          "title": "Start File Explorer"
+        }
+      }
+    },
+    "reset-onedrive": {
+      "name": "Reset OneDrive",
+      "summary": "For OneDrive that is stuck syncing, shows the wrong status, or will not start. Resets the sync app without touching your files.",
+      "effect": "OneDrive is closed, reset and started again (this waits about 20 seconds to see whether it started by itself). It then checks all its files again, which can take a while. No files are deleted. With the restart option it is only closed and started again, without the reset and without the new check of all files.",
+      "duration": "A minute, then OneDrive syncs again",
+      "options": {
+        "restart-only": {
+          "label": "Only restart OneDrive, do not reset it",
+          "detail": "Try this first when sync is stuck. A reset makes OneDrive check every file again, which can take hours with a large OneDrive."
+        }
+      },
+      "steps": {
+        "close-onedrive": {
+          "title": "Close OneDrive"
+        },
+        "wait-for-onedrive-to-close": {
+          "title": "Wait for OneDrive to close"
+        },
+        "reset-onedrive": {
+          "title": "Reset OneDrive"
+        },
+        "start-onedrive-again": {
+          "title": "Start OneDrive again"
+        },
+        "start-onedrive-again-if-it-did-not-start-by-itself": {
+          "title": "Start OneDrive again if it did not start by itself"
+        }
+      }
+    },
+    "rebuild-font-cache": {
+      "name": "Rebuild the font cache",
+      "summary": "For text that shows empty boxes or garbled letters, fonts that are missing from apps, or apps that freeze while loading fonts. Deletes the saved font database so Windows builds a fresh one.",
+      "effect": "Apps may be slow for a moment the first time they load fonts afterwards. Installed fonts are not removed. Restart open apps (or Windows) for the new cache to be used everywhere. The old system file FNTCACHE.DAT is kept open by Windows while you are signed in; if so it is left and the output says so.",
+      "duration": "A few seconds",
+      "steps": {
+        "stop-the-font-cache-service": {
+          "title": "Stop the font cache service"
+        },
+        "stop-the-wpf-font-cache-service": {
+          "title": "Stop the WPF font cache service"
+        },
+        "delete-the-saved-font-database": {
+          "title": "Delete the saved font database"
+        },
+        "delete-the-old-system-font-cache-file": {
+          "title": "Delete the old system font cache file"
+        },
+        "start-the-font-cache-service": {
+          "title": "Start the font cache service"
+        },
+        "start-the-wpf-font-cache-service": {
+          "title": "Start the WPF font cache service"
+        }
+      }
+    },
+    "repair-wmi": {
+      "name": "Check and repair WMI",
+      "summary": "For tools that fail with “Invalid namespace”, error 0x80041002 or WMI timeouts: system information, hardware readouts, some installers and games. Checks the WMI repository, repairs it if it is inconsistent, and then asks WMI a question to prove it answers.",
+      "effect": "The check changes nothing. The repair keeps everything it can still read and drops only what is damaged; programs that registered their own WMI parts may need to be repaired or reinstalled if they stop working. The repository is never wiped.",
+      "duration": "A minute",
+      "options": {
+        "repair": {
+          "label": "Repair the repository if it is inconsistent",
+          "detail": "Leave this off to only check it."
+        }
+      },
+      "steps": {
+        "check-the-wmi-repository": {
+          "title": "Check the WMI repository"
+        },
+        "repair-the-wmi-repository": {
+          "title": "Repair the WMI repository"
+        },
+        "check-the-wmi-repository-again": {
+          "title": "Check the WMI repository again"
+        },
+        "ask-wmi-a-question": {
+          "title": "Ask WMI a question"
+        }
+      }
+    },
+    "rebuild-performance-counters": {
+      "name": "Fix blank Task Manager graphs and counters",
+      "summary": "For Task Manager or Resource Monitor showing blank or zero graphs, Performance Monitor saying “Unable to add these counters”, or games and monitoring tools that cannot read CPU, disk or GPU figures. Rebuilds the performance counter list from Windows’ own backup.",
+      "effect": "Nothing you own is touched. Counters that a program added after Windows last saved its backup come back when that program is repaired or reinstalled. Open Task Manager again afterwards; a restart may be needed.",
+      "duration": "A few seconds",
+      "steps": {
+        "rebuild-the-performance-counters": {
+          "title": "Rebuild the performance counters"
+        },
+        "rebuild-the-counters-of-32-bit-programs": {
+          "title": "Rebuild the counters of 32-bit programs"
+        },
+        "tell-wmi-about-the-counters-again": {
+          "title": "Tell WMI about the counters again"
+        },
+        "refresh-the-wmi-performance-classes": {
+          "title": "Refresh the WMI performance classes"
+        },
+        "check-that-the-counters-answer": {
+          "title": "Check that the counters answer"
+        }
+      }
+    },
+    "fix-sleep": {
+      "name": "Find out why the PC will not sleep",
+      "summary": "For a PC that will not go to sleep, wakes up by itself in the night, or fails to resume. Shows what is keeping it awake, what woke it last and which devices may wake it. Can also rebuild the hibernation file or put the power plans back to Windows’ own.",
+      "effect": "The reports change nothing. Rebuilding the hibernation file only happens if hibernation is on, and makes the file at its default size. Putting the power plans back deletes custom plans, including the ones from the PC maker.",
+      "duration": "A few seconds",
+      "options": {
+        "hibernate": {
+          "label": "Rebuild the hibernation file (used by Fast Startup)",
+          "detail": "Use if resuming from hibernation or starting the PC hangs. Skipped if hibernation is turned off."
+        },
+        "plans": {
+          "label": "Put the power plans back to Windows’ defaults",
+          "detail": "Deletes custom power plans, including ones set up by the PC maker or by you."
+        }
+      },
+      "steps": {
+        "show-the-sleep-states-this-pc-supports": {
+          "title": "Show the sleep states this PC supports"
+        },
+        "show-what-is-keeping-the-pc-awake": {
+          "title": "Show what is keeping the PC awake"
+        },
+        "show-what-woke-the-pc-last": {
+          "title": "Show what woke the PC last"
+        },
+        "show-the-devices-that-may-wake-the-pc": {
+          "title": "Show the devices that may wake the PC"
+        },
+        "rebuild-the-hibernation-file": {
+          "title": "Rebuild the hibernation file"
+        },
+        "put-the-power-plans-back-to-defaults": {
+          "title": "Put the power plans back to defaults"
+        }
+      }
+    },
+    "fix-network-discovery": {
+      "name": "Fix other PCs not showing in Network",
+      "summary": "For a home or office network where other PCs, a NAS or shared folders do not appear under Network in File Explorer. Restarts the services Windows uses to find and announce devices, and checks that the network is not set to Public.",
+      "effect": "Network browsing may pause for a few seconds. Firewall and sharing settings are not changed: if devices still do not show, turn on Network discovery in Settings > Network & internet > Advanced network settings > Advanced sharing settings.",
+      "duration": "A few seconds",
+      "options": {
+        "devices": {
+          "label": "Also restart the services that find TVs, NAS boxes and media players",
+          "detail": "SSDP Discovery and UPnP Device Host. If you turned them off on the Quiet page, this is reported as a warning."
+        },
+        "enable": {
+          "label": "Turn the services on if something switched them off",
+          "detail": "Sets a turned-off service to Manual, which is how Windows ships it. This also undoes the Quiet page setting for network device discovery."
+        },
+        "private": {
+          "label": "Make a Public network Private",
+          "detail": "Only for a network you trust, such as your home. On a Public network Windows hides this PC and does not look for others."
+        }
+      },
+      "steps": {
+        "make-public-networks-private": {
+          "title": "Make Public networks Private"
+        },
+        "turn-on-function-discovery-provider-host-if-it-is-turned-off": {
+          "title": "Turn on Function Discovery Provider Host if it is turned off"
+        },
+        "turn-on-function-discovery-resource-publication-if-it-is-turned-off": {
+          "title": "Turn on Function Discovery Resource Publication if it is turned off"
+        },
+        "turn-on-ssdp-discovery-if-it-is-turned-off": {
+          "title": "Turn on SSDP Discovery if it is turned off"
+        },
+        "turn-on-upnp-device-host-if-it-is-turned-off": {
+          "title": "Turn on UPnP Device Host if it is turned off"
+        },
+        "check-the-network-type-and-the-firewall": {
+          "title": "Check the network type and the firewall"
+        },
+        "stop-upnp-device-host": {
+          "title": "Stop UPnP Device Host"
+        },
+        "stop-ssdp-discovery": {
+          "title": "Stop SSDP Discovery"
+        },
+        "stop-function-discovery-resource-publication": {
+          "title": "Stop Function Discovery Resource Publication"
+        },
+        "stop-function-discovery-provider-host": {
+          "title": "Stop Function Discovery Provider Host"
+        },
+        "start-function-discovery-provider-host": {
+          "title": "Start Function Discovery Provider Host"
+        },
+        "start-function-discovery-resource-publication": {
+          "title": "Start Function Discovery Resource Publication"
+        },
+        "start-ssdp-discovery": {
+          "title": "Start SSDP Discovery"
+        },
+        "start-upnp-device-host": {
+          "title": "Start UPnP Device Host"
+        },
+        "clear-the-netbios-name-cache": {
+          "title": "Clear the NetBIOS name cache"
+        },
+        "check-that-the-discovery-services-are-running": {
+          "title": "Check that the discovery services are running"
+        }
+      }
+    },
+    "clear-proxy": {
+      "name": "Turn off a stuck proxy",
+      "summary": "For browsers that say ERR_PROXY_CONNECTION_FAILED, the Microsoft Store saying 0x80072EFD, or Discord and Steam that will not connect, after a VPN, a debugging tool such as Fiddler or an adware clean-up left a dead proxy behind.",
+      "effect": "Turns off Use a proxy server and removes the proxy address and the setup script address from your Windows settings; the values are written out in the output. If you use a proxy at work or school, enter it again afterward. The program that set the proxy may set it again when it starts. The proxy for Windows services is separate: Reset the network stack can clear that. It also reports a group policy that forces a proxy and the proxy for Windows services (WinHTTP), which it cannot change here: a policy comes from work or school management or a tool that left it behind.",
+      "duration": "A few seconds",
+      "steps": {
+        "show-the-current-proxy-settings": {
+          "title": "Show the current proxy settings"
+        },
+        "turn-off-use-a-proxy-server": {
+          "title": "Turn off Use a proxy server"
+        },
+        "remove-the-proxy-address": {
+          "title": "Remove the proxy address"
+        },
+        "remove-the-setup-script-address": {
+          "title": "Remove the setup script address"
+        },
+        "check-which-proxy-apps-now-use": {
+          "title": "Check which proxy apps now use"
+        }
+      }
+    },
+    "restart-wifi-services": {
+      "name": "Fix Wi-Fi list and “no internet” icon",
+      "summary": "For a Wi-Fi list that is empty or missing after sleep, or a network icon that says “no internet” while websites open fine. Restarts the services that scan for Wi-Fi networks and decide whether you are online.",
+      "effect": "Wi-Fi disconnects for about ten seconds and then reconnects by itself. Ethernet is not touched. If Airplane Mode is on, the last check says so. The options go further: turning a disabled service back on sets it to the startup type Windows ships it with; turning the Wi-Fi adapter off and on drops Wi-Fi for a few seconds more; turning off Wi-Fi power saving sets Wireless Adapter Power Saving Mode to Maximum Performance in the power plan in use, which uses a little more power on battery.",
+      "duration": "About half a minute",
+      "options": {
+        "enable": {
+          "label": "Turn Wi-Fi services on if something switched them off",
+          "detail": "WLAN AutoConfig and Windows Connection Manager are set to Automatic and Network Location Awareness to Manual, which is how Windows ships them, if they were turned off (Disabled)."
+        },
+        "adapter": {
+          "label": "Also turn the Wi-Fi adapter off and on",
+          "detail": "Use if the Wi-Fi list is still empty or Wi-Fi will not connect after the services restart. Known networks are kept. An adapter that is switched off is switched on."
+        },
+        "power": {
+          "label": "Turn off Wi-Fi power saving",
+          "detail": "Sets Wireless Adapter Power Saving Mode to Maximum Performance, plugged in and on battery, for the power plan in use. The usual cause of Wi-Fi that drops after sleep or on battery."
+        }
+      },
+      "steps": {
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Turn on WLAN AutoConfig if it is turned off"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Turn on Windows Connection Manager if it is turned off"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Turn on Network Location Awareness if it is turned off"
+        },
+        "stop-wlan-autoconfig": {
+          "title": "Stop WLAN AutoConfig"
+        },
+        "stop-network-location-awareness": {
+          "title": "Stop Network Location Awareness"
+        },
+        "start-network-location-awareness": {
+          "title": "Start Network Location Awareness"
+        },
+        "start-windows-connection-manager": {
+          "title": "Start Windows Connection Manager"
+        },
+        "start-wlan-autoconfig": {
+          "title": "Start WLAN AutoConfig"
+        },
+        "show-wi-fi-power-saving-now": {
+          "title": "Show Wi-Fi power saving now"
+        },
+        "turn-off-wi-fi-power-saving-when-plugged-in": {
+          "title": "Turn off Wi-Fi power saving when plugged in"
+        },
+        "turn-off-wi-fi-power-saving-on-battery": {
+          "title": "Turn off Wi-Fi power saving on battery"
+        },
+        "apply-the-power-plan": {
+          "title": "Apply the power plan"
+        },
+        "turn-the-wi-fi-adapter-off-and-on": {
+          "title": "Turn the Wi-Fi adapter off and on"
+        },
+        "wait-for-the-connection-and-check-for-internet": {
+          "title": "Wait for the connection and check for internet"
+        },
+        "show-the-wi-fi-connection": {
+          "title": "Show the Wi-Fi connection"
+        }
+      }
+    },
+    "clear-network-shares": {
+      "name": "Disconnect stuck network folders",
+      "summary": "For a shared folder or NAS that will not open, saying “Multiple connections to a server or shared resource by the same user, using more than one user name, are not allowed” (error 1219), or a disconnected network drive that makes File Explorer freeze.",
+      "effect": "Disconnects every network folder and mapped drive that is connected to your account right now. Close files you have open from them first: they are closed without saving. Mapped drives are not forgotten and connect again when you open them. Saved passwords are not touched.",
+      "duration": "A few seconds",
+      "steps": {
+        "disconnect-the-network-folders": {
+          "title": "Disconnect the network folders"
+        }
+      }
+    },
+    "repair-tcp-settings": {
+      "name": "Restore normal download speed",
+      "summary": "For downloads that stay slow on a fast connection after a “network booster”, gaming optimizer or tweak script changed how Windows handles TCP. Puts the settings those tools change back to Windows’ defaults.",
+      "effect": "Turns Receive Window Auto-Tuning back to normal, turns off TCP window scaling heuristics and turns Receive-Side Scaling on. The settings are listed before and after. Nothing else is reset, and no restart is needed. If you set one of these on purpose, set it again afterward.",
+      "duration": "A few seconds",
+      "steps": {
+        "show-the-tcp-settings-now": {
+          "title": "Show the TCP settings now"
+        },
+        "show-the-window-scaling-heuristics-now": {
+          "title": "Show the window scaling heuristics now"
+        },
+        "turn-receive-window-auto-tuning-back-to-normal": {
+          "title": "Turn Receive Window Auto-Tuning back to normal"
+        },
+        "turn-off-window-scaling-heuristics": {
+          "title": "Turn off window scaling heuristics"
+        },
+        "turn-receive-side-scaling-on": {
+          "title": "Turn Receive-Side Scaling on"
+        },
+        "show-the-tcp-settings-afterward": {
+          "title": "Show the TCP settings afterward"
+        }
+      }
+    },
+    "restart-camera": {
+      "name": "Restart the camera service",
+      "summary": "For a webcam that says “in use by another app” or “no camera found”, often after a video call ended badly. Restarts the services that share the camera between apps and looks for the camera again.",
+      "effect": "Any app using the camera loses it and may need to be reopened. Nothing is changed or removed. With the device option the camera itself is switched off and on. With the enable option a camera service that something turned off is set back to Manual, which is how Windows ships it.",
+      "duration": "A few seconds",
+      "options": {
+        "device": {
+          "label": "Also turn the camera off and on",
+          "detail": "Use if the camera still says “no camera found” (0xA00F4244) after the services restart."
+        },
+        "enable": {
+          "label": "Turn the camera services on if something switched them off",
+          "detail": "Sets a turned-off Windows Camera Frame Server and its monitor to Manual, which is how Windows ships them."
+        }
+      },
+      "steps": {
+        "turn-on-the-windows-camera-frame-server-if-it-is-turned-off": {
+          "title": "Turn on the Windows Camera Frame Server if it is turned off"
+        },
+        "turn-on-the-windows-camera-frame-server-monitor-if-it-is-turned-off": {
+          "title": "Turn on the Windows Camera Frame Server Monitor if it is turned off"
+        },
+        "stop-the-windows-camera-frame-server-monitor": {
+          "title": "Stop the Windows Camera Frame Server Monitor"
+        },
+        "stop-the-windows-camera-frame-server": {
+          "title": "Stop the Windows Camera Frame Server"
+        },
+        "turn-the-camera-off-and-on": {
+          "title": "Turn the camera off and on"
+        },
+        "start-the-windows-camera-frame-server": {
+          "title": "Start the Windows Camera Frame Server"
+        },
+        "start-the-windows-camera-frame-server-monitor": {
+          "title": "Start the Windows Camera Frame Server Monitor"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        }
+      }
+    },
+    "find-problem-devices": {
+      "name": "Find devices with problems",
+      "summary": "For a USB, Bluetooth, audio or other device that Device Manager marks with a yellow warning, or that stopped working after sleep. Lists every device that reports an error, what Windows says about it and where it is.",
+      "effect": "Nothing is changed; this only reads and reports. It finishes with a warning when it finds devices, so you can see them in the output. For each one it shows what Windows says, the driver that is installed, and what to do next for that error code. Reset problem devices can restart them; for a missing or broken driver, install it from the maker.",
+      "duration": "A few seconds",
+      "steps": {
+        "list-devices-that-report-a-problem": {
+          "title": "List devices that report a problem"
+        }
+      }
+    },
+    "reset-problem-devices": {
+      "name": "Restart devices with problems",
+      "summary": "For a USB, Bluetooth, audio, camera or input device with a yellow warning in Device Manager after sleep or a crash (code 10, 31, 37, 39, 41, 43 or 47). Switches each such device off and on again, then rescans.",
+      "effect": "Only devices that report an error are touched, and only USB, Bluetooth, audio, camera, input and similar devices; display, disk, system and network devices are never restarted here. A device that is still broken afterwards is listed with its driver and what its error code means, with the next thing to try (such as a full shutdown when Fast Startup is on) and it ends the fix with a warning. Devices you switched off yourself stay off unless you tick the option.",
+      "duration": "A few seconds",
+      "options": {
+        "disabled": {
+          "label": "Also switch on devices that are switched off",
+          "detail": "Code 22. Leave this off if you turned a device off on purpose, such as a touchpad or a Bluetooth radio."
+        }
+      },
+      "steps": {
+        "switch-on-devices-that-are-switched-off": {
+          "title": "Switch on devices that are switched off"
+        },
+        "restart-devices-that-report-a-problem": {
+          "title": "Restart devices that report a problem"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        },
+        "check-which-devices-still-report-a-problem": {
+          "title": "Check which devices still report a problem"
+        }
+      }
+    },
+    "fix-usb-dropouts": {
+      "name": "Stop USB devices cutting out",
+      "summary": "For a USB mouse, keyboard, headset, DAC or drive that disconnects and reconnects by itself, or does not wake after sleep. Turns off USB power saving in the power plan in use and restarts USB devices that report an error.",
+      "effect": "USB selective suspend is turned off, plugged in and on battery, for the power plan in use only; a laptop on battery then uses a little more power. To turn it back on: Control Panel > Power Options > Change plan settings > Change advanced power settings > USB settings. Restarting a USB device that reports an error can make what is plugged into it reconnect.",
+      "duration": "A few seconds",
+      "options": {
+        "suspend": {
+          "label": "Turn off USB power saving (selective suspend)",
+          "detail": "The usual cause of USB devices that drop out or do not wake. Uses a little more power on battery."
+        },
+        "controllers": {
+          "label": "Restart USB devices that report an error",
+          "detail": "Hubs, controllers and devices with a code 10, 31, 39, 41 or 43 in Device Manager."
+        }
+      },
+      "steps": {
+        "show-the-usb-power-saving-setting-now": {
+          "title": "Show the USB power saving setting now"
+        },
+        "turn-off-usb-power-saving-when-plugged-in": {
+          "title": "Turn off USB power saving when plugged in"
+        },
+        "turn-off-usb-power-saving-on-battery": {
+          "title": "Turn off USB power saving on battery"
+        },
+        "apply-the-power-plan": {
+          "title": "Apply the power plan"
+        },
+        "restart-usb-devices-that-report-a-problem": {
+          "title": "Restart USB devices that report a problem"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        },
+        "check-which-devices-report-a-problem": {
+          "title": "Check which devices report a problem"
+        }
+      }
+    },
+    "restart-scanner": {
+      "name": "Restart scanner and photo import",
+      "summary": "For a scanner that Windows Fax and Scan or Photos says it cannot find, or a phone or camera whose photos will not import. Restarts the Windows Image Acquisition service and the one that notices new hardware, then looks for hardware again.",
+      "effect": "Scanning and import apps lose their connection and may need to be reopened. AutoPlay notices pause for a moment. Nothing is changed or removed. With the enable option a service that something turned off is set back to the startup type Windows ships it with.",
+      "duration": "A few seconds",
+      "options": {
+        "enable": {
+          "label": "Turn the services on if something switched them off",
+          "detail": "Sets a turned-off Windows Image Acquisition to Manual and Shell Hardware Detection to Automatic, which is how Windows ships them."
+        }
+      },
+      "steps": {
+        "turn-on-windows-image-acquisition-if-it-is-turned-off": {
+          "title": "Turn on Windows Image Acquisition if it is turned off"
+        },
+        "turn-on-shell-hardware-detection-if-it-is-turned-off": {
+          "title": "Turn on Shell Hardware Detection if it is turned off"
+        },
+        "stop-windows-image-acquisition": {
+          "title": "Stop Windows Image Acquisition"
+        },
+        "stop-shell-hardware-detection": {
+          "title": "Stop Shell Hardware Detection"
+        },
+        "start-shell-hardware-detection": {
+          "title": "Start Shell Hardware Detection"
+        },
+        "start-windows-image-acquisition": {
+          "title": "Start Windows Image Acquisition"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        }
+      }
+    },
+    "restart-controllers": {
+      "name": "Restart game controller services",
+      "summary": "For an Xbox, PlayStation or USB controller that lights up when plugged in but is not found by games, often after an update or after switching controllers. Restarts the services that pass controller input to games and looks for hardware again.",
+      "effect": "Controllers and keyboard media keys pause for a second or two. Mouse and keyboard keep working. Games may need to be restarted to see the controller. With the enable option a service that something turned off is set back to Manual, which is how Windows ships it.",
+      "duration": "A few seconds",
+      "options": {
+        "enable": {
+          "label": "Turn the services on if something switched them off",
+          "detail": "Sets a turned-off Human Interface Device Service and Microsoft GameInput to Manual, which is how Windows ships them."
+        }
+      },
+      "steps": {
+        "turn-on-human-interface-device-service-if-it-is-turned-off": {
+          "title": "Turn on Human Interface Device Service if it is turned off"
+        },
+        "turn-on-microsoft-gameinput-if-it-is-turned-off": {
+          "title": "Turn on Microsoft GameInput if it is turned off"
+        },
+        "stop-microsoft-gameinput": {
+          "title": "Stop Microsoft GameInput"
+        },
+        "stop-human-interface-device-service": {
+          "title": "Stop Human Interface Device Service"
+        },
+        "start-human-interface-device-service": {
+          "title": "Start Human Interface Device Service"
+        },
+        "start-microsoft-gameinput": {
+          "title": "Start Microsoft GameInput"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Scan for hardware changes"
+        }
+      }
+    },
+    "repair-windows-security": {
+      "name": "Fix a blank Windows Security window",
+      "summary": "For Windows Security that opens blank, closes at once, or says you need a new app to open the windowsdefender link. Registers the Windows Security app again (also when this account has lost it) and resets its app data.",
+      "effect": "Only the Windows Security app is repaired. Your virus protection settings and exclusions belong to Microsoft Defender and are kept. If another antivirus has taken over, Windows Security shows less.",
+      "duration": "A few seconds",
+      "steps": {
+        "register-the-windows-security-app-again": {
+          "title": "Register the Windows Security app again"
+        },
+        "reset-the-windows-security-app-data": {
+          "title": "Reset the Windows Security app data"
+        }
+      }
+    },
+    "repair-winget": {
+      "name": "Repair WinGet and App Installer",
+      "summary": "For winget that stopped working after an update, or fails with “Data required by the source is missing” (0x8a15000f). Registers App Installer again (also when this account has lost it) and refreshes winget’s app lists.",
+      "effect": "Nothing you installed is touched. If the source error stays, open an administrator terminal and run winget source reset --force, which Windows only allows for administrators.",
+      "duration": "Under a minute",
+      "steps": {
+        "register-app-installer-again": {
+          "title": "Register App Installer again"
+        },
+        "refresh-winget-s-app-lists": {
+          "title": "Refresh winget’s app lists"
+        }
+      }
+    },
+    "repair-builtin-apps": {
+      "name": "Fix Windows apps that will not open",
+      "summary": "For Snipping Tool, Photos, Calculator, Notepad, Paint, Terminal or Camera that closes at once or says “This app can’t open”, often after an update. Registers each app you pick again for your account.",
+      "effect": "Your files and each app’s own settings are kept; the apps’ data is not reset. An app you have removed is not brought back, and one that is open has to be closed first. An app that is missing for your account is listed, not installed.",
+      "duration": "A few seconds",
+      "options": {
+        "snipping-tool": {
+          "label": "Snipping Tool"
+        },
+        "photos": {
+          "label": "Photos"
+        },
+        "calculator": {
+          "label": "Calculator"
+        },
+        "notepad": {
+          "label": "Notepad"
+        },
+        "paint": {
+          "label": "Paint"
+        },
+        "terminal": {
+          "label": "Windows Terminal"
+        },
+        "camera": {
+          "label": "Camera"
+        }
+      },
+      "steps": {
+        "register-snipping-tool-again": {
+          "title": "Register Snipping Tool again"
+        },
+        "register-photos-again": {
+          "title": "Register Photos again"
+        },
+        "register-calculator-again": {
+          "title": "Register Calculator again"
+        },
+        "register-notepad-again": {
+          "title": "Register Notepad again"
+        },
+        "register-paint-again": {
+          "title": "Register Paint again"
+        },
+        "register-windows-terminal-again": {
+          "title": "Register Windows Terminal again"
+        },
+        "register-camera-again": {
+          "title": "Register Camera again"
+        }
+      }
+    },
+    "repair-gaming-services": {
+      "name": "Repair Xbox app and Gaming Services",
+      "summary": "For Xbox app or Game Pass games that will not install or start (0x80073D26, 0x80070490), or that open a Store page for Gaming Services although it is installed. Registers the Xbox and Gaming apps this account has again and starts the Gaming and Xbox services.",
+      "effect": "Nothing is installed or removed. Services that have been turned off (the Quiet page can do that) are reported, not turned on. If Gaming Services is not installed, this says so and you install it from the Microsoft Store.",
+      "duration": "A few seconds",
+      "steps": {
+        "register-the-xbox-and-gaming-apps-again": {
+          "title": "Register the Xbox and Gaming apps again"
+        },
+        "start-gaming-services": {
+          "title": "Start Gaming Services"
+        },
+        "start-gaming-services-net": {
+          "title": "Start Gaming Services Net"
+        },
+        "start-xbox-live-auth-manager": {
+          "title": "Start Xbox Live Auth Manager"
+        },
+        "start-xbox-live-game-save": {
+          "title": "Start Xbox Live Game Save"
+        },
+        "start-xbox-live-networking": {
+          "title": "Start Xbox Live Networking"
+        }
+      }
+    }
+  }
+}

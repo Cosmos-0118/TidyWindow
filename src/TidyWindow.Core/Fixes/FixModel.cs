@@ -26,6 +26,10 @@ public sealed class FixOption
 public sealed class FixStep
 {
     public required string Title { get; init; }
+    /// <summary>Names the step in translation files, so reordering steps does not shift their translated titles.</summary>
+    public string Id { get; init; } = "";
+    [JsonIgnore]
+    public string Key => Id.Length > 0 ? Id : CatalogLocalization.Slug(Title);
     public FixStepKind Kind { get; init; } = FixStepKind.Run;
     /// <summary>Run: a program from the allow-list, such as "sfc.exe", "powershell.exe" or "onedrive".</summary>
     public string File { get; init; } = "";
