@@ -29,7 +29,7 @@
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-        <TextBlock Text="Windows turned this back on after you turned it off." Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        <TextBlock local:Loc.Text="quiet.windows_turned_this_back_on_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
        <!-- Fixed 16px cue slots, rarest on the left and the always-present shield on the right, so every icon sits on the same vertical rail down the page. A collapsed child still leaves its slot. -->
@@ -37,22 +37,22 @@
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding WakeVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Can wake PC: a scheduled task here can wake this PC from sleep to run" AutomationProperties.Name="Can wake PC"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sun" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Partly off: some parts of this are off and some are still allowed. Turn off the switch for the rest, or click the wrench to choose individual parts." AutomationProperties.Name="Partly off"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
+        <Grid Grid.Column="0" Visibility="{Binding WakeVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.can_wake_pc_a_scheduled_task_here_can" local:Loc.AutomationName="quiet.can_wake_pc"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sun" /></Viewbox></Grid>
+        <Grid Grid.Column="1" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.partly_off_some_parts_of_this_are_off_and" local:Loc.AutomationName="quiet.partly_off"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
         <local:RunningBolt Grid.Column="2" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" />
-        <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Careful: turning this off can affect a feature. You will be asked first." AutomationProperties.Name="Careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="4" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: changing this asks for administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+        <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.careful_turning_this_off_can_affect_a" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+        <Grid Grid.Column="4" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.admin_changing_this_asks_for" local:Loc.AutomationName="quiet.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
        </Grid>
 
        <!-- Fixed action slots: the wrench always owns 30px and the switch (or lock) 44px, so the switches stay on one vertical line whether or not a row has parts to choose. -->
        <Grid Grid.Column="3" ColumnSpacing="8" VerticalAlignment="Center">
         <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="44" /></Grid.ColumnDefinitions>
-        <Button Grid.Column="0" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTipService.ToolTip="Choose individual services, tasks or settings" AutomationProperties.Name="{Binding CustomizeName}">
+        <Button Grid.Column="0" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" local:Loc.ToolTip="quiet.choose_individual_services_tasks_or" AutomationProperties.Name="{Binding CustomizeName}">
          <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
         </Button>
         <Grid Grid.Column="1" Width="44" VerticalAlignment="Center">
          <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-         <Grid Visibility="{Binding LockVisibility}" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" ToolTipService.ToolTip="Other things rely on this, so it cannot be turned off here" AutomationProperties.Name="Locked"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
+         <Grid Visibility="{Binding LockVisibility}" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" local:Loc.ToolTip="quiet.other_things_rely_on_this_so_it_cannot_be" local:Loc.AutomationName="quiet.locked"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
         </Grid>
        </Grid>
       </Grid>
@@ -71,27 +71,27 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
   <!-- Title, the four groups as tabs with their counts, and the scan -->
-  <local:PageHeader Title="Quiet Windows" Margin="0,0,0,16" InfoSummary="Turn off what Windows runs in the background. Every change can be undone." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
+  <local:PageHeader local:Loc.Title="quiet.quiet_windows" Margin="0,0,0,16" local:Loc.InfoSummary="quiet.turn_off_what_windows_runs_in_the" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="BackgroundTabs" Tag="Telemetry" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Telemetry" ToolTipService.ToolTip="Diagnostic data and usage reports sent to Microsoft">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Telemetry" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TelemetryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="BackgroundTabs" Tag="Telemetry" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.telemetry" local:Loc.ToolTip="quiet.diagnostic_data_and_usage_reports_sent_to">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.telemetry" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TelemetryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="BackgroundTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows AI" ToolTipService.ToolTip="Features that look at your screen or run AI on this PC">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Windows AI" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="BackgroundTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.windows_ai" local:Loc.ToolTip="quiet.features_that_look_at_your_screen_or_run">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.windows_ai" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="BackgroundTabs" Tag="Optional" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Optional" ToolTipService.ToolTip="Features many people never use">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Optional" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding OptionalCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="BackgroundTabs" Tag="Optional" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.optional" local:Loc.ToolTip="quiet.features_many_people_never_use">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.optional" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding OptionalCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="BackgroundTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Turned off" ToolTipService.ToolTip="Everything TidyWindow has turned off, ready to turn back on">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Turned off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="BackgroundTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.turned_off" local:Loc.ToolTip="quiet.everything_tidywindow_has_turned_off">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.turned_off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
      <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Check again">
+     <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.check_again">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
      </Button>
     </StackPanel>
@@ -101,16 +101,16 @@
   <!-- Search, turning off the safe items, and the Running / On / Off filter -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <TextBox x:Name="SearchBox" PlaceholderText="Search by name or the name in Task Manager" TextChanged="QueryChanged" AutomationProperties.Name="Search background items" VerticalAlignment="Center" />
-   <Button Grid.Column="2" Click="TurnOffSafeClick" IsEnabled="{Binding CanTurnOffSafe}" Visibility="{Binding SafeVisibility}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn off safe items" ToolTipService.ToolTip="Turns off everything in this list that is allowed to run and not marked Careful. You see the list first.">
+   <TextBox x:Name="SearchBox" local:Loc.Placeholder="quiet.search_by_name_or_the_name_in_task" TextChanged="QueryChanged" local:Loc.AutomationName="quiet.search_background_items" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="TurnOffSafeClick" IsEnabled="{Binding CanTurnOffSafe}" Visibility="{Binding SafeVisibility}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.turn_off_safe_items" local:Loc.ToolTip="quiet.turns_off_everything_in_this_list_that_is">
     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE73E;" FontSize="12" /><TextBlock Text="{Binding SafeLabel}" FontSize="12" /></StackPanel>
    </Button>
    <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="BackgroundFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
-     <RadioButton GroupName="BackgroundFilter" Tag="Running" Checked="FilterChecked" Content="Running" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is running this minute" />
-     <RadioButton GroupName="BackgroundFilter" Tag="On" Checked="FilterChecked" Content="On" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is still allowed to run" />
-     <RadioButton GroupName="BackgroundFilter" Tag="Off" Checked="FilterChecked" Content="Off" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only what is turned off" />
+     <RadioButton GroupName="BackgroundFilter" Tag="All" IsChecked="True" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource SegmentStyle}" />
+     <RadioButton GroupName="BackgroundFilter" Tag="Running" Checked="FilterChecked" local:Loc.Content="quiet.running" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="quiet.only_what_is_running_this_minute" />
+     <RadioButton GroupName="BackgroundFilter" Tag="On" Checked="FilterChecked" local:Loc.Content="quiet.on" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="quiet.only_what_is_still_allowed_to_run" />
+     <RadioButton GroupName="BackgroundFilter" Tag="Off" Checked="FilterChecked" local:Loc.Content="quiet.off" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="quiet.only_what_is_turned_off" />
     </StackPanel>
    </Border>
   </Grid>
@@ -126,16 +126,16 @@
        <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding RevertedTitle}" FontSize="13" FontWeight="SemiBold" />
-        <TextBlock Text="Something, such as a Windows update, switched them back on. The ones marked below can be turned off again together." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="quiet.something_such_as_a_windows_update" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
        </StackPanel>
-       <Button Grid.Column="2" Click="TurnOffAgainClick" IsEnabled="{Binding CanTurnOffAgain}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn off again">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="Turn off again" FontSize="12" /></StackPanel>
+       <Button Grid.Column="2" Click="TurnOffAgainClick" IsEnabled="{Binding CanTurnOffAgain}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.turn_off_again">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock local:Loc.Text="quiet.turn_off_again" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
      </Border>
      <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
       <Grid>
-       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BackgroundRowTemplate}" AutomationProperties.Name="Background items"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+       <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BackgroundRowTemplate}" local:Loc.AutomationName="quiet.background_items"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
         <local:EmptyStateIcon Kind="{Binding Scene}" />
         <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" />
@@ -151,11 +151,11 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Turn everything back on">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Turn everything back on" FontSize="12" /></StackPanel>
+       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.turn_everything_back_on">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="quiet.turn_everything_back_on" FontSize="12" /></StackPanel>
        </Button>
       </Grid>
-      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Changes}" AutomationProperties.Name="Items turned off">
+      <ItemsRepeater Grid.Row="1" ItemsSource="{Binding Changes}" local:Loc.AutomationName="quiet.items_turned_off">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -166,8 +166,8 @@
             <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
             <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
            </StackPanel>
-           <Button Grid.Column="2" Click="TurnBackOnClick" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Allow this to run again">
-            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Turn back on" FontSize="12" /></StackPanel>
+           <Button Grid.Column="2" Click="TurnBackOnClick" VerticalAlignment="Center" Padding="12,6" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="quiet.allow_this_to_run_again">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="quiet.turn_back_on" FontSize="12" /></StackPanel>
            </Button>
           </Grid>
          </Border>
@@ -176,14 +176,14 @@
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
       <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
-       <TextBlock Text="Nothing turned off yet" Style="{StaticResource EmptyTitle}" />
-       <TextBlock Text="When you turn something off, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" />
+       <TextBlock local:Loc.Text="quiet.nothing_turned_off_yet" Style="{StaticResource EmptyTitle}" />
+       <TextBlock local:Loc.Text="quiet.when_you_turn_something_off_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
      </Grid>
     </Border>
    </Grid>
   </ScrollViewer>
 
-  <local:LoadingOverlay Grid.Row="3" IsActive="{Binding ScanOverlay}" Text="Checking what Windows runs in the background…" />
+  <local:LoadingOverlay Grid.Row="3" IsActive="{Binding ScanOverlay}" local:Loc.Text="quiet.checking_what_windows_runs_in_the" />
  </Grid>
 </UserControl>

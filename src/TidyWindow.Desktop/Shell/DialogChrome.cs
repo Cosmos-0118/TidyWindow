@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
@@ -17,8 +18,15 @@ internal static class DialogChrome
         if (flip && dialog.RequestedTheme == target)
             dialog.RequestedTheme = target == ElementTheme.Light ? ElementTheme.Dark : ElementTheme.Light;
         dialog.RequestedTheme = target;
+        ApplyDirection(dialog);
         Paint(dialog);
     }
+
+    /// <summary>Lays a popup out right to left when the language reads that way.</summary>
+    public static void ApplyDirection(ContentDialog dialog) => dialog.FlowDirection = Direction;
+
+    /// <summary>The direction the chosen language is read in, for the window's content and its dialogs.</summary>
+    public static FlowDirection Direction => L.Current.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>Paints the dialog surface with the active theme and hides the unused default button bar.</summary>
     public static void Paint(ContentDialog dialog)

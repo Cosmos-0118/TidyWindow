@@ -1,3 +1,5 @@
+using TidyWindow.Next.Core;
+
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
@@ -74,7 +76,7 @@ public sealed class DownloadMeter
     public string Progress()
     {
         var unit = Unit(total ?? (long)shown);
-        return total is > 0 ? $"{Scaled(shown, unit)} of {Scaled(total.Value, unit)} {unit.Name}" : $"{Scaled(shown, unit)} {unit.Name} downloaded";
+        return total is > 0 ? L.Format("settings.of", ("scaled", Scaled(shown, unit)), ("scaled2", Scaled(total.Value, unit)), ("name", unit.Name)) : L.Format("settings.downloaded", ("scaled", Scaled(shown, unit)), ("name", unit.Name));
     }
 
     /// <summary>"3.2 MB/s · 14 s left", or nothing until there is a steady speed to report.</summary>
@@ -92,10 +94,10 @@ public sealed class DownloadMeter
 
     private static string Remaining(double seconds) => seconds switch
     {
-        < 1.5 => "almost done",
-        < 60 => $"{Math.Round(seconds)} s left",
-        < 3600 => $"{(int)(seconds / 60)} min {(int)(seconds % 60):00} s left",
-        _ => $"{(int)(seconds / 3600)} h {(int)(seconds % 3600 / 60):00} min left"
+        < 1.5 => L.Get("settings.almost_done"),
+        < 60 => L.Format("settings.s_left", ("round", Math.Round(seconds))),
+        < 3600 => L.Format("settings.min_s_left", ("value", (int)(seconds / 60)), ("value2", ((int)(seconds % 60)).ToString("00", L.Culture))),
+        _ => L.Format("settings.h_min_left", ("value", (int)(seconds / 3600)), ("value2", ((int)(seconds % 3600 / 60)).ToString("00", L.Culture)))
     };
 
     private static (string Name, double Size) Unit(long bytes) => bytes switch

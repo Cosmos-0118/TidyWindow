@@ -22,25 +22,25 @@ public sealed class ManagerRow(ManagerDefinition definition) : ObservableState
         }
     }
     public string Version => Status?.Version ?? "";
-    public string StatusText => Busy ? "Working…" : Status?.Health switch { ManagerHealth.Ready => "Ready", ManagerHealth.Missing => "Not installed", ManagerHealth.ConnectionIssue => "Connection issue", ManagerHealth.Restricted => "Restricted", ManagerHealth.Unavailable => "Needs repair", _ => "Checking…" };
-    public string Detail => Status?.Detail ?? "Checking this device";
+    public string StatusText => Busy ? L.Get("install.working") : Status?.Health switch { ManagerHealth.Ready => L.Get("install.ready"), ManagerHealth.Missing => L.Get("install.not_installed"), ManagerHealth.ConnectionIssue => L.Get("install.connection_issue"), ManagerHealth.Restricted => L.Get("install.restricted"), ManagerHealth.Unavailable => L.Get("install.needs_repair"), _ => L.Get("install.checking") };
+    public string Detail => Status?.Detail ?? L.Get("install.checking_this_device");
     public Visibility SetupVisibility => Status is not null && Status.Health != ManagerHealth.Ready ? Visibility.Visible : Visibility.Collapsed;
-    public string SetupAction => Busy ? (Status?.Health == ManagerHealth.Missing ? "Installing…" : "Repairing…")
-        : Status?.Health switch { ManagerHealth.Missing => "Install", ManagerHealth.ConnectionIssue => "Retry", ManagerHealth.Restricted => "Details", _ => "Repair" };
+    public string SetupAction => Busy ? (Status?.Health == ManagerHealth.Missing ? L.Get("install.installing") : L.Get("install.repairing"))
+        : Status?.Health switch { ManagerHealth.Missing => L.Get("common.install"), ManagerHealth.ConnectionIssue => L.Get("common.retry"), ManagerHealth.Restricted => L.Get("common.details"), _ => L.Get("install.repair") };
     private bool busy;
     public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(StatusText)); Changed(nameof(StatusTextVisibility)); Changed(nameof(SetupAction)); Changed(nameof(BusyVisibility)); Changed(nameof(UpdateVisibility)); } } }
 
     /// <summary>The newest release of the manager itself, when it is newer than the one installed. Empty otherwise, including when it could not be looked up.</summary>
     public string AvailableVersion => Status?.AvailableVersion ?? "";
     public Visibility UpdateVisibility => Status is { Health: ManagerHealth.Ready, AvailableVersion.Length: > 0 } && !Busy ? Visibility.Visible : Visibility.Collapsed;
-    public string UpdateAction => AvailableVersion.Length > 0 ? $"Update to {AvailableVersion}" : "Update";
-    public string UpdateName => $"Update {Name} to {AvailableVersion}";
+    public string UpdateAction => AvailableVersion.Length > 0 ? L.Format("install.update_to", ("availableVersion", AvailableVersion)) : L.Get("common.update");
+    public string UpdateName => L.Format("install.update_to_2", ("name", Name), ("availableVersion", AvailableVersion));
     /// <summary>What the person should know before the update starts, per manager.</summary>
     public string UpdateNote => Definition.Kind switch
     {
-        ManagerKind.Winget => "WinGet is updated through Windows' App Installer package, downloaded from Microsoft's official release and checked before it is installed. Apps that use App Installer may close while it updates. Your installed apps are not touched.",
-        ManagerKind.Chocolatey => "Chocolatey opens in a separate administrator window, and Windows asks for permission. Its installed packages and settings are kept, and its files are checked against Chocolatey's signature before they run.",
-        _ => "Scoop updates itself and refreshes its app lists (buckets), so update checks on Installed apps are current. This needs Git; without it only Scoop itself is replaced. Your installed apps are not touched."
+        ManagerKind.Winget => L.Get("install.winget_is_updated_through_windows_app"),
+        ManagerKind.Chocolatey => L.Get("install.chocolatey_opens_in_a_separate"),
+        _ => L.Get("install.scoop_updates_itself_and_refreshes_its")
     };
     private string progress = "";
     /// <summary>What the running setup is doing right now, shown on the manager's own row so the click visibly did something.</summary>
@@ -50,9 +50,9 @@ public sealed class ManagerRow(ManagerDefinition definition) : ObservableState
     public bool CanRecover { get => canRecover; set => Set(ref canRecover, value); }
     public string Summary => Definition.Kind switch
     {
-        ManagerKind.Winget => "Microsoft's package manager, built into Windows",
-        ManagerKind.Chocolatey => "Community packages for Windows, installed from the command line",
-        _ => "Portable apps that install without administrator rights"
+        ManagerKind.Winget => L.Get("install.microsofts_package_manager_built_into"),
+        ManagerKind.Chocolatey => L.Get("install.community_packages_for_windows_installed"),
+        _ => L.Get("install.portable_apps_that_install_without")
     };
     public Visibility VersionVisibility => Version.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     private AppTheme theme = ThemeCatalog.DefaultDark;
@@ -75,7 +75,7 @@ public sealed class ManagerRow(ManagerDefinition definition) : ObservableState
     public Visibility BucketsToggleVisibility => Buckets is not null && Status?.Health == ManagerHealth.Ready ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BucketsVisibility => bucketsOpen && BucketsToggleVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public string BucketsChevron => bucketsOpen ? "" : "";
-    public string BucketsName => bucketsOpen ? "Hide Scoop buckets" : "Show Scoop buckets";
+    public string BucketsName => bucketsOpen ? L.Get("install.hide_scoop_buckets") : L.Get("install.show_scoop_buckets");
     public void ToggleBuckets()
     {
         bucketsOpen = !bucketsOpen;
@@ -91,9 +91,9 @@ public sealed class PackageRow(Package package) : ObservableState
     /// <summary>The installed version when the app is installed, else the catalog's latest; a starter app or a Store listing names none, and always installs the latest.</summary>
     public string Version => Installed?.Version is { Length: > 0 } version ? version : Package.DisplayVersion;
     public string Source => Package.SourceName;
-    public string InstallLabel => $"{Action} {Name} from {Source}";
+    public string InstallLabel => L.Format("install.from", ("action", Action), ("name", Name), ("source", Source));
     public InstalledApp? Installed { get; private set; }
-    public string ActionDetail => Installed is null ? $"Install {Name} from {Source}" : Installed.Version.Length == 0 ? "Already installed on this computer" : $"Installed version {Installed.Version}";
+    public string ActionDetail => Installed is null ? L.Format("install.install_from", ("name", Name), ("source", Source)) : Installed.Version.Length == 0 ? L.Get("install.already_installed_on_this_computer") : L.Format("install.installed_version", ("version", Installed.Version));
     public void SetInstalled(InstalledApp? value)
     {
         Installed = value;
@@ -112,14 +112,14 @@ public sealed class PackageRow(Package package) : ObservableState
     public Visibility CompactVisibility => Compact ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WideVisibility => Compact ? Visibility.Collapsed : Visibility.Visible;
     private bool canInstall = true;
-    private string action = "Install";
+    private string? action;
     public bool CanInstall { get => canInstall; set { if (Set(ref canInstall, value)) Changed(nameof(CanSelect)); } }
     /// <summary>Only what can be installed right now can be ticked for "Install selected".</summary>
     public bool CanSelect => CanInstall;
     private bool isSelected;
     public bool IsSelected { get => isSelected; set { if (Set(ref isSelected, value)) SelectionChanged?.Invoke(this); } }
     internal Action<PackageRow>? SelectionChanged;
-    public string Action { get => action; set { if (Set(ref action, value)) Changed(nameof(InstallLabel)); } }
+    public string Action { get => action ?? L.Get("common.install"); set { if (Set(ref action, value)) Changed(nameof(InstallLabel)); } }
 }
 
 public sealed class WorkspaceViewModel : ObservableState, IDisposable
@@ -187,16 +187,15 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private bool sourceBusy;
     public bool SourceBusy { get => sourceBusy; private set { if (Set(ref sourceBusy, value)) Changed(nameof(SourceBusyVisibility)); } }
     public Visibility SourceBusyVisibility => SourceBusy ? Visibility.Visible : Visibility.Collapsed;
-    private string searchSummary = "Search for an app";
-    public string SearchSummary { get => searchSummary; private set { if (Set(ref searchSummary, value)) Changed(nameof(Scene)); } }
-    public EmptyScene Scene => SearchSummary switch
-    {
-        "Search for an app" => EmptyScene.Parcel,
-        "Search needs attention" or "Search could not be completed" or "No available sources" or "Package managers are still being checked" => EmptyScene.Trouble,
-        _ => EmptyScene.Search,
-    };
-    private string emptyDetail = "Enter a name or package ID.";
-    public string EmptyDetail { get => emptyDetail; private set => Set(ref emptyDetail, value); }
+    // Null until something is searched for, so the invitation follows the language.
+    private string? searchSummary;
+    private bool searchTrouble;
+    public string SearchSummary { get => searchSummary ?? L.Get("install.search_for_an_app"); private set { searchTrouble = false; if (Set(ref searchSummary, value)) Changed(nameof(Scene)); } }
+    private void Invite() { searchSummary = null; searchTrouble = false; Changed(nameof(SearchSummary)); Changed(nameof(Scene)); }
+    private void Trouble(string summary) { SearchSummary = summary; searchTrouble = true; Changed(nameof(Scene)); }
+    public EmptyScene Scene => searchSummary is null ? EmptyScene.Parcel : searchTrouble ? EmptyScene.Trouble : EmptyScene.Search;
+    private string? emptyDetail;
+    public string EmptyDetail { get => emptyDetail ?? L.Get("install.enter_a_name_or_package_id"); private set => Set(ref emptyDetail, value); }
     public Visibility EmptyVisibility => Packages.Count == 0 && !Searching ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResultsVisibility => Packages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     private string errors = "";
@@ -329,7 +328,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         Changed(nameof(Busy)); Changed(nameof(CanQueue)); Changed(nameof(CanRefresh)); Changed(nameof(CanReadInstalled));
         foreach (var manager in Managers) manager.CanRecover = false;
         SyncBucketLock();
-        buckets.Show($"Adding {bucket.Name}. This downloads its app list and can take a minute…", InfoBarSeverity.Informational);
+        buckets.Show(L.Format("install.adding_this_downloads_its_app_list_and", ("name", bucket.Name)), InfoBarSeverity.Informational);
         log.Write(ActivityLevel.Info, ActivityArea.Managers, $"Adding the {bucket.Name} Scoop bucket", bucket.Repository);
         try
         {
@@ -338,8 +337,8 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             if (result.Ok) log.Write(ActivityLevel.Success, ActivityArea.Managers, result.Message);
             else log.Write(ActivityLevel.Warning, ActivityArea.Managers, $"The {bucket.Name} bucket could not be added", result.Message + (result.Detail.Length > 0 ? "\n" + result.Detail : ""));
         }
-        catch (OperationCanceledException) { buckets.Show("Adding the bucket was interrupted. Check the list before trying again.", InfoBarSeverity.Warning); }
-        catch (Exception ex) { buckets.Show($"{bucket.Name} could not be added.", InfoBarSeverity.Error, ex.Message); log.Write(ActivityLevel.Error, ActivityArea.Managers, $"The {bucket.Name} bucket could not be added", ex.ToString()); }
+        catch (OperationCanceledException) { buckets.Show(L.Get("install.adding_the_bucket_was_interrupted_check"), InfoBarSeverity.Warning); }
+        catch (Exception ex) { buckets.Show(L.Format("install.could_not_be_added", ("name", bucket.Name)), InfoBarSeverity.Error, ex.Message); log.Write(ActivityLevel.Error, ActivityArea.Managers, $"The {bucket.Name} bucket could not be added", ex.ToString()); }
         finally
         {
             bucketWorking = false; bucket.Adding = false;
@@ -363,7 +362,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         Recovering = true; row.Busy = true;
         foreach (var manager in Managers) manager.CanRecover = false;
         foreach (var package in Packages) package.CanInstall = false;
-        RecoveryMessage = row.Progress = $"Checking {row.Name}…"; RecoveryDetail = "";
+        RecoveryMessage = row.Progress = L.Format("install.checking_2", ("name", row.Name)); RecoveryDetail = "";
         log.Write(ActivityLevel.Info, ActivityArea.Managers, update ? $"{row.Name} update started" : $"{row.Name} setup started", update && row.Status is { } started ? $"{started.Version} → {started.AvailableVersion}" : null);
         try
         {
@@ -371,7 +370,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             var result = update ? await recovery.UpdateAsync(row.Definition.Kind, progress, lifetime.Token) : await recovery.RecoverAsync(row.Definition.Kind, progress, lifetime.Token);
             // Whether a newer release still exists is asked again: an update that worked clears it, one that did not leaves the button where it was.
             row.Update(await updateCheck.WithAvailableAsync(result.Status, lifetime.Token));
-            RecoveryDetail = result.Status.Detail + (result.LogDirectory is null ? "" : "\n\nDetails and backups: " + result.LogDirectory);
+            RecoveryDetail = result.Status.Detail + (result.LogDirectory is null ? "" : L.Get("install.details_and_backups") + result.LogDirectory);
             if (result.Success)
             {
                 service.ClearSearchCache();
@@ -383,8 +382,8 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
             if (result.Success) log.Write(ActivityLevel.Success, ActivityArea.Managers, update ? result.Message : result.Changed ? $"{row.Name} setup finished" : $"{row.Name} checked, no changes needed", result.LogDirectory is null ? null : "Backups and details: " + result.LogDirectory);
             else log.Write(result.Changed ? ActivityLevel.Error : ActivityLevel.Warning, ActivityArea.Managers, $"{row.Name} {noun} failed", result.Message + "\n" + result.Status.Detail + (result.LogDirectory is null ? "" : "\nBackups and details: " + result.LogDirectory));
         }
-        catch (OperationCanceledException) { RecoveryMessage = update ? "The update was interrupted. Check the manager before retrying." : "Setup was interrupted. Check the manager before retrying."; log.Write(ActivityLevel.Warning, ActivityArea.Managers, $"{row.Name} {noun} was interrupted", "Check the manager before retrying."); }
-        catch (Exception ex) { RecoveryMessage = update ? "The update could not be completed." : "Setup could not be completed."; RecoveryDetail = ex.Message; log.Write(ActivityLevel.Error, ActivityArea.Managers, $"{row.Name} {noun} failed", ex.ToString()); }
+        catch (OperationCanceledException) { RecoveryMessage = update ? L.Get("install.the_update_was_interrupted_check_the") : L.Get("install.setup_was_interrupted_check_the_manager"); log.Write(ActivityLevel.Warning, ActivityArea.Managers, $"{row.Name} {noun} was interrupted", "Check the manager before retrying."); }
+        catch (Exception ex) { RecoveryMessage = update ? L.Get("install.the_update_could_not_be_completed") : L.Get("install.setup_could_not_be_completed"); RecoveryDetail = ex.Message; log.Write(ActivityLevel.Error, ActivityArea.Managers, $"{row.Name} {noun} failed", ex.ToString()); }
         finally
         {
             Recovering = false; row.Busy = false; row.Progress = "";
@@ -410,17 +409,17 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         SourceStatus = ""; SourceBusy = false;
         if (query.Length < 2)
         {
-            Searching = false; SearchSummary = "Search for an app";
-            EmptyDetail = "Type at least 2 characters.";
+            Searching = false; Invite();
+            EmptyDetail = L.Get("install.type_at_least_2_characters");
             return;
         }
-        Searching = true; SearchSummary = $"Searching for “{query}”…"; EmptyDetail = "Checking available sources. You can keep typing to refine your search.";
+        Searching = true; SearchSummary = L.Format("install.searching_for", ("query", query)); EmptyDetail = L.Get("install.checking_available_sources_you_can_keep");
         try
         {
             if (debounce) await Task.Delay(200, token);
-            if (Detecting) { SearchSummary = "Package managers are still being checked"; EmptyDetail = "Try your search again in a moment."; return; }
+            if (Detecting) { Trouble(L.Get("install.package_managers_are_still_being_checked")); EmptyDetail = L.Get("install.try_your_search_again_in_a_moment"); return; }
             var available = Managers.Where(x => x.Status?.Health == ManagerHealth.Ready && scope.Includes(x.Definition.Kind)).Select(x => x.Status!).ToArray();
-            if (available.Length == 0) { SearchSummary = "No available sources"; EmptyDetail = "Set up the selected package manager on Overview, then refresh its status."; return; }
+            if (available.Length == 0) { Trouble(L.Get("install.no_available_sources")); EmptyDetail = L.Get("install.set_up_the_selected_package_manager_on"); return; }
             // WinGet's own catalog answers from disk in milliseconds; the Microsoft Store (asked through WinGet) takes a second or two and joins the list when it arrives.
             var sources = new List<(ManagerKind, Task<SearchResult>)>();
             var named = new List<(string Name, Task<SearchResult> Work)>();
@@ -459,25 +458,26 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
                 {
                     var waiting = named.Where(x => !x.Work.IsCompleted).Select(x => x.Name).Distinct().ToList();
                     waitedFor = waiting.Count > 0 ? waiting : [.. snapshot.Waiting.Select(SourceName)];
-                    SourceStatus = $"Still searching {Join(waitedFor)}…"; SourceBusy = true;
+                    SourceStatus = L.Format("install.still_searching", ("join", Join(waitedFor))); SourceBusy = true;
                 }
                 else
                 {
                     SourceBusy = false;
                     // Results that arrive after the list was shown are said out loud, so nobody misses them.
                     var added = snapshot.Packages.Count - shown;
-                    SourceStatus = waitedFor.Count > 0 && added > 0 ? $"{Join(waitedFor)} answered: {added} more {(added == 1 ? "result was" : "results were")} added." : "";
+                    SourceStatus = waitedFor.Count > 0 && added > 0 ? L.Plural("install.answered_more_results_were_added", added, ("join", Join(waitedFor))) : "";
                 }
                 shown = snapshot.Packages.Count;
                 Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading));
             }
-            SearchSummary = Packages.Count == 0 ? Errors.Length > 0 ? "Search could not be completed" : $"No results for “{query}”" : "";
-            EmptyDetail = Errors.Length > 0 ? "Open Logs for details, then try again."
-                : available.Any(x => x.Definition.Kind == ManagerKind.Scoop) ? "Try a different name or source. Scoop only searches the buckets you have added; add more under Package managers."
-                : "Try a different name or source.";
+            SearchSummary = Packages.Count == 0 ? Errors.Length > 0 ? L.Get("install.search_could_not_be_completed") : L.Format("install.no_results_for", ("query", query)) : "";
+            if (Packages.Count == 0 && Errors.Length > 0) Trouble(SearchSummary);
+            EmptyDetail = Errors.Length > 0 ? L.Get("install.open_logs_for_details_then_try_again")
+                : available.Any(x => x.Definition.Kind == ManagerKind.Scoop) ? L.Get("install.try_a_different_name_or_source_scoop_only")
+                : L.Get("install.try_a_different_name_or_source");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { if (generation == searchGeneration) { log.Write(ActivityLevel.Error, ActivityArea.Search, "Search failed unexpectedly", ex.ToString()); sourceErrors = ex.Message; UpdateErrors(); SearchSummary = "Search needs attention"; EmptyDetail = "Check the details above and try again."; } }
+        catch (Exception ex) { if (generation == searchGeneration) { log.Write(ActivityLevel.Error, ActivityArea.Search, "Search failed unexpectedly", ex.ToString()); sourceErrors = ex.Message; UpdateErrors(); SearchSummary = L.Get("install.search_needs_attention"); EmptyDetail = L.Get("install.check_the_details_above_and_try_again"); } }
         finally { if (generation == searchGeneration) { Searching = false; Changed(nameof(EmptyVisibility)); Changed(nameof(ResultsVisibility)); Changed(nameof(SearchLoading)); } }
     }
 
@@ -488,7 +488,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     private void ShowStarter()
     {
         IsStarter = true;
-        SearchSummary = "Search for an app"; EmptyDetail = "Enter a name or package ID.";
+        Invite(); EmptyDetail = L.Get("install.enter_a_name_or_package_id");
         var existing = Packages.ToDictionary(x => x.Package.Key);
         var rows = new List<PackageRow>();
         foreach (var package in StarterCatalog.Packages(null))
@@ -571,7 +571,7 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
     public void CancelSearch()
     {
         ++searchGeneration; searchCancellation?.Cancel(); Searching = false; SourceBusy = false; SourceStatus = "";
-        SearchSummary = "Search cancelled"; EmptyDetail = "Edit your search or press Enter to try again.";
+        SearchSummary = L.Get("install.search_cancelled"); EmptyDetail = L.Get("install.edit_your_search_or_press_enter_to_try");
     }
 
     public void QueueInstall(PackageRow row)
@@ -590,9 +590,9 @@ public sealed class WorkspaceViewModel : ObservableState, IDisposable
         row.CanInstall = CanQueue && !installed && !pending;
         // Something already installed or on its way is no longer a thing to tick.
         if ((installed || pending) && row.IsSelected) row.IsSelected = false;
-        row.Action = pending ? entry!.State == QueueItemState.Waiting ? "Queued" : "Working…"
-            : installed ? "Installed" : inventoryChecking ? "Checking…"
-            : entry is { State: QueueItemState.Finished, Result.Outcome: ActionOutcome.Failed or ActionOutcome.Unverified } ? "Retry" : "Install";
+        row.Action = pending ? entry!.State == QueueItemState.Waiting ? L.Get("install.queued") : L.Get("install.working")
+            : installed ? L.Get("install.installed") : inventoryChecking ? L.Get("install.checking")
+            : entry is { State: QueueItemState.Finished, Result.Outcome: ActionOutcome.Failed or ActionOutcome.Unverified } ? L.Get("common.retry") : L.Get("common.install");
     }
 
     /// <summary>A ticked app that turned out to be installed (an earlier search, a hidden category) leaves the selection too.</summary>

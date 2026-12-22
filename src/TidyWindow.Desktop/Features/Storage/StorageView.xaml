@@ -143,7 +143,7 @@
        <TextBlock Grid.Column="3" Text="{Binding SizeText}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
       </Grid>
      </Button>
-     <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" Margin="0,0,14,0" Click="RowOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+     <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" Margin="0,0,14,0" Click="RowOpenClick" local:Loc.ToolTip="storage.show_in_file_explorer" local:Loc.AutomationName="storage.show_in_file_explorer">
       <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
      </Button>
     </Grid>
@@ -163,9 +163,9 @@
      <TextBlock Grid.Column="2" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
      <TextBlock Grid.Column="3" Text="{Binding SizeText}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-      <Button Style="{StaticResource IconButton}" Click="LargeOpenClick" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer"><FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
-      <Button Style="{StaticResource IconButton}" Click="LargeCopyClick" ToolTipService.ToolTip="Copy path" AutomationProperties.Name="Copy path"><FontIcon Glyph="&#xE8C8;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
-      <Button Style="{StaticResource IconButton}" Click="LargeQuarantineClick" ToolTipService.ToolTip="Move to the undo folder for 14 days" AutomationProperties.Name="Quarantine">
+      <Button Style="{StaticResource IconButton}" Click="LargeOpenClick" local:Loc.ToolTip="storage.show_in_file_explorer" local:Loc.AutomationName="storage.show_in_file_explorer"><FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+      <Button Style="{StaticResource IconButton}" Click="LargeCopyClick" local:Loc.ToolTip="storage.copy_path" local:Loc.AutomationName="storage.copy_path"><FontIcon Glyph="&#xE8C8;" FontSize="12" Foreground="{ThemeResource MutedBrush}" /></Button>
+      <Button Style="{StaticResource IconButton}" Click="LargeQuarantineClick" local:Loc.ToolTip="storage.move_to_the_undo_folder_for_14_days" local:Loc.AutomationName="storage.quarantine">
        <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Trash" /></Viewbox>
       </Button>
      </StackPanel>
@@ -213,7 +213,7 @@
        </StackPanel>
       </Grid>
      </Button>
-     <Button Click="RemoveSpaceFolderClick" Style="{StaticResource GhostIcon}" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" ToolTipService.ToolTip="Remove from this page" AutomationProperties.Name="{Binding RemoveName}">
+     <Button Click="RemoveSpaceFolderClick" Style="{StaticResource GhostIcon}" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" local:Loc.ToolTip="storage.remove_from_this_page" AutomationProperties.Name="{Binding RemoveName}">
       <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
      </Button>
     </Grid>
@@ -243,7 +243,7 @@
    <DataTemplate x:Key="DiskTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
     <Grid>
-     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="DiskToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="64" ChevronToolTip="Show details">
+     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="DiskToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="64" local:Loc.ChevronToolTip="common.show_details">
       <local:ExpandableRow.Header>
        <Grid ColumnSpacing="14">
         <Grid.ColumnDefinitions>
@@ -262,7 +262,7 @@
         <!-- Two fixed 16px cue slots, so the icons sit on one vertical line down the list: the bolt while it runs, the warning when there is something to know. -->
         <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
          <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
-         <local:RunningBolt Grid.Column="0" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" ToolTipService.ToolTip="Running now" AutomationProperties.Name="Running now" />
+         <local:RunningBolt Grid.Column="0" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" local:Loc.ToolTip="storage.running_now" local:Loc.AutomationName="storage.running_now" />
          <Grid Grid.Column="1" Visibility="{Binding NoteVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" AutomationProperties.Name="{Binding Note}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox></Grid>
         </Grid>
 
@@ -277,17 +277,17 @@
         </StackPanel>
 
         <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-         <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="{Binding CompactTip}" AutomationProperties.Name="Compact disk">
+         <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="{Binding CompactTip}" local:Loc.AutomationName="storage.compact_disk">
           <Grid>
            <Border Width="24" Height="24" CornerRadius="6" Background="{ThemeResource WarnSoftBrush}" Visibility="{Binding ReclaimBadgeVisibility}" IsHitTestVisible="False" />
            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding ReclaimBadgeVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Compress" /></Viewbox>
            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding QuietVisibility}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox>
           </Grid>
          </Button>
-         <Button Click="OpenDiskFolderClick" Style="{StaticResource GhostIcon}" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+         <Button Click="OpenDiskFolderClick" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="storage.show_in_file_explorer" local:Loc.AutomationName="storage.show_in_file_explorer">
           <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox>
          </Button>
-         <Button Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerGhostIcon}" ToolTipService.ToolTip="Delete instance and virtual disk…" AutomationProperties.Name="Delete instance and virtual disk" />
+         <Button Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerGhostIcon}" local:Loc.ToolTip="storage.delete_instance_and_virtual_disk" local:Loc.AutomationName="storage.delete_instance_and_virtual_disk_2" />
         </StackPanel>
        </Grid>
       </local:ExpandableRow.Header>
@@ -299,18 +299,18 @@
          <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" Spacing="8">
-           <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Padding="10,6" FontSize="12" ToolTipService.ToolTip="{Binding CompactTip}" AutomationProperties.Name="Compact this disk">
-            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox><TextBlock Text="Compact" FontSize="12" /></StackPanel>
+           <Button Click="CompactClick" IsEnabled="{Binding CanCompact}" Padding="10,6" FontSize="12" ToolTipService.ToolTip="{Binding CompactTip}" local:Loc.AutomationName="storage.compact_this_disk">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Compress" /></Viewbox><TextBlock local:Loc.Text="storage.compact" FontSize="12" /></StackPanel>
            </Button>
-           <Button Click="OpenDiskFolderClick" Padding="10,6" FontSize="12" AutomationProperties.Name="Open the disk's folder">
-            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox><TextBlock Text="Open folder" FontSize="12" /></StackPanel>
+           <Button Click="OpenDiskFolderClick" Padding="10,6" FontSize="12" local:Loc.AutomationName="storage.open_the_disks_folder">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox><TextBlock local:Loc.Text="common.open_folder" FontSize="12" /></StackPanel>
            </Button>
-           <Button Click="CopyDiskPathClick" Padding="10,6" FontSize="12" ToolTipService.ToolTip="Copies the full path of the disk file" AutomationProperties.Name="Copy path">
-            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Copy" /></Viewbox><TextBlock Text="Copy path" FontSize="12" /></StackPanel>
+           <Button Click="CopyDiskPathClick" Padding="10,6" FontSize="12" local:Loc.ToolTip="storage.copies_the_full_path_of_the_disk_file" local:Loc.AutomationName="storage.copy_path">
+            <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Copy" /></Viewbox><TextBlock local:Loc.Text="storage.copy_path" FontSize="12" /></StackPanel>
            </Button>
           </StackPanel>
-          <Button Grid.Column="1" Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerButton}" ToolTipService.ToolTip="Permanently deletes the instance and its virtual disk. You are asked first." AutomationProperties.Name="Delete instance and virtual disk">
-           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource ErrorBrush}" local:StorageIcon.Kind="Trash" /></Viewbox><TextBlock Text="Delete…" FontSize="12" /></StackPanel>
+          <Button Grid.Column="1" Click="DeleteDiskClick" IsEnabled="{Binding CanDelete}" Style="{StaticResource DangerButton}" local:Loc.ToolTip="storage.permanently_deletes_the_instance_and_its" local:Loc.AutomationName="storage.delete_instance_and_virtual_disk_2">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource ErrorBrush}" local:StorageIcon.Kind="Trash" /></Viewbox><TextBlock local:Loc.Text="storage.delete" FontSize="12" /></StackPanel>
           </Button>
          </Grid>
         </Border>
@@ -325,7 +325,7 @@
    <DataTemplate x:Key="GroupTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
     <Grid>
-     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="GroupToggled" ToggleAutomationName="{Binding AutomationName}" HeaderPadding="14,10" HeaderMinHeight="58" DrawerPadding="10,6" ChevronToolTip="Show the copies">
+     <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="GroupToggled" ToggleAutomationName="{Binding AutomationName}" HeaderPadding="14,10" HeaderMinHeight="58" DrawerPadding="10,6" local:Loc.ChevronToolTip="storage.show_the_copies">
       <local:ExpandableRow.Header>
        <Grid ColumnSpacing="14">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -336,7 +336,7 @@
          <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
          <TextBlock Text="{Binding DetailText}" Style="{StaticResource RowSub}" Typography.NumeralAlignment="Tabular" />
         </StackPanel>
-        <Grid Grid.Column="2" Width="16" Visibility="{Binding WholeGroupVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Every copy is ticked: none would stay where it is." AutomationProperties.Name="Every copy is ticked">
+        <Grid Grid.Column="2" Width="16" Visibility="{Binding WholeGroupVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="storage.every_copy_is_ticked_none_would_stay" local:Loc.AutomationName="storage.every_copy_is_ticked">
          <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
         </Grid>
         <Border Grid.Column="3" Background="{ThemeResource WarnSoftBrush}" CornerRadius="9" Padding="9,2" VerticalAlignment="Center">
@@ -345,21 +345,21 @@
        </Grid>
       </local:ExpandableRow.Header>
       <local:ExpandableRow.Details>
-       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" AutomationProperties.Name="Copies of this file">
+       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" local:Loc.AutomationName="storage.copies_of_this_file">
         <ItemsControl.ItemTemplate>
          <DataTemplate>
           <Grid MinHeight="36" Padding="6,2,2,2" ColumnSpacing="10">
            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="92" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" />
            <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
-           <Border Grid.Column="2" Visibility="{Binding KeepVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="9" Padding="6,1,8,1" VerticalAlignment="Center" ToolTipService.ToolTip="This copy stays where it is">
+           <Border Grid.Column="2" Visibility="{Binding KeepVisibility}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="9" Padding="6,1,8,1" VerticalAlignment="Center" local:Loc.ToolTip="storage.this_copy_stays_where_it_is">
             <StackPanel Orientation="Horizontal" Spacing="4">
              <Viewbox Style="{StaticResource CueBox}" Width="10" Height="10"><Path Style="{StaticResource GoodStroke}" StrokeThickness="3" local:StorageIcon.Kind="Check" /></Viewbox>
-             <TextBlock Text="Keep" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
+             <TextBlock local:Loc.Text="common.keep" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
             </StackPanel>
            </Border>
            <TextBlock Grid.Column="3" Text="{Binding DateText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
-           <Button Grid.Column="4" Click="FileOpenClick" Style="{StaticResource GhostIcon}" Width="28" Height="28" ToolTipService.ToolTip="Show in File Explorer" AutomationProperties.Name="Show in File Explorer">
+           <Button Grid.Column="4" Click="FileOpenClick" Style="{StaticResource GhostIcon}" Width="28" Height="28" local:Loc.ToolTip="storage.show_in_file_explorer" local:Loc.AutomationName="storage.show_in_file_explorer">
             <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderOpen" /></Viewbox>
            </Button>
           </Grid>
@@ -382,7 +382,7 @@
 
    <!-- One move into the undo folder. Opening it lists every file, where it was, and how big it is. -->
    <DataTemplate x:Key="HeldBatchTemplate">
-    <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="The files in this move" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="18,10,18,12">
+    <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="storage.the_files_in_this_move" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="18,10,18,12">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="160" /><ColumnDefinition Width="108" /><ColumnDefinition Width="124" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -403,16 +403,16 @@
         <TextBlock Text="{Binding ExpiresText}" FontSize="11.5" Foreground="{ThemeResource WarnBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" />
        </StackPanel>
        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <Button Click="UndoBatchClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding UndoName}" ToolTipService.ToolTip="Put these files back where they were">
-         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo" FontSize="12" /></StackPanel>
+        <Button Click="UndoBatchClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding UndoName}" local:Loc.ToolTip="storage.put_these_files_back_where_they_were">
+         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="common.undo" FontSize="12" /></StackPanel>
         </Button>
-        <Button Click="DeleteHeldClick" Style="{StaticResource DangerGhostIcon}" AutomationProperties.Name="{Binding RemoveName}" ToolTipService.ToolTip="Remove permanently" />
+        <Button Click="DeleteHeldClick" Style="{StaticResource DangerGhostIcon}" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="storage.remove_permanently" />
        </StackPanel>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
       <StackPanel Spacing="8">
-       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" AutomationProperties.Name="Files in this move">
+       <ItemsControl ItemsSource="{Binding Files}" IsTabStop="False" local:Loc.AutomationName="storage.files_in_this_move">
         <ItemsControl.ItemTemplate>
          <DataTemplate>
           <Grid ColumnSpacing="12" Margin="0,3">
@@ -438,19 +438,19 @@
  <Grid x:Name="Page" RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <local:PageHeader Title="Storage Lens" InfoSummary="See where the space went, shrink WSL and Docker disks, and clear copies." InfoNote="Scans only read. Anything cleared goes to the undo folder for 14 days, and compacting a disk changes nothing inside it.">
+  <local:PageHeader local:Loc.Title="storage.storage_lens" local:Loc.InfoSummary="storage.see_where_the_space_went_shrink_wsl_and" local:Loc.InfoNote="storage.scans_only_read_anything_cleared_goes_to">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Space Map" ToolTipService.ToolTip="Where the space on a drive or in a folder went"><TextBlock Text="Space Map" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Virtual Disks" ToolTipService.ToolTip="WSL and Docker disks, which only ever grow until they are compacted"><TextBlock Text="Virtual Disks" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Duplicates" ToolTipService.ToolTip="Files that are exact copies of each other"><TextBlock Text="Duplicates" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="Undo" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" ToolTipService.ToolTip="Files moved to the undo folder. They can be put back for 14 days." />
+     <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.space_map" local:Loc.ToolTip="storage.where_the_space_on_a_drive_or_in_a_folder"><TextBlock local:Loc.Text="storage.space_map" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.virtual_disks" local:Loc.ToolTip="storage.wsl_and_docker_disks_which_only_ever_grow"><TextBlock local:Loc.Text="storage.virtual_disks" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.duplicates" local:Loc.ToolTip="storage.files_that_are_exact_copies_of_each_other"><TextBlock local:Loc.Text="storage.duplicates" VerticalAlignment="Center" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Undo" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" local:Loc.ToolTip="storage.files_moved_to_the_undo_folder_they_can" />
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
      <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green when it went well, amber when it needs a look. Click it for the details. -->
-     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Storage status" ToolTipService.ToolTip="{Binding StatusTitle}">
+     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="storage.storage_status" ToolTipService.ToolTip="{Binding StatusTitle}">
       <Grid Width="16" Height="16">
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:StorageIcon.Kind="CircleCheck" /></Viewbox>
@@ -467,68 +467,68 @@
      </Button>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding SpaceVisibility}">
-      <Button Click="AddSpaceFolderClick" IsEnabled="{Binding CanPickFolder}" Visibility="{Binding PickerVisibility}" Padding="12,7" ToolTipService.ToolTip="Add a folder to Storage Lens" AutomationProperties.Name="Add folder">
-       <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox><TextBlock Text="Add folder" FontSize="12" /></StackPanel>
+      <Button Click="AddSpaceFolderClick" IsEnabled="{Binding CanPickFolder}" Visibility="{Binding PickerVisibility}" Padding="12,7" local:Loc.ToolTip="storage.add_a_folder_to_storage_lens" local:Loc.AutomationName="storage.add_folder">
+       <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox><TextBlock local:Loc.Text="storage.add_folder" FontSize="12" /></StackPanel>
       </Button>
-      <Button Padding="10,7" Visibility="{Binding MapVisibility}" AutomationProperties.Name="File types" ToolTipService.ToolTip="File types">
+      <Button Padding="10,7" Visibility="{Binding MapVisibility}" local:Loc.AutomationName="storage.file_types" local:Loc.ToolTip="storage.file_types">
        <Viewbox Style="{StaticResource CueBox}" Width="16" Height="16"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="Palette" /></Viewbox>
        <Button.Flyout>
         <Flyout Placement="BottomEdgeAlignedRight" Opening="LegendFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
          <StackPanel x:Name="LegendPanel">
-          <local:PopoverHeader Title="File types" Subtitle="Breakdown for the whole scan." />
+          <local:PopoverHeader local:Loc.Title="storage.file_types" local:Loc.Subtitle="storage.breakdown_for_the_whole_scan" />
           <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,8,16,10">
-           <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource LegendRowTemplate}" IsTabStop="False" AutomationProperties.Name="File kinds and their colours" />
+           <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource LegendRowTemplate}" IsTabStop="False" local:Loc.AutomationName="storage.file_kinds_and_their_colours" />
           </Border>
          </StackPanel>
         </Flyout>
        </Button.Flyout>
       </Button>
-      <Button Click="SpaceActionClick" IsEnabled="{Binding CanSpaceAction}" Padding="12,7" AutomationProperties.Name="Scan again or stop">
+      <Button Click="SpaceActionClick" IsEnabled="{Binding CanSpaceAction}" Padding="12,7" local:Loc.AutomationName="storage.scan_again_or_stop">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding SpaceActionLabel}" FontSize="12" /></StackPanel>
       </Button>
      </StackPanel>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DisksVisibility}">
-      <Button Padding="10,7" AutomationProperties.Name="Compact options" ToolTipService.ToolTip="Options">
+      <Button Padding="10,7" local:Loc.AutomationName="storage.compact_options" local:Loc.ToolTip="storage.options">
        <FontIcon Glyph="&#xE713;" FontSize="12" />
        <Button.Flyout>
         <Flyout Placement="BottomEdgeAlignedRight" Opening="OptionsFlyoutOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
          <StackPanel x:Name="OptionsPanel">
           <Border Padding="16,12,16,10" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,0,0,1">
-           <TextBlock Text="Compact options" Style="{StaticResource PopoverSectionLabel}" />
+           <TextBlock local:Loc.Text="storage.compact_options" Style="{StaticResource PopoverSectionLabel}" />
           </Border>
           <Grid Padding="16,12,16,14" ColumnSpacing="16">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <StackPanel Spacing="3">
-            <TextBlock Text="Trim before compact" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
-            <TextBlock Text="Asks Linux to hand its free space back first, so more is given back." Style="{StaticResource PopoverBody}" FontSize="12" />
+            <TextBlock local:Loc.Text="storage.trim_before_compact" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+            <TextBlock local:Loc.Text="storage.asks_linux_to_hand_its_free_space_back" Style="{StaticResource PopoverBody}" FontSize="12" />
            </StackPanel>
-           <ToggleSwitch Grid.Column="1" IsOn="{Binding TrimFirst, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Trim before compact" />
+           <ToggleSwitch Grid.Column="1" IsOn="{Binding TrimFirst, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" local:Loc.AutomationName="storage.trim_before_compact" />
           </Grid>
          </StackPanel>
         </Flyout>
        </Button.Flyout>
       </Button>
-      <Button Click="AddDiskClick" IsEnabled="{Binding CanAddDisk}" Padding="12,7" AutomationProperties.Name="Add a disk file">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock Text="Add disk…" FontSize="12" /></StackPanel>
+      <Button Click="AddDiskClick" IsEnabled="{Binding CanAddDisk}" Padding="12,7" local:Loc.AutomationName="storage.add_a_disk_file">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="12" /><TextBlock local:Loc.Text="storage.add_disk" FontSize="12" /></StackPanel>
       </Button>
-      <Button Click="RefreshDisksClick" IsEnabled="{Binding CanRefreshDisks}" Padding="12,7" AutomationProperties.Name="Look for disks again">
+      <Button Click="RefreshDisksClick" IsEnabled="{Binding CanRefreshDisks}" Padding="12,7" local:Loc.AutomationName="storage.look_for_disks_again">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding RefreshDisksLabel}" FontSize="12" /></StackPanel>
       </Button>
      </StackPanel>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DuplicatesVisibility}">
-      <Button Click="DuplicateActionClick" IsEnabled="{Binding CanDuplicateAction}" Padding="12,7" AutomationProperties.Name="Find duplicates or stop">
+      <Button Click="DuplicateActionClick" IsEnabled="{Binding CanDuplicateAction}" Padding="12,7" local:Loc.AutomationName="storage.find_duplicates_or_stop">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE721;" FontSize="12" /><TextBlock Text="{Binding DuplicateActionLabel}" FontSize="12" /></StackPanel>
       </Button>
-      <Button Click="QuarantineClick" IsEnabled="{Binding CanQuarantine}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Move the ticked copies to the undo folder">
+      <Button Click="QuarantineClick" IsEnabled="{Binding CanQuarantine}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" local:Loc.AutomationName="storage.move_the_ticked_copies_to_the_undo_folder">
        <TextBlock Text="{Binding QuarantineLabel}" FontSize="12" />
       </Button>
      </StackPanel>
 
      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding UndoVisibility}">
-      <Button Click="EmptyHeldClick" IsEnabled="{Binding CanEmptyHeld}" Padding="12,7" AutomationProperties.Name="Delete every held file for good" ToolTipService.ToolTip="Delete everything in the undo folder now. This cannot be undone.">
-       <TextBlock Text="Empty now" FontSize="12" />
+      <Button Click="EmptyHeldClick" IsEnabled="{Binding CanEmptyHeld}" Padding="12,7" local:Loc.AutomationName="storage.delete_every_held_file_for_good" local:Loc.ToolTip="storage.delete_everything_in_the_undo_folder_now">
+       <TextBlock local:Loc.Text="storage.empty_now" FontSize="12" />
       </Button>
      </StackPanel>
     </StackPanel>
@@ -546,7 +546,7 @@
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
       <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
-      <TextBlock Text="{Binding DiskActivityElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
+      <TextBlock Text="{Binding DiskActivityElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" local:Loc.AutomationName="storage.time_elapsed" />
      </StackPanel>
     </Grid>
     <ProgressBar IsIndeterminate="True" Foreground="{ThemeResource InfoBrush}" />
@@ -561,10 +561,10 @@
      <StackPanel Spacing="16" Padding="0,0,0,12" VerticalAlignment="{Binding SpaceAlignment}">
       <ScrollViewer HorizontalAlignment="Center" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="{Binding PickerVisibility}">
        <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,0,0,2">
-        <ItemsControl ItemsSource="{Binding Drives}" ItemTemplate="{StaticResource DriveTemplate}" IsTabStop="False" AutomationProperties.Name="Drives">
+        <ItemsControl ItemsSource="{Binding Drives}" ItemTemplate="{StaticResource DriveTemplate}" IsTabStop="False" local:Loc.AutomationName="storage.drives">
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
-        <ItemsControl ItemsSource="{Binding AddedFolders}" Visibility="{Binding AddedFoldersVisibility}" ItemTemplate="{StaticResource SpaceFolderTemplate}" IsTabStop="False" AutomationProperties.Name="Added folders">
+        <ItemsControl ItemsSource="{Binding AddedFolders}" Visibility="{Binding AddedFoldersVisibility}" ItemTemplate="{StaticResource SpaceFolderTemplate}" IsTabStop="False" local:Loc.AutomationName="storage.added_folders">
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
        </StackPanel>
@@ -574,8 +574,8 @@
        <!-- Like the address bar in File Explorer: the path as clickable folders, and a click on the empty part turns it into text to type a path into. -->
        <Grid ColumnSpacing="6">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Button Style="{StaticResource IconButton}" Click="UpClick" IsEnabled="{Binding CanGoUp}" ToolTipService.ToolTip="Up one folder" AutomationProperties.Name="Up one folder"><FontIcon Glyph="&#xE74A;" FontSize="12" /></Button>
-        <Button Grid.Column="1" Style="{StaticResource IconButton}" Click="CloseMapClick" IsEnabled="{Binding CanPickFolder}" ToolTipService.ToolTip="Choose another drive or folder" AutomationProperties.Name="Choose another drive or folder">
+        <Button Style="{StaticResource IconButton}" Click="UpClick" IsEnabled="{Binding CanGoUp}" local:Loc.ToolTip="storage.up_one_folder" local:Loc.AutomationName="storage.up_one_folder"><FontIcon Glyph="&#xE74A;" FontSize="12" /></Button>
+        <Button Grid.Column="1" Style="{StaticResource IconButton}" Click="CloseMapClick" IsEnabled="{Binding CanPickFolder}" local:Loc.ToolTip="storage.choose_another_drive_or_folder" local:Loc.AutomationName="storage.choose_another_drive_or_folder">
          <Viewbox Style="{StaticResource CueBox}" Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="HardDrive" /></Viewbox>
         </Button>
         <!-- While a path is typed, the whole bar becomes the app's focused input (input fill, accent edge), and the text box inside it is bare: one frame, not a box in a box.
@@ -584,14 +584,14 @@
          <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" />
          <Border x:Name="AddressEditFrame" Visibility="Collapsed" Background="{ThemeResource TextControlBackgroundFocused}" BorderBrush="{ThemeResource TextControlBorderBrushFocused}" BorderThickness="1" CornerRadius="8" />
          <Grid Padding="7,1">
-          <Grid x:Name="CrumbBar" Background="Transparent" Tapped="AddressTapped" ToolTipService.ToolTip="Click the empty part to type a path">
+          <Grid x:Name="CrumbBar" Background="Transparent" Tapped="AddressTapped" local:Loc.ToolTip="storage.click_the_empty_part_to_type_a_path">
            <ScrollViewer Background="Transparent" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" VerticalAlignment="Center">
-            <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" AutomationProperties.Name="Where you are">
+            <ItemsControl ItemsSource="{Binding Crumbs}" ItemTemplate="{StaticResource CrumbTemplate}" IsTabStop="False" local:Loc.AutomationName="storage.where_you_are">
              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
            </ScrollViewer>
           </Grid>
-          <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Padding="8,0,0,1" MinHeight="0" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.Name="Path to read" PlaceholderText="Type a folder path and press Enter" KeyDown="AddressKeyDown" LostFocus="AddressLostFocus">
+          <TextBox x:Name="AddressBox" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Padding="8,0,0,1" MinHeight="0" FontSize="12.5" VerticalAlignment="Center" local:Loc.AutomationName="storage.path_to_read" local:Loc.Placeholder="storage.type_a_folder_path_and_press_enter" KeyDown="AddressKeyDown" LostFocus="AddressLostFocus">
            <TextBox.Resources>
             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -612,26 +612,26 @@
        <Grid>
         <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
          <StackPanel Orientation="Horizontal" Spacing="2">
-          <RadioButton GroupName="SpaceList" Tag="Folders" IsChecked="True" Checked="ListChecked" Content="Top folders" Style="{StaticResource SegmentStyle}" />
-          <RadioButton GroupName="SpaceList" Tag="Files" Checked="ListChecked" Content="Largest files" Style="{StaticResource SegmentStyle}" />
+          <RadioButton GroupName="SpaceList" Tag="Folders" IsChecked="True" Checked="ListChecked" local:Loc.Content="storage.top_folders" Style="{StaticResource SegmentStyle}" />
+          <RadioButton GroupName="SpaceList" Tag="Files" Checked="ListChecked" local:Loc.Content="storage.largest_files" Style="{StaticResource SegmentStyle}" />
          </StackPanel>
         </Border>
         <!-- How the map is tinted; the file-type key itself stays in the palette flyout. -->
         <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Right" Visibility="{Binding MapVisibility}">
          <StackPanel Orientation="Horizontal" Spacing="2">
-          <RadioButton x:Name="MapByTypeRadio" GroupName="MapColours" Tag="Category" IsChecked="True" Checked="ColorModeChecked" Content="By file type" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="Colour tiles by file type" />
-          <RadioButton x:Name="MapByFolderRadio" GroupName="MapColours" Tag="Folder" Checked="ColorModeChecked" Content="By folder" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="Colour tiles by folder" />
+          <RadioButton x:Name="MapByTypeRadio" GroupName="MapColours" Tag="Category" IsChecked="True" Checked="ColorModeChecked" local:Loc.Content="storage.by_file_type" Style="{StaticResource SegmentStyle}" local:Loc.AutomationName="storage.colour_tiles_by_file_type" />
+          <RadioButton x:Name="MapByFolderRadio" GroupName="MapColours" Tag="Folder" Checked="ColorModeChecked" local:Loc.Content="storage.by_folder" Style="{StaticResource SegmentStyle}" local:Loc.AutomationName="storage.colour_tiles_by_folder" />
          </StackPanel>
         </Border>
        </Grid>
 
        <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FoldersVisibility}">
         <StackPanel>
-         <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SpaceRowTemplate}" AutomationProperties.Name="Biggest folders and files here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+         <ItemsRepeater ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SpaceRowTemplate}" local:Loc.AutomationName="storage.biggest_folders_and_files_here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
          <Grid Visibility="{Binding SmallItemsVisibility}">
           <Grid Padding="16,10,56,12" ColumnSpacing="12" DataContext="{Binding SmallItems}">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="84" /></Grid.ColumnDefinitions>
-           <TextBlock Text="Smaller files and folders" Style="{StaticResource RowSub}" FontStyle="Italic" VerticalAlignment="Center" Margin="42,0,0,0" />
+           <TextBlock local:Loc.Text="storage.smaller_files_and_folders" Style="{StaticResource RowSub}" FontStyle="Italic" VerticalAlignment="Center" Margin="42,0,0,0" />
            <TextBlock Grid.Column="1" Text="{Binding ShareText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" VerticalAlignment="Center" />
            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource RowSub}" TextAlignment="Right" VerticalAlignment="Center" />
           </Grid>
@@ -639,13 +639,13 @@
         </StackPanel>
        </Border>
        <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True" Visibility="{Binding FilesVisibility}">
-        <ItemsRepeater ItemsSource="{Binding Largest}" ItemTemplate="{StaticResource LargeFileTemplate}" AutomationProperties.Name="Largest files here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+        <ItemsRepeater ItemsSource="{Binding Largest}" ItemTemplate="{StaticResource LargeFileTemplate}" local:Loc.AutomationName="storage.largest_files_here"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        </Border>
       </StackPanel>
 
      </StackPanel>
     </ScrollViewer>
-    <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Heading="{Binding ScanHeading}" Counter="{Binding ScanCounter}" Text="{Binding ScanText}" CancelText="Stop" Cancelled="ScanCancelled" />
+    <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Heading="{Binding ScanHeading}" Counter="{Binding ScanCounter}" Text="{Binding ScanText}" local:Loc.CancelText="common.stop" Cancelled="ScanCancelled" />
    </Grid>
 
    <!-- ============ Virtual Disks ============ -->
@@ -654,16 +654,16 @@
      <StackPanel Spacing="16" Padding="0,0,0,12">
       <!-- One card, one line per disk, each opening underneath: the same list as Startup and Quiet Windows. Counts and totals live in the status icon at the top. -->
       <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True" Visibility="{Binding DisksListVisibility}">
-       <ItemsRepeater ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource DiskTemplate}" AutomationProperties.Name="Virtual disks"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+       <ItemsRepeater ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource DiskTemplate}" local:Loc.AutomationName="storage.virtual_disks_2"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
       </Border>
      </StackPanel>
     </ScrollViewer>
     <StackPanel Visibility="{Binding DisksEmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
      <local:EmptyStateIcon Kind="Layers" />
-     <TextBlock Text="No WSL or Docker disks found" Style="{StaticResource EmptyTitle}" />
-     <TextBlock Text="Disks of WSL 2 and Docker Desktop show up here by themselves. Add any other .vhdx file by hand." Style="{StaticResource Muted}" TextAlignment="Center" />
+     <TextBlock local:Loc.Text="storage.no_wsl_or_docker_disks_found" Style="{StaticResource EmptyTitle}" />
+     <TextBlock local:Loc.Text="storage.disks_of_wsl_2_and_docker_desktop_show_up" Style="{StaticResource Muted}" TextAlignment="Center" />
     </StackPanel>
-    <local:LoadingOverlay IsActive="{Binding DiskOverlay}" Text="Looking for WSL and Docker disks…" />
+    <local:LoadingOverlay IsActive="{Binding DiskOverlay}" local:Loc.Text="storage.looking_for_wsl_and_docker_disks" />
    </Grid>
 
    <!-- ============ Duplicates ============ -->
@@ -692,14 +692,14 @@
           <Grid ColumnSpacing="16">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <StackPanel Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="Folders to look in" Style="{StaticResource ItemTitle}" FontSize="13.5" />
+            <TextBlock local:Loc.Text="storage.folders_to_look_in" Style="{StaticResource ItemTitle}" FontSize="13.5" />
             <TextBlock Text="{Binding FoldersSummary}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" />
            </StackPanel>
            <Button Grid.Column="1" Click="ToggleAllFoldersClick" Style="{StaticResource GhostIcon}" Width="Auto" Height="26" Padding="10,0" CornerRadius="6" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource AccentTextBrush}" Content="{Binding ToggleAllFoldersLabel}" AutomationProperties.Name="{Binding ToggleAllFoldersLabel}" />
           </Grid>
          </Border>
          <ScrollViewer Grid.Row="1" MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,8" IsTabStop="False">
-          <ItemsControl ItemsSource="{Binding Chips}" IsTabStop="False" AutomationProperties.Name="Folders to look in">
+          <ItemsControl ItemsSource="{Binding Chips}" IsTabStop="False" local:Loc.AutomationName="storage.folders_to_look_in">
            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
            <ItemsControl.ItemTemplate><DataTemplate>
             <Grid>
@@ -718,11 +718,11 @@
           </ItemsControl>
          </ScrollViewer>
          <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="8">
-          <Button Click="AddDuplicateFolderClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="40" Padding="8,0" CornerRadius="8" Background="Transparent" BorderThickness="0" FontSize="12.5" AutomationProperties.Name="Add a folder to look in">
+          <Button Click="AddDuplicateFolderClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="40" Padding="8,0" CornerRadius="8" Background="Transparent" BorderThickness="0" FontSize="12.5" local:Loc.AutomationName="storage.add_a_folder_to_look_in">
            <!-- 30px in: the icon lines up with the folder icons above and the label with their names. -->
            <StackPanel Orientation="Horizontal" Spacing="12" Margin="30,0,0,0">
             <Viewbox Style="{StaticResource CueBox}" Width="15" Height="15"><Path Style="{StaticResource CueStroke}" local:StorageIcon.Kind="FolderPlus" /></Viewbox>
-            <TextBlock Text="Add custom folder…" VerticalAlignment="Center" />
+            <TextBlock local:Loc.Text="storage.add_custom_folder" VerticalAlignment="Center" />
            </StackPanel>
           </Button>
          </Border>
@@ -753,7 +753,7 @@
      <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding GroupsVisibility}">
       <StackPanel Padding="0,0,0,12">
        <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top" local:CardClip.Enabled="True">
-        <ItemsRepeater ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" AutomationProperties.Name="Groups of identical files"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
+        <ItemsRepeater ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" local:Loc.AutomationName="storage.groups_of_identical_files"><ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
        </Border>
       </StackPanel>
      </ScrollViewer>
@@ -763,18 +763,18 @@
       <TextBlock Text="{Binding DuplicatesEmptyText}" Style="{StaticResource Muted}" TextAlignment="Center" />
      </StackPanel>
     </Grid>
-    <local:LoadingOverlay Grid.RowSpan="2" IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" Text="Comparing files by size, then by content" CancelText="Stop" Cancelled="DuplicatesCancelled" />
+    <local:LoadingOverlay Grid.RowSpan="2" IsActive="{Binding DuplicateOverlay}" Heading="{Binding FindHeading}" Counter="{Binding FindCounter}" local:Loc.Text="storage.comparing_files_by_size_then_by_content" local:Loc.CancelText="common.stop" Cancelled="DuplicatesCancelled" />
    </Grid>
 
    <!-- ============ Undo ============ -->
    <Grid Visibility="{Binding UndoVisibility}">
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource HeldRows}" ItemContainerStyle="{StaticResource RowContainer}" IsEnabled="{Binding CanChangeHeld}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Files that can be put back" />
+      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource HeldRows}" ItemContainerStyle="{StaticResource RowContainer}" IsEnabled="{Binding CanChangeHeld}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="storage.files_that_can_be_put_back" />
       <StackPanel Visibility="{Binding UndoEmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Undo" />
-       <TextBlock Text="Nothing to undo" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Files you move from duplicates or the largest-files list wait here for 14 days." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="storage.nothing_to_undo" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="storage.files_you_move_from_duplicates_or_the" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
      </Grid>
     </Border>

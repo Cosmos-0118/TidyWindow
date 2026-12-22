@@ -42,30 +42,30 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
         var plan = StartupAddBuilder.Plan(request.Add, system);
         if (!plan.Ok) return new(false, plan.Problem);
         if (plan.NeedsAdministrator && isAdministrator is not null && !isAdministrator()) throw new UnauthorizedAccessException("Administrator permission is needed to add this item.");
-        if (StartupScan.Find(system, plan.Id) is not null) return new(false, $"\"{plan.Name}\" is already in startup. Choose another name, or remove the existing item first.");
+        if (StartupScan.Find(system, plan.Id) is not null) return new(false, $"\"{plan.Name}\" is already in startup. Choose another name, or remove the existing item first.") { ErrorKey = LocalizableText.Format("reply.already_in_startup", ("name", plan.Name)) };
         switch (plan.EntryKind)
         {
             case StartupKind.RunKey: writer.AddRun(plan.Scope, plan.Source, plan.Key, plan.Command, plan.Expandable); break;
             case StartupKind.StartupFolder when plan.Shortcut is { } shortcut: writer.AddFolderItem(plan.Scope, plan.Key, shortcut); break;
             case StartupKind.ScheduledTask: writer.AddTask(plan.Key, plan.TaskXml); break;
-            default: return new(false, "That kind of item cannot be added.");
+            default: return new(false, "That kind of item cannot be added.") { ErrorKey = LocalizableText.Get("reply.kind_cannot_be_added") };
         }
         var added = StartupScan.Find(system, plan.Id);
-        return added is null ? new(false, "Windows did not accept the change.") : new(true, null, added);
+        return added is null ? new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") } : new(true, null, added);
     }
 
     private StartupOutcome Toggle(StartupRequest request)
     {
         var entry = StartupScan.Find(system, request.Id);
-        if (entry is null) return new(false, "That item is no longer on this PC.");
+        if (entry is null) return new(false, "That item is no longer on this PC.") { ErrorKey = LocalizableText.Get("reply.item_no_longer_on_pc") };
         if (!entry.CanChange) return new(false, entry.Reason);
-        if (!entry.CanToggle) return new(false, "Windows has no on/off switch for this item. It can only be removed.", entry);
+        if (!entry.CanToggle) return new(false, "Windows has no on/off switch for this item. It can only be removed.", entry) { ErrorKey = LocalizableText.Get("reply.no_switch") };
         try { Apply(entry, request); }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Security.SecurityException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         { return new(false, ex.Message, entry); }
         var after = StartupScan.Find(system, request.Id);
         return after is null || after.Enabled != request.Enable
-            ? new(false, "Windows did not accept the change.", after ?? entry)
+            ? new(false, "Windows did not accept the change.", after ?? entry) { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") }
             : new(true, null, after);
     }
 
@@ -73,16 +73,16 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
     private StartupOutcome Remove(StartupRequest request)
     {
         var entry = StartupScan.Find(system, request.Id);
-        if (entry is null) return new(false, "That item is no longer on this PC.");
+        if (entry is null) return new(false, "That item is no longer on this PC.") { ErrorKey = LocalizableText.Get("reply.item_no_longer_on_pc") };
         if (!entry.CanChange) return new(false, entry.Reason);
-        if (!entry.CanRemove) return new(false, "That kind of item cannot be removed from startup.", entry);
+        if (!entry.CanRemove) return new(false, "That kind of item cannot be removed from startup.", entry) { ErrorKey = LocalizableText.Get("reply.kind_cannot_be_removed") };
         StartupVault copy;
         string problem;
         switch (entry.Kind)
         {
             case StartupKind.RunKey:
                 var value = system.RunValues().FirstOrDefault(x => x.Scope == entry.Scope && x.Where == entry.Source && string.Equals(x.Name, entry.Key, StringComparison.Ordinal));
-                if (value is null) return new(false, "That item is no longer on this PC.");
+                if (value is null) return new(false, "That item is no longer on this PC.") { ErrorKey = LocalizableText.Get("reply.item_no_longer_on_pc") };
                 copy = new(entry.Kind, entry.Scope, entry.Source, entry.Key, value.Command, value.Expandable);
                 // The copy is kept before the value goes: without it there is no way back.
                 if (!Keep(request.Id, copy, out problem)) return new(false, problem, entry);
@@ -96,7 +96,7 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
                 if (!Keep(request.Id, copy, out problem)) { writer.RestoreFolderItem(copy.Scope, copy.Key, contents); return new(false, problem, entry); }
                 break;
             case StartupKind.WindowsSetting:
-                if (entry.Scope != StartupScope.User || StartupLocations.SettingFor(entry.Key) is null) return new(false, "That kind of item cannot be removed from startup.", entry);
+                if (entry.Scope != StartupScope.User || StartupLocations.SettingFor(entry.Key) is null) return new(false, "That kind of item cannot be removed from startup.", entry) { ErrorKey = LocalizableText.Get("reply.kind_cannot_be_removed") };
                 var (text, expandable) = writer.ClearSetting(entry.Key);
                 copy = new(entry.Kind, entry.Scope, entry.Source, entry.Key, text, expandable);
                 if (!Keep(request.Id, copy, out problem)) { writer.RestoreSetting(copy.Key, copy.Command, copy.Expandable); return new(false, problem, entry); }
@@ -114,7 +114,7 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
         catch (Exception ex) when (ex is IOException or COMException or Win32Exception or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidOperationException) { remaining = null; }
         return remaining is null
             ? new(true, null, null, copy)
-            : new(false, "Windows did not accept the change.", entry, copy);
+            : new(false, "Windows did not accept the change.", entry, copy) { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") };
     }
 
     private bool Keep(string id, StartupVault copy, out string problem)
@@ -137,11 +137,11 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
         {
             // Only the helper's own copy is put back with administrator rights, never the one that arrived with the request.
             copy = vault.Load<StartupVault>(request.Id);
-            if (copy is null) return new(false, "There is no protected copy of this item to put back. It may have been removed by an earlier version of TidyWindow; add it to startup again by hand.");
+            if (copy is null) return new(false, "There is no protected copy of this item to put back. It may have been removed by an earlier version of TidyWindow; add it to startup again by hand.") { ErrorKey = LocalizableText.Get("reply.no_protected_copy") };
         }
         else copy = request.Vault;
-        if (copy is null) return new(false, "There is nothing to put back.");
-        if (StartupScan.IdFor(copy) != request.Id || copy.Key.Length == 0) return new(false, "That copy does not belong to this item.");
+        if (copy is null) return new(false, "There is nothing to put back.") { ErrorKey = LocalizableText.Get("reply.nothing_to_put_back") };
+        if (StartupScan.IdFor(copy) != request.Id || copy.Key.Length == 0) return new(false, "That copy does not belong to this item.") { ErrorKey = LocalizableText.Get("reply.copy_not_for_item") };
         if (StartupScan.Find(system, request.Id) is { } already)
         {
             // Something with this name is back. The same item (reinstalled, or put back by hand) means the copy is no longer needed; a
@@ -167,14 +167,14 @@ public sealed class LocalStartupChanger(IStartupSystem system, IStartupWriter wr
                 writer.RestoreTask(copy.Key, copy.Data);
                 break;
             case StartupKind.WindowsSetting:
-                if (copy.Scope != StartupScope.User || StartupLocations.SettingFor(copy.Key) is null) return new(false, "That kind of item cannot be put back.");
+                if (copy.Scope != StartupScope.User || StartupLocations.SettingFor(copy.Key) is null) return new(false, "That kind of item cannot be put back.") { ErrorKey = LocalizableText.Get("reply.kind_cannot_be_put_back") };
                 writer.RestoreSetting(copy.Key, copy.Command, copy.Expandable);
                 break;
             default:
-                return new(false, "That kind of item cannot be put back.");
+                return new(false, "That kind of item cannot be put back.") { ErrorKey = LocalizableText.Get("reply.kind_cannot_be_put_back") };
         }
         if (StartupScan.Find(system, request.Id) is { } after) { Forget(request.Id); return new(true, null, after); }
-        return new(false, "Windows did not accept the change.");
+        return new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") };
     }
 
     private void Forget(string id)
@@ -350,7 +350,7 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
     /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
     public async Task<StartupOutcome> RemoveAsync(StartupEntry entry)
     {
-        if (!entry.CanRemove) return new(false, entry.CanChange ? "That kind of item cannot be removed from startup." : entry.Reason);
+        if (!entry.CanRemove) return new(false, entry.CanChange ? "That kind of item cannot be removed from startup." : entry.Reason) { ErrorKey = entry.CanChange ? LocalizableText.Get("reply.kind_cannot_be_removed") : null };
         // Removing an item that was being kept off ends that rule: it can be kept removed from the Turned off tab once it is out.
         if (locks is not null) await ForgetRuleAsync(locks, entry.Id).ConfigureAwait(false);
         var outcome = await SendAsync(new(entry.Id, false, Action: StartupAction.Remove)).ConfigureAwait(false);
@@ -363,7 +363,7 @@ public sealed class StartupService(IStartupChanger user, IStartupChanger machine
     /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
     public async Task<StartupOutcome> RestoreAsync(StartupChange change)
     {
-        if (change.Vault is not { } vault) { history.Remove(change.Id); return new(false, "There is no saved copy of this item."); }
+        if (change.Vault is not { } vault) { history.Remove(change.Id); return new(false, "There is no saved copy of this item.") { ErrorKey = LocalizableText.Get("reply.no_saved_copy") }; }
         // A rule that keeps this item removed would take it out again the moment it is back.
         if (locks is not null) await ForgetRuleAsync(locks, change.Id).ConfigureAwait(false);
         var outcome = await SendAsync(new(change.Id, true, Action: StartupAction.Restore, Vault: vault)).ConfigureAwait(false);
@@ -462,7 +462,7 @@ public static class StartupHost
             StartupMessage? message;
             try { message = JsonSerializer.Deserialize<StartupMessage>(line, Json); }
             catch (JsonException) { message = null; }
-            if (message is null) { await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); continue; }
+            if (message is null) { await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); continue; }
 
             switch (message.Op)
             {
@@ -471,7 +471,7 @@ public static class StartupHost
                 case "set" when admin && message.Request is { } request:
                     StartupOutcome outcome;
                     try { outcome = changer.Change(request); }
-                    catch (UnauthorizedAccessException) { outcome = new(false, "Windows refused the change even with administrator permission. This may be a service that belongs to an app package."); }
+                    catch (UnauthorizedAccessException) { outcome = new(false, "Windows refused the change even with administrator permission. This may be a service that belongs to an app package.") { ErrorKey = LocalizableText.Get("reply.refused_even_as_admin") }; }
                     await Reply(outcome).ConfigureAwait(false);
                     break;
                 // "Keep off" for Windows-wide items. The op alone says what to do; the request only names the item.
@@ -482,7 +482,7 @@ public static class StartupHost
                     catch (UnauthorizedAccessException ex) { lockOutcome = new(false, "Windows refused the change even with administrator permission. " + ex.Message); }
                     await Reply(lockOutcome).ConfigureAwait(false);
                     break;
-                default: await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); break;
+                default: await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); break;
             }
         }
     }

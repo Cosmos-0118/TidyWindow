@@ -67,32 +67,32 @@
       <FontIcon Glyph="&#xE896;" FontSize="18" Foreground="{ThemeResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
      </Border>
      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-      <TextBlock x:Name="UpdateTitle" Text="Update available" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+      <TextBlock x:Name="UpdateTitle" local:Loc.Text="settings.update_available" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
       <StackPanel Orientation="Horizontal" Spacing="8">
-       <TextBlock x:Name="CurrentVersion" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.Name="Current version" />
+       <TextBlock x:Name="CurrentVersion" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:Loc.AutomationName="settings.current_version" />
        <FontIcon Glyph="&#xE72A;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       <TextBlock x:Name="LatestVersion" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" AutomationProperties.Name="New version" />
+       <TextBlock x:Name="LatestVersion" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" local:Loc.AutomationName="settings.new_version" />
        <TextBlock x:Name="ReleasedOn" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
       </StackPanel>
      </StackPanel>
-     <Button Grid.Column="2" Click="CloseClick" Style="{StaticResource QuietIconButton}" AutomationProperties.Name="Close" ToolTipService.ToolTip="Close (Esc)">
+     <Button Grid.Column="2" Click="CloseClick" Style="{StaticResource QuietIconButton}" local:Loc.AutomationName="common.close" local:Loc.ToolTip="settings.close_esc">
       <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
      </Button>
     </Grid>
 
     <ScrollViewer x:Name="UpdateScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
      <StackPanel Spacing="10" Padding="22,0,22,18">
-      <TextBlock Text="Choose how you want to update" FontSize="12.5" Foreground="{ThemeResource MutedBrush}" />
+      <TextBlock local:Loc.Text="settings.choose_how_you_want_to_update" FontSize="12.5" Foreground="{ThemeResource MutedBrush}" />
 
-      <Button x:Name="InstallerCard" Style="{StaticResource DeliveryCardStyle}" Click="InstallerCardClick" AutomationProperties.Name="Installer">
+      <Button x:Name="InstallerCard" Style="{StaticResource DeliveryCardStyle}" Click="InstallerCardClick" local:Loc.AutomationName="settings.installer">
        <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Top">
          <FontIcon Glyph="&#xE896;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <StackPanel Grid.Column="1" Spacing="3">
-         <TextBlock Text="Installer" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
-         <TextBlock Text="Runs Setup, updates this copy in place, and keeps your settings." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+         <TextBlock local:Loc.Text="settings.installer" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
+         <TextBlock local:Loc.Text="settings.runs_setup_updates_this_copy_in_place_and" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
          <TextBlock x:Name="InstallerFile" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{ThemeResource DimBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="False" />
         </StackPanel>
         <Grid Grid.Column="2" Width="20" Height="20" VerticalAlignment="Top" Margin="0,2,0,0">
@@ -102,15 +102,15 @@
        </Grid>
       </Button>
 
-      <Button x:Name="PortableCard" Style="{StaticResource DeliveryCardStyle}" Click="PortableCardClick" AutomationProperties.Name="Portable ZIP">
+      <Button x:Name="PortableCard" Style="{StaticResource DeliveryCardStyle}" Click="PortableCardClick" local:Loc.AutomationName="settings.portable_zip">
        <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Top">
          <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <StackPanel Grid.Column="1" Spacing="3">
-         <TextBlock Text="Portable ZIP" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
-         <TextBlock Text="Standalone archive, no install needed. Opens the folder." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+         <TextBlock local:Loc.Text="settings.portable_zip" FontSize="13.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
+         <TextBlock local:Loc.Text="settings.standalone_archive_no_install_needed" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
          <TextBlock x:Name="PortableFile" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{ThemeResource DimBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <Grid Grid.Column="2" Width="20" Height="20" VerticalAlignment="Top" Margin="0,2,0,0">
@@ -127,12 +127,12 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
         <StackPanel Grid.Column="1" Spacing="3">
-         <TextBlock Text="Work is still running" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
-         <TextBlock Text="An install, update or uninstall in the queue, or a cleanup, repair, startup, tune or other change to this PC is still going. Setup closes TidyWindow, which stops that work and can leave an app or a setting incomplete. Let it finish first unless you mean to stop it." FontSize="12" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+         <TextBlock local:Loc.Text="settings.work_is_still_running" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
+         <TextBlock local:Loc.Text="settings.an_install_update_or_uninstall_in_the" FontSize="12" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-         <Button x:Name="BusyConfirm" Click="BusyConfirmClick" Style="{StaticResource SmallButton}" Content="Update anyway" AutomationProperties.Name="Update anyway" />
-         <Button x:Name="BusyCancel" Click="BusyCancelClick" Style="{StaticResource SmallButton}" Content="Not now" AutomationProperties.Name="Not now" />
+         <Button x:Name="BusyConfirm" Click="BusyConfirmClick" Style="{StaticResource SmallButton}" local:Loc.Content="settings.update_anyway" local:Loc.AutomationName="settings.update_anyway" />
+         <Button x:Name="BusyCancel" Click="BusyCancelClick" Style="{StaticResource SmallButton}" local:Loc.Content="common.not_now" local:Loc.AutomationName="common.not_now" />
         </StackPanel>
        </Grid>
       </Border>
@@ -150,17 +150,17 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
         <StackPanel Grid.Column="1" Spacing="2">
-         <TextBlock Text="Portable ZIP downloaded" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
+         <TextBlock local:Loc.Text="settings.portable_zip_downloaded" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
          <TextBlock x:Name="ZipPath" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
         </StackPanel>
-        <Button Grid.Column="2" Click="OpenFolderClick" Style="{StaticResource SmallButton}" Content="Open folder" VerticalAlignment="Center" AutomationProperties.Name="Open the folder" />
+        <Button Grid.Column="2" Click="OpenFolderClick" Style="{StaticResource SmallButton}" local:Loc.Content="common.open_folder" VerticalAlignment="Center" local:Loc.AutomationName="settings.open_the_folder" />
        </Grid>
       </Border>
 
       <!-- The fill is sized from code-behind (DownloadFraction x track width); a soft highlight sweeps across it while data arrives. -->
       <StackPanel x:Name="DownloadStrip" Spacing="8" Visibility="Collapsed">
        <TextBlock x:Name="DownloadLabel" FontSize="12.5" Foreground="{ThemeResource InkBrush}" />
-       <Grid x:Name="DownloadTrack" Height="6" CornerRadius="3" Background="{ThemeResource BadgeBrush}" SizeChanged="DownloadTrackSizeChanged" AutomationProperties.Name="Download progress">
+       <Grid x:Name="DownloadTrack" Height="6" CornerRadius="3" Background="{ThemeResource BadgeBrush}" SizeChanged="DownloadTrackSizeChanged" local:Loc.AutomationName="settings.download_progress">
         <Border x:Name="DownloadFill" Width="0" CornerRadius="3" HorizontalAlignment="Left">
          <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -195,19 +195,19 @@
     <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,12,22,16">
      <Grid ColumnSpacing="8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <Button Click="ShowNotesClick" Style="{StaticResource SmallButton}" Padding="10,6,8,6" HorizontalAlignment="Left" AutomationProperties.Name="Read the release notes">
+      <Button Click="ShowNotesClick" Style="{StaticResource SmallButton}" Padding="10,6,8,6" HorizontalAlignment="Left" local:Loc.AutomationName="settings.read_the_release_notes">
        <StackPanel Orientation="Horizontal" Spacing="8">
         <FontIcon Glyph="&#xE8A5;" FontSize="12" />
-        <TextBlock Text="Release notes" FontSize="12" />
+        <TextBlock local:Loc.Text="settings.release_notes" FontSize="12" />
         <FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
        </StackPanel>
       </Button>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-       <Button x:Name="LaterButton" Click="CloseClick" Padding="16,7" MinWidth="84" Content="Later" FontSize="12" AutomationProperties.Name="Later" />
-       <Button x:Name="PrimaryButton" Click="PrimaryClick" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="124" AutomationProperties.Name="Install the update">
+       <Button x:Name="LaterButton" Click="CloseClick" Padding="16,7" MinWidth="84" local:Loc.Content="settings.later" FontSize="12" local:Loc.AutomationName="settings.later" />
+       <Button x:Name="PrimaryButton" Click="PrimaryClick" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="124" local:Loc.AutomationName="settings.install_the_update">
         <TextBlock x:Name="PrimaryText" FontSize="12" HorizontalAlignment="Center" />
        </Button>
-       <Button x:Name="CancelButton" Click="CancelDownloadClick" Padding="16,7" MinWidth="124" Content="Cancel download" FontSize="12" Visibility="Collapsed" AutomationProperties.Name="Cancel the download" />
+       <Button x:Name="CancelButton" Click="CancelDownloadClick" Padding="16,7" MinWidth="124" local:Loc.Content="settings.cancel_download" FontSize="12" Visibility="Collapsed" local:Loc.AutomationName="settings.cancel_the_download" />
       </StackPanel>
      </Grid>
     </Border>
@@ -219,27 +219,27 @@
 
     <Grid Padding="14,16,14,12" ColumnSpacing="8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <Button Click="BackClick" Style="{StaticResource QuietIconButton}" AutomationProperties.Name="Back to update options" ToolTipService.ToolTip="Back to update options">
+     <Button Click="BackClick" Style="{StaticResource QuietIconButton}" local:Loc.AutomationName="settings.back_to_update_options" local:Loc.ToolTip="settings.back_to_update_options">
       <FontIcon Glyph="&#xE72B;" FontSize="14" Foreground="{ThemeResource InkBrush}" />
      </Button>
      <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center" Margin="0,2,0,0">
-      <TextBlock x:Name="NotesTitle" Text="Release notes" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+      <TextBlock x:Name="NotesTitle" local:Loc.Text="settings.release_notes" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
       <StackPanel Orientation="Horizontal" Spacing="8">
        <Border Style="{StaticResource Badge}" Background="{ThemeResource AccentSoftBrush}"><TextBlock x:Name="NotesVersion" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" /></Border>
-       <Border x:Name="NotesLatestBadge" Style="{StaticResource Badge}" Background="{ThemeResource GoodSoftBrush}"><TextBlock Text="Latest" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" /></Border>
+       <Border x:Name="NotesLatestBadge" Style="{StaticResource Badge}" Background="{ThemeResource GoodSoftBrush}"><TextBlock local:Loc.Text="settings.latest" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" /></Border>
        <TextBlock x:Name="NotesDate" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       <HyperlinkButton x:Name="NotesGitHub" Click="OpenOnGitHubClick" Padding="4,0" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Open this release on GitHub" ToolTipService.ToolTip="Open on GitHub">
-        <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE8A7;" FontSize="11" /><TextBlock Text="Open on GitHub" FontSize="12" /></StackPanel>
+       <HyperlinkButton x:Name="NotesGitHub" Click="OpenOnGitHubClick" Padding="4,0" FontSize="12" VerticalAlignment="Center" local:Loc.AutomationName="settings.open_this_release_on_github" local:Loc.ToolTip="settings.open_on_github">
+        <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE8A7;" FontSize="11" /><TextBlock local:Loc.Text="settings.open_on_github" FontSize="12" /></StackPanel>
        </HyperlinkButton>
       </StackPanel>
      </StackPanel>
-     <Button Grid.Column="2" Click="CloseClick" Style="{StaticResource QuietIconButton}" AutomationProperties.Name="Close" ToolTipService.ToolTip="Close">
+     <Button Grid.Column="2" Click="CloseClick" Style="{StaticResource QuietIconButton}" local:Loc.AutomationName="common.close" local:Loc.ToolTip="common.close">
       <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
      </Button>
     </Grid>
 
     <Border Grid.Row="1" Margin="22,0,22,14" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8">
-     <ScrollViewer x:Name="NotesScroll" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" AutomationProperties.Name="Release notes">
+     <ScrollViewer x:Name="NotesScroll" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" local:Loc.AutomationName="settings.release_notes">
       <local:MarkdownView x:Name="NotesView" Margin="18,14,18,16" />
      </ScrollViewer>
     </Border>
@@ -247,24 +247,24 @@
     <!-- The download carries on while the notes are read. -->
     <Grid x:Name="NotesProgress" Grid.Row="2" Margin="22,0,22,12" ColumnSpacing="10" Visibility="Collapsed">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <ProgressBar x:Name="NotesBar" Minimum="0" Maximum="1" Height="4" VerticalAlignment="Center" IsTabStop="False" AutomationProperties.Name="Download progress" />
+     <ProgressBar x:Name="NotesBar" Minimum="0" Maximum="1" Height="4" VerticalAlignment="Center" IsTabStop="False" local:Loc.AutomationName="settings.download_progress" />
      <TextBlock Grid.Column="1" Text="{Binding DownloadPercentText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
     </Grid>
 
     <Border Grid.Row="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,12,22,16">
      <Grid ColumnSpacing="8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <Button Click="BackClick" Style="{StaticResource SmallButton}" Padding="8,6,12,6" HorizontalAlignment="Left" AutomationProperties.Name="Back to update options" ToolTipService.ToolTip="Back to update options (Alt+Left)">
+      <Button Click="BackClick" Style="{StaticResource SmallButton}" Padding="8,6,12,6" HorizontalAlignment="Left" local:Loc.AutomationName="settings.back_to_update_options" local:Loc.ToolTip="settings.back_to_update_options_alt_left">
        <StackPanel Orientation="Horizontal" Spacing="8">
         <FontIcon Glyph="&#xE76B;" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
         <TextBlock x:Name="DeliverySummary" FontSize="12" />
        </StackPanel>
       </Button>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-       <Button x:Name="NotesPrimaryButton" Click="PrimaryClick" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="124" AutomationProperties.Name="Install the update">
+       <Button x:Name="NotesPrimaryButton" Click="PrimaryClick" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="124" local:Loc.AutomationName="settings.install_the_update">
         <TextBlock x:Name="NotesPrimaryText" FontSize="12" HorizontalAlignment="Center" />
        </Button>
-       <Button x:Name="NotesCancelButton" Click="CancelDownloadClick" Padding="16,7" MinWidth="124" Content="Cancel download" FontSize="12" Visibility="Collapsed" AutomationProperties.Name="Cancel the download" />
+       <Button x:Name="NotesCancelButton" Click="CancelDownloadClick" Padding="16,7" MinWidth="124" local:Loc.Content="settings.cancel_download" FontSize="12" Visibility="Collapsed" local:Loc.AutomationName="settings.cancel_the_download" />
       </StackPanel>
      </Grid>
     </Border>

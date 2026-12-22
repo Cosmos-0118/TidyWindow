@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class HealthView : UserControl
 {
@@ -92,19 +93,19 @@ public sealed partial class HealthView : UserControl
     private async void CopyClick(object sender, RoutedEventArgs e)
     {
         if (Model?.CopyText() is not { } text) return;
-        await Confirm(TryCopy(text), CopyLabel, CopyGlyph, CopyDone, "Copy specs");
+        await Confirm(TryCopy(text), CopyLabel, CopyGlyph, CopyDone, L.Get("health.copy_specs"));
     }
 
     private async void CopySectionClick(object sender, RoutedEventArgs e)
     {
         if (Model?.CopySectionText() is not { } text) return;
-        await Confirm(TryCopy(text), SectionCopyLabel, SectionCopyGlyph, SectionCopyDone, "Copy section");
+        await Confirm(TryCopy(text), SectionCopyLabel, SectionCopyGlyph, SectionCopyDone, L.Get("health.copy_section"));
     }
 
     /// <summary>Says it worked (a check that pops in, and the word Copied), then goes back to how it was.</summary>
     private static async Task Confirm(bool ok, TextBlock label, UIElement idle, FrameworkElement done, string resting)
     {
-        label.Text = ok ? "Copied" : "Clipboard busy";
+        label.Text = ok ? L.Get("common.copied") : L.Get("health.clipboard_busy");
         if (ok)
         {
             idle.Visibility = Visibility.Collapsed;

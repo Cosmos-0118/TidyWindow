@@ -46,10 +46,10 @@ public sealed record SystemSummary(
     /// <summary>"Activated", "Not activated", "Tampered" or "Offline (could not verify)". "" when Windows could not be asked.</summary>
     public string ActivationText => Activation switch
     {
-        ActivationState.Activated => "Activated",
-        ActivationState.NotActivated => "Not activated",
-        ActivationState.Tampered => "Tampered",
-        ActivationState.Offline => "Offline (could not verify)",
+        ActivationState.Activated => L.Get("health.activation.activated"),
+        ActivationState.NotActivated => L.Get("health.activation.not_activated"),
+        ActivationState.Tampered => L.Get("health.activation.tampered"),
+        ActivationState.Offline => L.Get("health.activation.offline"),
         _ => ""
     };
 
@@ -68,11 +68,11 @@ public sealed record SystemSummary(
     /// <summary>"Windows 11 Pro · 24H2 (Build 26100.1234) · 64-bit"</summary>
     public string OsLine => HealthFormat.Join(ProductName, DisplayVersion, Build > 0 ? $"Build {Build}" + (Revision > 0 ? $".{Revision}" : "") : "", Architecture);
 
-    public string UptimeText => "Up " + HealthFormat.Uptime(Uptime);
+    public string UptimeText => L.Format("health.up", ("uptime", HealthFormat.Uptime(Uptime)));
 
-    public string SecureBootText => SecureBoot switch { SecureBootState.Enabled => "On", SecureBootState.Disabled => "Off", _ => BootMode == "Legacy BIOS" ? "Not available with Legacy BIOS" : "Not reported" };
+    public string SecureBootText => SecureBoot switch { SecureBootState.Enabled => L.Get("health.secure_boot.on"), SecureBootState.Disabled => L.Get("health.secure_boot.off"), _ => BootMode == "Legacy BIOS" ? L.Get("health.secure_boot.legacy_bios") : L.Get("health.not_reported") };
 
-    public string TpmText => Tpm switch { TpmState.Version20 => "TPM 2.0", TpmState.Version12 => "TPM 1.2", TpmState.NotFound => "Not detected", _ => "Not reported" };
+    public string TpmText => Tpm switch { TpmState.Version20 => "TPM 2.0", TpmState.Version12 => "TPM 1.2", TpmState.NotFound => L.Get("health.tpm.not_detected"), _ => L.Get("health.not_reported") };
 
     /// <summary>Everything Windows 11 asks for is on: UEFI, Secure Boot and a 2.0 TPM.</summary>
     public bool IsSecure => BootMode == "UEFI" && SecureBoot == SecureBootState.Enabled && Tpm == TpmState.Version20;

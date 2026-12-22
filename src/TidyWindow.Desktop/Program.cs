@@ -30,10 +30,12 @@ public static class Program
     [STAThread]
     private static void Main()
     {
+        // The one thing done earlier: reading which language to speak, so that the refusal below is in it.
+        LocalizationEngine.Initialize();
         // First of all, before anything is read, started or registered: see AppElevation for why.
         if (AppElevation.IsElevated())
         {
-            MessageBoxW(IntPtr.Zero, AppElevation.Refusal, "TidyWindow", 0x40 /* MB_ICONINFORMATION */);
+            MessageBoxW(IntPtr.Zero, L.Get("startup.elevation_refusal"), "TidyWindow", 0x40 /* MB_ICONINFORMATION */);
             return;
         }
         WinRT.ComWrappersSupport.InitializeComWrappers();

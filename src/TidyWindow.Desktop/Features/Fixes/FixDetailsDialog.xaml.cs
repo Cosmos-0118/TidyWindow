@@ -34,9 +34,11 @@ public sealed partial class FixDetailsDialog : ContentDialog
         this.model = model;
         InitializeComponent();
         DataContext = row;
+        // A Run has no Loaded event, so this one word is set here rather than with Loc.
+        LastRunHeading.Text = L.Get("fixes.last_run_label");
         if (row.Item.RestartFirst && PendingRestart.Find() is { } pending)
         {
-            RestartBannerText.Text = $"Restart pending ({pending}). Restart Windows first for best results.";
+            RestartBannerText.Text = L.Format("fixes.restart_pending_restart_windows_first_for", ("pending", pending));
             RestartBanner.Visibility = Visibility.Visible;
         }
         // Listening starts when it is actually shown: the window's dialog gate can turn it away, and then Closed never comes.
@@ -98,7 +100,7 @@ public sealed partial class FixDetailsDialog : ContentDialog
         moreOpen = !moreOpen;
         MorePanel.Visibility = moreOpen ? Visibility.Visible : Visibility.Collapsed;
         MoreChevron.Glyph = moreOpen ? "\uE70E" : "\uE70D";
-        MoreLabel.Text = moreOpen ? "Hide details" : "More details";
+        MoreLabel.Text = moreOpen ? L.Get("fixes.hide_details") : L.Get("fixes.more_details");
     }
 
     private void RowChanged(object? sender, PropertyChangedEventArgs e)
@@ -162,10 +164,10 @@ public sealed partial class FixDetailsDialog : ContentDialog
     private async void CopyAllClick(object sender, RoutedEventArgs e)
     {
         var ok = TryCopy(row.AllCommandsText);
-        CopyAllLabel.Text = ok ? "Copied" : "Clipboard busy";
+        CopyAllLabel.Text = ok ? L.Get("common.copied") : L.Get("fixes.clipboard_busy");
         CopyAllIcon.Glyph = ok ? "" : "";
         await Task.Delay(1500);
-        CopyAllLabel.Text = "Copy all";
+        CopyAllLabel.Text = L.Get("fixes.copy_all");
         CopyAllIcon.Glyph = "";
     }
 
@@ -184,15 +186,15 @@ public sealed partial class FixDetailsDialog : ContentDialog
     private async void CopyOutputClick(object sender, RoutedEventArgs e)
     {
         var ok = TryCopy(row.OutputText);
-        CopyOutputLabel.Text = ok ? "Copied" : "Clipboard busy";
+        CopyOutputLabel.Text = ok ? L.Get("common.copied") : L.Get("fixes.clipboard_busy");
         CopyOutputIcon.Glyph = ok ? "\uE73E" : "\uE8C8";
         await Task.Delay(1500);
-        CopyOutputLabel.Text = "Copy";
+        CopyOutputLabel.Text = L.Get("common.copy");
         CopyOutputIcon.Glyph = "\uE8C8";
     }
 
-    private void StopClick(object sender, RoutedEventArgs e) => Confirm(Confirming.Stop, FixesViewModel.StopNote, "Stop it", "Keep running");
-    private void StopWaitingClick(object sender, RoutedEventArgs e) => Confirm(Confirming.StopWaiting, FixesViewModel.StopWaitingNote, "Stop waiting", "Keep waiting");
+    private void StopClick(object sender, RoutedEventArgs e) => Confirm(Confirming.Stop, FixesViewModel.StopNote, L.Get("fixes.stop_it"), L.Get("fixes.keep_running"));
+    private void StopWaitingClick(object sender, RoutedEventArgs e) => Confirm(Confirming.StopWaiting, FixesViewModel.StopWaitingNote, L.Get("fixes.stop_waiting"), L.Get("fixes.keep_waiting"));
     private void RemoveClick(object sender, RoutedEventArgs e) => model.CancelQueued(row);
 
     private void OpenQueueClick(object sender, RoutedEventArgs e)

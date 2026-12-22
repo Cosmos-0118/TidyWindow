@@ -44,6 +44,7 @@ public partial class App : Application
             NativeCrashRecorder.Install(LogFolder);
             // The chosen theme goes into the app's resources before any window exists, so the first frame is already in it.
             ThemeEngine.Apply(AppearanceSettings.Resolve(new AppearanceSettings(AppearanceSettings.DefaultPath).Load(), SystemUi.Settings), null);
+            LocalizationEngine.Attach(DispatcherQueue.GetForCurrentThread());
             var main = new MainWindow(log);
             window = main;
             bool showNow;

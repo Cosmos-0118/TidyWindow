@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class TuneView : UserControl
 {
@@ -24,10 +25,10 @@ public sealed partial class TuneView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Restart File Explorer?",
-            Content = new TextBlock { Text = "Every File Explorer window closes, and the taskbar goes away for a moment while it restarts. A copy or move running in one of those windows is cut short, so finish those first.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Restart Explorer",
-            CloseButtonText = "Not now",
+            Title = L.Get("tune.restart_file_explorer"),
+            Content = new TextBlock { Text = L.Get("tune.every_file_explorer_window_closes_and_the"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("tune.restart_explorer"),
+            CloseButtonText = L.Get("common.not_now"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -63,10 +64,10 @@ public sealed partial class TuneView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = $"Turn on {row.Name}?",
+                Title = L.Format("tune.turn_on", ("name", row.Name)),
                 Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Turn on",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = L.Get("tune.turn_on_2"),
+                CloseButtonText = L.Get("common.cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 RequestedTheme = ActualTheme
             };

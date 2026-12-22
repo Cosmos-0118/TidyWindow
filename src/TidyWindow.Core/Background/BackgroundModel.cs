@@ -110,7 +110,12 @@ public sealed record BackgroundSaved(BackgroundTargetKind Kind, string Name, boo
 public sealed record BackgroundTargetChoice(BackgroundTargetKind Kind, string Name, bool Enable);
 
 public sealed record BackgroundRequest(string Id, bool Enable, IReadOnlyList<BackgroundSaved>? Saved = null, IReadOnlyList<BackgroundTargetChoice>? Targets = null);
-public sealed record BackgroundOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<BackgroundSaved>? Before = null, bool FullyOn = false);
+public sealed record BackgroundOutcome(bool Ok, string? Error = null, string? Note = null, IReadOnlyList<BackgroundSaved>? Before = null, bool FullyOn = false)
+{
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? ErrorKey { get; init; }
+    public LocalizableText? NoteKey { get; init; }
+}
 
 /// <summary>Applies one change and checks it took. Implemented on this PC and, with administrator rights, by the helper.</summary>
 public interface IBackgroundChanger

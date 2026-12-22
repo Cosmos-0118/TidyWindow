@@ -20,6 +20,8 @@
   <ItemGroup>
     <Content Include="Assets/Managers/*"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="Assets/Brand/*" Exclude="Assets/Brand/logo-512.png"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <!-- Every shipped language, so build, publish and the installer carry them with no list to maintain. -->
+    <Content Include="..\..\locales\**\*.json" Link="locales\%(RecursiveDir)%(Filename)%(Extension)"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <ProjectReference Include="../TidyWindow.Core/TidyWindow.Core.csproj" />
     <!-- The helpers are plain net10.0 programs with their own output folders. Output paths, a -f on the app, and publish shaping

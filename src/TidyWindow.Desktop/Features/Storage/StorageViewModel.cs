@@ -30,9 +30,9 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
 
     // What each tab says about itself in the status popup, by tab: how it ended, in colour, and in words.
     private readonly CleanupTone[] tones = [CleanupTone.Info, CleanupTone.Info, CleanupTone.Info, CleanupTone.Info];
-    private readonly string[] titles = ["Space map", "Virtual disks", "Duplicates", "Undo"];
+    private readonly string[] titles = [L.Get("storage.space_map_2"), L.Get("storage.virtual_disks_2"), L.Get("storage.duplicates"), L.Get("common.undo")];
     private readonly string?[] statusDetails = new string?[4];
-    private readonly string[] statuses = ["Pick a drive or a folder to see where the space went.", "Looking for WSL and Docker disks…", "Pick folders, then find duplicates.", "Files moved from Storage Lens wait here for 14 days."];
+    private readonly string[] statuses = [L.Get("storage.pick_a_drive_or_a_folder_to_see_where_the"), L.Get("storage.looking_for_wsl_and_docker_disks"), L.Get("storage.pick_folders_then_find_duplicates"), L.Get("storage.files_moved_from_storage_lens_wait_here")];
 
     /// <param name="pickFolder">Asks the person for a folder; null when they cancel.</param>
     /// <param name="pickFile">Asks for a file of the given types; null when they cancel.</param>
@@ -134,9 +134,9 @@ public sealed partial class StorageViewModel : ObservableState, IDisposable
     /// <summary>Opens a folder in File Explorer, or File Explorer with a file selected.</summary>
     public void Reveal(string path, bool isFile)
     {
-        if (isFile ? !File.Exists(path) : !Directory.Exists(path)) { toasts.Show("storage-open", ToastKind.Info, isFile ? "This file is not there any more" : "This folder is not there any more", path); return; }
+        if (isFile ? !File.Exists(path) : !Directory.Exists(path)) { toasts.Show("storage-open", ToastKind.Info, isFile ? L.Get("storage.this_file_is_not_there_any_more") : L.Get("storage.this_folder_is_not_there_any_more"), path); return; }
         try { start(new ProcessStartInfo("explorer.exe", isFile ? $"/select,\"{path}\"" : $"\"{path}\"") { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { toasts.Show("storage-open", ToastKind.Warning, "Could not open Explorer", ToastCenter.Flat(ex.Message)); }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { toasts.Show("storage-open", ToastKind.Warning, L.Get("storage.could_not_open_explorer"), ToastCenter.Flat(LocalizableText.Describe(ex))); }
     }
 
     public void Dispose()

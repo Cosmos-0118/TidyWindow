@@ -32,6 +32,14 @@ public sealed class HealthPageState(ISystemInfoReader reader, Func<DateTime>? no
     private static IReadOnlyList<HealthSection> Pending() =>
         Enum.GetValues<HealthSectionId>().Where(x => x != HealthSectionId.Battery).Select(HealthSections.Pending).ToList();
 
+    /// <summary>Puts the words of every card together again from what was last read, after the language changed.</summary>
+    public void Relocalize()
+    {
+        Sections = Snapshot is null ? Pending() : HealthSections.Build(Snapshot);
+        if (Snapshot is not null) Summary = HealthSections.Summary(Snapshot);
+        Changed?.Invoke();
+    }
+
     public HealthSection? Section(HealthSectionId id) => Sections.FirstOrDefault(x => x.Id == id);
 
     /// <summary>The first read, when the Health tab opens. Does nothing once something has been read, or while a read is running.</summary>

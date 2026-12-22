@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// A small (i) button that opens a note: what the page is for, what the open tab does, and anything good to know. Every part is optional and hides itself when empty;
@@ -52,7 +53,7 @@ public sealed partial class PageInfoButton : UserControl
         var body = Has(Summary) || section || Has(Note) || extra;
         Visibility = body ? Visibility.Visible : Visibility.Collapsed;
 
-        var label = Has(Heading) ? Heading!.Trim() : "Page info";
+        var label = Has(Heading) ? Heading!.Trim() : L.Get("control.page_info");
         AutomationProperties.SetName(InfoButton, label);
         ToolTipService.SetToolTip(InfoButton, label);
 

@@ -88,7 +88,7 @@
   <!-- Hit-test rule (see SelectionBar.xaml): the shadow comes from a Caster behind each button; a button itself never gets a Z translation, which would move its click area away from where it is drawn. -->
   <Grid x:Name="OrbHost" Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,12" PointerEntered="OrbEntered" PointerExited="SurfaceExited">
    <Border x:Name="OrbCaster" CornerRadius="20" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="OrbButton" Style="{StaticResource OrbButtonStyle}" Click="OrbClicked" AutomationProperties.Name="Settings and utilities">
+   <Button x:Name="OrbButton" Style="{StaticResource OrbButtonStyle}" Click="OrbClicked" local:Loc.AutomationName="orb.settings_and_utilities">
     <FontIcon x:Name="OrbIcon" Glyph="&#xE713;" FontSize="16" SizeChanged="OrbIconResized" />
    </Button>
    <!-- Work in the queue, or an update waiting or downloading: visible while the menu is closed too, like the dot on Crashes. -->
@@ -96,21 +96,21 @@
   </Grid>
   <Grid x:Name="SettingsHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="SettingsCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="SettingsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Settings">
+   <Button x:Name="SettingsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" local:Loc.AutomationName="orb.settings">
     <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
      <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <FontIcon Glyph="&#xE713;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="Settings" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <TextBlock Grid.Column="1" local:Loc.Text="orb.settings" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </Grid>
    </Button>
   </Grid>
   <Grid x:Name="AppearanceHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="AppearanceCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="AppearanceButton" Style="{StaticResource ChipButtonStyle}" AutomationProperties.Name="Appearance">
+   <Button x:Name="AppearanceButton" Style="{StaticResource ChipButtonStyle}" local:Loc.AutomationName="orb.appearance">
     <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
      <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <FontIcon Glyph="&#xE790;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="Appearance" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <TextBlock Grid.Column="1" local:Loc.Text="orb.appearance" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </Grid>
     <!-- Themes with a swatch of their colours, in groups; the person can stay in the menu and try several. It opens up and to the right, with room above. -->
     <Button.Flyout><Flyout x:Name="AppearanceMenu" Placement="RightEdgeAlignedBottom">
@@ -126,21 +126,21 @@
   </Grid>
   <Grid x:Name="LogsHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="LogsCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="LogsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Logs">
+   <Button x:Name="LogsButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" local:Loc.AutomationName="orb.logs">
     <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
      <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <FontIcon Glyph="&#xE81C;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-     <TextBlock Grid.Column="1" Text="Logs" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <TextBlock Grid.Column="1" local:Loc.Text="orb.logs" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </Grid>
    </Button>
   </Grid>
   <Grid x:Name="QueueHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="QueueCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="QueueButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Queue">
+   <Button x:Name="QueueButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" local:Loc.AutomationName="orb.queue">
     <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
      <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <FontIcon Glyph="&#xE8FD;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-     <TextBlock x:Name="QueueText" Grid.Column="1" Text="Queue" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <TextBlock x:Name="QueueText" Grid.Column="1" local:Loc.Text="orb.queue" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
      <Ellipse x:Name="QueueDot" Grid.Column="2" Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
     </Grid>
    </Button>
@@ -148,14 +148,14 @@
   <!-- Updates, at the top of the column: one pill that goes from "Check for updates" through "Checking…" to "Update available" (or "Up to date"), and shows a download as it runs. -->
   <Grid x:Name="UpdatesHost" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed" PointerEntered="SurfaceEntered" PointerExited="SurfaceExited">
    <Border x:Name="UpdatesCaster" CornerRadius="18" Background="{ThemeResource ElevatedBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-   <Button x:Name="UpdatesButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" AutomationProperties.Name="Check for updates">
+   <Button x:Name="UpdatesButton" Style="{StaticResource ChipButtonStyle}" Click="ChipClicked" local:Loc.AutomationName="orb.check_for_updates">
     <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
      <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <Grid Width="20" Height="20" VerticalAlignment="Center">
       <FontIcon x:Name="UpdatesIcon" Glyph="&#xE895;" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
       <ProgressRing x:Name="UpdatesRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
      </Grid>
-     <TextBlock x:Name="UpdatesText" Grid.Column="1" Text="Check for updates" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+     <TextBlock x:Name="UpdatesText" Grid.Column="1" local:Loc.Text="orb.check_for_updates" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
      <Ellipse x:Name="UpdatesDot" Grid.Column="2" Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
     </Grid>
    </Button>

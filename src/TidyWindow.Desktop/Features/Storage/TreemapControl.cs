@@ -77,7 +77,7 @@ public sealed class TreemapControl : UserControl
         Loaded += (_, _) => { ThemeEngine.Changed += OnTheme; Restyle(); };
         Unloaded += (_, _) => { ThemeEngine.Changed -= OnTheme; StopGlide(); };
         ActualThemeChanged += (_, _) => Restyle();
-        AutomationProperties.SetName(this, "Space map");
+        Loc.SetAutomationName(this, "storage.space_map_2");
     }
 
     private void OnTheme(AppTheme _) => Restyle();
@@ -462,7 +462,7 @@ public sealed class TreemapControl : UserControl
             tipSize = new TextBlock(); tipShare = new TextBlock { Opacity = 0.65 };
             Typography.SetNumeralAlignment(tipSize, FontNumeralAlignment.Tabular); Typography.SetNumeralAlignment(tipShare, FontNumeralAlignment.Tabular);
             tipKind = new TextBlock { Opacity = 0.85, TextWrapping = TextWrapping.Wrap }; tipDetail = new TextBlock { Opacity = 0.65 };
-            tipOpen = new TextBlock { FontSize = 11, Opacity = 0.6 }; tipMore = new TextBlock { FontSize = 11, Opacity = 0.6, Text = "Right-click for options" };
+            tipOpen = new TextBlock { FontSize = 11, Opacity = 0.6 }; tipMore = new TextBlock { FontSize = 11, Opacity = 0.6, Text = L.Get("storage.right_click_for_options") };
             tipHint = Pair(tipOpen, tipMore);
             tipHint.Margin = new Thickness(0, 4, 0, 0);
             tip = new ToolTip { Content = new StackPanel { Spacing = 2, MinWidth = 200, MaxWidth = 340, Children = { tipName, Pair(tipSize, tipShare), Pair(tipKind, tipDetail), tipHint } } };
@@ -470,9 +470,9 @@ public sealed class TreemapControl : UserControl
         tipName!.Text = data.Name;
         tipSize!.Text = data.SizeText;
         tipShare!.Text = $"{data.Share:P1}";
-        tipKind!.Text = data.IsOther ? "Smaller files and folders" : data.IsFolder ? (data.Category == FileCategory.Other ? "Folder" : $"Folder, mostly {StorageCategories.Label(data.Category).ToLowerInvariant()}") : StorageCategories.Label(data.Category);
+        tipKind!.Text = data.IsOther ? L.Get("storage.smaller_files_and_folders") : data.IsFolder ? (data.Category == FileCategory.Other ? L.Get("storage.folder") : L.Format("storage.folder_mostly", ("toLowerInvariant", StorageCategories.Label(data.Category).ToLowerInvariant()))) : StorageCategories.Label(data.Category);
         tipDetail!.Text = Describe?.Invoke(data) ?? "";
-        tipOpen!.Text = data.IsFolder ? "Click to open" : "Click to show in Explorer";
+        tipOpen!.Text = data.IsFolder ? L.Get("storage.click_to_open") : L.Get("storage.click_to_show_in_explorer");
         tipHint!.Visibility = data.IsOther ? Visibility.Collapsed : Visibility.Visible;
         if (tipOwner is not null && tipOwner != tile) ToolTipService.SetToolTip(tipOwner.Root, null);
         tipOwner = tile;
@@ -496,9 +496,9 @@ public sealed class TreemapControl : UserControl
             item.Click += (_, _) => TileCommand?.Invoke(data, command);
             menu.Items.Add(item);
         }
-        Add("Open in Explorer", "\uE8A7", TreemapCommand.Open);
-        Add("Copy path", "\uE8C8", TreemapCommand.CopyPath);
-        if (data.IsFolder) Add("Find duplicates here", "\uE71C", TreemapCommand.FindDuplicates);
+        Add(L.Get("storage.open_in_explorer"), "\uE8A7", TreemapCommand.Open);
+        Add(L.Get("storage.copy_path"), "\uE8C8", TreemapCommand.CopyPath);
+        if (data.IsFolder) Add(L.Get("storage.find_duplicates_here"), "\uE71C", TreemapCommand.FindDuplicates);
         menu.ShowAt(tile.Root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = at });
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using TidyWindow.Next.Core;
 
@@ -73,16 +72,16 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
 {
     public BatteryReading Reading { get; private set; } = reading;
 
-    public string Title => total > 1 ? $"Battery {number} of {total}" : "Battery";
+    public string Title => total > 1 ? L.Format("health.battery_of", ("number", number), ("total", total)) : L.Get("health.battery");
     public Visibility TitleVisibility => total > 1 ? Visibility.Visible : Visibility.Collapsed;
-    public string Headline => Reading.HealthPercent is { } percent ? $"{HealthViewModel.Whole(percent)}% of its original capacity" : "Health unknown";
+    public string Headline => Reading.HealthPercent is { } percent ? L.Format("health.of_its_original_capacity", ("whole", HealthViewModel.Whole(percent))) : L.Get("health.health_unknown");
     public string StatusWord => HealthViewModel.GradeWord(Reading.Grade);
     public string Subline => Reading.Grade switch
     {
-        BatteryGrade.Good => "This battery still holds most of the charge it had when it was new.",
-        BatteryGrade.Fair => "This battery holds noticeably less than when it was new, so a full charge lasts a shorter time.",
-        BatteryGrade.Worn => "This battery holds much less than when it was new. If its life between charges is a problem, a replacement will help.",
-        _ => "This battery does not say how much it held when it was new, so its health cannot be worked out."
+        BatteryGrade.Good => L.Get("health.this_battery_still_holds_most_of_the"),
+        BatteryGrade.Fair => L.Get("health.this_battery_holds_noticeably_less_than"),
+        BatteryGrade.Worn => L.Get("health.this_battery_holds_much_less_than_when_it"),
+        _ => L.Get("health.this_battery_does_not_say_how_much_it")
     };
     public Visibility GoodVisibility => Reading.Grade == BatteryGrade.Good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WarnVisibility => Reading.Grade is BatteryGrade.Fair or BatteryGrade.Worn ? Visibility.Visible : Visibility.Collapsed;
@@ -90,7 +89,7 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
     public bool IsWarn => Reading.Grade is BatteryGrade.Fair or BatteryGrade.Worn;
     public double Percent => Reading.HealthPercent ?? 0;
     public string PercentLabel => Reading.HealthPercent is { } percent ? $"{HealthViewModel.Whole(percent)}%" : "";
-    public string BarLabel => $"Health compared with when it was new ({StatusWord})";
+    public string BarLabel => L.Format("health.health_compared_with_when_it_was_new", ("statusWord", StatusWord));
     public Visibility BarVisibility => Reading.HealthPercent is null ? Visibility.Collapsed : Visibility.Visible;
 
     public IReadOnlyList<HealthFactRow> Facts { get; private set; } = HealthFactRow.From(FactsOf(reading));
@@ -112,23 +111,23 @@ public sealed class BatteryDetailRow(BatteryReading reading, int number, int tot
 
     private static List<HealthFact> FactsOf(BatteryReading r)
     {
-        string Capacity(long value) => value <= 0 ? "Not reported" : r.Relative ? $"{value:N0} (the battery's own units)" : $"{value:N0} mWh";
+        string Capacity(long value) => value <= 0 ? L.Get("health.not_reported") : r.Relative ? L.Format("health.the_batterys_own_units", ("value", value.ToString("N0", L.Culture))) : L.Format("health.mwh", ("value", value.ToString("N0", L.Culture)));
         var facts = new List<HealthFact>
         {
-            new("Full charge", Capacity(r.FullChargeCapacity)),
-            new("Design capacity", Capacity(r.DesignCapacity))
+            new(L.Get("health.full_charge"), Capacity(r.FullChargeCapacity)),
+            new(L.Get("health.design_capacity"), Capacity(r.DesignCapacity))
         };
         if (r is { HealthPercent: not null, WornCapacity: { } worn, WearPercent: { } wear })
-            facts.Add(new("Lost to wear", (r.Relative ? $"{worn:N0}" : $"{worn:N0} mWh") + $" ({wear:0.#}%)"));
-        facts.Add(new("Cycle count", r.CycleCount is { } cycles ? $"{cycles:N0}" : "Not reported"));
-        if (r.Chemistry.Length > 0) facts.Add(new("Chemistry", r.Chemistry));
-        if (r.Manufacturer.Length > 0) facts.Add(new("Manufacturer", r.Manufacturer));
-        if (r.Name.Length > 0) facts.Add(new("Name", r.Name));
-        if (r.ManufactureDate.Length > 0) facts.Add(new("Manufactured", r.ManufactureDate));
-        if (r.PowerStateText.Length > 0) facts.Add(new("Status", r.PowerStateText));
-        if (r.ChargePercent is { } charge) facts.Add(new("Charge", $"{HealthViewModel.Whole(charge)}%"));
-        if (r.PowerRateText.Length > 0) facts.Add(new("Power", r.PowerRateText));
-        if (r.VoltageText.Length > 0) facts.Add(new("Voltage", r.VoltageText));
+            facts.Add(new(L.Get("health.lost_to_wear"), (r.Relative ? $"{worn:N0}" : L.Format("health.mwh_2", ("worn", worn.ToString("N0", L.Culture)))) + $" ({wear:0.#}%)"));
+        facts.Add(new(L.Get("health.cycle_count"), r.CycleCount is { } cycles ? $"{cycles:N0}" : L.Get("health.not_reported")));
+        if (r.Chemistry.Length > 0) facts.Add(new(L.Get("health.chemistry"), r.Chemistry));
+        if (r.Manufacturer.Length > 0) facts.Add(new(L.Get("health.manufacturer"), r.Manufacturer));
+        if (r.Name.Length > 0) facts.Add(new(L.Get("common.name"), r.Name));
+        if (r.ManufactureDate.Length > 0) facts.Add(new(L.Get("health.manufactured"), r.ManufactureDate));
+        if (r.PowerStateText.Length > 0) facts.Add(new(L.Get("common.status"), r.PowerStateLabel));
+        if (r.ChargePercent is { } charge) facts.Add(new(L.Get("health.charge"), $"{HealthViewModel.Whole(charge)}%"));
+        if (r.PowerRateText.Length > 0) facts.Add(new(L.Get("health.power"), r.PowerRateText));
+        if (r.VoltageText.Length > 0) facts.Add(new(L.Get("health.voltage"), r.VoltageText));
         return facts;
     }
 }
@@ -151,7 +150,7 @@ public sealed class BatteryDeviceRow : ObservableState
     /// <summary>No check has finished yet, so the first time the page opens is the time to run one.</summary>
     public bool NeverChecked => present && !busy && checkedAt is null;
 
-    public string Title => "Battery";
+    public string Title => L.Get("health.battery");
     public string IconKind => "Battery";
     public bool IsPresent => present;
     public bool HasReading => readings is { Count: > 0 };
@@ -160,7 +159,7 @@ public sealed class BatteryDeviceRow : ObservableState
     private double? Combined => readings is { Count: > 0 } ? BatteryReading.CombinedPercent(readings) : null;
 
     /// <summary>The word beside the title. State is always said in words, never by colour alone.</summary>
-    public string StatusWord => !present ? "None found" : busy && !HasReading ? "Checking" : failed ? "Could not read" : !HasReading ? (checkedAt is null ? "Not checked" : "None found") : Combined is null ? "Unknown" : HealthViewModel.GradeWord(Grade);
+    public string StatusWord => !present ? L.Get("health.none_found") : busy && !HasReading ? L.Get("health.checking") : failed ? L.Get("health.could_not_read") : !HasReading ? (checkedAt is null ? L.Get("health.not_checked") : L.Get("health.none_found")) : Combined is null ? L.Get("common.unknown") : HealthViewModel.GradeWord(Grade);
     public Visibility GoodVisibility => HasReading && Grade == BatteryGrade.Good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WarnVisibility => failed || HasReading && Grade is BatteryGrade.Fair or BatteryGrade.Worn ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MutedVisibility => GoodVisibility == Visibility.Collapsed && WarnVisibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
@@ -169,15 +168,15 @@ public sealed class BatteryDeviceRow : ObservableState
     {
         get
         {
-            if (!present) return "No battery in this PC.";
+            if (!present) return L.Get("health.no_battery_in_this_pc");
             if (failed) return failure;
-            if (!HasReading) return checkedAt is null ? "Find out how much charge the battery can still hold compared with when it was new." : "Windows did not report a battery on this PC.";
-            var when = checkedAt is { } at ? $" · checked {at:h:mm tt}" : "";
-            if (Combined is null) return "This battery does not say how much it held when it was new, so its health cannot be worked out" + when;
+            if (!HasReading) return checkedAt is null ? L.Get("health.find_out_how_much_charge_the_battery_can") : L.Get("health.windows_did_not_report_a_battery_on_this");
+            var when = checkedAt is { } at ? L.Format("health.checked", ("at", at.ToString("h:mm tt", L.Culture))) : "";
+            if (Combined is null) return L.Get("health.this_battery_does_not_say_how_much_it_2") + when;
             var usable = readings!.Where(x => x.HealthPercent is not null && !x.Relative).ToList();
-            if (usable.Count == 0) return $"Holds {HealthViewModel.Whole(Combined.Value)}% of the charge it held when new{when}";
-            var count = usable.Count > 1 ? $" across {usable.Count} batteries" : "";
-            return $"Holds {usable.Sum(x => x.FullChargeCapacity):N0} of {usable.Sum(x => x.DesignCapacity):N0} mWh{count}{when}";
+            if (usable.Count == 0) return L.Format("health.holds_of_the_charge_it_held_when_new", ("whole", HealthViewModel.Whole(Combined.Value)), ("when", when));
+            var count = usable.Count > 1 ? L.Format("health.across_batteries", ("count", usable.Count)) : "";
+            return L.Format("health.holds_of_mwh", ("sum", (usable.Sum(x => x.FullChargeCapacity)).ToString("N0", L.Culture)), ("sum2", (usable.Sum(x => x.DesignCapacity)).ToString("N0", L.Culture)), ("count", count), ("when", when));
         }
     }
 
@@ -187,28 +186,28 @@ public sealed class BatteryDeviceRow : ObservableState
 
     public bool CanCheck => present && !busy;
     public Visibility ButtonVisibility => present ? Visibility.Visible : Visibility.Collapsed;
-    public string ButtonText => busy ? "Checking…" : failed ? "Try again" : checkedAt is not null && HasReading ? "Check again" : "Get battery health";
+    public string ButtonText => busy ? L.Get("health.checking_2") : failed ? L.Get("common.try_again") : checkedAt is not null && HasReading ? L.Get("health.check_again") : L.Get("health.get_battery_health");
     public Visibility BusyVisibility => busy ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>For the details view, where the card's summary line is not on screen: the reason the last check failed.</summary>
     public Visibility FailedVisibility => failed && !busy ? Visibility.Visible : Visibility.Collapsed;
     public string FailureText => failure;
     public Visibility DetailsLinkVisibility => HasReading && !busy ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FooterVisibility => DetailsLinkVisibility;
-    public string AutomationName => HasReading && Combined is { } p ? $"Battery health {HealthViewModel.Whole(p)} percent, {StatusWord}" : "Battery health";
+    public string AutomationName => HasReading && Combined is { } p ? L.Format("health.battery_health_percent", ("whole", HealthViewModel.Whole(p)), ("statusWord", StatusWord)) : L.Get("health.battery_health");
 
     // ---- The card ----
 
     /// <summary>The big number on the card: the health percentage once checked, otherwise where things stand.</summary>
-    public string Metric => !present ? "No battery" : busy && !HasReading ? "Checking…" : HasReading && Combined is { } p ? $"{HealthViewModel.Whole(p)}%"
-        : failed ? "Could not read" : HasReading ? "Health unknown" : checkedAt is null ? "Not checked" : "None found";
+    public string Metric => !present ? L.Get("health.no_battery") : busy && !HasReading ? L.Get("health.checking_2") : HasReading && Combined is { } p ? $"{HealthViewModel.Whole(p)}%"
+        : failed ? L.Get("health.could_not_read") : HasReading ? L.Get("health.health_unknown") : checkedAt is null ? L.Get("health.not_checked") : L.Get("health.none_found");
     /// <summary>A plain sentence for a card with no numbers yet: not checked, failed, or no battery at all.</summary>
-    public string MetricNote => !present ? "This PC runs on mains power." : failed ? failure : !HasReading ? Summary
-        : Combined is null ? "This battery does not say how much it held when it was new." : "";
+    public string MetricNote => !present ? L.Get("health.this_pc_runs_on_mains_power") : failed ? failure : !HasReading ? Summary
+        : Combined is null ? L.Get("health.this_battery_does_not_say_how_much_it_3") : "";
     public Visibility MetricNoteVisibility => MetricNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BarVisibility => ResultVisibility;
     public bool IsWarn => HasReading && Grade is BatteryGrade.Fair or BatteryGrade.Worn;
     /// <summary>The line under the name in the list: the health once checked, otherwise what clicking will do or why there is nothing to show.</summary>
-    public string Line => HasReading && Combined is not null ? $"{Metric} of its original capacity" + (LiveText.Length > 0 ? " · " + LiveText : "") : MetricNote.Length > 0 ? MetricNote : Metric;
+    public string Line => HasReading && Combined is not null ? L.Format("health.of_its_original_capacity_2", ("metric", Metric)) + (LiveText.Length > 0 ? " · " + LiveText : "") : MetricNote.Length > 0 ? MetricNote : Metric;
 
     /// <summary>What the battery is doing now: "Charging 42.5 W", "Discharging 11.4 W", or "Plugged in (88%)". "" when it does not say.</summary>
     public string LiveText
@@ -216,17 +215,18 @@ public sealed class BatteryDeviceRow : ObservableState
         get
         {
             if (!HasReading || failed) return "";
-            var state = readings!.Select(x => x.PowerStateText).FirstOrDefault(x => x.Length > 0) ?? "";
-            if (state.Length == 0) return "";
+            var reading = readings!.FirstOrDefault(x => x.PowerStateText.Length > 0);
+            if (reading is null) return "";
+            var (state, shown) = (reading.PowerStateText, reading.PowerStateLabel);
             // Watts are only known for batteries that count in milliwatt-hours; the rest say what they are doing without a number.
             var rates = readings!.Where(x => !x.Relative && x.RateMilliwatts is not null).Select(x => x.RateMilliwatts!.Value).ToList();
             var watts = rates.Sum() / 1000.0;
-            var size = Math.Abs(watts).ToString("0.0", CultureInfo.InvariantCulture);
-            if (rates.Count > 0 && state == "Charging" && watts > 0) return $"Charging {size} W";
-            if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{state} {size} W";
+            var size = Math.Abs(watts).ToString("0.0", L.Culture);
+            if (rates.Count > 0 && state == "Charging" && watts > 0) return L.Format("health.charging_w", ("size", size));
+            if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{shown} {size} W";
             var measured = readings!.Where(x => x.ChargePercent is not null).ToList();
             var full = measured.Sum(x => (double)x.FullChargeCapacity);
-            return measured.Count > 0 && full > 0 ? $"{state} ({HealthViewModel.Whole(Math.Min(100, measured.Sum(x => (double)x.CurrentCapacity!.Value) / full * 100))}%)" : state;
+            return measured.Count > 0 && full > 0 ? $"{shown} ({HealthViewModel.Whole(Math.Min(100, measured.Sum(x => (double)x.CurrentCapacity!.Value) / full * 100))}%)" : shown;
         }
     }
 
@@ -244,7 +244,7 @@ public sealed class BatteryDeviceRow : ObservableState
     public bool RowEnabled => present && !busy;
     /// <summary>The whole card opens the details once there is a reading to show.</summary>
     public bool CanOpen => HasReading && !busy;
-    public string CardAutomationName => $"Battery, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "") + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}."));
+    public string CardAutomationName => L.Format("health.battery_2", ("statusWord", StatusWord), ("metric", Metric)) + (MetricNote.Length > 0 ? " " + MetricNote : "") + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}."));
 
     /// <summary>The numbers behind the percentage, as label-and-value columns.</summary>
     public IReadOnlyList<HealthFactRow> Stats
@@ -256,12 +256,12 @@ public sealed class BatteryDeviceRow : ObservableState
             var stats = new List<HealthFact>();
             if (usable.Count > 0)
             {
-                stats.Add(new("Full charge", $"{usable.Sum(x => x.FullChargeCapacity):N0} mWh"));
-                stats.Add(new("Design", $"{usable.Sum(x => x.DesignCapacity):N0} mWh"));
+                stats.Add(new(L.Get("health.full_charge"), L.Format("health.mwh_3", ("sum", (usable.Sum(x => x.FullChargeCapacity)).ToString("N0", L.Culture)))));
+                stats.Add(new(L.Get("health.design"), L.Format("health.mwh_3", ("sum", (usable.Sum(x => x.DesignCapacity)).ToString("N0", L.Culture)))));
             }
-            if (readings!.Count == 1 && readings[0].CycleCount is { } cycles) stats.Add(new("Cycles", $"{cycles:N0}"));
-            else if (readings!.Count > 1) stats.Add(new("Batteries", $"{readings.Count}"));
-            if (stats.Count < 3 && checkedAt is { } at) stats.Add(new("Checked", $"{at:h:mm tt}"));
+            if (readings!.Count == 1 && readings[0].CycleCount is { } cycles) stats.Add(new(L.Get("health.cycles"), $"{cycles:N0}"));
+            else if (readings!.Count > 1) stats.Add(new(L.Get("health.batteries"), $"{readings.Count}"));
+            if (stats.Count < 3 && checkedAt is { } at) stats.Add(new(L.Get("health.checked_2"), $"{at:h:mm tt}"));
             return HealthFactRow.From(stats.Take(3));
         }
     }
@@ -315,7 +315,7 @@ public sealed class HealthGroupRow : ObservableState
     public string PercentLabel => group.BarPercent is { } percent ? $"{HealthViewModel.Whole(percent)}%" : "";
     /// <summary>A volume or memory over nine tenths full draws its bar in the warning colour (the label still says the number).</summary>
     public bool IsWarn => group.BarPercent >= 90;
-    public string AutomationName => group.Title.Length > 0 ? group.Title + " facts" : "Facts";
+    public string AutomationName => group.Title.Length > 0 ? group.Title + " facts" : L.Get("health.facts");
 
     /// <summary>
     /// Takes newer numbers for the same block in place: the bar and each value change, and only what really changed is raised. False, with nothing changed, when it is
@@ -359,7 +359,7 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
     public Visibility BarLabelVisibility => section.BarLabel.Length > 0 && section.BarPercent is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FooterVisibility => section.HasDetails ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => $"{Title}, {StatusWord}. {Summary}";
-    public string DetailsAutomationName => $"View details about {Title}";
+    public string DetailsAutomationName => L.Format("health.view_details_about", ("title", Title));
 
     // ---- The card ----
 
@@ -373,12 +373,12 @@ public sealed class HealthSectionRow(HealthSection first) : ObservableState
     public Visibility StatsVisibility => Stats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsWarn => section.Tone == HealthTone.Warn;
     /// <summary>The line under the name in the list.</summary>
-    public string Line => section.ListLine.Length > 0 ? section.ListLine : section.MetricNote.Length > 0 && section.Metric is "Not checked" or "Unavailable" or "Offline" ? section.MetricNote : section.Metric;
+    public string Line => section.ListLine.Length > 0 ? section.ListLine : section.MetricNote.Length > 0 && (section.Metric == L.Get("health.not_checked") || section.Metric == L.Get("health.unavailable") || section.Metric == L.Get("health.offline")) ? section.MetricNote : section.Metric;
     public bool RowEnabled => section.HasDetails;
     /// <summary>The whole card opens the details when there are any.</summary>
     public bool CanOpen => section.HasDetails;
     public string CardAutomationName => $"{Title}, {StatusWord}. {Metric}." + (MetricNote.Length > 0 ? " " + MetricNote : "")
-        + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}.")) + (section.HasDetails ? " Opens details." : "");
+        + string.Concat(Stats.Select(x => $" {x.Label}: {x.Value}.")) + (section.HasDetails ? L.Get("health.opens_details") : "");
 
     public string Headline => section.Headline;
     public string Subline => section.Subline;
@@ -535,7 +535,7 @@ public sealed class HealthViewModel : ObservableState, IDisposable
 
     public static int Whole(double percent) => (int)Math.Round(percent, MidpointRounding.AwayFromZero);
 
-    public static string GradeWord(BatteryGrade grade) => grade switch { BatteryGrade.Good => "Good", BatteryGrade.Fair => "Fair", BatteryGrade.Worn => "Worn", _ => "Unknown" };
+    public static string GradeWord(BatteryGrade grade) => grade switch { BatteryGrade.Good => L.Get("health.good"), BatteryGrade.Fair => L.Get("health.fair"), BatteryGrade.Worn => L.Get("health.worn"), _ => L.Get("common.unknown") };
 
     // ---- The PC at a glance ----
 
@@ -544,14 +544,14 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     public Visibility LoadingVisibility => page.IsBusy && Summary is null ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The cards show once the first read is over, whatever it found; until then a skeleton holds their place.</summary>
     public Visibility ContentVisibility => LoadingVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-    public string CheckedText => page.IsBusy ? "Checking…" : page.Snapshot is { } snapshot ? $"Checked {snapshot.TakenAt:h:mm tt}" : "";
+    public string CheckedText => page.IsBusy ? L.Get("health.checking_2") : page.Snapshot is { } snapshot ? L.Format("health.checked_3", ("takenAt", snapshot.TakenAt.ToString("h:mm tt", L.Culture))) : "";
     public Visibility CheckedVisibility => CheckedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BusyVisibility => page.IsBusy ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FailureVisibility => page.Failure is null ? Visibility.Collapsed : Visibility.Visible;
     public string FailureText => page.Failure ?? "";
 
     public bool CanRefresh => !page.IsBusy && Battery.BusyVisibility != Visibility.Visible;
-    public string RefreshText => page.IsBusy ? "Refreshing…" : "Refresh";
+    public string RefreshText => page.IsBusy ? L.Get("health.refreshing") : L.Get("common.refresh");
     public bool CanCopy => page.Snapshot is not null;
 
     // ---- Which part of the page is showing ----
@@ -566,10 +566,10 @@ public sealed class HealthViewModel : ObservableState, IDisposable
 
     // What the (i) beside the details title says: the open part's own note, or for the battery what its numbers mean.
     private bool BatteryOpen => page.Open == HealthSectionId.Battery;
-    public string DetailsInfoHeading => BatteryOpen ? "About battery health" : "";
-    public string DetailsInfoSummary => BatteryOpen ? "Health is what the battery holds now when full, divided by what it held when it was new. It is the battery's own estimate, and it moves a little with temperature and with how recently it was fully charged and run down." : "";
-    public string DetailsInfoSectionNote => BatteryOpen ? "About 80% is where makers usually call a battery worn. Some loss is normal, and it comes on slowly. A cycle is one full charge's worth of use, spread over any number of top-ups. Not every battery reports one." : "";
-    public string DetailsInfoNote => BatteryOpen ? "Checking only reads from the battery. Nothing changes, and no administrator permission is needed." : Selected?.Note ?? "";
+    public string DetailsInfoHeading => BatteryOpen ? L.Get("health.about_battery_health") : "";
+    public string DetailsInfoSummary => BatteryOpen ? L.Get("health.health_is_what_the_battery_holds_now_when") : "";
+    public string DetailsInfoSectionNote => BatteryOpen ? L.Get("health.about_80_is_where_makers_usually_call_a") : "";
+    public string DetailsInfoNote => BatteryOpen ? L.Get("health.checking_only_reads_from_the_battery") : Selected?.Note ?? "";
 
     /// <summary>The card whose details show, or null for the list or the battery (which has its own details).</summary>
     public HealthSectionRow? Selected => page.Open is { } open && rows.TryGetValue(open, out var row) ? row : null;
@@ -582,6 +582,13 @@ public sealed class HealthViewModel : ObservableState, IDisposable
     }
 
     public void OpenBattery() => OpenSection(HealthSectionId.Battery);
+
+    protected override void Relocalize()
+    {
+        page.Relocalize();
+        if (batteries is { } readings) ApplyBattery(readings);
+        NotifyAllChanged();
+    }
 
     /// <summary>Back to the list of cards. Also what opening Overview's Health tab does.</summary>
     public void ShowDevices()
@@ -664,7 +671,7 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (disposed) return;
-            Battery.Fail(ex is InvalidOperationException ? ex.Message : "The battery could not be read. " + ex.Message, now());
+            Battery.Fail(ex is InvalidOperationException ? ex.Message : L.Format("health.the_battery_could_not_be_read", ("message", ex.Message)), now());
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Battery health could not be read", ex.ToString());
         }
     }

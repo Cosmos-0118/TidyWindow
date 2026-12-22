@@ -34,14 +34,14 @@ public sealed class ProjectFolderList(ProjectArtifactDiscovery discovery, string
         var check = discovery.ValidateProjectRoot(picked);
         if (!check.IsValid) return check.Reason;
         var folder = check.Path;
-        if (Folders.Any(x => string.Equals(x, folder, StringComparison.OrdinalIgnoreCase))) return "That folder is already in the list.";
-        if (Folders.FirstOrDefault(x => CleanupPaths.IsInside(folder, x)) is { } outer) return $"That folder is already covered by {outer}.";
+        if (Folders.Any(x => string.Equals(x, folder, StringComparison.OrdinalIgnoreCase))) return L.Get("cleanup.that_folder_is_already_in_the_list");
+        if (Folders.FirstOrDefault(x => CleanupPaths.IsInside(folder, x)) is { } outer) return L.Format("cleanup.that_folder_is_already_covered_by", ("outer", outer));
         var inner = Folders.Where(x => CleanupPaths.IsInside(x, folder)).ToList();
         foreach (var x in inner) Folders.Remove(x);
         Folders.Add(folder);
         added = true;
         Save();
-        return inner.Count == 0 ? null : inner.Count == 1 ? $"{inner[0]} is inside that folder, so it was replaced by it." : $"{inner.Count} folders inside that folder were replaced by it.";
+        return inner.Count == 0 ? null : inner.Count == 1 ? L.Format("cleanup.is_inside_that_folder_so_it_was_replaced", ("inner", inner[0])) : L.Plural("cleanup.folders_inside_that_folder_were_replaced", inner.Count);
     }
 
     /// <summary>Takes a folder off the list. Only the scanning stops: nothing on the disk is touched.</summary>

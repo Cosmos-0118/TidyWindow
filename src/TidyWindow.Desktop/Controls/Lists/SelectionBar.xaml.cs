@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// The floating bar for acting on ticked things: how many are ticked, the actions for them, and Clear. It overlays the bottom of the list
@@ -113,11 +114,11 @@ public sealed partial class SelectionBar : UserControl
         if (Card is null) return;
         var selected = Count > 0;
         CountNumber.Text = Compact(Count);
-        ToolTipService.SetToolTip(CountPill, Count >= 1000 ? $"{Count:N0} selected" : null);
-        AutomationProperties.SetName(Card, selected ? $"{Count:N0} selected" : "Selection actions");
+        ToolTipService.SetToolTip(CountPill, Count >= 1000 ? L.Format("control.selected_2", ("count", Count.ToString("N0", L.Culture))) : null);
+        AutomationProperties.SetName(Card, selected ? L.Format("control.selected_2", ("count", Count.ToString("N0", L.Culture))) : L.Get("control.selection_actions"));
         HiddenNote.Visibility = selected && HiddenCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        HiddenText.Text = $"{HiddenCount:N0} hidden";
-        ToolTipService.SetToolTip(HiddenNote, "Ticked, but hidden by the search or filter. Anything you do here still includes them.");
+        HiddenText.Text = L.Format("control.hidden", ("hiddenCount", HiddenCount.ToString("N0", L.Culture)));
+        ToolTipService.SetToolTip(HiddenNote, L.Get("control.ticked_but_hidden_by_the_search_or_filter"));
         ClearButton.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         if (!ReferenceEquals(ActionsHost.Content, Actions)) ActionsHost.Content = Actions;
         SetOpen(selected || KeepOpen);

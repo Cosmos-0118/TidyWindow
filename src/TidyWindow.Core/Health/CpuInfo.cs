@@ -97,8 +97,8 @@ public sealed record CpuInfo(string Name, string Vendor, string Architecture, Cp
         get
         {
             if (Topology.Cores == 0) return "";
-            var cores = HealthFormat.Plural(Topology.Cores, "core") + (Topology.IsHybrid ? $" ({Topology.PerformanceCores}P + {Topology.EfficiencyCores}E)" : "");
-            return Topology.Threads > 0 ? $"{cores} · {HealthFormat.Plural(Topology.Threads, "thread")}" : cores;
+            var cores = L.Plural("health.unit_core", Topology.Cores) + (Topology.IsHybrid ? $" ({Topology.PerformanceCores}P + {Topology.EfficiencyCores}E)" : "");
+            return Topology.Threads > 0 ? $"{cores} · {L.Plural("health.unit_thread", Topology.Threads)}" : cores;
         }
     }
 }

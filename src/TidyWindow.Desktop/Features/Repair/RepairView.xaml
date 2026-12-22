@@ -46,7 +46,7 @@
            </Grid>
           </DataTemplate>
 <DataTemplate x:Key="RepairRowTemplate">
-           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="What this repair changed" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="16,10,16,12">
+           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="repair.what_this_repair_changed" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="16,10,16,12">
             <local:ExpandableRow.Header>
              <Grid ColumnSpacing="12">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="88" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -56,20 +56,20 @@
                <TextBlock Text="{Binding Count}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
               </StackPanel>
               <!-- Fixed 16px cue slot, as on the other pages, so the Admin shield keeps one vertical rail down the list. -->
-              <Grid Grid.Column="2" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+              <Grid Grid.Column="2" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.admin_needs_administrator_permission" local:Loc.AutomationName="repair.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
               <TextBlock Grid.Column="3" Text="{Binding Time}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
-              <Button Grid.Column="4" Click="UndoRowClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Put back everything this repair removed">
-               <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Undo" FontSize="12" /></StackPanel>
+              <Button Grid.Column="4" Click="UndoRowClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="repair.put_back_everything_this_repair_removed">
+               <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="common.undo" FontSize="12" /></StackPanel>
               </Button>
              </Grid>
             </local:ExpandableRow.Header>
             <local:ExpandableRow.Details>
-             <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" AutomationProperties.Name="What this repair changed" />
+             <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" local:Loc.AutomationName="repair.what_this_repair_changed" />
             </local:ExpandableRow.Details>
            </local:ExpandableRow>
           </DataTemplate>
 <DataTemplate x:Key="QuarantineRowTemplate">
-           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="Details" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="16,10,16,12">
+           <local:ExpandableRow IsExpanded="{Binding IsOpen, Mode=TwoWay}" DividerThickness="0,1,0,0" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="common.details" HeaderMinHeight="58" HeaderPadding="16,10" DrawerPadding="16,10,16,12">
             <local:ExpandableRow.Header>
              <Grid ColumnSpacing="12">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="160" /><ColumnDefinition Width="16" /><ColumnDefinition Width="96" /><ColumnDefinition Width="124" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -80,7 +80,7 @@
                <TextBlock Text="{Binding Name}" Style="{StaticResource ItemTitle}" local:TrimTip.Enabled="True" />
                <TextBlock Text="{Binding CompactOriginal}" Style="{StaticResource RowSub}" ToolTipService.ToolTip="{Binding Original}" />
               </StackPanel>
-              <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+              <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.admin_needs_administrator_permission" local:Loc.AutomationName="repair.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
               <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center">
                <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
                <TextBlock Text="{Binding Time}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" Opacity="0.78" Typography.NumeralAlignment="Tabular" TextAlignment="Right" />
@@ -90,15 +90,15 @@
                <TextBlock Text="{Binding ExpiresText}" FontSize="11.5" Foreground="{ThemeResource WarnBrush}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" Visibility="{Binding ExpiresVisibility}" />
               </StackPanel>
               <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-               <Button Click="KeepRowClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding KeepAutomationName}" ToolTipService.ToolTip="Put it back where it was">
-                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+               <Button Click="KeepRowClick" Padding="11,6" FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="{Binding KeepAutomationName}" local:Loc.ToolTip="repair.put_it_back_where_it_was">
+                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="repair.put_back" FontSize="12" /></StackPanel>
                </Button>
-               <Button Click="RemoveRowClick" Style="{StaticResource DangerGhostIcon}" AutomationProperties.Name="{Binding RemoveAutomationName}" ToolTipService.ToolTip="Remove permanently" />
+               <Button Click="RemoveRowClick" Style="{StaticResource DangerGhostIcon}" AutomationProperties.Name="{Binding RemoveAutomationName}" local:Loc.ToolTip="repair.remove_permanently" />
               </StackPanel>
              </Grid>
             </local:ExpandableRow.Header>
             <local:ExpandableRow.Details>
-             <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" AutomationProperties.Name="Details" />
+             <ItemsControl ItemsSource="{Binding Lines}" ItemTemplateSelector="{StaticResource DetailRows}" local:Loc.AutomationName="common.details" />
             </local:ExpandableRow.Details>
            </local:ExpandableRow>
           </DataTemplate>
@@ -109,20 +109,20 @@
 <Grid RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-  <local:PageHeader x:Name="RepairHeader" Title="Repair" InfoSummary="Fix installs and uninstalls that fail because an earlier one was cancelled or crashed.">
+  <local:PageHeader x:Name="RepairHeader" local:Loc.Title="repair.repair" local:Loc.InfoSummary="repair.fix_installs_and_uninstalls_that_fail">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton x:Name="ProblemsItem" GroupName="RepairTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="Problems" AutomationProperties.Name="Problems" />
+     <RadioButton x:Name="ProblemsItem" GroupName="RepairTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="repair.problems" local:Loc.AutomationName="repair.problems" />
      <RadioButton x:Name="LeftoversItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding LeftoversTabTitle}" AutomationProperties.Name="{Binding LeftoversTabTitle}" />
-     <RadioButton x:Name="ProgramsItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="All programs" AutomationProperties.Name="All programs" />
+     <RadioButton x:Name="ProgramsItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="repair.all_programs" local:Loc.AutomationName="repair.all_programs" />
      <RadioButton x:Name="UndoItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" />
      <RadioButton x:Name="QuarantineItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding QuarantineTabTitle}" AutomationProperties.Name="{Binding QuarantineTabTitle}" />
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-     <Button x:Name="OptionsButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Repair options" ToolTipService.ToolTip="Repair options">
-      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE713;" FontSize="12" /><TextBlock Text="Options" FontSize="12" /></StackPanel>
+     <Button x:Name="OptionsButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.repair_options" local:Loc.ToolTip="repair.repair_options">
+      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE713;" FontSize="12" /><TextBlock local:Loc.Text="repair.options" FontSize="12" /></StackPanel>
       <Button.Flyout>
        <Flyout Placement="BottomEdgeAlignedRight">
         <Flyout.FlyoutPresenterStyle>
@@ -133,28 +133,28 @@
         </Flyout.FlyoutPresenterStyle>
         <!-- Two settings, each a row: what it does in plain words, then a switch. Nothing here is a surprise; both can be turned off. -->
         <StackPanel Width="440">
-         <TextBlock Text="Repair options" Style="{StaticResource GroupLabel}" Margin="20,16,20,2" />
+         <TextBlock local:Loc.Text="repair.repair_options" Style="{StaticResource GroupLabel}" Margin="20,16,20,2" />
          <Grid Padding="20,14" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
-           <TextBlock Text="Download missing installers" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
-           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Text="When a program's own installer copy is gone, get the original from WinGet to repair it. Each file is checked against the program before it is used." />
+           <TextBlock local:Loc.Text="repair.download_missing_installers" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" local:Loc.Text="repair.when_a_programs_own_installer_copy_is" />
            <StackPanel Spacing="8" Margin="0,6,0,0">
-            <Button Click="LocateClick" Visibility="{Binding LocateVisibility}" Padding="10,5" FontSize="12" Content="Choose an installer folder…" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Point at a folder that holds the program's installer, such as Downloads. Every file there is checked against the program before it is used." />
-            <Button Click="ClearFoldersClick" Visibility="{Binding ClearFoldersVisibility}" Padding="10,5" FontSize="12" Content="Forget folders" IsEnabled="{Binding CanScan}" ToolTipService.ToolTip="Forget the folders chosen for the installer." />
+            <Button Click="LocateClick" Visibility="{Binding LocateVisibility}" Padding="10,5" FontSize="12" local:Loc.Content="repair.choose_an_installer_folder" IsEnabled="{Binding CanScan}" local:Loc.ToolTip="repair.point_at_a_folder_that_holds_the_programs" />
+            <Button Click="ClearFoldersClick" Visibility="{Binding ClearFoldersVisibility}" Padding="10,5" FontSize="12" local:Loc.Content="repair.forget_folders" IsEnabled="{Binding CanScan}" local:Loc.ToolTip="repair.forget_the_folders_chosen_for_the" />
             <TextBlock Text="{Binding InstallerFolderText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
            </StackPanel>
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsOn="{Binding AllowDownload, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Download missing installers" />
+          <ToggleSwitch Grid.Column="1" IsOn="{Binding AllowDownload, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" local:Loc.AutomationName="repair.download_missing_installers" />
          </Grid>
          <Border Height="1" Background="{ThemeResource LineBrush}" />
          <Grid Padding="20,14,20,16" ColumnSpacing="20">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel Spacing="4">
-           <TextBlock Text="Move a removed program's folder to Quarantine" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
-           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Text="When you remove a program's entry, also move its own folder under Program Files to the Quarantine tab. Nothing is deleted at once: you can put it back, and it is deleted by itself after 30 days. Shared folders such as Common Files and WindowsApps are never touched." />
+           <TextBlock local:Loc.Text="repair.move_a_removed_programs_folder_to" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" />
+           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" local:Loc.Text="repair.when_you_remove_a_programs_entry_also" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsOn="{Binding RemoveProgramFolders, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" AutomationProperties.Name="Move a removed program's folder to Quarantine" />
+          <ToggleSwitch Grid.Column="1" IsOn="{Binding RemoveProgramFolders, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" Margin="0,0,-8,0" local:Loc.AutomationName="repair.move_a_removed_programs_folder_to" />
          </Grid>
         </StackPanel>
        </Flyout>
@@ -164,14 +164,14 @@
       <Button Click="ScanClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
       </Button>
-      <Button Click="FixClick" IsEnabled="{Binding CanFix}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="Fix the selected issues">
+      <Button Click="FixClick" IsEnabled="{Binding CanFix}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.fix_the_selected_issues">
        <TextBlock Text="{Binding FixLabel}" FontSize="12" />
       </Button>
      </StackPanel>
      <!-- The Leftovers tab's own pair, in the same places: look first, then sweep what is ticked. -->
      <StackPanel x:Name="LeftoverActions" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Visibility="Collapsed" DataContext="{Binding Leftovers}">
-      <Button x:Name="RecentButton" Visibility="{Binding RecentVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Recently uninstalled apps" ToolTipService.ToolTip="Apps you removed lately. Pick one to look for what it left behind.">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE81C;" FontSize="12" /><TextBlock Text="Recently uninstalled" FontSize="12" /></StackPanel>
+      <Button x:Name="RecentButton" Visibility="{Binding RecentVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.recently_uninstalled_apps" local:Loc.ToolTip="repair.apps_you_removed_lately_pick_one_to_look">
+       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE81C;" FontSize="12" /><TextBlock local:Loc.Text="repair.recently_uninstalled" FontSize="12" /></StackPanel>
        <Button.Flyout>
         <Flyout Placement="BottomEdgeAlignedRight">
          <Flyout.FlyoutPresenterStyle>
@@ -183,10 +183,10 @@
          <StackPanel Width="360" Padding="8,8,8,10" Spacing="2">
           <Grid Margin="12,6,4,4" ColumnSpacing="12">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-           <TextBlock Text="Recently uninstalled" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-           <Button Grid.Column="1" Click="ClearRecentClick" Content="Clear" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="Clear the list of recently uninstalled apps" />
+           <TextBlock local:Loc.Text="repair.recently_uninstalled" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
+           <Button Grid.Column="1" Click="ClearRecentClick" local:Loc.Content="common.clear" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" local:Loc.AutomationName="repair.clear_the_list_of_recently_uninstalled" />
           </Grid>
-          <ItemsControl ItemsSource="{Binding RecentUninstalls}" AutomationProperties.Name="Recently uninstalled apps">
+          <ItemsControl ItemsSource="{Binding RecentUninstalls}" local:Loc.AutomationName="repair.recently_uninstalled_apps">
            <ItemsControl.ItemTemplate><DataTemplate>
             <Button Click="RecentClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="12,8" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="{Binding ToolTip}">
              <StackPanel Spacing="2">
@@ -200,13 +200,13 @@
         </Flyout>
        </Button.Flyout>
       </Button>
-      <ToggleButton IsChecked="{Binding ShowLowConfidence, Mode=TwoWay}" Visibility="{Binding ShowUncertainVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="{Binding ShowUncertainText}" ToolTipService.ToolTip="Show or hide uncertain matches that are only a guess. They are never ticked automatically.">
+      <ToggleButton IsChecked="{Binding ShowLowConfidence, Mode=TwoWay}" Visibility="{Binding ShowUncertainVisibility}" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="{Binding ShowUncertainText}" local:Loc.ToolTip="repair.show_or_hide_uncertain_matches_that_are">
        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7BA;" FontSize="12" /><TextBlock Text="{Binding UncertainButtonText}" FontSize="12" /></StackPanel>
       </ToggleButton>
-      <Button Click="ScanLeftoversClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Scan for leftovers">
+      <Button Click="ScanLeftoversClick" IsEnabled="{Binding CanScan}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.scan_for_leftovers">
        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
       </Button>
-      <Button Click="SweepClick" IsEnabled="{Binding CanSweep}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" AutomationProperties.Name="Sweep the selected leftovers">
+      <Button Click="SweepClick" IsEnabled="{Binding CanSweep}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.sweep_the_selected_leftovers">
        <TextBlock Text="{Binding SweepLabel}" FontSize="12" />
       </Button>
      </StackPanel>
@@ -222,11 +222,11 @@
       <StackPanel Spacing="8" Visibility="{Binding ResultsVisibility}">
        <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <TextBlock Text="Last repair" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Click="DismissResultsClick" Content="Dismiss" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="Dismiss the last repair summary" />
+        <TextBlock local:Loc.Text="repair.last_repair" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Click="DismissResultsClick" local:Loc.Content="common.dismiss" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" local:Loc.AutomationName="repair.dismiss_the_last_repair_summary" />
        </Grid>
        <Border Style="{StaticResource Card}" Padding="0">
-        <ItemsControl ItemsSource="{Binding Results}" AutomationProperties.Name="Result of the last repair">
+        <ItemsControl ItemsSource="{Binding Results}" local:Loc.AutomationName="repair.result_of_the_last_repair">
          <ItemsControl.ItemTemplate><DataTemplate>
           <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,12">
            <Grid ColumnSpacing="12">
@@ -239,14 +239,14 @@
              </StackPanel>
              <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
              <StackPanel Spacing="8" Visibility="{Binding StepsVisibility}">
-              <Button Click="StepsClick" Padding="6,4" Margin="-6,0,0,0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Left" AutomationProperties.Name="Show what was tried" ToolTipService.ToolTip="Every step that was tried, in order">
+              <Button Click="StepsClick" Padding="6,4" Margin="-6,0,0,0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Left" local:Loc.AutomationName="repair.show_what_was_tried" local:Loc.ToolTip="repair.every_step_that_was_tried_in_order">
                <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding StepsLabel}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
                </StackPanel>
               </Button>
               <Border Visibility="Collapsed" Background="{ThemeResource BadgeBrush}" CornerRadius="8" Padding="12,10">
-               <ItemsControl ItemsSource="{Binding StepItems}" AutomationProperties.Name="What was tried">
+               <ItemsControl ItemsSource="{Binding StepItems}" local:Loc.AutomationName="repair.what_was_tried">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate><DataTemplate>
                  <Grid ColumnSpacing="10">
@@ -265,21 +265,21 @@
          </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
        </Border>
-       <TextBlock Visibility="{Binding RestartVisibility}" Text="Restart Windows to finish. Some of what was repaired only takes effect after a restart." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+       <TextBlock Visibility="{Binding RestartVisibility}" local:Loc.Text="repair.restart_windows_to_finish_some_of_what" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
       </StackPanel>
-      <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding FindingsVisibility}" IsEnabled="{Binding CanScan}" AutomationProperties.Name="Problems found">
+      <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding FindingsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.problems_found">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
         <StackPanel Spacing="8">
          <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <TextBlock Text="{Binding Name}" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-          <CheckBox Grid.Column="1" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" Content="Select all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" ToolTipService.ToolTip="Tick or clear every fixable item in this group" />
+          <CheckBox Grid.Column="1" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" local:Loc.Content="common.select_all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" local:Loc.ToolTip="repair.tick_or_clear_every_fixable_item_in_this" />
          </Grid>
          <Border Style="{StaticResource Card}" Padding="0">
           <ItemsControl ItemsSource="{Binding Rows}">
            <ItemsControl.ItemTemplate><DataTemplate>
-            <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="Show technical details">
+            <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="repair.show_technical_details">
              <local:ExpandableRow.Header>
               <Grid ColumnSpacing="12">
                <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -294,8 +294,8 @@
                <!-- Fixed cue slots so Review and Admin line up down the list. -->
                <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
-                <Grid Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Review: look at what it is before you tick it." AutomationProperties.Name="Review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
-                <Grid Grid.Column="1" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+                <Grid Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.review_look_at_what_it_is_before_you_tick" local:Loc.AutomationName="repair.review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
+                <Grid Grid.Column="1" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.admin_needs_administrator_permission" local:Loc.AutomationName="repair.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
                </Grid>
               </Grid>
              </local:ExpandableRow.Header>
@@ -317,13 +317,13 @@
     </ScrollViewer>
     <StackPanel Visibility="{Binding IdleVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
      <local:EmptyStateIcon Kind="Sweep" />
-     <TextBlock Text="Look for leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-     <TextBlock Text="Press Scan to find installs and uninstalls that were cancelled or crashed." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+     <TextBlock local:Loc.Text="repair.look_for_leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock local:Loc.Text="repair.press_scan_to_find_installs_and" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
     </StackPanel>
     <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
      <local:EmptyStateIcon Kind="Clear" />
-     <TextBlock Text="No leftovers found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-     <TextBlock Text="Installs and uninstalls should work normally. If one app still fails, look for it under All programs." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+     <TextBlock local:Loc.Text="repair.no_leftovers_found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock local:Loc.Text="repair.installs_and_uninstalls_should_work" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
     </StackPanel>
     <StackPanel Visibility="{Binding WaitingVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
      <local:EmptyStateIcon Kind="Restart" />
@@ -331,7 +331,7 @@
      <TextBlock Text="{Binding WaitingDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
      <TextBlock Text="{Binding WaitingEvidence}" Visibility="{Binding WaitingEvidenceVisibility}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" Opacity="0.8" TextAlignment="Center" TextWrapping="Wrap" />
     </StackPanel>
-    <local:LoadingOverlay IsActive="{Binding ProblemsScanOverlay}" Text="Checking installed programs…" />
+    <local:LoadingOverlay IsActive="{Binding ProblemsScanOverlay}" local:Loc.Text="repair.checking_installed_programs" />
    </Grid>
 
    <!-- Tab 2: what removed programs left behind: swept into Quarantine and Undo, so nothing here is final -->
@@ -340,9 +340,9 @@
     <StackPanel Spacing="10" Margin="0,8,0,0">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBox x:Name="LeftoverQueryBox" PlaceholderText="Sweep a removed app by name…" TextChanged="LeftoverQueryChanged" KeyDown="LeftoverQueryKeyDown" AutomationProperties.Name="Name of a removed app to sweep for" />
-      <Button Grid.Column="1" Click="SweepAppClick" IsEnabled="{Binding CanSweepApp}" Padding="12,7" VerticalAlignment="Center" AutomationProperties.Name="Sweep the app named" ToolTipService.ToolTip="Look for what an app you removed left behind. An app that is still installed is never swept.">
-       <TextBlock Text="Sweep app" FontSize="12" />
+      <TextBox x:Name="LeftoverQueryBox" local:Loc.Placeholder="repair.sweep_a_removed_app_by_name" TextChanged="LeftoverQueryChanged" KeyDown="LeftoverQueryKeyDown" local:Loc.AutomationName="repair.name_of_a_removed_app_to_sweep_for" />
+      <Button Grid.Column="1" Click="SweepAppClick" IsEnabled="{Binding CanSweepApp}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="repair.sweep_the_app_named" local:Loc.ToolTip="repair.look_for_what_an_app_you_removed_left">
+       <TextBlock local:Loc.Text="repair.sweep_app" FontSize="12" />
       </Button>
      </Grid>
     </StackPanel>
@@ -352,13 +352,13 @@
        <StackPanel Spacing="8" Visibility="{Binding SummaryVisibility}">
         <Grid ColumnSpacing="12">
          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-         <TextBlock Text="Last sweep" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-         <Button Grid.Column="1" Click="DismissSummaryClick" Content="Dismiss" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="Dismiss the last sweep summary" />
+         <TextBlock local:Loc.Text="repair.last_sweep" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
+         <Button Grid.Column="1" Click="DismissSummaryClick" local:Loc.Content="common.dismiss" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" local:Loc.AutomationName="repair.dismiss_the_last_sweep_summary" />
         </Grid>
         <Border Style="{StaticResource Card}" Padding="0">
          <StackPanel>
           <TextBlock Text="{Binding SummaryText}" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" Padding="14,12" />
-          <ItemsControl ItemsSource="{Binding SweepResults}" AutomationProperties.Name="Result of the last sweep">
+          <ItemsControl ItemsSource="{Binding SweepResults}" local:Loc.AutomationName="repair.result_of_the_last_sweep">
            <ItemsControl.ItemTemplate><DataTemplate>
             <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,10">
              <Grid ColumnSpacing="12">
@@ -376,7 +376,7 @@
          </StackPanel>
         </Border>
        </StackPanel>
-       <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding ResultsVisibility}" IsEnabled="{Binding CanScan}" AutomationProperties.Name="Leftovers found">
+       <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding ResultsVisibility}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="repair.leftovers_found">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate><DataTemplate>
          <StackPanel Spacing="8">
@@ -384,12 +384,12 @@
            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <TextBlock Text="{Binding Name}" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
            <TextBlock Grid.Column="1" Text="{Binding Total}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-           <CheckBox Grid.Column="2" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" Content="Select all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" ToolTipService.ToolTip="Tick or clear every leftover of this app" />
+           <CheckBox Grid.Column="2" IsChecked="{Binding AllSelected, Mode=TwoWay}" Visibility="{Binding SelectAllVisibility}" local:Loc.Content="common.select_all" FontSize="12" MinWidth="0" AutomationProperties.Name="{Binding Name}" local:Loc.ToolTip="repair.tick_or_clear_every_leftover_of_this_app" />
           </Grid>
           <Border Style="{StaticResource Card}" Padding="0">
            <ItemsControl ItemsSource="{Binding Rows}">
             <ItemsControl.ItemTemplate><DataTemplate>
-             <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" ChevronToolTip="Why this was found">
+             <local:ExpandableRow IsExpanded="{Binding Expanded, Mode=TwoWay}" DividerThickness="0,0,0,1" HeaderMinHeight="56" HeaderPadding="14,10" DrawerPadding="14,10,14,12" ToggleAutomationName="{Binding ToggleName}" local:Loc.ChevronToolTip="repair.why_this_was_found">
               <local:ExpandableRow.Header>
                <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="70" /><ColumnDefinition Width="*" /><ColumnDefinition Width="84" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -400,14 +400,14 @@
                  <TextBlock Text="{Binding Finding.Path}" Style="{StaticResource RowSub}" FontFamily="{StaticResource MonoFont}" FontSize="11" local:TrimTip.Enabled="True" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding SizeText}" Visibility="{Binding SizeVisibility}" Style="{StaticResource ItemTitle}" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center" />
-                <Border Grid.Column="4" Visibility="{Binding UncertainVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource WarnBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center" ToolTipService.ToolTip="Uncertain match: weak or generic signal. Check carefully before ticking.">
-                 <TextBlock Text="Uncertain" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+                <Border Grid.Column="4" Visibility="{Binding UncertainVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource WarnBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center" local:Loc.ToolTip="repair.uncertain_match_weak_or_generic_signal">
+                 <TextBlock local:Loc.Text="repair.uncertain" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
                 </Border>
                 <!-- Fixed cue slots so Review and Admin line up down the list. -->
                 <Grid Grid.Column="5" ColumnSpacing="6" VerticalAlignment="Center">
                  <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
-                 <Grid Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Review: look at what it is before you tick it." AutomationProperties.Name="Review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
-                 <Grid Grid.Column="1" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: needs administrator permission" AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+                 <Grid Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.review_look_at_what_it_is_before_you_tick" local:Loc.AutomationName="repair.review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
+                 <Grid Grid.Column="1" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="repair.admin_needs_administrator_permission" local:Loc.AutomationName="repair.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
                 </Grid>
                </Grid>
               </local:ExpandableRow.Header>
@@ -415,17 +415,17 @@
                <StackPanel Spacing="6">
                 <Grid ColumnSpacing="10">
                  <Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                 <Border Background="{ThemeResource BadgeBrush}" CornerRadius="4" Height="18" Padding="6,0" VerticalAlignment="Top"><TextBlock Text="Why" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                 <Border Background="{ThemeResource BadgeBrush}" CornerRadius="4" Height="18" Padding="6,0" VerticalAlignment="Top"><TextBlock local:Loc.Text="repair.why" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                  <TextBlock Grid.Column="1" Text="{Binding Why}" FontSize="12" LineHeight="18" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                 </Grid>
                 <Grid ColumnSpacing="10">
                  <Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                 <Border Background="{ThemeResource BadgeBrush}" CornerRadius="4" Height="18" Padding="6,0" VerticalAlignment="Top"><TextBlock Text="Path" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                 <Border Background="{ThemeResource BadgeBrush}" CornerRadius="4" Height="18" Padding="6,0" VerticalAlignment="Top"><TextBlock local:Loc.Text="repair.path" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                  <TextBlock Grid.Column="1" Text="{Binding PathText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" LineHeight="18" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="110,2,0,0">
-                 <Button Click="OpenLeftoverClick" Visibility="{Binding OpenVisibility}" Padding="10,5" FontSize="12" Content="Open in Explorer" AutomationProperties.Name="Open in Explorer" />
-                 <Button Click="CopyLeftoverPathClick" Padding="10,5" FontSize="12" Content="Copy path" AutomationProperties.Name="Copy path" />
+                 <Button Click="OpenLeftoverClick" Visibility="{Binding OpenVisibility}" Padding="10,5" FontSize="12" local:Loc.Content="repair.open_in_explorer" local:Loc.AutomationName="repair.open_in_explorer" />
+                 <Button Click="CopyLeftoverPathClick" Padding="10,5" FontSize="12" local:Loc.Content="repair.copy_path" local:Loc.AutomationName="repair.copy_path" />
                 </StackPanel>
                </StackPanel>
               </local:ExpandableRow.Details>
@@ -440,15 +440,15 @@
      </ScrollViewer>
      <StackPanel Visibility="{Binding IdleVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
       <local:EmptyStateIcon Kind="Sweep" />
-      <TextBlock Text="Sweep app leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-      <TextBlock Text="Scan for orphaned folders and registry keys, or enter a removed app's name above." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+      <TextBlock local:Loc.Text="repair.sweep_app_leftovers" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+      <TextBlock local:Loc.Text="repair.scan_for_orphaned_folders_and_registry" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
      </StackPanel>
      <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
       <local:EmptyStateIcon Kind="Clear" />
       <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding EmptyDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
      </StackPanel>
-     <local:LoadingOverlay IsActive="{Binding LoadingOverlay}" Text="Looking for leftovers…" />
+     <local:LoadingOverlay IsActive="{Binding LoadingOverlay}" local:Loc.Text="repair.looking_for_leftovers" />
     </Grid>
    </Grid>
 
@@ -457,13 +457,13 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <Grid ColumnSpacing="12" Margin="0,8,0,0">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <TextBox PlaceholderText="Search programs" TextChanged="QueryChanged" AutomationProperties.Name="Search programs" />
-     <CheckBox Grid.Column="1" IsChecked="{Binding ShowHidden, Mode=TwoWay}" Content="Show hidden sub-packages" FontSize="12" MinWidth="0" AutomationProperties.Name="Show hidden sub-packages" ToolTipService.ToolTip="Also list the packages other programs install for themselves. Windows hides them, but one that is half removed can block an install with “another version is already installed”." />
+     <TextBox local:Loc.Placeholder="repair.search_programs" TextChanged="QueryChanged" local:Loc.AutomationName="repair.search_programs" />
+     <CheckBox Grid.Column="1" IsChecked="{Binding ShowHidden, Mode=TwoWay}" local:Loc.Content="repair.show_hidden_sub_packages" FontSize="12" MinWidth="0" local:Loc.AutomationName="repair.show_hidden_sub_packages" local:Loc.ToolTip="repair.also_list_the_packages_other_programs" />
      <TextBlock Grid.Column="2" Text="{Binding ProgramCount}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
     </Grid>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding Programs}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Installed programs">
+      <ListView ItemsSource="{Binding Programs}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.installed_programs">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        <ListView.ItemTemplate><DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,10" MinHeight="56">
@@ -476,8 +476,8 @@
           </StackPanel>
           <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-           <Button Click="RepairProgramClick" Visibility="{Binding RepairVisibility}" FontSize="12" Padding="10,6" Width="90" Content="Repair" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="{Binding RepairAutomationName}" ToolTipService.ToolTip="Re-runs this program's own installer in repair mode, the way Windows' Repair does. Use it if the program misbehaves: it does not mean anything is wrong with it, and nothing is removed. It can fail for programs another installer manages." />
-           <Button Click="RemoveProgramClick" FontSize="12" Padding="10,6" Width="120" Content="Remove entry" AutomationProperties.Name="{Binding AutomationName}" ToolTipService.ToolTip="Take this program off the list, with its Windows Installer record if it has one. Its files are not deleted." />
+           <Button Click="RepairProgramClick" Visibility="{Binding RepairVisibility}" FontSize="12" Padding="10,6" Width="90" local:Loc.Content="repair.repair" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource MutedBrush}" AutomationProperties.Name="{Binding RepairAutomationName}" local:Loc.ToolTip="repair.re_runs_this_programs_own_installer_in" />
+           <Button Click="RemoveProgramClick" FontSize="12" Padding="10,6" Width="120" local:Loc.Content="repair.remove_entry" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="repair.take_this_program_off_the_list_with_its" />
           </StackPanel>
          </Grid>
         </Border>
@@ -488,7 +488,7 @@
        <TextBlock Text="{Binding NoProgramsTitle}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
        <TextBlock Text="{Binding NoProgramsDetail}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
-      <local:LoadingOverlay IsActive="{Binding ProgramsScanOverlay}" Text="Checking installed programs…" />
+      <local:LoadingOverlay IsActive="{Binding ProgramsScanOverlay}" local:Loc.Text="repair.checking_installed_programs" />
      </Grid>
     </Border>
    </Grid>
@@ -501,20 +501,20 @@
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource UndoRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Repairs that can be undone">
+      <ListView ItemsSource="{Binding UndoList}" ItemTemplateSelector="{StaticResource UndoRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.repairs_that_can_be_undone">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
       <StackPanel Visibility="{Binding UndoState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Undo" />
-       <TextBlock Text="Nothing to undo yet" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="When you repair something, it will be listed here." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="repair.nothing_to_undo_yet" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="repair.when_you_repair_something_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
       <StackPanel Visibility="{Binding UndoState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Search" />
        <TextBlock Text="{Binding UndoState.NoMatchText}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Try fewer words, another date range, or search by what was changed." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
-       <Button Click="ClearUndoSearchClick" Content="Clear search and filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />
+       <TextBlock local:Loc.Text="repair.try_fewer_words_another_date_range_or" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+       <Button Click="ClearUndoSearchClick" local:Loc.Content="repair.clear_search_and_filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />
       </StackPanel>
      </Grid>
     </Border>
@@ -527,37 +527,37 @@
      <!-- Choosing several: the tick before "how much is shown" selects everything shown; what to do with the chosen ones floats over the list. -->
      <local:ArchiveToolbar DataContext="{Binding QuarantineState}">
       <local:ArchiveToolbar.Lead>
-       <local:SelectAllCheck x:Name="QuarantineSelectAll" Margin="17,0,14,0" State="{Binding ShownSelectionState}" Visibility="{Binding SelectAllShownVisibility}" Requested="SelectAllShownClick" AutomationProperties.Name="Select all shown" />
+       <local:SelectAllCheck x:Name="QuarantineSelectAll" Margin="17,0,14,0" State="{Binding ShownSelectionState}" Visibility="{Binding SelectAllShownVisibility}" Requested="SelectAllShownClick" local:Loc.AutomationName="repair.select_all_shown" />
       </local:ArchiveToolbar.Lead>
      </local:ArchiveToolbar>
     </StackPanel>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" local:CardClip.Enabled="True">
      <Grid>
-      <ListView x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Things repairs removed and kept">
+      <ListView x:Name="QuarantineListView" ItemsSource="{Binding QuarantineList}" ItemTemplateSelector="{StaticResource QuarantineRows}" IsEnabled="{Binding CanScan}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" local:Loc.AutomationName="repair.things_repairs_removed_and_kept">
        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="IsTabStop" Value="False" /></Style></ListView.ItemContainerStyle>
        
       </ListView>
       <StackPanel Visibility="{Binding QuarantineState.EmptyVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Crate" />
-       <TextBlock Text="Nothing in quarantine" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Folders and shortcuts that a repair removes will wait here until you decide." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="repair.nothing_in_quarantine" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="repair.folders_and_shortcuts_that_a_repair" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
       <StackPanel Visibility="{Binding QuarantineState.NoMatchVisibility}" local:EmptyState.Animate="True" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Padding="24" Spacing="8">
        <local:EmptyStateIcon Kind="Search" />
        <TextBlock Text="{Binding QuarantineState.NoMatchText}" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
-       <TextBlock Text="Try fewer words, another date range, or search by path." Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
-       <Button Click="ClearQuarantineSearchClick" Content="Clear search and filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />
+       <TextBlock local:Loc.Text="repair.try_fewer_words_another_date_range_or_2" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
+       <Button Click="ClearQuarantineSearchClick" local:Loc.Content="repair.clear_search_and_filters" HorizontalAlignment="Center" Padding="12,7" FontSize="12" />
       </StackPanel>
      </Grid>
     </Border>
     <local:SelectionBar Grid.Row="1" Margin="0,0,0,12" Count="{Binding SelectedCount}" HiddenCount="{Binding HiddenSelectedCount}" Reserve="{Binding ElementName=QuarantineListView}" ClearClick="ClearSelectionClick">
      <local:SelectionBar.Actions>
       <StackPanel Orientation="Horizontal" Spacing="8">
-       <Button Click="KeepSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" AutomationProperties.Name="Put the selected items back where they were">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock Text="Put back" FontSize="12" /></StackPanel>
+       <Button Click="KeepSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" local:Loc.AutomationName="repair.put_the_selected_items_back_where_they">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="repair.put_back" FontSize="12" /></StackPanel>
        </Button>
-       <Button Click="RemoveSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" AutomationProperties.Name="Remove the selected items for good">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock Text="Remove for good" FontSize="12" /></StackPanel>
+       <Button Click="RemoveSelectedClick" IsEnabled="{Binding CanScan}" Padding="14,7" local:Loc.AutomationName="repair.remove_the_selected_items_for_good">
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock local:Loc.Text="repair.remove_for_good" FontSize="12" /></StackPanel>
        </Button>
       </StackPanel>
      </local:SelectionBar.Actions>

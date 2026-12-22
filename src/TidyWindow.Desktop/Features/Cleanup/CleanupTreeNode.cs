@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>One visible line of a row's folder tree. The tree is a flat list, so each line carries its depth as an indent.</summary>
 public sealed class CleanupTreeNode : ObservableState
@@ -31,10 +32,10 @@ public sealed class CleanupTreeNode : ObservableState
     public int More { get; }
     public bool IsMore => owner is not null;
     public TreeKind Kind => entry?.Kind ?? TreeKind.Info;
-    public string Label => entry?.Label ?? $"Show all {More:N0} folders";
+    public string Label => entry?.Label ?? L.Plural("cleanup.show_all_folders", More, ("count", More.ToString("N0", L.Culture)));
     public string FullPath => entry?.FullPath ?? "";
     public string SizeText => entry is { Bytes: > 0 } ? ByteSize.Format(entry.Bytes) : "";
-    public string FilesText => entry is { Files: > 0 } ? (entry.Files == 1 ? "1 file" : $"{entry.Files:N0} files") : "";
+    public string FilesText => entry is { Files: > 0 } ? (L.Plural("cleanup.files", entry.Files, ("count", entry.Files.ToString("N0", L.Culture)))) : "";
     public Thickness Indent => new(depth * 18, 0, 0, 0);
     public bool HasChildren => entry is { Children.Count: > 0 };
     public string Glyph => Kind switch { TreeKind.File => "", TreeKind.RecycleBin => "", TreeKind.Info => "", _ => "" };
@@ -46,7 +47,7 @@ public sealed class CleanupTreeNode : ObservableState
     public Visibility OpenVisibility => !IsMore && Kind != TreeKind.Info ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MoreVisibility => IsMore ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NormalVisibility => IsMore ? Visibility.Collapsed : Visibility.Visible;
-    public string AutomationName => IsMore ? Label : Kind == TreeKind.Info ? Label : $"Open {Label} in File Explorer";
+    public string AutomationName => IsMore ? Label : Kind == TreeKind.Info ? Label : L.Format("cleanup.open_in_file_explorer", ("label", Label));
 
     public void ToggleExpanded()
     {

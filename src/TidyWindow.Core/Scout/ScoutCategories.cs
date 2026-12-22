@@ -11,6 +11,41 @@ public sealed class ScoutCategory
     public required string Key { get; init; }
     public required string Label { get; init; }
     public required string[] Aliases { get; init; }
+
+    /// <summary>The name to show. <see cref="Label"/>, <see cref="Key"/> and <see cref="Aliases"/> stay English, since typed searches are matched against them.</summary>
+    public string DisplayLabel => Key switch
+    {
+        "document" => L.Get("scout.category.document"),
+        "pdf" => L.Get("scout.category.pdf"),
+        "spreadsheet" => L.Get("scout.category.spreadsheet"),
+        "presentation" => L.Get("scout.category.presentation"),
+        "ebook" => L.Get("scout.category.ebook"),
+        "image" => L.Get("scout.category.image"),
+        "design" => L.Get("scout.category.design"),
+        "video" => L.Get("scout.category.video"),
+        "audio" => L.Get("scout.category.audio"),
+        "subtitle" => L.Get("scout.category.subtitle"),
+        "archive" => L.Get("scout.category.archive"),
+        "installer" => L.Get("scout.category.installer"),
+        "app" => L.Get("scout.category.app"),
+        "script" => L.Get("scout.category.script"),
+        "code" => L.Get("scout.category.code"),
+        "config" => L.Get("scout.category.config"),
+        "database" => L.Get("scout.category.database"),
+        "log" => L.Get("scout.category.log"),
+        "dump" => L.Get("scout.category.dump"),
+        "diskimage" => L.Get("scout.category.diskimage"),
+        "backup" => L.Get("scout.category.backup"),
+        "temp" => L.Get("scout.category.temp"),
+        "partial" => L.Get("scout.category.partial"),
+        "font" => L.Get("scout.category.font"),
+        "model" => L.Get("scout.category.model"),
+        "email" => L.Get("scout.category.email"),
+        "certificate" => L.Get("scout.category.certificate"),
+        "shortcut" => L.Get("scout.category.shortcut"),
+        "torrent" => L.Get("scout.category.torrent"),
+        _ => Label
+    };
     public required HashSet<string> Extensions { get; init; }
     /// <summary>Extensions that count only when the file name matches <see cref="Hint"/>.</summary>
     public HashSet<string> HintedExtensions { get; init; } = [];

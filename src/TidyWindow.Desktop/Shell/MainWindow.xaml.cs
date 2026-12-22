@@ -255,9 +255,9 @@ public sealed partial class MainWindow : Window
         // The update asks before closing the app for anything that changes the PC, not only for the queue, and lets go of idle administrator helpers just before Setup starts.
         settings = new(log, toasts, HasActiveWorkForUpdate, Post, beforeInstallLaunch: CloseIdleHelpers, elevationSettings: elevationSettings, elevationBroker: elevationBroker, dropIdleHelpers: CloseIdleHelpers);
         // Problems a page cannot show in its own empty space arrive as a toast, with the full text kept in Logs.
-        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Errors) && model.Errors.Length > 0) ReportProblem("search-errors", "Search needs attention", model.Errors); };
-        installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", "Some apps or updates could not be checked", installations.Errors); };
-        scout.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(scout.Error) && scout.Error.Length > 0) ReportProblem("scout-error", "Search needs attention", scout.Error); };
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Errors) && model.Errors.Length > 0) ReportProblem("search-errors", L.Get("main.search_needs_attention"), model.Errors); };
+        installations.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(installations.Errors) && installations.Errors.Length > 0) ReportProblem("installed-errors", L.Get("main.some_apps_or_updates_could_not_be_checked"), installations.Errors); };
+        scout.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(scout.Error) && scout.Error.Length > 0) ReportProblem("scout-error", L.Get("main.search_needs_attention"), scout.Error); };
         InstalledPage.DataContext = installations;
         // The status pill floats above the selection bar while it is up, and drops back to the bottom when it goes.
         InstalledSelectionBar.OccupiedHeightChanged += (_, height) => InstalledStatusPill.BottomOffset = height;
@@ -270,12 +270,14 @@ public sealed partial class MainWindow : Window
         ScoutSize.ItemsSource = ScoutChoices.Sizes.Select(x => x.Label).ToArray();
         ScoutSort.ItemsSource = ScoutChoices.Sorts.Select(x => x.Label).ToArray();
         ScoutType.SelectedIndex = ScoutModified.SelectedIndex = ScoutSize.SelectedIndex = ScoutSort.SelectedIndex = 0;
+        LocalizationEngine.Changed += LanguageChanged;
         scoutStatusTimer = DispatcherQueue.CreateTimer();
         scoutStatusTimer.Interval = TimeSpan.FromSeconds(3);
         scoutStatusTimer.Tick += (_, _) => { if (page == Page.Scout && scout.NeedsBackendCheck) Run(RefreshScoutBackendAsync, "checking the search index"); };
         operationQueue.StateChanged += QueueStateChanged;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        ApplyDirection();
         ApplyBranding();
         PrepareNav();
         preference = appearanceSettings.Load();
@@ -367,8 +369,15 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             log.Write(ActivityLevel.Error, ActivityArea.App, "Something went wrong while " + doing, ex.ToString());
-            toasts.Show("failed:" + doing, ToastKind.Warning, "Something went wrong", $"TidyWindow could not finish {doing}. The details are in Logs.", "Open Logs", () => { ShowPage(Page.Logs); return Task.CompletedTask; }, 15);
+            toasts.Show("failed:" + doing, ToastKind.Warning, L.Get("main.something_went_wrong"), L.Format("main.tidywindow_could_not_finish_the_details", ("doing", ActivityWords(doing))), L.Get("common.open_logs"), () => { ShowPage(Page.Logs); return Task.CompletedTask; }, 15);
         }
+    }
+
+    // The log keeps the English phrase a call site passes; the toast says it in the language on screen when there are words for it.
+    private static string ActivityWords(string doing)
+    {
+        var key = "doing." + CatalogLocalization.Slug(doing).Replace('-', '_');
+        return L.Current.Has(key) ? L.Get(key) : doing;
     }
 
     /// <summary>
@@ -381,6 +390,7 @@ public sealed partial class MainWindow : Window
         if (!initialized || openDialog is not null) return ContentDialogResult.None;
         if (dialog.XamlRoot is null) dialog.XamlRoot = Root.XamlRoot;
         if (dialog.RequestedTheme == ElementTheme.Default) dialog.RequestedTheme = Root.ActualTheme;
+        DialogChrome.ApplyDirection(dialog);
         openDialog = dialog;
         try { return await (openDialogShowing = dialog.ShowAsync().AsTask()); }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
@@ -412,10 +422,12 @@ public sealed partial class MainWindow : Window
     {
         if (previousRun is not { } last) return;
         previousRun = null;
-        var title = $"Last session ended while {last.Kind} {last.Name}";
-        var detail = $"{last.Source} was {last.Kind} {last.Name} when TidyWindow last stopped (started {last.Started:g}). It may be incomplete or damaged. Check it under Installed apps, and run it again if needed.";
-        log.Write(ActivityLevel.Warning, ActivityArea.Install, title, detail);
-        toasts.Show("interrupted-run", ToastKind.Warning, title, ToastCenter.Flat(detail), "Open Installed apps",
+        var title = L.Format("main.last_session_ended_while", ("kind", last.Kind), ("name", last.Name));
+        var detail = L.Format("main.was_when_tidywindow_last_stopped_started", ("source", last.Source), ("kind", last.Kind), ("name", last.Name), ("started", last.Started.ToString("g", L.Culture)));
+        // Logs stay in English, whatever language the toast is in.
+        log.Write(ActivityLevel.Warning, ActivityArea.Install, $"Last session ended while {last.Kind} {last.Name}",
+            $"{last.Source} was {last.Kind} {last.Name} when TidyWindow last stopped (started {last.Started.ToString("g", System.Globalization.CultureInfo.InvariantCulture)}). It may be incomplete: check it on Installed apps.");
+        toasts.Show("interrupted-run", ToastKind.Warning, title, ToastCenter.Flat(detail), L.Get("main.open_installed_apps"),
             async () => { ShowPage(Page.Installed); if (installations.NeedsRefresh) await installations.RefreshAsync(); }, 0);
     }
 
@@ -900,7 +912,7 @@ public sealed partial class MainWindow : Window
         try { appearanceSettings.Save(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            UtilityOrb.SetAppearanceSaveError("Appearance changed, but the preference could not be saved: " + ex.Message);
+            UtilityOrb.SetAppearanceSaveError(L.Get("main.appearance_changed_but_the_preference") + ex.Message);
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Appearance preference could not be saved", ex.Message);
         }
     }
@@ -996,10 +1008,10 @@ public sealed partial class MainWindow : Window
         if (OverviewHeader is null) return;
         (OverviewHeader.InfoSectionTitle, OverviewHeader.InfoSectionNote) = tab switch
         {
-            "Terminal" => ("Terminal", "Optional. Give PowerShell 7 and Windows Terminal a themed prompt, fuzzy search and handy shortcuts. Your current files are backed up first, and Restore previous puts them back."),
-            "Health" => ("System info", "Reading only looks: nothing here changes a setting or needs administrator permission."),
-            "Drift" => ("Drift guard", "After a Windows update, shows what TidyWindow changed that Windows undid, and puts it back through the same page and permission prompt. Profiles (.tidywindow files) save and restore your setup; they only name items TidyWindow already knows."),
-            _ => ("Package managers", "Install, update and manage WinGet, Chocolatey and Scoop.")
+            "Terminal" => (L.Get("main.terminal"), L.Get("main.optional_give_powershell_7_and_windows")),
+            "Health" => (L.Get("main.system_info"), L.Get("main.reading_only_looks_nothing_here_changes_a")),
+            "Drift" => (L.Get("main.drift_guard"), L.Get("main.after_a_windows_update_shows_what")),
+            _ => (L.Get("main.package_managers"), L.Get("main.install_update_and_manage_winget"))
         };
     }
 
@@ -1008,6 +1020,7 @@ public sealed partial class MainWindow : Window
         // The initially checked tab can fire while InitializeComponent is still building the content.
         if (ManagersSection is null || TerminalScroll is null || OverviewRefresh is null || OverviewHeader is null) return;
         if (sender is not RadioButton { Tag: string tab } radio) return;
+        overviewTab = tab;
         ShowOverviewInfo(tab);
         // System info is built the first time its tab opens; until then there is nothing to hide.
         UIElement shown = tab switch { "Terminal" => TerminalScroll, "Health" => BuildHealth(), "Drift" => BuildDrift(), _ => ManagersSection };
@@ -1060,6 +1073,12 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    internal void ReportPickerFailure(Exception ex)
+    {
+        log.Write(ActivityLevel.Warning, ActivityArea.App, "The file picker could not open", ex.Message);
+        toasts.Show("picker", ToastKind.Warning, L.Get("main.something_went_wrong"), L.Get("main.the_file_picker_could_not_open"));
+    }
+
     private async Task<string?> PickFolderAsync()
     {
         try
@@ -1098,7 +1117,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = suggestedName, SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
-            picker.FileTypeChoices.Add("TidyWindow profile", [TidyProfile.Extension]);
+            picker.FileTypeChoices.Add(L.Get("main.tidywindow_profile"), [TidyProfile.Extension]);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
             return (await picker.PickSaveFileAsync())?.Path;
         }
@@ -1121,7 +1140,7 @@ public sealed partial class MainWindow : Window
     private async Task ShowProfileProblemAsync(string file, IReadOnlyList<string> errors)
     {
         var text = new TextBlock { Text = string.Join("\n", errors), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, MaxWidth = 460 };
-        await ShowDialogAsync(new ContentDialog { Title = $"{file} cannot be imported", Content = text, CloseButtonText = "Close" });
+        await ShowDialogAsync(new ContentDialog { Title = L.Format("main.cannot_be_imported", ("file", file)), Content = text, CloseButtonText = L.Get("common.close") });
     }
 
     /// <summary>Something changed a page's data from the Drift tab: pages that were already read are read again, so they never show what is no longer true. A page nobody has opened reads the PC on its first visit anyway.</summary>
@@ -1267,7 +1286,7 @@ public sealed partial class MainWindow : Window
             catch (Exception ex)
             {
                 ScoutLocation.SelectedIndex = scoutFolder is null ? 0 : 3;
-                scout.ReportError("The folder picker could not open. " + ex.Message);
+                scout.ReportError(L.Get("main.the_folder_picker_could_not_open") + ex.Message);
                 log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout folder selection failed", ex.Message);
             }
             return;
@@ -1300,7 +1319,7 @@ public sealed partial class MainWindow : Window
         if (!model.CanQueue) return;
         var manager = model.Managers.FirstOrDefault(x => x.Status?.Health == ManagerHealth.Ready && x.Definition.Kind is ManagerKind.Winget or ManagerKind.Chocolatey);
         if (manager is null) { ShowPage(Page.Overview); return; }
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Enable instant search?", Content = "This installs Everything, a local filename index, using your package manager. Its Windows service enables fast NTFS indexing. " + (AdminPrompts.WillAsk ? "Windows may ask for administrator permission. " : "") + "Folder search remains available without it.", PrimaryButtonText = "Queue installation", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Get("main.enable_instant_search"), Content = L.Get("main.this_installs_everything_a_local_filename") + (AdminPrompts.WillAsk ? L.Get("main.windows_may_ask_for_administrator") : "") + L.Get("main.folder_search_remains_available_without"), PrimaryButtonText = L.Get("main.queue_installation"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
         var kind = manager.Definition.Kind;
         model.QueueInstall(new(new(kind, kind == ManagerKind.Winget ? "voidtools.Everything" : "everything", "Everything", "", kind == ManagerKind.Winget ? "winget" : "chocolatey")));
@@ -1316,13 +1335,13 @@ public sealed partial class MainWindow : Window
         try
         {
             var folder = row.Entry.IsFolder ? row.Path : Path.GetDirectoryName(row.Path);
-            if (folder is null || !Directory.Exists(folder)) throw new DirectoryNotFoundException("This location is no longer available. Refresh the search.");
+            if (folder is null || !Directory.Exists(folder)) throw new DirectoryNotFoundException(L.Get("main.this_location_is_no_longer_available"));
             if (!row.Entry.IsFolder && File.Exists(row.Path))
             {
                 // Explorer reads /select, with the path in quotes (a file name cannot hold a quote), and selects the file in its folder.
                 using var explorer = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{row.Path}\"", UseShellExecute = false });
             }
-            else if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException("File Explorer could not open this location.");
+            else if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException(L.Get("main.file_explorer_could_not_open_this"));
             scout.Touch(row.Path);
         }
         catch (Exception ex) { scout.ReportError(ex.Message); log.Write(ActivityLevel.Warning, ActivityArea.App, "Scout could not open this location", ex.Message); }
@@ -1332,7 +1351,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!File.Exists(row.Path) && !Directory.Exists(row.Path)) throw new FileNotFoundException("This item is no longer there. Refresh the search.");
+            if (!File.Exists(row.Path) && !Directory.Exists(row.Path)) throw new FileNotFoundException(L.Get("main.this_item_is_no_longer_there_refresh_the"));
             using var started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(row.Path) { UseShellExecute = true });
             scout.Touch(row.Path);
         }
@@ -1357,12 +1376,12 @@ public sealed partial class MainWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("Open", "", () => OpenScoutRow(row));
-        Add("Show in File Explorer", "", () => Run(() => RevealScoutRowAsync(row), "opening this location"));
+        Add(L.Get("common.open"), "", () => OpenScoutRow(row));
+        Add(L.Get("main.show_in_file_explorer"), "", () => Run(() => RevealScoutRowAsync(row), "opening this location"));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("Copy path", "", () => TryCopy(row.Path));
-        Add("Copy file name", "", () => TryCopy(row.Name));
-        Add("Copy folder path", "", () => TryCopy(row.FolderPath));
+        Add(L.Get("main.copy_path"), "", () => TryCopy(row.Path));
+        Add(L.Get("main.copy_file_name"), "", () => TryCopy(row.Name));
+        Add(L.Get("main.copy_folder_path"), "", () => TryCopy(row.FolderPath));
         if (args.TryGetPosition(element, out var point)) menu.ShowAt(element, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point }); else menu.ShowAt(element);
         args.Handled = true;
     }
@@ -1487,9 +1506,9 @@ public sealed partial class MainWindow : Window
     {
         var rows = installations.Selected.Where(x => x.CanUninstall).ToArray();
         if (rows.Length == 0) return;
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {rows.Length} apps?",
-            Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock { Text = "Save your work and close these apps. Each will be uninstalled in order.\n\n" + string.Join("\n", rows.Select(x => $"{x.Name} · {x.Source}" + (x.Package.HasCopies ? $" · all {x.Package.Copies!.Count} installed copies" : "") + (x.Package.Companions is { Count: > 0 } extra ? $" · includes {string.Join(", ", extra)}" : ""))), TextWrapping = TextWrapping.Wrap } },
-            PrimaryButtonText = "Queue uninstalls", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Plural("main.uninstall_apps", rows.Length),
+            Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock { Text = L.Get("main.save_your_work_and_close_these_apps_each") + string.Join("\n", rows.Select(x => $"{x.Name} · {x.Source}" + (x.Package.HasCopies ? L.Plural("main.all_installed_copies", x.Package.Copies!.Count) : "") + (x.Package.Companions is { Count: > 0 } extra ? L.Format("main.includes", ("names", string.Join(", ", extra))) : ""))), TextWrapping = TextWrapping.Wrap } },
+            PrimaryButtonText = L.Get("main.queue_uninstalls"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
             operationQueue.Enqueue(rows.Where(x => x.CanUninstall).Select(x => PackageOperation.Manage(x.Package.HasCopies ? x.Package with { AllCopies = true } : x.Package, PackageAction.Uninstall)));
     }, "queueing the uninstalls");
@@ -1498,20 +1517,19 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: QueueRow row } || row.Entry.State != QueueItemState.Running) return;
         var text = row.Entry.Operation.Fix is not null
-            ? "The fix stops after the step it is on, and the steps that put back what it changed still run. Some steps (DISM, SFC) are not ended half way, because that could leave Windows damaged, so this can take a few minutes. If it does not end, you can then stop waiting for it."
-            : "TidyWindow will end the running installer. An install or update that is stopped partway can leave the app incomplete or broken, so do this only if it has stopped responding.";
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Stop {row.Name}?",
+            ? L.Get("main.the_fix_stops_after_the_step_it_is_on_and")
+            : L.Get("main.tidywindow_will_end_the_running_installer");
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Format("main.stop", ("name", row.Name)),
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
-            PrimaryButtonText = "Stop it", CloseButtonText = "Keep running", DefaultButton = ContentDialogButton.Close };
+            PrimaryButtonText = L.Get("main.stop_it"), CloseButtonText = L.Get("main.keep_running"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) operationQueue.Stop(row);
     }, "stopping the operation");
     private void StopWaitingClick(object sender, RoutedEventArgs e) => Run(async () =>
     {
         if (sender is not FrameworkElement { DataContext: QueueRow row } || row.Entry.State != QueueItemState.Running || !row.Entry.StopRequested) return;
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Stop waiting for {row.Name}?",
-            Content = new TextBlock { Text = $"The queue moves on, but {row.Name} is not ended: it keeps running in the background, because ending DISM or SFC half way could leave Windows damaged. When it ends it puts back what it changed, and the result goes to Logs. Another fix waits until then.\n\n" +
-                "Do this only if it is not making progress. If it never ends, end its program in Task Manager. Closing TidyWindow meanwhile leaves it running without its clean-up steps.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
-            PrimaryButtonText = "Stop waiting", CloseButtonText = "Keep waiting", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Format("main.stop_waiting_for", ("name", row.Name)),
+            Content = new TextBlock { Text = L.Format("main.the_queue_moves_on_but_is_not_ended_it", ("name", row.Name)), TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+            PrimaryButtonText = L.Get("main.stop_waiting"), CloseButtonText = L.Get("main.keep_waiting"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) operationQueue.StopWaiting(row);
     }, "letting the queue move on");
     private void InstallerOptionsClick(object sender, RoutedEventArgs e) => operationQueue.ShowInstallerOptions = !operationQueue.ShowInstallerOptions;
@@ -1577,22 +1595,22 @@ public sealed partial class MainWindow : Window
         if (sender is not FrameworkElement { DataContext: InstalledRow row } || !row.CanAct) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Uninstall {row.Name}?",
-            Content = new TextBlock { Text = $"This removes {row.Name}{(row.Package.Companions is { Count: > 0 } companions ? $" (including {string.Join(", ", companions)})" : "")} using {row.Package.ManagerName}{(row.Package.Global ? " for all users" : "")}. Save your work and close the app first.\n\n{(AdminPrompts.WillAsk ? "The app’s uninstaller may ask for administrator permission. " : "")}Personal settings are handled by the uninstaller; Scoop’s persistent data is kept.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
-            PrimaryButtonText = "Uninstall", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Format("main.uninstall", ("name", row.Name)),
+            Content = new TextBlock { Text = string.Join(" ", new[] { L.Format("main.this_removes", ("name", row.Name), ("companions", row.Package.Companions is { Count: > 0 } companions ? L.Format("main.including", ("names", string.Join(", ", companions))) : ""), ("manager", row.Package.ManagerName)), row.Package.Global ? L.Get("main.for_all_users") : "", L.Get("main.save_your_work_first") }.Where(x => x.Length > 0)) + "\n\n" + (AdminPrompts.WillAsk ? L.Get("main.uninstaller_may_ask") + " " : "") + L.Get("main.personal_settings_are_handled"), TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+            PrimaryButtonText = L.Get("common.uninstall"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close
         };
         if (row.Package.HasCopies)
         {
             // WinGet will not choose between several installed copies, so the person does, before anything is queued.
             var copies = row.Package.Copies!;
             var choices = new RadioButtons { SelectedIndex = 0, MaxWidth = 440 };
-            choices.Items.Add($"Remove all {copies.Count} copies");
+            choices.Items.Add(L.Plural("main.remove_all_copies", copies.Count));
             var single = copies.Where(c => copies.Count(o => o.Name == c.Name && o.Version == c.Version) == 1).ToList();
-            foreach (var copy in single) choices.Items.Add($"Remove only {copy.Name} {(copy.Version.Length > 0 && !copy.Name.Contains(copy.Version) ? copy.Version : "")}".TrimEnd());
-            dialog.Title = $"{row.Name} is installed {copies.Count} times";
+            foreach (var copy in single) choices.Items.Add(L.Format("main.remove_only", ("name", copy.Name), ("version", copy.Version.Length > 0 && !copy.Name.Contains(copy.Version) ? copy.Version : "")).TrimEnd());
+            dialog.Title = L.Format("main.is_installed_times", ("name", row.Name), ("count", copies.Count));
             dialog.Content = new StackPanel { Spacing = 12, Children =
             {
-                new TextBlock { Text = "Several copies of this app are installed (for example different versions, or 32-bit and 64-bit). Choose what to remove. Save your work and close the app first.", TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+                new TextBlock { Text = L.Get("main.several_copies_of_this_app_are_installed"), TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
                 choices
             } };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
@@ -1622,7 +1640,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void ReportProblem(string key, string title, string detail) =>
-        toasts.Show(key, ToastKind.Warning, title, ToastCenter.Flat(detail), "Open Logs", () => { ShowPage(Page.Logs); return Task.CompletedTask; }, 15);
+        toasts.Show(key, ToastKind.Warning, title, ToastCenter.Flat(detail), L.Get("common.open_logs"), () => { ShowPage(Page.Logs); return Task.CompletedTask; }, 15);
 
     private void SearchShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { ShowPage(Page.Install); args.Handled = true; }
 
@@ -1647,7 +1665,7 @@ public sealed partial class MainWindow : Window
     private void ClearLogsRequested(object? sender, EventArgs e) => Run(async () =>
     {
         if (log.Count == 0) return;
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Clear all logs?", Content = "This deletes every saved entry from this computer. It does not undo anything TidyWindow has done.", PrimaryButtonText = "Clear logs", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Get("main.clear_all_logs"), Content = L.Get("main.this_deletes_every_saved_entry_from_this"), PrimaryButtonText = L.Get("main.clear_logs"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) log.Clear();
     }, "clearing the logs");
     /// <summary>What the source box asks for: all sources, WinGet's catalog, the Microsoft Store (WinGet's second source), Chocolatey or Scoop.</summary>
@@ -1660,10 +1678,10 @@ public sealed partial class MainWindow : Window
         if (chosen.Count == 0 || !model.CanQueue) return;
         var content = new StackPanel { Spacing = 10, MaxWidth = 480 };
         var lines = chosen.Take(12).Select(x => $"• {x.Name} · {x.SourceName}").ToList();
-        if (chosen.Count > 12) lines.Add($"… and {chosen.Count - 12} more");
+        if (chosen.Count > 12) lines.Add(L.Format("main.and_more", ("count", chosen.Count - 12)));
         content.Children.Add(new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = "They are installed one after another, each with the latest version from its source, and the package’s license agreements are accepted. " + (AdminPrompts.WillAsk ? "An installer may open or ask for administrator permission. " : "") + "Follow the progress on the Queue page.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = chosen.Count == 1 ? $"Install {chosen[0].Name}?" : $"Install {chosen.Count} apps?", Content = content, PrimaryButtonText = chosen.Count == 1 ? "Install package" : "Install apps", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        content.Children.Add(new TextBlock { Text = L.Get("main.they_are_installed_one_after_another_each") + (AdminPrompts.WillAsk ? L.Get("main.an_installer_may_open_or_ask_for") : "") + L.Get("main.follow_the_progress_on_the_queue_page"), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = chosen.Count == 1 ? L.Format("main.install", ("name", chosen[0].Name)) : L.Plural("main.install_apps_2", chosen.Count), Content = content, PrimaryButtonText = chosen.Count == 1 ? L.Get("main.install_package") : L.Get("main.install_apps"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) model.InstallSelected();
     }, "queueing the installs");
     private void SearchTextChanged(object sender, TextChangedEventArgs e) { if (initialized) Run(() => model.SearchAsync(SearchBox.Text, Filter), "searching for packages"); }
@@ -1688,7 +1706,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Asks before something that changes files outside TidyWindow. Answers false when the person cancels or the window cannot show the question.</summary>
     private async Task<bool> ConfirmAsync(string title, string body, string primary)
     {
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = title, Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 }, PrimaryButtonText = primary, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = title, Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 }, PrimaryButtonText = primary, CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
@@ -1720,7 +1738,7 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: ManagerRow row }) return;
         if (row.Status?.Health == ManagerHealth.Restricted)
-            Run(() => ShowDialogAsync(new ContentDialog { Title = "This manager is restricted", Content = new TextBlock { Text = row.Detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }, CloseButtonText = "Close" }), "showing the manager's status");
+            Run(() => ShowDialogAsync(new ContentDialog { Title = L.Get("main.this_manager_is_restricted"), Content = new TextBlock { Text = row.Detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true }, CloseButtonText = L.Get("common.close") }), L.Get("main.showing_the_managers_status"));
         else Run(() => model.RecoverAsync(row), "setting up the package manager");
     }
     private void ManagerUpdateClick(object sender, RoutedEventArgs e) => Run(async () =>
@@ -1729,7 +1747,7 @@ public sealed partial class MainWindow : Window
         var content = new StackPanel { Spacing = 14, MaxWidth = 480 };
         content.Children.Add(new TextBlock { Text = $"{row.Name} {status.Version} → {latest}", FontFamily = new FontFamily("Cascadia Mono, Consolas"), TextWrapping = TextWrapping.Wrap });
         content.Children.Add(new TextBlock { Text = row.UpdateNote, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Update {row.Name}?", Content = content, PrimaryButtonText = "Update", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Format("main.update", ("name", row.Name)), Content = content, PrimaryButtonText = L.Get("common.update"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) await model.UpdateManagerAsync(row);
     }, "updating the package manager");
 
@@ -1737,16 +1755,16 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: PackageRow row } || !row.CanInstall) return;
         var content = new StackPanel { Spacing = 14, MaxWidth = 480 };
-        content.Children.Add(new TextBlock { Text = $"{row.Id}\n{row.Source} · available version {row.Version}", TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = L.Format("main.available_version", ("id", row.Id), ("source", row.Source), ("version", row.Version)), TextWrapping = TextWrapping.Wrap });
         content.Children.Add(new TextBlock { Text = PackageService.DisplayInstallCommand(row.Package), FontFamily = new FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        content.Children.Add(new TextBlock { Text = "This installs the latest version from this source and accepts the package’s license agreements." + (AdminPrompts.WillAsk ? " The package manager may open an installer or request administrator permission." : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        content.Children.Add(new TextBlock { Text = L.Get("main.this_installs_the_latest_version_from") + (AdminPrompts.WillAsk ? L.Get("main.the_package_manager_may_open_an_installer") : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         if (row.Package.Manager == ManagerKind.Chocolatey)
-            content.Children.Add(new TextBlock { Text = "Chocolatey will open in a separate administrator window. TidyWindow itself stays unelevated.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = $"Install {row.Name}?", Content = content, PrimaryButtonText = "Install package", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+            content.Children.Add(new TextBlock { Text = L.Get("main.chocolatey_will_open_in_a_separate"), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = L.Format("main.install", ("name", row.Name)), Content = content, PrimaryButtonText = L.Get("main.install_package"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) model.QueueInstall(row);
     }, "queueing the install");
-    private static string Doing(PackageOperation operation) => operation.Fix is not null ? "being applied"
-        : operation.Kind switch { PackageOperationKind.Install => "being installed", PackageOperationKind.Update => "being updated", _ => "being uninstalled" };
+    private static string Doing(PackageOperation operation) => operation.Fix is not null ? L.Get("main.being_applied")
+        : operation.Kind switch { PackageOperationKind.Install => L.Get("main.being_installed"), PackageOperationKind.Update => L.Get("main.being_updated"), _ => L.Get("main.being_uninstalled") };
 
     /// <summary>
     /// Everything that follows the PC live runs only while it can be seen: System info needs Overview with its System info tab; Startup, Quiet, Cleanup, Unstick and Lab each need to be
@@ -1810,22 +1828,22 @@ public sealed partial class MainWindow : Window
     {
         var what = new List<string>();
         var running = operationQueue.Running; var waiting = operationQueue.Waiting;
-        if (running is not null) what.Add($"{running.Operation.Name} is {Doing(running.Operation)} right now.");
-        if (waiting > 0) what.Add($"{waiting} more {(waiting == 1 ? "item is" : "items are")} waiting in the queue.");
-        if (what.Count == 0 && model.Busy) what.Add("A package manager task is in progress.");
-        foreach (var name in operationQueue.Lingering) what.Add($"{name} was stopped, but is still finishing in the background.");
+        if (running is not null) what.Add(L.Format("main.is_right_now", ("name", running.Operation.Name), ("doing", Doing(running.Operation))));
+        if (waiting > 0) what.Add(L.Plural("main.more_items_are_waiting_in_the_queue", waiting));
+        if (what.Count == 0 && model.Busy) what.Add(L.Get("main.a_package_manager_task_is_in_progress"));
+        foreach (var name in operationQueue.Lingering) what.Add(L.Format("main.was_stopped_but_is_still_finishing_in_the", ("name", name)));
         // The pages that change the PC, by the state each exposes. A page whose first scan is still running is left alone: a scan only reads.
-        if (cleanup.CleaningVisibility == Visibility.Visible) what.Add("Cleanup is still cleaning.");
-        if (storage.Busy) what.Add("Storage Lens is still compacting or deleting a disk, or moving files.");
-        if (repair.FixOverlay || repair.Changing) what.Add("Repair is still fixing a program.");
-        if (debloat.WorkOverlay && !debloat.ScanOverlay) what.Add("Debloat is still removing an app or putting one back.");
-        if (startup.Busy && !startup.ScanOverlay) what.Add("Startup is still working on a change.");
-        if (quiet.Busy && !quiet.ScanOverlay) what.Add("Quiet is still working on a change.");
-        if (tune.Busy && !tune.ScanOverlay) what.Add("Tune is still working on a change.");
-        if (paths.Busy && !paths.ScanOverlay) what.Add("Path Doctor is still working on your PATH.");
-        if (unstick.Sections.Any(section => section.Rows.Any(row => row.Busy))) what.Add("An Unstick action is still running.");
-        if (lab.Running) what.Add("Lab is still running its check.");
-        if (includeUpdateDownload && settings.ProgressVisibility == Visibility.Visible) what.Add("The update is still downloading.");
+        if (cleanup.CleaningVisibility == Visibility.Visible) what.Add(L.Get("main.cleanup_is_still_cleaning"));
+        if (storage.Busy) what.Add(L.Get("main.storage_lens_is_still_compacting_or"));
+        if (repair.FixOverlay || repair.Changing) what.Add(L.Get("main.repair_is_still_fixing_a_program"));
+        if (debloat.WorkOverlay && !debloat.ScanOverlay) what.Add(L.Get("main.debloat_is_still_removing_an_app_or"));
+        if (startup.Busy && !startup.ScanOverlay) what.Add(L.Get("main.startup_is_still_working_on_a_change"));
+        if (quiet.Busy && !quiet.ScanOverlay) what.Add(L.Get("main.quiet_is_still_working_on_a_change"));
+        if (tune.Busy && !tune.ScanOverlay) what.Add(L.Get("main.tune_is_still_working_on_a_change"));
+        if (paths.Busy && !paths.ScanOverlay) what.Add(L.Get("main.path_doctor_is_still_working_on_your_path"));
+        if (unstick.Sections.Any(section => section.Rows.Any(row => row.Busy))) what.Add(L.Get("main.an_unstick_action_is_still_running"));
+        if (lab.Running) what.Add(L.Get("main.lab_is_still_running_its_check"));
+        if (includeUpdateDownload && settings.ProgressVisibility == Visibility.Visible) what.Add(L.Get("main.the_update_is_still_downloading"));
         return what;
     }
 
@@ -1844,18 +1862,18 @@ public sealed partial class MainWindow : Window
             var fix = operationQueue.Running?.Operation.Fix is not null;
             var dialog = new ContentDialog
             {
-                Title = "Work is still running",
+                Title = L.Get("main.work_is_still_running"),
                 Content = new TextBlock
                 {
-                    Text = string.Join(" ", what) + "\n\nTidyWindow stops this work before it closes. " + (fix
-                        ? "A fix finishes the step it is on and puts back what it changed first, because ending that step half way could leave Windows damaged. Closing can take a few minutes. "
+                    Text = string.Join(" ", what) + L.Get("main.tidywindow_stops_this_work_before_it") + (fix
+                        ? L.Get("main.a_fix_finishes_the_step_it_is_on_and_puts")
                         : packages
-                        ? "An install or update that is cut off can leave an app broken or incomplete, and anything waiting in the queue is dropped. "
-                        : "A repair or cleanup that is cut off can be left half done, and may not be recorded for undo. ")
-                        + (operationQueue.Lingering.Count > 0 ? "A fix you stopped waiting for keeps running after TidyWindow closes, but its clean-up steps will not run. " : "") + "Closing now is not recommended.",
+                        ? L.Get("main.an_install_or_update_that_is_cut_off_can")
+                        : L.Get("main.a_repair_or_cleanup_that_is_cut_off_can"))
+                        + (operationQueue.Lingering.Count > 0 ? L.Get("main.a_fix_you_stopped_waiting_for_keeps") : "") + L.Get("main.closing_now_is_not_recommended"),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 440
                 },
-                CloseButtonText = "Keep open", SecondaryButtonText = "Stop and close", DefaultButton = ContentDialogButton.Close
+                CloseButtonText = L.Get("main.keep_open"), SecondaryButtonText = L.Get("main.stop_and_close"), DefaultButton = ContentDialogButton.Close
             };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Secondary) return;
             await FinishThenCloseAsync();
@@ -1888,9 +1906,9 @@ public sealed partial class MainWindow : Window
                 Update();
                 var waiting = new ContentDialog
                 {
-                    Title = "Finishing before closing",
+                    Title = L.Get("main.finishing_before_closing"),
                     Content = new StackPanel { Spacing = 14, Children = { new ProgressBar { IsIndeterminate = true }, text } },
-                    SecondaryButtonText = "Close now"
+                    SecondaryButtonText = L.Get("main.close_now")
                 };
                 // Escape or a click outside must not count as an answer: only the work ending, or "Close now", closes this dialog.
                 waiting.Closing += (_, e) => { if (e.Result == ContentDialogResult.None && !idle.IsCompleted) e.Cancel = true; };
@@ -2027,7 +2045,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Windows (or Restart Manager) asks whether the session may end. Restart Manager is told the app is busy when work that changes the PC is running; nobody else is made to wait.</summary>
     private string? RefuseEndSession(bool closeApp) =>
-        closeApp && !released && RunningWork().Count > 0 ? "TidyWindow is still finishing an active operation." : null;
+        closeApp && !released && RunningWork().Count > 0 ? L.Get("main.tidywindow_is_still_finishing_an_active") : null;
 
     /// <summary>
     /// The session is ending for real (a sign-out, a restart, or Setup replacing the app). Windows allows about five seconds, so everything that can be stopped is stopped now: the
@@ -2056,7 +2074,7 @@ public sealed partial class MainWindow : Window
         released = true;
         // The safety net for any way of closing that did not go through ReleaseAndDrainAsync.
         Program.UnregisterInstanceKey();
-        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); storage.Dispose(); storageSession.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); shellWindowHook?.Dispose(); processMonitor.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
+        initialized = false; Open = null; scoutStatusTimer.Stop(); SystemUi.Unwatch(SystemColorsChanged); ThemeEngine.Changed -= ThemeApplied; LocalizationEngine.Changed -= LanguageChanged; operationQueue.StateChanged -= QueueStateChanged; operationQueue.Dispose(); scout.Dispose(); cleanup.Dispose(); storage.Dispose(); storageSession.Dispose(); paths.Dispose(); repair.Dispose(); repairSession.Dispose(); startup.Dispose(); startupSession.Dispose(); quiet.Dispose(); quietSession.Dispose(); tune.Dispose(); tuneSession.Dispose(); debloat.Dispose(); debloatSession.Dispose(); fixes.Dispose(); fixSession.Dispose(); packageSession.Dispose(); unstick.Dispose(); lab.Dispose(); shellWindowHook?.Dispose(); processMonitor.Dispose(); crashes.Dispose(); health.Dispose(); settings.Dispose(); elevationBroker.Dispose(); terminal.Dispose(); starPrompt.Dispose(); uac.Dispose(); appClose.Dispose(); notifications.Dispose(); toasts.Dispose(); installations.Dispose(); logs.Dispose(); model.Dispose();
     }
 }
 

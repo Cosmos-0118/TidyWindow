@@ -10,17 +10,18 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
 {
     private bool busy, active, expanded, good, showGroup;
     private string result = "", took = "", lastDetail = "";
+    private LocalizableText? resultKey;
     private IReadOnlyList<StartupFact>? facts;
     private IReadOnlyList<SearchField>? searchFields;
 
     public UnstickAction Action { get; } = action;
-    public string Name => Action.Name;
-    public string When => Action.When;
+    public string Name => Action.DisplayName();
+    public string When => Action.DisplayWhen();
     public string Glyph => char.ConvertFromUtf32(int.Parse(Action.Glyph, System.Globalization.NumberStyles.HexNumber));
     public bool Admin => Action.Admin;
     public Visibility AdminVisibility => Admin ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"{Action.Button}: {Name}";
-    public string DetailsName => $"Details for {Name}";
+    public string AutomationName => $"{Action.DisplayButton()}: {Name}";
+    public string DetailsName => L.Format("unstick.details_for", ("name", Name));
 
     /// <summary>The tab this action lives on, shown beside it while a search lists actions from every tab.</summary>
     public string GroupText => UnstickViewModel.TabName(Action.Group);
@@ -30,22 +31,22 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     /// <summary>What a search looks in, heaviest first: the name, then the symptom, then what it does and the programs it closes.</summary>
     public IReadOnlyList<SearchField> SearchFields => searchFields ??=
     [
-        new(Name, 4), new(Action.Id.Replace('-', ' '), 2), new(Action.When, 2), new(Action.Does, 1.2), new(Action.Notice, 0.8),
+        new(Name, 4), new(Action.Id.Replace('-', ' '), 2), new(When, 2), new(Action.DisplayDoes(), 1.2), new(Action.DisplayNotice(), 0.8),
         new(string.Join(' ', Action.Targets), 1), new(GroupText, 0.8), new(UnstickViewModel.SectionTitle(Action.Group), 0.6)
     ];
 
     public bool CanRun => !busy;
-    public string ButtonText => busy ? "Running…" : Action.Button;
+    public string ButtonText => busy ? L.Get("unstick.running") : Action.DisplayButton();
     public bool Busy { get => busy; set { if (Set(ref busy, value)) { Changed(nameof(CanRun)); Changed(nameof(ButtonText)); Changed(nameof(ResultVisibility)); } } }
 
     /// <summary>Whether the programs this action closes are running now, so the person can see if anything is there to unstick.</summary>
-    public string Hint => !hasHint ? "" : active ? "Running now" : "Not running";
+    public string Hint => !hasHint ? "" : active ? L.Get("unstick.running_now") : L.Get("unstick.not_running");
     public Visibility HintVisibility => hasHint ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ActiveVisibility => hasHint && active ? Visibility.Visible : Visibility.Collapsed;
     public Visibility IdleVisibility => hasHint && !active ? Visibility.Visible : Visibility.Collapsed;
     public void SetActive(bool value) { if (Set(ref active, value, nameof(Hint))) { Changed(nameof(ActiveVisibility)); Changed(nameof(IdleVisibility)); } }
 
-    public string Result => result;
+    public string Result => resultKey?.Render() ?? result;
     public string Took => took;
     public Visibility ResultVisibility => result.Length > 0 && !busy ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GoodVisibility => good ? Visibility.Visible : Visibility.Collapsed;
@@ -53,12 +54,20 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
 
     public void Finished(ActionResult outcome, TimeSpan elapsed, DateTime when)
     {
-        result = outcome.Message; good = outcome.Ok;
-        took = (outcome.Ok ? "Done in " : "Stopped after ") + (elapsed.TotalSeconds < 0.1 ? "under 0.1 s" : $"{elapsed.TotalSeconds:0.0} s") + $" · {when:h:mm tt}";
+        result = outcome.Message; resultKey = outcome.MessageKey; good = outcome.Ok;
+        took = (outcome.Ok ? L.Get("unstick.done_in") : L.Get("unstick.stopped_after")) + (elapsed.TotalSeconds < 0.1 ? L.Get("unstick.under_0_1_s") : $"{elapsed.TotalSeconds:0.0} s") + $" · {when:h:mm tt}";
         // What the run did is kept with the row, so opening it shows the same account that went to Logs.
         lastDetail = outcome.Detail;
         facts = null;
         foreach (var name in new[] { nameof(Result), nameof(Took), nameof(ResultVisibility), nameof(GoodVisibility), nameof(WarnVisibility), nameof(Facts) }) Changed(name);
+    }
+
+    // The facts and search text are built once, so a new language has to build them again.
+    protected override void Relocalize()
+    {
+        facts = null;
+        searchFields = null;
+        base.Relocalize();
     }
 
     public bool Expanded => expanded;
@@ -70,16 +79,16 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     {
         var list = new List<StartupFact>
         {
-            new("When", Action.When, false),
-            new("What it does", Action.Does, false),
-            new("You will notice", Action.Notice, false),
-            new("How long", Action.Speed, false)
+            new(L.Get("unstick.when"), Action.DisplayWhen(), false),
+            new(L.Get("unstick.what_it_does"), Action.DisplayDoes(), false),
+            new(L.Get("unstick.you_will_notice"), Action.DisplayNotice(), false),
+            new(L.Get("unstick.how_long"), Action.DisplaySpeed(), false)
         };
         // A fix-backed action runs reviewed commands from the Fixes catalog; they are shown whole, so nothing runs that the page did not say.
         if (fix is not null)
-            list.Add(new("Commands", string.Join("\n", FixPlan.Build(fix, FixPlan.DefaultOptions(fix)).Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")), true));
-        list.Add(new("Needs", Admin ? "Administrator permission. Once granted, the helper stays open until you close TidyWindow." : "Nothing special. It runs as you and never asks for administrator permission.", false));
-        if (lastDetail.Length > 0) list.Add(new("Last run", $"{took}\n{lastDetail}", true));
+            list.Add(new(L.Get("unstick.commands"), string.Join("\n", FixPlan.Build(fix, FixPlan.DefaultOptions(fix)).Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")), true));
+        list.Add(new(L.Get("unstick.needs"), Admin ? L.Get("unstick.administrator_permission_once_granted_the") : L.Get("unstick.nothing_special_it_runs_as_you_and_never"), false));
+        if (lastDetail.Length > 0) list.Add(new(L.Get("unstick.last_run"), $"{took}\n{lastDetail}", true));
         return list;
     }
 }
@@ -115,28 +124,38 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         catalog ??= FixCatalog.Load();
         rows = UnstickCatalog.All.Where(runner.Available)
             .Select(x => new UnstickRow(x, x.Targets.Count > 0, x.FixId is null ? null : catalog.FirstOrDefault(f => f.Id.Equals(x.FixId, StringComparison.OrdinalIgnoreCase)))).ToList();
-        Sections = Groups.Select(g => new UnstickSection(SectionTitle(g), SectionNote(g), rows.Where(r => r.Action.Group == g).ToList())).Where(s => s.Rows.Count > 0).ToList();
+        Sections = BuildSections();
         Rebuild();
+    }
+
+    private List<UnstickSection> BuildSections() =>
+        Groups.Select(g => new UnstickSection(SectionTitle(g), SectionNote(g), rows.Where(r => r.Action.Group == g).ToList())).Where(s => s.Rows.Count > 0).ToList();
+
+    protected override void Relocalize()
+    {
+        Sections = BuildSections();
+        Rebuild();
+        base.Relocalize();
     }
 
     private static readonly UnstickGroup[] Groups = [UnstickGroup.Desktop, UnstickGroup.Input, UnstickGroup.Network, UnstickGroup.Hardware];
 
-    public static string TabName(UnstickGroup group) => group switch { UnstickGroup.Desktop => "Desktop", UnstickGroup.Input => "Typing", UnstickGroup.Network => "Network", _ => "Hardware" };
+    public static string TabName(UnstickGroup group) => group switch { UnstickGroup.Desktop => L.Get("unstick.desktop"), UnstickGroup.Input => L.Get("unstick.typing"), UnstickGroup.Network => L.Get("unstick.network"), _ => L.Get("unstick.hardware") };
 
     public static string SectionTitle(UnstickGroup group) => group switch
     {
-        UnstickGroup.Desktop => "Desktop and taskbar",
-        UnstickGroup.Input => "Typing, clipboard and pop-ups",
-        UnstickGroup.Network => "Network and developer",
-        _ => "Hardware and services (administrator)"
+        UnstickGroup.Desktop => L.Get("unstick.desktop_and_taskbar"),
+        UnstickGroup.Input => L.Get("unstick.typing_clipboard_and_pop_ups"),
+        UnstickGroup.Network => L.Get("unstick.network_and_developer"),
+        _ => L.Get("unstick.hardware_and_services_administrator")
     };
 
     private static string SectionNote(UnstickGroup group) => group switch
     {
-        UnstickGroup.Desktop => "When the taskbar, Start, search or the screen itself misbehaves.",
-        UnstickGroup.Input => "When keys, copy and paste, screenshots, notifications or sign-in prompts get stuck.",
-        UnstickGroup.Network => "Quick kicks for DNS and the Linux subsystem.",
-        _ => "These restart a Windows service, which needs administrator permission. They still run at once, outside the queue."
+        UnstickGroup.Desktop => L.Get("unstick.when_the_taskbar_start_search_or_the"),
+        UnstickGroup.Input => L.Get("unstick.when_keys_copy_and_paste_screenshots"),
+        UnstickGroup.Network => L.Get("unstick.quick_kicks_for_dns_and_the_linux"),
+        _ => L.Get("unstick.these_restart_a_windows_service_which")
     };
 
     /// <summary>The open tab's heading and description, for the page's (i) note.</summary>
@@ -144,7 +163,7 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
     public string TabNote => SectionNote(tab);
 
     /// <summary>Every group with something in it, whatever tab is open. The close guard looks here for an action still running.</summary>
-    public IReadOnlyList<UnstickSection> Sections { get; }
+    public IReadOnlyList<UnstickSection> Sections { get; private set; }
 
     /// <summary>What the page lists now: the open tab's group, or, while searching, one list of the best matches from every tab.</summary>
     public IReadOnlyList<UnstickSection> Shown { get => shown; private set => Set(ref shown, value); }
@@ -158,8 +177,8 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
     private string Count(UnstickGroup group) => (Searching ? matches : rows).Count(x => x.Action.Group == group).ToString("N0");
 
     public Visibility EmptyVisibility => Searching && matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string EmptyTitle => "No matches";
-    public string EmptyText => "Every tab was searched. Try a different word, such as taskbar, clipboard, sound or dns; small typos are forgiven.";
+    public string EmptyTitle => L.Get("unstick.no_matches");
+    public string EmptyText => L.Get("unstick.every_tab_was_searched_try_a_different");
 
     public string Query { get => query; set { if (Set(ref query, value ?? "")) Rebuild(); } }
     public UnstickGroup Tab { get => tab; set { if (Set(ref tab, value)) Rebuild(); } }
@@ -170,13 +189,13 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         matches = searching ? SmartSearch.Rank(rows, query, x => x.SearchFields) : [];
         foreach (var row in rows) row.ShowGroup(searching);
         if (searching)
-            Shown = matches.Count == 0 ? [] : [new UnstickSection("Matches in every tab", $"{matches.Count:N0} {(matches.Count == 1 ? "action matches" : "actions match")} “{query.Trim()}”, best match first. The numbers on the tabs count the matches in each.", matches, ShowHeader: true)];
+            Shown = matches.Count == 0 ? [] : [new UnstickSection(L.Get("unstick.matches_in_every_tab"), L.Plural("unstick.actions_match_best_match_first_the", matches.Count, ("count", matches.Count.ToString("N0", L.Culture)), ("trim", query.Trim())), matches, ShowHeader: true)];
         else
             Shown = Sections.Where(s => s.Rows.Count > 0 && s.Rows[0].Action.Group == tab).ToList();
         foreach (var name in new[] { nameof(DesktopCount), nameof(InputCount), nameof(NetworkCount), nameof(HardwareCount), nameof(EmptyVisibility), nameof(TabTitle), nameof(TabNote) }) Changed(name);
     }
 
-    public string FooterNote => "These run the moment you press them and finish in a few seconds. Nothing is queued, deleted or reset. Only the Hardware tab needs administrator permission. Every press is written to Logs: what it was about to do, each thing it did to Windows, and how it came out. For slower repairs such as rebuilding the icon cache or the search index, use Fixes.";
+    public string FooterNote => L.Get("unstick.these_run_the_moment_you_press_them_and");
 
     /// <summary>Looks at which of the programs are running now. Cheap enough to do each time the page opens.</summary>
     public async Task LoadAsync()
@@ -229,7 +248,7 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         var waited = false;
         // A fix-backed action is logged as it starts by the fix itself, with its commands; saying it twice would only be noise.
         if (row.Action.FixId is null)
-            log.Write(ActivityLevel.Info, ActivityArea.App, $"Unstick started: {row.Name}",
+            log.Write(ActivityLevel.Info, ActivityArea.App, $"Unstick started: {row.Action.Name}",
                 $"What it does: {row.Action.Does}\nYou will notice: {row.Action.Notice}\nRuns as you, without administrator permission.");
         try
         {
@@ -239,18 +258,19 @@ public sealed class UnstickViewModel : ObservableState, IDisposable
         catch (OperationCanceledException)
         {
             row.Busy = false;
-            log.Write(ActivityLevel.Warning, ActivityArea.App, $"Unstick stopped: {row.Name}", "TidyWindow was closing, so it was stopped before it finished.");
+            log.Write(ActivityLevel.Warning, ActivityArea.App, $"Unstick stopped: {row.Action.Name}", "TidyWindow was closing, so it was stopped before it finished.");
             return;
         }
-        catch (Exception ex) { result = new(false, ex.Message, "It stopped with an unexpected error:\n" + ex); }
+        catch (Exception ex) { result = new(false, ex.Message, L.Get("unstick.it_stopped_with_an_unexpected_error") + ex); }
         finally { if (waited) adminTurn.Release(); }
         clock.Stop();
         row.Busy = false;
         row.Finished(result, clock.Elapsed, DateTime.Now);
-        var detail = $"{result.Message}\nTook {(clock.Elapsed.TotalSeconds < 0.1 ? "under 0.1" : clock.Elapsed.TotalSeconds.ToString("0.0"))} s.";
-        if (result.Detail.Length > 0) detail += "\n\nWhat it did:\n" + result.Detail;
-        log.Write(result.Ok ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, result.Ok ? $"Unstick finished: {row.Name}" : $"Unstick did not finish: {row.Name}", detail);
-        toasts.Show("unstick-" + row.Action.Id, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? row.Name : $"{row.Name} did not finish", ToastCenter.Flat(result.Message), seconds: result.Ok ? 5 : 8);
+        var detail = result.Message + "\n" + L.Format("unstick.took_seconds", ("seconds", clock.Elapsed.TotalSeconds < 0.1 ? L.Get("unstick.under_0_1") : clock.Elapsed.TotalSeconds.ToString("0.0", L.Culture)));
+        if (result.Detail.Length > 0) detail += L.Get("unstick.what_it_did") + result.Detail;
+        log.Write(result.Ok ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, result.Ok ? $"Unstick finished: {row.Action.Name}" : $"Unstick did not finish: {row.Action.Name}",
+            $"{result.Message}\nTook {clock.Elapsed.TotalSeconds:0.0} s." + (result.Detail.Length > 0 ? "\n\nWhat it did:\n" + result.Detail : ""));
+        toasts.Show("unstick-" + row.Action.Id, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? row.Name : L.Format("unstick.did_not_finish", ("name", row.Name)), ToastCenter.Flat(result.MessageKey?.Render() ?? result.Message), seconds: result.Ok ? 5 : 8);
         if (row.Action.Targets.Count > 0) row.SetActive(await Task.Run(() => runner.IsActive(row.Action)).ConfigureAwait(true));
     }
 

@@ -5,11 +5,11 @@
  HorizontalContentAlignment="Stretch">
  <Grid RowSpacing="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-  <local:PageHeader Title="Cleanup" InfoSummary="Clear caches and temporary files." InfoNote="Cleaned files are held for 14 days so you can undo a clean afterwards.">
+  <local:PageHeader local:Loc.Title="cleanup.cleanup" local:Loc.InfoSummary="cleanup.clear_caches_and_temporary_files" local:Loc.InfoNote="cleanup.cleaned_files_are_held_for_14_days_so_you">
    <local:PageHeader.Actions>
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
      <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green after a clean that worked, amber when it needs a look. Click it for the details. -->
-     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Cleanup status" ToolTipService.ToolTip="{Binding StatusTitle}">
+     <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="cleanup.cleanup_status" ToolTipService.ToolTip="{Binding StatusTitle}">
       <Grid Width="16" Height="16">
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
@@ -21,32 +21,32 @@
          <local:PopoverHeader Tone="{Binding StatusTone}" Title="{Binding StatusTitle}" Subtitle="{Binding Status}" />
          <local:PopoverStatStrip ItemsSource="{Binding Stats}" Visibility="{Binding SummaryVisibility}" />
          <StackPanel Visibility="{Binding LastCleanVisibility}">
-          <local:PopoverStatStrip Title="Last clean" ItemsSource="{Binding LastCleanStats}" />
+          <local:PopoverStatStrip local:Loc.Title="cleanup.last_clean" ItemsSource="{Binding LastCleanStats}" />
           <!-- A clean that stopped or failed has no numbers to show, only what happened. -->
           <StackPanel Visibility="{Binding LastCleanTitleVisibility}" Spacing="3" Padding="16,11,16,13" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
-           <TextBlock Text="Last clean" Style="{StaticResource PopoverSectionLabel}" Margin="0,0,0,5" />
+           <TextBlock local:Loc.Text="cleanup.last_clean" Style="{StaticResource PopoverSectionLabel}" Margin="0,0,0,5" />
            <TextBlock Text="{Binding LastCleanTitle}" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
           </StackPanel>
           <TextBlock Text="{Binding LastCleanDetail}" Visibility="{Binding LastCleanDetailVisibility}" Style="{StaticResource PopoverBody}" FontSize="12" Margin="16,-6,16,13" IsTextSelectionEnabled="True" />
          </StackPanel>
          <Border Visibility="{Binding SummaryVisibility}" Padding="16,10,16,12" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
-          <TextBlock Text="Items marked Review or Needs admin stay unticked until you choose them." Style="{StaticResource PopoverFootnote}" />
+          <TextBlock local:Loc.Text="cleanup.items_marked_review_or_needs_admin_stay" Style="{StaticResource PopoverFootnote}" />
          </Border>
         </StackPanel>
        </Flyout>
       </Button.Flyout>
      </Button>
      <!-- The person's own code folders, searched for build caches that are proven rebuildable. Opt in, and never while a scan or clean runs. -->
-     <Button Click="ProjectFoldersClick" IsEnabled="{Binding CanManageProjectFolders}" Padding="12,7" AutomationProperties.Name="Project folders" ToolTipService.ToolTip="Add your own code folders to find build caches in them (target, node_modules, bin and obj…). Only caches proven rebuildable are offered, and never source code or Git-tracked files.">
+     <Button Click="ProjectFoldersClick" IsEnabled="{Binding CanManageProjectFolders}" Padding="12,7" local:Loc.AutomationName="cleanup.project_folders" local:Loc.ToolTip="cleanup.add_your_own_code_folders_to_find_build">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="12" /><TextBlock Text="{Binding ProjectFoldersLabel}" FontSize="12" /></StackPanel>
      </Button>
-     <Button Click="EstimateClick" IsEnabled="{Binding CanEstimate}" Padding="12,7" ToolTipService.ToolTip="Ask Windows how much its update files could free. It can take a few minutes, and you can keep working meanwhile.">
+     <Button Click="EstimateClick" IsEnabled="{Binding CanEstimate}" Padding="12,7" local:Loc.ToolTip="cleanup.ask_windows_how_much_its_update_files">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8EF;" FontSize="12" /><TextBlock Text="{Binding EstimateLabel}" FontSize="12" /></StackPanel>
      </Button>
      <Button Click="ScanClick" IsEnabled="{Binding CanScanOrStop}" Padding="12,7">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
      </Button>
-     <Button Click="CleanClick" IsEnabled="{Binding CanClean}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" AutomationProperties.Name="Clean the selected items">
+     <Button Click="CleanClick" IsEnabled="{Binding CanClean}" Style="{StaticResource AccentButtonStyle}" Padding="14,7" local:Loc.AutomationName="cleanup.clean_the_selected_items">
       <TextBlock Text="{Binding CleanLabel}" FontSize="12" />
      </Button>
     </StackPanel>
@@ -63,7 +63,7 @@
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
        <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
-       <TextBlock Text="{Binding CleanElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" AutomationProperties.Name="Time elapsed" />
+       <TextBlock Text="{Binding CleanElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" local:Loc.AutomationName="cleanup.time_elapsed" />
       </StackPanel>
      </Grid>
      <ProgressBar Minimum="0" Maximum="100" Value="{Binding CleanValue}" IsIndeterminate="{Binding CleanIndeterminate}" Foreground="{ThemeResource InfoBrush}" />
@@ -75,14 +75,14 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
      <TextBlock Grid.Column="1" Text="{Binding UndoText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-     <Button Grid.Column="2" Click="UndoClick" IsEnabled="{Binding CanScan}" Padding="12,5" FontSize="12" Content="Undo" AutomationProperties.Name="Undo the last clean" />
+     <Button Grid.Column="2" Click="UndoClick" IsEnabled="{Binding CanScan}" Padding="12,5" FontSize="12" local:Loc.Content="common.undo" local:Loc.AutomationName="cleanup.undo_the_last_clean" />
     </Grid>
    </Border>
   </StackPanel>
   <Grid Grid.Row="2">
    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="18" Padding="0,0,0,12">
-     <ItemsControl ItemsSource="{Binding Groups}" IsEnabled="{Binding CanScan}" AutomationProperties.Name="Things that can be cleaned">
+     <ItemsControl ItemsSource="{Binding Groups}" IsEnabled="{Binding CanScan}" local:Loc.AutomationName="cleanup.things_that_can_be_cleaned">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate>
        <StackPanel Spacing="8">
@@ -97,16 +97,16 @@
           <Border Visibility="{Binding NeutralTile}" Background="{ThemeResource BadgeBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource MutedBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
          </Grid>
          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Text="·" FontSize="12" Foreground="{ThemeResource MutedBrush}" Opacity="0.55" VerticalAlignment="Center" />
           <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
          </StackPanel>
-         <TextBlock Grid.Column="2" Text="{Binding TotalText}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" AutomationProperties.Name="Total that can be freed in this group" />
+         <TextBlock Grid.Column="2" Text="{Binding TotalText}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" local:Loc.AutomationName="cleanup.total_that_can_be_freed_in_this_group" />
         </Grid>
         <Border Style="{StaticResource Card}" Padding="0" local:CardClip.Enabled="True">
          <ItemsControl ItemsSource="{Binding Rows}">
           <ItemsControl.ItemTemplate><DataTemplate>
-           <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" ChevronToolTip="Show the folders" DividerThickness="{Binding DividerThickness}" HeaderPadding="14,10" HeaderMinHeight="56" DrawerPadding="10,8">
+           <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" local:Loc.ChevronToolTip="cleanup.show_the_folders" DividerThickness="{Binding DividerThickness}" HeaderPadding="14,10" HeaderMinHeight="56" DrawerPadding="10,8">
             <local:ExpandableRow.Header>
              <Grid ColumnSpacing="12">
               <Grid.ColumnDefinitions>
@@ -123,11 +123,11 @@
                <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
                </Grid.ColumnDefinitions>
-               <local:RunningBolt HorizontalAlignment="Center" Visibility="{Binding AppOpenVisibility}" ToolTipService.ToolTip="App open: files it is using will be skipped." AutomationProperties.Name="App open" />
-               <Grid Grid.Column="1" Visibility="{Binding UndoableVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Undoable: files are held for 14 days, so you can put them back." AutomationProperties.Name="Undoable"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox></Grid>
-               <Grid Grid.Column="2" Visibility="{Binding SafeVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Safe: plain caches and temporary files that apps and Windows make again." AutomationProperties.Name="Safe"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="ShieldCheck" /></Viewbox></Grid>
-               <Grid Grid.Column="2" Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Review: look at what it is before you tick it." AutomationProperties.Name="Review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
-               <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="Admin: cleaning this needs administrator permission." AutomationProperties.Name="Needs administrator permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
+               <local:RunningBolt HorizontalAlignment="Center" Visibility="{Binding AppOpenVisibility}" local:Loc.ToolTip="cleanup.app_open_files_it_is_using_will_be" local:Loc.AutomationName="cleanup.app_open" />
+               <Grid Grid.Column="1" Visibility="{Binding UndoableVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="cleanup.undoable_files_are_held_for_14_days_so" local:Loc.AutomationName="cleanup.undoable"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox></Grid>
+               <Grid Grid.Column="2" Visibility="{Binding SafeVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="cleanup.safe_plain_caches_and_temporary_files" local:Loc.AutomationName="common.safe"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="ShieldCheck" /></Viewbox></Grid>
+               <Grid Grid.Column="2" Visibility="{Binding ReviewVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="cleanup.review_look_at_what_it_is_before_you_tick" local:Loc.AutomationName="cleanup.review"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Eye" /></Viewbox></Grid>
+               <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="cleanup.admin_cleaning_this_needs_administrator" local:Loc.AutomationName="cleanup.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
               </Grid>
               <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2">
                <Grid>
@@ -145,14 +145,14 @@
                 <TextBlock Text="{Binding StateText}" Visibility="{Binding StateMuted}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
                </Grid>
               </StackPanel>
-              <Button Grid.Column="4" Click="AboutClick" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AboutName}" ToolTipService.ToolTip="Details">
+              <Button Grid.Column="4" Click="AboutClick" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding AboutName}" local:Loc.ToolTip="common.details">
                <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Eye" /></Viewbox>
               </Button>
              </Grid>
             </local:ExpandableRow.Header>
             <!-- The folders this item cleans. Click a folder to look at it in File Explorer. -->
             <local:ExpandableRow.Details>
-             <ItemsControl ItemsSource="{Binding Tree}" IsTabStop="False" AutomationProperties.Name="Folders cleaned by this item">
+             <ItemsControl ItemsSource="{Binding Tree}" IsTabStop="False" local:Loc.AutomationName="cleanup.folders_cleaned_by_this_item">
               <ItemsControl.ItemTemplate><DataTemplate>
                <Grid Background="Transparent" Tapped="TreeNodeTapped" PointerEntered="TreeNodePointerEntered" PointerExited="TreeNodePointerExited" PointerCanceled="TreeNodePointerExited" AutomationProperties.Name="{Binding AutomationName}">
                 <Border Opacity="0" IsHitTestVisible="False" Background="{ThemeResource RowHoverBrush}" CornerRadius="6">
@@ -163,7 +163,7 @@
                   <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                  </Grid.ColumnDefinitions>
                  <Grid Width="22" Height="22" Margin="{Binding Indent}">
-                  <Button Click="TreeChevronClick" Visibility="{Binding ChevronVisibility}" Padding="0" Width="22" Height="22" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Show or hide the folders inside">
+                  <Button Click="TreeChevronClick" Visibility="{Binding ChevronVisibility}" Padding="0" Width="22" Height="22" Background="Transparent" BorderThickness="0" local:Loc.AutomationName="cleanup.show_or_hide_the_folders_inside">
                    <FontIcon Glyph="{Binding Chevron}" FontSize="10" Foreground="{ThemeResource MutedBrush}" />
                   </Button>
                  </Grid>
@@ -197,10 +197,10 @@
    </ScrollViewer>
    <StackPanel Visibility="{Binding EmptyVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Padding="24" Spacing="8">
     <local:EmptyStateIcon Kind="Clean" />
-    <TextBlock Text="Nothing to clean right now" Style="{StaticResource EmptyTitle}" />
-    <TextBlock Text="Your caches and temporary files are already tidy." Style="{StaticResource Muted}" TextAlignment="Center" />
+    <TextBlock local:Loc.Text="cleanup.nothing_to_clean_right_now" Style="{StaticResource EmptyTitle}" />
+    <TextBlock local:Loc.Text="cleanup.your_caches_and_temporary_files_are" Style="{StaticResource Muted}" TextAlignment="Center" />
    </StackPanel>
-   <local:LoadingOverlay IsActive="{Binding ScanOverlay}" Text="Looking for things to clean…" />
+   <local:LoadingOverlay IsActive="{Binding ScanOverlay}" local:Loc.Text="cleanup.looking_for_things_to_clean" />
   </Grid>
  </Grid>
 </UserControl>

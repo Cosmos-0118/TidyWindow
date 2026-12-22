@@ -91,7 +91,7 @@ public sealed class LogRow : ObservableState
         {
             if (line.StartsWith("Exit code:", StringComparison.OrdinalIgnoreCase))
             {
-                if (!sawExit) { sawExit = true; var code = line["Exit code:".Length..].Trim(); if (code.Length > 0) exitCode = "Exit " + code; }
+                if (!sawExit) { sawExit = true; var code = line["Exit code:".Length..].Trim(); if (code.Length > 0) exitCode = L.Get("logs.exit") + code; }
                 continue;
             }
             if (source.Length > 0 && line == source) continue;
@@ -126,7 +126,7 @@ public sealed class LogRow : ObservableState
     private static string Stamp(DateTimeOffset time, DateTime today)
     {
         var local = time.ToLocalTime();
-        return local.Date == today ? $"Today {local:t}" : local.Date == today.AddDays(-1) ? $"Yesterday {local:t}" : local.Year == today.Year ? $"{local:MMM d}, {local:t}" : $"{local:d MMM yyyy}, {local:t}";
+        return local.Date == today ? L.Format("logs.today", ("local", local.ToString("t", L.Culture))) : local.Date == today.AddDays(-1) ? L.Format("logs.yesterday", ("local", local.ToString("t", L.Culture))) : local.Year == today.Year ? $"{local:MMM d}, {local:t}" : $"{local:d MMM yyyy}, {local:t}";
     }
 }
 
@@ -163,13 +163,13 @@ public sealed class LogsViewModel : ObservableState, IDisposable
         Reload();
     }
 
-    public string StorageWarning => log.StorageError is { } error ? "Activity can’t be saved to disk, so it will be lost when TidyWindow closes. " + error : "";
+    public string StorageWarning => log.StorageError is { } error ? L.Get("logs.activity_cant_be_saved_to_disk_so_it_will") + error : "";
     public Visibility StorageWarningVisibility => log.StorageError is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ListVisibility => Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     public EmptyScene Scene => log.Count == 0 ? EmptyScene.Page : EmptyScene.Search;
-    public string EmptyTitle => log.Count == 0 ? "Nothing to report" : "No matching entries";
-    public string EmptyDetail => log.Count == 0 ? "Installs, setup results and problems appear here. Routine activity is not recorded." : "Change the filters to see more.";
+    public string EmptyTitle => log.Count == 0 ? L.Get("logs.nothing_to_report") : L.Get("logs.no_matching_entries");
+    public string EmptyDetail => log.Count == 0 ? L.Get("logs.installs_setup_results_and_problems") : L.Get("logs.change_the_filters_to_see_more");
     public IReadOnlyList<ActivityEntry> Visible => Rows.Select(x => x.Entry).Reverse().ToArray();
     /// <summary>What the list is narrowed to now. Changes are announced under this name only when something other than the person's own filter controls set it (see <see cref="ShowForSearch"/>).</summary>
     public ActivityFilter Filter => filter;

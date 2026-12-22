@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// Compact confirmation shown before a virtual disk is deleted permanently. Nothing is deleted by showing it: the caller reads <see cref="Confirmed"/> after the dialog closes.
@@ -16,7 +17,7 @@ public sealed partial class DeleteDiskDialog : ContentDialog
     {
         InitializeComponent();
         var name = row.Name;
-        TitleText.Text = $"Delete {name}?";
+        TitleText.Text = L.Format("storage.delete_2", ("name", name));
         SummaryText.Text = row.DeleteSummaryText;
         StorageIcon.SetKind(DiskIconPath, row.Icon);
         TargetNameText.Text = name;
@@ -30,7 +31,7 @@ public sealed partial class DeleteDiskDialog : ContentDialog
             RunningBanner.Visibility = Visibility.Visible;
         }
 
-        var consent = $"Permanently delete {name}";
+        var consent = L.Format("storage.permanently_delete", ("name", name));
         Acknowledge.Content = consent;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Acknowledge, consent);
         // Listening starts when it is actually shown: the window's dialog gate can turn it away, and then Closed never comes.

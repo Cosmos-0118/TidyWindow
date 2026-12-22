@@ -20,19 +20,19 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
     public BackgroundOutcome Change(BackgroundRequest request)
     {
         var entry = BackgroundScan.Find(system, catalog, request.Id);
-        if (entry is null) return new(false, "That item is not on this PC.");
+        if (entry is null) return new(false, "That item is not on this PC.") { ErrorKey = LocalizableText.Get("reply.item_not_on_pc") };
         if (request.Targets is { Count: > 0 } choices) return ChangeTargets(entry, request, choices);
         if (!request.Enable && !entry.On) return new(true);
         // Already on everywhere: nothing to write, and a copy kept for it says nothing useful any more.
         if (request.Enable && entry.FullyOn) { Forget(request.Id); return new(true, FullyOn: true); }
-        if (!request.Enable && !entry.CanChange) return new(false, entry.Lock);
+        if (!request.Enable && !entry.CanChange) return new(false, entry.Lock) { ErrorKey = LockReplies.For(entry.Lock) };
         var before = Capture(entry);
         List<BackgroundSaved>? previous = null;
         // The copy is kept before the first write: without it there is no exact way back.
         if (!request.Enable && !Keep(request.Id, before, out var problem, out previous)) return new(false, problem);
         // Only the helper's own copy decides what comes back with administrator rights, never the one that arrived with the request.
         var saved = !request.Enable ? null : vault is null ? request.Saved : vault.Load<List<BackgroundSaved>>(request.Id);
-        var notes = new List<string>();
+        var notes = new List<(string Text, LocalizableText Key)>();
         var done = new List<BackgroundTarget>();
         try
         {
@@ -56,10 +56,10 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
         if (!took)
         {
             if (!request.Enable) { Undo(entry, before); Unkeep(request.Id, previous); }
-            return new(false, "Windows did not accept the change.");
+            return new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") };
         }
         if (request.Enable) Forget(request.Id);
-        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes.Distinct(StringComparer.Ordinal)), before, after!.FullyOn);
+        return new(true, null, Joined(notes), before, after!.FullyOn) { NoteKey = OnlyKey(notes) };
     }
 
     private BackgroundOutcome ChangeTargets(BackgroundEntry entry, BackgroundRequest request, IReadOnlyList<BackgroundTargetChoice> choices)
@@ -69,7 +69,7 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
         foreach (var choice in choices)
         {
             var state = entry.Targets.FirstOrDefault(x => x.Present && x.Target.Kind == choice.Kind && string.Equals(x.Target.Name, choice.Name, StringComparison.OrdinalIgnoreCase));
-            if (state is null) return new(false, $"“{choice.Name}” is not on this PC.");
+            if (state is null) return new(false, $"“{choice.Name}” is not on this PC.") { ErrorKey = LocalizableText.Format("reply.named_not_on_pc", ("name", choice.Name)) };
             if (!seen.Add(state.Target)) return new(false, $"“{choice.Name}” was listed more than once.");
             if (state.On != choice.Enable) resolved.Add((state, choice.Enable));
         }
@@ -96,16 +96,16 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
 
         foreach (var state in turningOff)
         {
-            if (state.Lock is not null) return new(false, state.Lock);
+            if (state.Lock is not null) return new(false, state.Lock) { ErrorKey = LockReplies.For(state.Lock) };
             if (state.Target.Kind == BackgroundTargetKind.Service && BackgroundScan.ServiceTurnOffLock(system, state.Target, offAfter) is { } depLock)
-                return new(false, depLock);
+                return new(false, depLock) { ErrorKey = LockReplies.For(depLock) };
         }
 
         var before = Capture(entry);
         List<BackgroundSaved>? previous = null;
         if (turningOff.Count > 0 && !Keep(request.Id, before, out var problem, out previous)) return new(false, problem);
         var saved = turningOn.Count == 0 ? null : vault is null ? request.Saved : vault.Load<List<BackgroundSaved>>(request.Id);
-        var notes = new List<string>();
+        var notes = new List<(string Text, LocalizableText Key)>();
         var touched = new List<BackgroundTarget>();
         try
         {
@@ -131,10 +131,10 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
         {
             UndoTargets(entry, before, touched);
             if (turningOff.Count > 0) Unkeep(request.Id, previous);
-            return new(false, "Windows did not accept the change.");
+            return new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") };
         }
         if (after!.FullyOn) Forget(request.Id);
-        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes.Distinct(StringComparer.Ordinal)), before, after.FullyOn);
+        return new(true, null, Joined(notes), before, after.FullyOn) { NoteKey = OnlyKey(notes) };
     }
 
     /// <summary>Keeps the copy the item will be turned back on from. A target found already off keeps what an earlier copy saved for it when it was still on.</summary>
@@ -196,13 +196,13 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
         return saved;
     }
 
-    private void TurnOff(BackgroundEntry entry, List<string> notes)
+    private void TurnOff(BackgroundEntry entry, List<(string Text, LocalizableText Key)> notes)
     {
         foreach (var state in entry.Targets.Where(x => x.Present && x.On))
             TurnOffTarget(state, notes);
     }
 
-    private void TurnOffTarget(BackgroundTargetState state, List<string> notes)
+    private void TurnOffTarget(BackgroundTargetState state, List<(string Text, LocalizableText Key)> notes)
     {
         var target = state.Target;
         switch (target.Kind)
@@ -210,26 +210,28 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
             case BackgroundTargetKind.Service:
                 // "Manual" keeps a service available for the things that ask for it; "disabled" is only for services nothing should start.
                 writer.SetServiceStart(target.Name, target.Off == "manual" ? 3 : 4, false);
-                if (state.Running && !writer.StopService(target.Name)) notes.Add($"{target.Name} is still running; it stops the next time you restart Windows.");
+                if (state.Running && !writer.StopService(target.Name)) notes.Add(($"{target.Name} is still running; it stops the next time you restart Windows.", LocalizableText.Format("reply.note.stops_after_restart", ("name", target.Name))));
                 break;
             case BackgroundTargetKind.Task:
                 writer.SetTask(target.Name, false);
                 break;
             default:
                 writer.SetPolicy(target.Key, target.Name, target.Block);
-                notes.Add(target.Key.Equals(@"SOFTWARE\Policies\Microsoft\Edge", StringComparison.OrdinalIgnoreCase) ? "Edge applies this the next time it starts." : "Windows applies this the next time you sign in or restart.");
+                notes.Add(target.Key.Equals(@"SOFTWARE\Policies\Microsoft\Edge", StringComparison.OrdinalIgnoreCase)
+                    ? ("Edge applies this the next time it starts.", LocalizableText.Get("reply.note.edge_next_start"))
+                    : ("Windows applies this the next time you sign in or restart.", LocalizableText.Get("reply.note.applies_next_time")));
                 break;
         }
     }
 
     /// <param name="done">The targets that were switched, for the read-back. A target that is already on is left alone, whatever a copy says about it.</param>
-    private void TurnOn(BackgroundEntry entry, IReadOnlyList<BackgroundSaved>? saved, List<string> notes, List<BackgroundTarget> done)
+    private void TurnOn(BackgroundEntry entry, IReadOnlyList<BackgroundSaved>? saved, List<(string Text, LocalizableText Key)> notes, List<BackgroundTarget> done)
     {
         foreach (var state in entry.Targets.Where(x => x.Present && !x.On))
             if (TurnOnTarget(state, saved, notes, explicitEnable: false)) done.Add(state.Target);
     }
 
-    private bool TurnOnTarget(BackgroundTargetState state, IReadOnlyList<BackgroundSaved>? saved, List<string> notes, bool explicitEnable)
+    private bool TurnOnTarget(BackgroundTargetState state, IReadOnlyList<BackgroundSaved>? saved, List<(string Text, LocalizableText Key)> notes, bool explicitEnable)
     {
         var target = state.Target;
         var was = saved?.FirstOrDefault(x => x.Kind == target.Kind && string.Equals(x.Name, target.Name, StringComparison.OrdinalIgnoreCase));
@@ -242,7 +244,7 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
                 var start = was is { Start: 2 or 3 } ? was.Start : target.DefaultStart;
                 var delayed = was is { Start: 2 or 3 } ? was.Delayed : target.DefaultDelayed;
                 writer.SetServiceStart(target.Name, start, start == 2 && delayed);
-                if (start == 2 && !state.Running) { try { writer.StartService(target.Name); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { notes.Add($"{target.Name} starts the next time you restart Windows."); } }
+                if (start == 2 && !state.Running) { try { writer.StartService(target.Name); } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { notes.Add(($"{target.Name} starts the next time you restart Windows.", LocalizableText.Format("reply.note.starts_after_restart", ("name", target.Name)))); } }
                 break;
             case BackgroundTargetKind.Task:
                 writer.SetTask(target.Name, true);
@@ -254,6 +256,13 @@ public sealed class LocalBackgroundChanger(IBackgroundSystem system, IBackground
         }
         return true;
     }
+
+    private static string? Joined(List<(string Text, LocalizableText Key)> notes) =>
+        notes.Count == 0 ? null : string.Join(" ", notes.Select(x => x.Text).Distinct(StringComparer.Ordinal));
+
+    /// <summary>The key of the note when there is only one thing to say; several different notes are shown in English.</summary>
+    private static LocalizableText? OnlyKey(List<(string Text, LocalizableText Key)> notes) =>
+        notes.Count > 0 && notes.All(x => x.Text == notes[0].Text) ? notes[0].Key : null;
 
     /// <summary>Puts every target back the way it was, ignoring anything that will not go.</summary>
     private void Undo(BackgroundEntry entry, IReadOnlyList<BackgroundSaved> before)
@@ -349,7 +358,7 @@ public sealed class BackgroundManager(IBackgroundChanger user, IBackgroundChange
     /// <exception cref="OperationCanceledException">The person declined the administrator prompt.</exception>
     public async Task<BackgroundOutcome> SetAsync(BackgroundEntry entry, bool enable)
     {
-        if (!entry.CanChange) return new(false, entry.Lock ?? "That item cannot be changed.");
+        if (!entry.CanChange) return new(false, entry.Lock ?? "That item cannot be changed.") { ErrorKey = entry.Lock is null ? LocalizableText.Get("reply.item_cannot_be_changed") : LockReplies.For(entry.Lock) };
         var request = new BackgroundRequest(entry.Id, enable, enable ? history.Get(entry.Id)?.Saved : null);
         var outcome = await ExecuteAsync(request).ConfigureAwait(false);
         if (outcome.Ok)
@@ -469,7 +478,7 @@ public static class BackgroundHost
             BackgroundMessage? message;
             try { message = JsonSerializer.Deserialize<BackgroundMessage>(line, Json); }
             catch (JsonException) { message = null; }
-            if (message is null) { await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); continue; }
+            if (message is null) { await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); continue; }
 
             switch (message.Op)
             {
@@ -481,7 +490,7 @@ public static class BackgroundHost
                     catch (UnauthorizedAccessException) { outcome = new(false, "Windows refused the change even with administrator permission. This may be a service that belongs to an app package."); }
                     await Reply(outcome).ConfigureAwait(false);
                     break;
-                default: await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); break;
+                default: await Reply(new(false, "That request was not understood.") { ErrorKey = LocalizableText.Get("reply.request_not_understood") }).ConfigureAwait(false); break;
             }
         }
     }

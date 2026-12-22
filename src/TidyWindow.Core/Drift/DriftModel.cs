@@ -21,10 +21,16 @@ public sealed record DriftScan(int Tracked, IReadOnlyList<DriftItem> Drifted);
 /// <summary>How a re-apply or a dismissal ended. <see cref="Declined"/> means the person said no to the Windows permission prompt: nothing was changed.</summary>
 public sealed record DriftOutcome(bool Ok, string? Error = null, bool Declined = false, string? Note = null)
 {
+    /// <summary>The same words as a key the app can translate, for the common replies. Logs keep the English.</summary>
+    public LocalizableText? ErrorKey { get; init; }
+    public LocalizableText? NoteKey { get; init; }
+
     public static DriftOutcome Done { get; } = new(true);
-    public static DriftOutcome WithNote(string? note) => string.IsNullOrWhiteSpace(note) ? Done : new(true, Note: note);
-    public static DriftOutcome Failed(string? error) => new(false, string.IsNullOrWhiteSpace(error) ? "Windows did not accept the change." : error);
-    public static DriftOutcome Cancelled { get; } = new(false, "You declined the permission prompt, so nothing was changed.", true);
+    public static DriftOutcome WithNote(string? note, LocalizableText? key = null) => string.IsNullOrWhiteSpace(note) ? Done : new(true, Note: note) { NoteKey = key };
+    public static DriftOutcome Failed(string? error, LocalizableText? key = null) => string.IsNullOrWhiteSpace(error)
+        ? new(false, "Windows did not accept the change.") { ErrorKey = LocalizableText.Get("reply.windows_did_not_accept") }
+        : new(false, error) { ErrorKey = key };
+    public static DriftOutcome Cancelled { get; } = new(false, "You declined the permission prompt, so nothing was changed.", true) { ErrorKey = LocalizableText.Get("reply.prompt_declined") };
 }
 
 /// <summary>Live step progress while scanning domains for drift.</summary>

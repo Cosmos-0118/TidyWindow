@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// One toast: a clean, neutral floating card where only the status glyph carries colour. It rises gently into place,
@@ -200,7 +201,7 @@ public sealed partial class ToastCard : UserControl
         var hasDetail = item is { Detail.Length: > 0 };
         DetailText.Visibility = !expanded && hasDetail ? Visibility.Visible : Visibility.Collapsed;
         FullText.Visibility = expanded && hasDetail ? Visibility.Visible : Visibility.Collapsed;
-        MoreButton.Content = expanded ? "Show less" : "Show more";
+        MoreButton.Content = expanded ? L.Get("common.show_less") : L.Get("common.show_more");
         // Open for reading: the toast stays until it is closed again or dismissed.
         item?.Hold("open", expanded);
         UpdateActions();
@@ -214,9 +215,9 @@ public sealed partial class ToastCard : UserControl
             var package = new DataPackage();
             package.SetText(item.CopyText);
             Clipboard.SetContent(package);
-            ShowCopyResult("", "Copied");
+            ShowCopyResult("", L.Get("common.copied"));
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { ShowCopyResult("", "Could not copy"); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { ShowCopyResult("", L.Get("control.could_not_copy")); }
         copied ??= CreateResetTimer();
         copied.Stop(); copied.Start();
     }
@@ -232,7 +233,7 @@ public sealed partial class ToastCard : UserControl
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(1.6); timer.IsRepeating = false;
-        timer.Tick += (_, _) => { CopyIcon.Glyph = ""; ToolTipService.SetToolTip(CopyButton, "Copy this message"); };
+        timer.Tick += (_, _) => { CopyIcon.Glyph = ""; ToolTipService.SetToolTip(CopyButton, L.Get("control.copy_this_message")); };
         return timer;
     }
 

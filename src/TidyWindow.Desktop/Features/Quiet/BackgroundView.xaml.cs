@@ -23,15 +23,15 @@ public sealed partial class BackgroundView : UserControl
         var rows = model.SafeRows;
         if (rows.Count == 0) return;
         var list = new StackPanel { Spacing = 4 };
-        list.Children.Add(new TextBlock { Text = "These are safe to turn off: nothing you are likely to use depends on them. Items marked Careful are not included, and every change can be undone from the Turned off tab. The changes apply to every user of this PC.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        list.Children.Add(new TextBlock { Text = L.Get("quiet.these_are_safe_to_turn_off_nothing_you"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
         foreach (var row in rows) list.Children.Add(new TextBlock { Text = "•  " + row.Name, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = rows.Count == 1 ? "Turn off 1 item?" : $"Turn off {rows.Count} items?",
+            Title = L.Plural("quiet.turn_off_items", rows.Count),
             Content = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "Turn off",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("quiet.turn_off"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -64,10 +64,10 @@ public sealed partial class BackgroundView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = $"Turn off {row.Name}?",
+                Title = L.Format("quiet.turn_off_2", ("name", row.Name)),
                 Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Turn off",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = L.Get("quiet.turn_off"),
+                CloseButtonText = L.Get("common.cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 RequestedTheme = ActualTheme
             };
@@ -92,12 +92,12 @@ public sealed partial class BackgroundView : UserControl
         var surface = BrushCache.Of(theme.Panel);
 
         var root = new StackPanel { Spacing = 12, MinWidth = 440 };
-        root.Children.Add(new TextBlock { Text = row.Entry.Item.Summary, Foreground = muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(new TextBlock { Text = row.Entry.Item.DisplaySummary(), Foreground = muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
 
         if (row.Entry.Item.Risk == BackgroundRisk.Careful)
         {
             var banner = new Border { Background = warnSoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8) };
-            banner.Child = new TextBlock { Text = row.Entry.Item.Effect, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            banner.Child = new TextBlock { Text = row.Entry.Item.DisplayEffect(), FontSize = 12, TextWrapping = TextWrapping.Wrap };
             root.Children.Add(banner);
         }
 
@@ -109,8 +109,8 @@ public sealed partial class BackgroundView : UserControl
         {
             XamlRoot = XamlRoot,
             Title = row.Name,
-            PrimaryButtonText = "Apply",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("common.apply"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             IsPrimaryButtonEnabled = false,
             RequestedTheme = ActualTheme
@@ -129,21 +129,21 @@ public sealed partial class BackgroundView : UserControl
             errorText.Text = problem ?? "";
             errorText.Visibility = problem is not null ? Visibility.Visible : Visibility.Collapsed;
             dialog.IsPrimaryButtonEnabled = pending.Count > 0 && problem is null;
-            dialog.PrimaryButtonText = pending.Count > 0 ? $"Apply ({pending.Count})" : "Apply";
+            dialog.PrimaryButtonText = pending.Count > 0 ? L.Format("quiet.apply", ("count", pending.Count)) : L.Get("common.apply");
         }
 
         var headerBar = new Grid { ColumnSpacing = 8 };
         headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        headerBar.Children.Add(new TextBlock { Text = $"{present.Count} parts on this PC", FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center });
+        headerBar.Children.Add(new TextBlock { Text = L.Plural("quiet.parts_on_this_pc", present.Count), FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center });
 
-        var enableAll = new HyperlinkButton { Content = "Enable all", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+        var enableAll = new HyperlinkButton { Content = L.Get("quiet.enable_all"), Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
         enableAll.Click += (_, _) => { foreach (var item in controls) if (item.Toggle.IsEnabled) item.Toggle.IsOn = true; RefreshDialogState(); };
         Grid.SetColumn(enableAll, 1);
         headerBar.Children.Add(enableAll);
 
-        var disableAll = new HyperlinkButton { Content = "Disable all", Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
+        var disableAll = new HyperlinkButton { Content = L.Get("quiet.disable_all"), Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
         disableAll.Click += (_, _) => { foreach (var item in controls) if (item.Toggle.IsEnabled) item.Toggle.IsOn = false; RefreshDialogState(); };
         Grid.SetColumn(disableAll, 2);
         headerBar.Children.Add(disableAll);
@@ -158,18 +158,18 @@ public sealed partial class BackgroundView : UserControl
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            var kind = state.Target.Kind switch { BackgroundTargetKind.Service => "Service", BackgroundTargetKind.Task => "Task", _ => "Setting" };
+            var kind = state.Target.Kind switch { BackgroundTargetKind.Service => L.Get("quiet.service"), BackgroundTargetKind.Task => L.Get("quiet.task"), _ => L.Get("quiet.setting") };
             var status = locked ? state.Lock!
-                : state.Running ? (state.ProcessId > 0 ? $"Running (PID {state.ProcessId})" : "Running")
-                : state.On ? "Allowed"
-                : state.Target.Kind == BackgroundTargetKind.Policy ? "Blocked by policy" : "Turned off";
+                : state.Running ? (state.ProcessId > 0 ? L.Format("quiet.running_pid", ("processId", state.ProcessId)) : L.Get("quiet.running"))
+                : state.On ? L.Get("quiet.allowed")
+                : state.Target.Kind == BackgroundTargetKind.Policy ? L.Get("quiet.blocked_by_policy") : L.Get("quiet.turned_off");
 
             info.Children.Add(new TextBlock { Text = state.Target.Name, FontFamily = mono, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             info.Children.Add(new TextBlock { Text = $"{kind} · {status}", Foreground = muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
             grid.Children.Add(info);
 
             var toggle = new ToggleSwitch { IsOn = state.On, IsEnabled = !locked, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, -8, 0) };
-            ToolTipService.SetToolTip(toggle, locked ? state.Lock : $"Allow {state.Target.Name}");
+            ToolTipService.SetToolTip(toggle, locked ? state.Lock : L.Format("quiet.allow", ("name", state.Target.Name)));
             toggle.Toggled += (_, _) => RefreshDialogState();
             Grid.SetColumn(toggle, 1);
             grid.Children.Add(toggle);

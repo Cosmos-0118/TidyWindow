@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class CleanupView : UserControl
 {
@@ -85,7 +86,7 @@ public sealed partial class CleanupView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot, Title = model.CleanLabel + "?", Content = new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Clean", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+                PrimaryButtonText = L.Get("cleanup.clean"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;
         }

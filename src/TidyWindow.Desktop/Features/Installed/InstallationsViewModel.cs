@@ -48,12 +48,12 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
 
     public string Source => Package.Origin switch
     {
-        AppOrigin.WindowsProgram => "Installed on this PC",
-        AppOrigin.StoreApp => "Microsoft Store app",
-        AppOrigin.Portable => LauncherGames.UpdatedBy(Package.Id) is { } launcher ? $"{launcher} game" : "Portable app",
-        _ => Package.ManagerName + (Package.Global ? " · all users" : "")
+        AppOrigin.WindowsProgram => L.Get("installed.installed_on_this_pc"),
+        AppOrigin.StoreApp => L.Get("installed.microsoft_store_app"),
+        AppOrigin.Portable => LauncherGames.UpdatedBy(Package.Id) is { } launcher ? L.Format("installed.game", ("launcher", launcher)) : L.Get("installed.portable_app"),
+        _ => Package.ManagerName + (Package.Global ? L.Get("installed.all_users") : "")
     };
-    public string Version => Package.Version.Length == 0 ? "Unknown version" : Package.Version;
+    public string Version => Package.Version.Length == 0 ? L.Get("installed.unknown_version") : Package.Version;
     /// <summary>Who updates the app and to what: the tooltip of the Update button, and the one place the update path is spelled out (see <see cref="InstalledViews.UpdatePath"/>).</summary>
     public string UpdateDetail => InstalledViews.UpdatePath(Package);
     /// <summary>What the "more" menu offers when the app has no package-manager update of its own: its updater, its store page, website, folder.</summary>
@@ -61,11 +61,11 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility MoreVisibility => Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The empty slot a row without a "more" button keeps, so the buttons line up.</summary>
     public Visibility NoMoreVisibility => Actions.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-    public string MoreName => $"More actions for {Name}";
+    public string MoreName => L.Format("installed.more_actions_for", ("name", Name));
     /// <summary>A portable app has no uninstaller to run, so it gets its folder instead of an Uninstall button.</summary>
     public Visibility UninstallVisibility => Package.Origin == AppOrigin.Portable ? Visibility.Collapsed : Visibility.Visible;
     public Visibility FolderVisibility => Package.Origin == AppOrigin.Portable && Package.InstallLocation is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-    public string FolderName => $"Open the folder of {Name}";
+    public string FolderName => L.Format("installed.open_the_folder_of", ("name", Name));
     /// <summary>What the queue last did with this app (see <see cref="InstalledViews.MarkOf"/>).</summary>
     public QueueMark Mark { get; private set; }
     /// <summary>The queue entry the mark comes from, so a click on the status can open it in the Queue.</summary>
@@ -78,7 +78,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string Available => Mark != QueueMark.None ? QueueStatus : InstalledViews.AvailableStatus(Package);
     /// <summary>Why the Available column says what it does (who updates the app): the tooltip of the column. Null while a queue state is shown.</summary>
     public string? AvailableTip => Mark != QueueMark.None ? null : InstalledViews.AvailableTooltip(Package);
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (Mark != QueueMark.None ? $" · {QueueStatus}" : Package.Held ? " · Pinned" : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
+    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (Mark != QueueMark.None ? $" · {QueueStatus}" : Package.Held ? L.Get("installed.pinned_2") : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed => Mark == QueueMark.Failed;
     public Visibility FailedVisibility => Failed && !Compact ? Visibility.Visible : Visibility.Collapsed;
@@ -86,7 +86,7 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility QueueLinkVisibility => InstalledViews.LinksToQueue(Mark) && Mark != QueueMark.Working && !Compact ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A running action has its own animated pill, which opens the queue entry like the others.</summary>
     public Visibility WorkingVisibility => Mark == QueueMark.Working && !Compact ? Visibility.Visible : Visibility.Collapsed;
-    public string QueueLinkName => $"{QueueStatus}. Open {Name} in the Queue";
+    public string QueueLinkName => L.Format("installed.open_in_the_queue", ("queueStatus", QueueStatus), ("name", Name));
     public Visibility AvailableVisibility => Failed || InstalledViews.LinksToQueue(Mark) || Compact ? Visibility.Collapsed : Visibility.Visible;
     public bool CanUpdate => CanAct && Package.CanQueueUpdate && !UseStoreLink && !InstalledViews.BlocksUpdate(Mark);
     public bool CanUninstall => CanAct && Package.Origin != AppOrigin.Portable;
@@ -161,13 +161,13 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public Visibility StoreVisibility => UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A newer release the vendor announces (a GitHub release) that nothing here installs: the row offers its release page, in the place of Open in Store.</summary>
     public Visibility ReleaseVisibility => Package.ExternalLink is not null && !UseStoreLink && !Package.CanQueueUpdate ? Visibility.Visible : Visibility.Collapsed;
-    public string ReleaseName => $"Open the release page of {Name} {Package.ExternalVersion}";
+    public string ReleaseName => L.Format("installed.open_the_release_page_of", ("name", Name), ("externalVersion", Package.ExternalVersion));
     public string? ReleaseLink => Package.ExternalLink;
-    public string StoreName => $"Open {Name} in the Microsoft Store";
+    public string StoreName => L.Format("installed.open_in_the_microsoft_store", ("name", Name));
     /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by the family name (a Store app's id carries it), else a search for its name.</summary>
     public string StoreLink => InstalledViews.StoreLink(Package, Name);
-    public string UpdateName => $"Update {Name} using {Package.ManagerName}";
-    public string UninstallName => Package.Origin == AppOrigin.Package ? $"Uninstall {Name} using {Package.ManagerName}" : $"Uninstall {Name}";
+    public string UpdateName => L.Format("installed.update_using", ("name", Name), ("managerName", Package.ManagerName));
+    public string UninstallName => Package.Origin == AppOrigin.Package ? L.Format("installed.uninstall_using", ("name", Name), ("managerName", Package.ManagerName)) : L.Format("installed.uninstall", ("name", Name));
     public Visibility UpdateVisibility => Package.CanQueueUpdate && !UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
@@ -214,19 +214,19 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     // Finished queue entries a full read began after: that read saw their result, so their rows say what it found instead of what the queue did.
     private HashSet<Guid> readSince = [];
     /// <summary>The header's way to the Queue: its count while work is waiting or running, else a plain link while the queue still lists what finished.</summary>
-    public string QueueLabel => queue.HasWork ? queue.Label : "View queue";
+    public string QueueLabel => queue.HasWork ? queue.Label : L.Get("installed.view_queue");
     public Visibility QueueVisibility => queue.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     // A read was asked for while the package managers were still being checked (or busy): it starts by itself as soon as they are free.
     private bool waiting;
     /// <summary>Covers the page only while there is nothing at all to show, whether the read is running or only waiting for its turn. With apps on screen (even the saved ones) progress is the status pill's.</summary>
     public bool ShowLoading => (Refreshing || waiting) && all.Count == 0;
-    public string ProgressText => Refreshing ? "Checking installed apps and updates…" : "Waiting for your package managers…";
+    public string ProgressText => Refreshing ? L.Get("installed.checking_installed_apps_and_updates") : L.Get("installed.waiting_for_your_package_managers");
     public Visibility ProgressVisibility => ShowLoading ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- The status pill: what the read is doing now, and how it ended ----
     /// <summary>The list is on screen and still being read or waiting for its turn: the pill floats over it instead of the page being covered or pushed down.</summary>
     public bool StatusPillActive => !ShowLoading && (all.Count > 0 || loaded) && (Updating || waiting);
-    public string StatusPillText => waiting ? "Preparing package managers…" : !fullReported ? "Checking installed apps…" : updatesReported ? "Checking live feeds…" : "Checking for updates…";
+    public string StatusPillText => waiting ? L.Get("installed.preparing_package_managers") : !fullReported ? L.Get("installed.checking_installed_apps") : updatesReported ? L.Get("installed.checking_live_feeds") : L.Get("installed.checking_for_updates");
     private string statusPillCompletion = "";
     /// <summary>How the last full read ended, for the pill to show for a moment: empty when it did not end cleanly (an error or a cancelled read), so "up to date" is never claimed then.</summary>
     public string StatusPillCompletion { get => statusPillCompletion; private set => Set(ref statusPillCompletion, value); }
@@ -243,14 +243,14 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     {
         var updates = clean ? all.Count(x => x.Package.HasUpdateInfo) : 0;
         StatusPillHasUpdates = updates > 0;
-        StatusPillCompletion = !clean ? "" : updates == 0 ? "Everything is up to date" : updates == 1 ? "1 update available" : $"{updates} updates available";
+        StatusPillCompletion = !clean ? "" : updates == 0 ? L.Get("installed.everything_is_up_to_date") : L.Plural("installed.updates_available", updates);
         if (clean) StatusPillGeneration++;
     }
     public Visibility EmptyVisibility => Rows.Count == 0 && !ShowLoading ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : Errors.Length > 0 ? EmptyScene.Trouble : updatesOnly ? EmptyScene.Updates : EmptyScene.Shelf;
-    public string EmptyTitle => query.Length > 0 ? "No matching apps" : Errors.Length > 0 ? "The list could not be fully checked" : EmptyTitleForFilter;
-    public string EmptyDetail => Errors.Length > 0 ? "Open Logs for details, then refresh to try again." : query.Length > 0 || mode != InstalledFilterMode.All ? "Change your search or filter to see more apps." : "Apps from Windows, WinGet, Chocolatey and Scoop appear here. Check Overview if a manager needs attention.";
-    public string EmptyTitleForFilter => mode switch { InstalledFilterMode.Updates => "No available updates", InstalledFilterMode.Managed => "No managed apps", InstalledFilterMode.Other => "No other apps", _ => "No apps to manage" };
+    public string EmptyTitle => query.Length > 0 ? L.Get("installed.no_matching_apps") : Errors.Length > 0 ? L.Get("installed.the_list_could_not_be_fully_checked") : EmptyTitleForFilter;
+    public string EmptyDetail => Errors.Length > 0 ? L.Get("installed.open_logs_for_details_then_refresh_to_try") : query.Length > 0 || mode != InstalledFilterMode.All ? L.Get("installed.change_your_search_or_filter_to_see_more") : L.Get("installed.apps_from_windows_winget_chocolatey_and");
+    public string EmptyTitleForFilter => mode switch { InstalledFilterMode.Updates => L.Get("installed.no_available_updates"), InstalledFilterMode.Managed => L.Get("installed.no_managed_apps"), InstalledFilterMode.Other => L.Get("installed.no_other_apps"), _ => L.Get("installed.no_apps_to_manage") };
     private string errors = "";
     public string Errors { get => errors; private set { if (Set(ref errors, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(Scene)); } } }
     public Visibility ErrorVisibility => Errors.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -321,7 +321,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     /// <summary>Apps with an update TidyWindow can install right now (not pinned, not already queued, and the managers are free to take it).</summary>
     public int UpdatableCount => all.Count(x => x.CanUpdate);
     public bool CanUpdateAll => UpdatableCount > 0 && workspace.CanQueue;
-    public string UpdateAllLabel => $"Update all ({UpdatableCount})";
+    public string UpdateAllLabel => L.Format("installed.update_all", ("updatableCount", UpdatableCount));
     public Visibility UpdateAllVisibility => UpdatableCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Queues every app that has an update, including ones the search or filter is hiding: "all" means all.</summary>
     public void UpdateAll()

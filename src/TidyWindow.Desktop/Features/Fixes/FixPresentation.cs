@@ -20,11 +20,14 @@ public sealed class FixStepView : ObservableState
     public const int LongCommand = 220;
     private bool expanded;
     private bool copied;
+    private readonly FixStep step;
+    private readonly FixItem? item;
 
-    public FixStepView(int number, FixStep step)
+    public FixStepView(int number, FixStep step, FixItem? item = null)
     {
         Number = number;
-        Title = step.Title;
+        this.step = step;
+        this.item = item;
         Command = FixPlan.Describe(step);
         Optional = step.Optional;
         Always = step.Always;
@@ -33,7 +36,7 @@ public sealed class FixStepView : ObservableState
 
     public int Number { get; }
     public string NumberText => Number.ToString(CultureInfo.CurrentCulture);
-    public string Title { get; }
+    public string Title => item is null ? step.Title : step.DisplayTitle(item);
     public string Command { get; }
     public bool Optional { get; }
     public bool Always { get; }
@@ -47,15 +50,15 @@ public sealed class FixStepView : ObservableState
     /// <summary>0 means no limit, which is how a TextBlock reads it.</summary>
     public int CommandMaxLines => IsLong && !expanded ? 4 : 0;
     public Visibility ToggleVisibility => IsLong ? Visibility.Visible : Visibility.Collapsed;
-    public string ToggleText => expanded ? "Show less" : "Show full command";
+    public string ToggleText => expanded ? L.Get("common.show_less") : L.Get("fixes.show_full_command");
     public void ToggleCommand() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(CommandMaxLines)); Changed(nameof(ToggleText)); }
 
     public string CopyGlyph => copied ? "" : "";
     public void SetCopied(bool value) { if (copied == value) return; copied = value; Changed(nameof(CopyGlyph)); }
 
-    public string CopyName => $"Copy the command for step {Number}: {Title}";
-    public string ToggleName => $"{ToggleText} for step {Number}";
-    public override string ToString() => $"Step {Number}. {Title}";
+    public string CopyName => L.Format("fixes.copy_the_command_for_step", ("number", Number), ("title", Title));
+    public string ToggleName => L.Format("fixes.for_step", ("toggleText", ToggleText), ("number", Number));
+    public override string ToString() => L.Format("fixes.step", ("number", Number), ("title", Title));
 }
 
 /// <summary>The short words and responsive metrics the Fixes page uses, worked out without a window so tests can verify them.</summary>
@@ -68,7 +71,7 @@ public static partial class FixText
     [GeneratedRegex(@"^(?:about\s+)?(\d+)\s+minutes?$", RegexOptions.IgnoreCase)]
     private static partial Regex Minutes();
     // Matches a sentence break (". " followed by an uppercase letter or opening quote); IPs like 1.1.1.1 and extensions like .bak have no space after the dot.
-    [GeneratedRegex(@"\.\s+(?=[A-Z“""])")]
+    [GeneratedRegex(@"\.\s+(?=[\p{Lu}“""])|[。！？]")]
     private static partial Regex SentenceBreak();
 
     /// <summary>First sentence only, keeping the UI crisp while full prose stays available on demand.</summary>
@@ -105,26 +108,27 @@ public static partial class FixText
         return new FixDialogSize(maxW, contentW, maxH, bodyH);
     }
     /// <summary>A card-sized take on the catalog's duration, such as "Seconds", "~1 min" or "20–60 min". Empty when it has no short form.</summary>
-    public static string ShortDuration(string duration)
+    public static string ShortDuration(string duration, string? display = null)
     {
         // "A minute, then OneDrive syncs again": the time is the part before the comma; the rest stays in the tooltip.
         var head = duration.Split(',', 2)[0].Trim().TrimEnd('.');
         if (head.Length == 0) return "";
-        if (MinuteRange().Match(head) is { Success: true } range) return $"{range.Groups[1].Value}–{range.Groups[2].Value} min";
-        if (Seconds().Match(head) is { Success: true } seconds) return $"~{seconds.Groups[1].Value} sec";
-        if (Minutes().Match(head) is { Success: true } minutes) return $"~{minutes.Groups[1].Value} min";
+        if (MinuteRange().Match(head) is { Success: true } range) return L.Format("fixes.min", ("groups", range.Groups[1].Value), ("groups2", range.Groups[2].Value));
+        if (Seconds().Match(head) is { Success: true } seconds) return L.Format("fixes.sec", ("groups", seconds.Groups[1].Value));
+        if (Minutes().Match(head) is { Success: true } minutes) return L.Format("fixes.min_2", ("groups", minutes.Groups[1].Value));
         return head.ToLowerInvariant() switch
         {
-            "a few seconds" or "seconds" => "Seconds",
-            "about half a minute" or "half a minute" => "~30 sec",
-            "under a minute" or "less than a minute" => "< 1 min",
-            "a minute" or "about a minute" => "~1 min",
-            "a few minutes" => "Few min",
-            _ => head.Length <= 14 ? head : ""
+            "a few seconds" or "seconds" => L.Get("fixes.seconds"),
+            "about half a minute" or "half a minute" => L.Get("fixes.30_sec"),
+            "under a minute" or "less than a minute" => L.Get("fixes.1_min"),
+            "a minute" or "about a minute" => L.Get("fixes.1_min_2"),
+            "a few minutes" => L.Get("fixes.few_min"),
+            // No short form: the words as written, in the language on screen. The time is still worked out from the English.
+            _ => head.Length <= 14 ? (display ?? duration).Split(',', 2)[0].Trim().TrimEnd('.') : ""
         };
     }
 
-    public static string StepCount(int count) => count == 1 ? "1 step" : $"{count:N0} steps";
+    public static string StepCount(int count) => L.Plural("fixes.steps", count, ("count", count.ToString("N0", L.Culture)));
 
     /// <summary>"2 options", or "1/2 options" once the ticks differ from what the fix starts with, so a customised fix shows at a glance.</summary>
     public static string OptionsBadge(IReadOnlyList<FixOption> options, IReadOnlyCollection<string> selected)
@@ -132,17 +136,17 @@ public static partial class FixText
         if (options.Count == 0) return "";
         var on = options.Count(x => selected.Contains(x.Id, StringComparer.OrdinalIgnoreCase));
         var customised = options.Any(x => x.Default != selected.Contains(x.Id, StringComparer.OrdinalIgnoreCase));
-        var noun = options.Count == 1 ? "option" : "options";
-        return customised ? $"{on}/{options.Count} {noun}" : $"{options.Count} {noun}";
+        var total = options.Count;
+        return customised ? L.Plural("fixes.options_changed", total, ("on", on)) : L.Plural("fixes.options", total);
     }
 
     /// <summary>How a run ended, in the words the page uses.</summary>
     public static string OutcomeWords(string outcome) => outcome switch
     {
-        nameof(ActionOutcome.Completed) => "Finished",
-        nameof(ActionOutcome.RestartRequired) => "Finished, restart needed",
-        nameof(ActionOutcome.Unverified) => "Finished with warnings",
-        _ => "Did not finish"
+        nameof(ActionOutcome.Completed) => L.Get("fixes.finished"),
+        nameof(ActionOutcome.RestartRequired) => L.Get("fixes.finished_restart_needed"),
+        nameof(ActionOutcome.Unverified) => L.Get("fixes.finished_with_warnings"),
+        _ => L.Get("fixes.did_not_finish")
     };
 
     public static bool WentWell(string outcome) => outcome is nameof(ActionOutcome.Completed) or nameof(ActionOutcome.RestartRequired);
@@ -153,12 +157,12 @@ public static partial class FixText
         culture ??= CultureInfo.CurrentCulture;
         var word = outcome switch
         {
-            nameof(ActionOutcome.Completed) => "Finished",
-            nameof(ActionOutcome.RestartRequired) => "Restart needed",
-            nameof(ActionOutcome.Unverified) => "Warnings",
-            _ => "Didn’t finish"
+            nameof(ActionOutcome.Completed) => L.Get("fixes.finished"),
+            nameof(ActionOutcome.RestartRequired) => L.Get("fixes.restart_needed"),
+            nameof(ActionOutcome.Unverified) => L.Get("fixes.warnings"),
+            _ => L.Get("fixes.didnt_finish")
         };
-        var day = when.Date == now.Date ? "today" : when.Year == now.Year ? when.ToString("d MMM", culture) : when.ToString("d MMM yyyy", culture);
+        var day = when.Date == now.Date ? L.Get("fixes.today") : when.Year == now.Year ? when.ToString("d MMM", culture) : when.ToString("d MMM yyyy", culture);
         return $"{word} · {day}";
     }
 
@@ -166,7 +170,7 @@ public static partial class FixText
     public static string LastTip(string outcome, DateTimeOffset when, string message, IFormatProvider? culture = null)
     {
         culture ??= CultureInfo.CurrentCulture;
-        var text = $"Last run: {OutcomeWords(outcome).ToLower(CultureInfo.CurrentCulture)} on {when.ToString("dddd d MMMM yyyy, h:mm tt", culture)}";
+        var text = L.Format("fixes.last_run", ("outcome", OutcomeWords(outcome).ToLower(CultureInfo.CurrentCulture)), ("when", when.ToString("dddd d MMMM yyyy, h:mm tt", culture)));
         return message.Length > 0 ? $"{text}\n{message}" : text;
     }
 
@@ -174,7 +178,7 @@ public static partial class FixText
 
     /// <summary>The steps that will run for these options, numbered the way the runner takes them.</summary>
     public static IReadOnlyList<FixStepView> BuildSteps(FixItem item, IEnumerable<string> options) =>
-        FixPlan.Build(item, options).Select((step, i) => new FixStepView(i + 1, step)).ToList();
+        FixPlan.Build(item, options).Select((step, i) => new FixStepView(i + 1, step, item)).ToList();
 
     /// <summary>Every step and its command, numbered, for pasting into a note or a support chat.</summary>
     public static string CopyAll(string name, IReadOnlyList<FixStepView> steps)

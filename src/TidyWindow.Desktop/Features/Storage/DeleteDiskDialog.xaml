@@ -87,7 +87,7 @@
      </StackPanel>
      <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
       <TextBlock x:Name="TargetSizeText" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource InkBrush}" TextAlignment="Right" />
-      <TextBlock Text="on disk" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
+      <TextBlock local:Loc.Text="storage.on_disk" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" />
      </StackPanel>
     </Grid>
    </Border>
@@ -106,8 +106,8 @@
   <!-- ===== Footer ===== -->
   <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,12,20,14">
    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-    <Button x:Name="CancelButton" Click="CancelClick" Padding="14,6" MinWidth="84" Content="Cancel" FontSize="12" AutomationProperties.Name="Cancel" />
-    <Button x:Name="DeleteButton" Click="DeleteClick" Style="{StaticResource DangerButton}" MinWidth="96" IsEnabled="False" FontSize="12" Content="Delete" AutomationProperties.Name="Delete permanently" />
+    <Button x:Name="CancelButton" Click="CancelClick" Padding="14,6" MinWidth="84" local:Loc.Content="common.cancel" FontSize="12" local:Loc.AutomationName="common.cancel" />
+    <Button x:Name="DeleteButton" Click="DeleteClick" Style="{StaticResource DangerButton}" MinWidth="96" IsEnabled="False" FontSize="12" local:Loc.Content="common.delete" local:Loc.AutomationName="storage.delete_permanently" />
    </StackPanel>
   </Border>
  </Grid>

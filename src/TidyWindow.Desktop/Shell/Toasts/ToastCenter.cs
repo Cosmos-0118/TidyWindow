@@ -97,7 +97,7 @@ public sealed class ToastCenter : IDisposable
     private void Failed(ToastItem item, Exception ex)
     {
         log?.Write(ActivityLevel.Error, ActivityArea.App, $"“{item.ActionLabel}” could not finish", ex.ToString());
-        Show("action-failed", ToastKind.Warning, "That could not be done", $"Something went wrong after “{item.ActionLabel}”. The details are in Logs.");
+        Show("action-failed", ToastKind.Warning, L.Get("app.that_could_not_be_done"), L.Format("app.something_went_wrong_after_the_details", ("actionLabel", item.ActionLabel)));
     }
 
     private static long Clock() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;

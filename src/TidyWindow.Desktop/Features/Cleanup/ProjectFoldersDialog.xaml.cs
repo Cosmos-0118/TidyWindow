@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>One line of the "What it can find" list: an ecosystem and the build folders it is matched by.</summary>
 public sealed record SupportedCache(string Name, string Folders);
@@ -16,18 +17,18 @@ public sealed partial class ProjectFoldersDialog : ContentDialog
     private const double MaxDialogWidth = 540;
 
     /// <summary>Kept in step with <see cref="ProjectArtifactRules"/>: only these are ever matched.</summary>
-    public static IReadOnlyList<SupportedCache> Supported { get; } =
+    public static IReadOnlyList<SupportedCache> Supported =>
     [
         new("Rust", "target"),
         new(".NET", "bin, obj"),
         new("Node.js", "node_modules; .next, .nuxt, .svelte-kit, .astro, .turbo, .parcel-cache, .vite, .angular\\cache, .nx\\cache"),
-        new("C / C++ (CMake)", "out-of-source build folders (build, out\\build\\…)"),
+        new("C / C++ (CMake)", L.Get("cleanup.out_of_source_build_folders_build_out")),
         new("Gradle and Maven", ".gradle, build; target"),
         new("Dart and Flutter", ".dart_tool, build"),
         new("Python", ".pytest_cache, .mypy_cache, .ruff_cache, __pycache__, .tox, .nox (never .venv)"),
         new("Zig", ".zig-cache, zig-out"),
         new("Unity, Unreal, Godot", "Library, Temp, Obj; Intermediate, DerivedDataCache; .godot"),
-        new("Tagged caches", "any folder its own tool marked with a CACHEDIR.TAG")
+        new(L.Get("cleanup.tagged_caches"), L.Get("cleanup.any_folder_its_own_tool_marked_with_a"))
     ];
 
     private readonly CleanupViewModel model;
@@ -106,7 +107,7 @@ public sealed partial class ProjectFoldersDialog : ContentDialog
         EmptyState.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         FolderPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         RemoveNote.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-        CountText.Text = any ? $"Folders ({model.ProjectFolders.Count})" : "Folders";
+        CountText.Text = any ? L.Format("cleanup.folders_3", ("count", model.ProjectFolders.Count)) : L.Get("cleanup.folders");
         ScanHint.Visibility = FoldersChanged ? Visibility.Visible : Visibility.Collapsed;
     }
 

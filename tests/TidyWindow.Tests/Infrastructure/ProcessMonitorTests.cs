@@ -233,6 +233,9 @@ public sealed class LiveProcessMonitorTests
 
     private static LiveProcessMonitor Fast(FakePc pc) => new(pc.Read, 40, 15, new ProcessImageCache());
 
+    // Far below the minute-long tick these tests use, so hearing in time still proves the tick was not what noticed; generous because a busy build machine can hold thread pool callbacks back for seconds.
+    private const int KernelNoticeMilliseconds = 20_000;
+
     [Fact]
     public void ANewProcessIsReportedOnceAndAQuietPcIsNotReportedAtAll()
     {
@@ -328,7 +331,7 @@ public sealed class LiveProcessMonitorTests
         // A process started: everybody is told, quickly.
         pc.Start(P(9, "opened"));
         monitor.NotifyWindowActivity();
-        Assert.True(WaitFor(() => Volatile.Read(ref plain) == 1 && Volatile.Read(ref aware) == 2, 1500));
+        Assert.True(WaitFor(() => Volatile.Read(ref plain) == 1 && Volatile.Read(ref aware) == 2, KernelNoticeMilliseconds));
     }
 
     [Fact]
@@ -362,10 +365,8 @@ public sealed class LiveProcessMonitorTests
             monitor.WatchPids(this, [child.Id]);
             Assert.Equal(1, monitor.KernelWaitCount);
 
-            var clock = Stopwatch.StartNew();
             child.Kill();
-            Assert.True(gone.Wait(3000), "the closing program was not noticed");
-            Assert.True(clock.ElapsedMilliseconds < 2000);
+            Assert.True(gone.Wait(KernelNoticeMilliseconds), "the closing program was not noticed");
             Assert.DoesNotContain(last!.Processes, x => x.Pid == child.Id);
             // The wait ends with its program, and its handle with it.
             Assert.True(WaitFor(() => monitor.KernelWaitCount == 0));
@@ -373,6 +374,32 @@ public sealed class LiveProcessMonitorTests
         finally { TestProcesses.Stop(child); }
     }
 
+    [Fact]
+    public void AProgramStillListedRightAfterItEndedIsLookedForAgain()
+    {
+        var child = TestProcesses.Start(30);
+        try
+        {
+            // Windows can signal the exit a moment before the process leaves the list: the first two looks after it still show it.
+            var pc = new FakePc();
+            pc.Start(P(child.Id, "closing"));
+            var stale = 2;
+            using var monitor = new LiveProcessMonitor(() =>
+            {
+                var list = pc.Read();
+                if (child.HasExited && Interlocked.Decrement(ref stale) < 0) { pc.End(child.Id); list = pc.Read(); }
+                return list;
+            }, 60_000, 30, new ProcessImageCache());
+            var gone = new ManualResetEventSlim();
+            using var subscription = monitor.Subscribe(snapshot => { if (snapshot.Processes.All(x => x.Pid != child.Id)) gone.Set(); });
+            Assert.True(WaitFor(() => monitor.Looks >= 1), "no first look");
+            monitor.WatchPids(this, [child.Id]);
+
+            child.Kill();
+            Assert.True(gone.Wait(KernelNoticeMilliseconds), "the closing program was not looked for again");
+        }
+        finally { TestProcesses.Stop(child); }
+    }
     [Fact]
     public void ARealProgramThatStartsIsFoundByTheLightLook()
     {

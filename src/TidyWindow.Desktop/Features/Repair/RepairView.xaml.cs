@@ -23,11 +23,11 @@ public sealed partial class RepairView : UserControl
     {
         if (RepairHeader is null) return;
         (RepairHeader.InfoSectionTitle, RepairHeader.InfoSectionNote) =
-            ReferenceEquals(tab, LeftoversItem) ? ("Leftovers", "What programs you removed left behind: folders in AppData and ProgramData, registry keys, startup entries and dead shortcuts. Anything swept goes to Quarantine (folders and shortcuts, kept 30 days) or Undo (registry keys). A folder or key that anything installed or running uses is never offered.")
-            : ReferenceEquals(tab, ProgramsItem) ? ("All programs", "Every program installed on this PC, so you can repair one on its own even when the scan did not flag it.")
-            : ReferenceEquals(tab, UndoItem) ? ("Undo", "Every repair is saved with a full copy of what it removed, so you can put it back whenever you like, even after closing TidyWindow.")
-            : ReferenceEquals(tab, QuarantineItem) ? ("Quarantine", "Folders and shortcuts that repairs removed are kept here, not deleted. Put one back where it was, or remove it for good. A folder is deleted by itself 30 days after it was set aside.")
-            : ("Problems", "What the scan found. The recommended items come ticked: look them over, then press Fix. Every repair can be undone from the Undo tab.");
+            ReferenceEquals(tab, LeftoversItem) ? (L.Get("repair.leftovers_2"), L.Get("repair.what_programs_you_removed_left_behind"))
+            : ReferenceEquals(tab, ProgramsItem) ? (L.Get("repair.all_programs"), L.Get("repair.every_program_installed_on_this_pc_so_you"))
+            : ReferenceEquals(tab, UndoItem) ? (L.Get("common.undo"), L.Get("repair.every_repair_is_saved_with_a_full_copy_of"))
+            : ReferenceEquals(tab, QuarantineItem) ? (L.Get("repair.quarantine"), L.Get("repair.folders_and_shortcuts_that_repairs"))
+            : (L.Get("repair.problems"), L.Get("repair.what_the_scan_found_the_recommended_items"));
     }
 
     private RepairViewModel? Model => DataContext as RepairViewModel;
@@ -40,15 +40,15 @@ public sealed partial class RepairView : UserControl
         var titles = model.SelectedTitles;
         if (titles.Count == 0) return;
         var list = new StackPanel { Spacing = 4 };
-        list.Children.Add(new TextBlock { Text = "These records are repaired or removed. Every registry key, shortcut and folder that is removed is kept, so the repair can be undone from the Undo tab.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        list.Children.Add(new TextBlock { Text = L.Get("repair.these_records_are_repaired_or_removed"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
         foreach (var title in titles) list.Children.Add(new TextBlock { Text = "•  " + title, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = titles.Count == 1 ? "Fix 1 issue?" : $"Fix {titles.Count} issues?",
+            Title = L.Plural("repair.fix_issues", titles.Count),
             Content = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "Fix",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("repair.fix"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -62,7 +62,7 @@ public sealed partial class RepairView : UserControl
         var open = card.Visibility != Visibility.Visible;
         card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         arrow.Glyph = open ? "" : "";
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, open ? "Hide what was tried" : "Show what was tried");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, open ? L.Get("repair.hide_what_was_tried") : L.Get("repair.show_what_was_tried"));
     }
 
     private void ClearFoldersClick(object sender, RoutedEventArgs e) => Model?.ClearInstallerFolders();
@@ -163,19 +163,19 @@ public sealed partial class RepairView : UserControl
         if (folders.Count > 0)
         {
             var size = folders.Sum(x => x.SizeBytes);
-            Line($"{folders.Count:N0} {(folders.Count == 1 ? "folder" : "folders")}{(size > 0 ? $" ({StorageText.Size(size)})" : "")} move to Quarantine, where you can put {(folders.Count == 1 ? "it" : "them")} back for 30 days.");
+            Line(L.Plural("repair.folders_move_to_quarantine", folders.Count, ("size", size > 0 ? $" ({StorageText.Size(size)})" : "")));
         }
-        if (links > 0) Line($"{links:N0} {(links == 1 ? "shortcut moves" : "shortcuts move")} to Quarantine too.");
-        if (keys > 0) Line($"{keys:N0} registry {(keys == 1 ? "key is" : "keys are")} backed up to the Undo tab, with {(keys == 1 ? "its" : "their")} permissions, before {(keys == 1 ? "it is" : "they are")} removed.");
-        if (values > 0) Line($"{values:N0} startup or compatibility {(values == 1 ? "entry is" : "entries are")} backed up to the Undo tab before {(values == 1 ? "it is" : "they are")} removed.");
-        list.Children.Add(new TextBlock { Text = "Nothing is deleted at once, and a program that is installed or running is never touched.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Opacity = 0.8 });
+        if (links > 0) Line(L.Plural("repair.shortcuts_move_to_quarantine_too", links, ("count", links.ToString("N0", L.Culture))));
+        if (keys > 0) Line(L.Plural("repair.registry_keys_are_backed_up_to_the_undo", keys, ("count", keys.ToString("N0", L.Culture))));
+        if (values > 0) Line(L.Plural("repair.startup_or_compatibility_entries_are", values, ("count", values.ToString("N0", L.Culture))));
+        list.Children.Add(new TextBlock { Text = L.Get("repair.nothing_is_deleted_at_once_and_a_program"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Opacity = 0.8 });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = chosen.Count == 1 ? "Sweep 1 leftover?" : $"Sweep {chosen.Count:N0} leftovers?",
+            Title = L.Plural("repair.sweep_leftovers", chosen.Count, ("count", chosen.Count.ToString("N0", L.Culture))),
             Content = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "Sweep",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.Get("repair.sweep_2"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -187,7 +187,7 @@ public sealed partial class RepairView : UserControl
     private async void RemoveRowClick(object sender, RoutedEventArgs e)
     {
         if (Model is not { } model || (sender as FrameworkElement)?.DataContext is not QuarantineRow row) return;
-        if (await Confirm($"Remove {row.Name} for good?", $"{row.Original} will be deleted and cannot be put back afterwards.")) await model.ResolveAsync(row, keep: false);
+        if (await Confirm(L.Format("repair.remove_for_good_3", ("name", row.Name)), L.Format("repair.will_be_deleted_and_cannot_be_put_back", ("original", row.Original)))) await model.ResolveAsync(row, keep: false);
     }
 
     private async void KeepSelectedClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.ResolveSelectedAsync(keep: true); }
@@ -196,8 +196,8 @@ public sealed partial class RepairView : UserControl
     {
         if (Model is not { } model || model.SelectedCount == 0) return;
         var hidden = model.HiddenSelectedCount;
-        var note = hidden > 0 ? $"{hidden:N0} of them {(hidden == 1 ? "is" : "are")} hidden by your search. " : "";
-        if (await Confirm($"Remove {model.SelectedCount:N0} for good?", note + "They will be deleted and cannot be put back afterwards.")) await model.ResolveSelectedAsync(keep: false);
+        var note = hidden > 0 ? L.Plural("repair.of_them_are_hidden_by_your_search", hidden, ("count", hidden.ToString("N0", L.Culture))) : "";
+        if (await Confirm(L.Format("repair.remove_for_good_4", ("selectedCount", model.SelectedCount.ToString("N0", L.Culture))), note + L.Get("repair.they_will_be_deleted_and_cannot_be_put"))) await model.ResolveSelectedAsync(keep: false);
     }
 
     private void SelectAllShownClick(object sender, RoutedEventArgs e) { if (Model is { } model) model.AllShownSelected = !model.AllShownSelected; }
@@ -206,7 +206,7 @@ public sealed partial class RepairView : UserControl
     private void ClearQuarantineSearchClick(object sender, RoutedEventArgs e) => Model?.QuarantineState.Clear();
     private async Task<bool> Confirm(string title, string text)
     {
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = text, PrimaryButtonText = "Remove for good", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, RequestedTheme = ActualTheme };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = text, PrimaryButtonText = L.Get("repair.remove_for_good"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close, RequestedTheme = ActualTheme };
         return await dialog.ShowGatedAsync() == ContentDialogResult.Primary;
     }
 
@@ -216,14 +216,14 @@ public sealed partial class RepairView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = $"Remove {row.Name} from the program list?",
+            Title = L.Format("repair.remove_from_the_program_list", ("name", row.Name)),
             // The tick box "Also set aside the program's own folder" decides what happens to the files, so the dialog says which it is.
-            Content = "This takes the program off Windows' list, along with Windows Installer's record of it if there is one, so it can be installed again. "
+            Content = L.Get("repair.this_takes_the_program_off_windows_list")
                 + (model.RemoveProgramFolders
-                    ? "The program's own folder under Program Files will be moved to the Quarantine tab, where you can put it back for 30 days before it is deleted. You can undo this on this page."
-                    : "The program's own files are not deleted, and you can undo this on this page."),
-            PrimaryButtonText = "Remove entry",
-            CloseButtonText = "Cancel",
+                    ? L.Get("repair.the_programs_own_folder_under_program")
+                    : L.Get("repair.the_programs_own_files_are_not_deleted")),
+            PrimaryButtonText = L.Get("repair.remove_entry"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };

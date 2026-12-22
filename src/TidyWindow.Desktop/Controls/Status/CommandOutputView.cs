@@ -66,6 +66,8 @@ public sealed class CommandOutputView : UserControl
     public CommandOutputView()
     {
         Content = text;
+        // Command output is English console text, so it reads left to right in every language.
+        FlowDirection = FlowDirection.LeftToRight;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         ActualThemeChanged += (_, _) => Render(fresh: true);
         Loaded += (_, _) => { if (!listening) { OutputPalette.Changed += Recolour; listening = true; } Render(fresh: false); };

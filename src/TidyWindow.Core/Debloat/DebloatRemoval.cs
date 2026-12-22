@@ -47,10 +47,10 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
         // The helper trusts nothing it was handed: everything is judged again against the catalog and the guard.
         foreach (var package in entry.Packages)
             if (!DebloatGuard.Covers(item, package.Name, package.Framework) || !DebloatGuard.IsToken(package.FullName) || !DebloatGuard.IsToken(package.FamilyName))
-                return new(false, $"{package.Name} is something Windows needs and was not removed.");
+                return new(false, $"{package.Name} is something Windows needs and was not removed.") { ErrorKey = LocalizableText.Format("reply.needed_not_removed", ("name", package.Name)) };
         foreach (var staged in entry.Provisioned)
             if (!DebloatGuard.Covers(item, staged.DisplayName, false) || !DebloatGuard.IsToken(staged.PackageName))
-                return new(false, $"{staged.DisplayName} is something Windows needs and was not removed.");
+                return new(false, $"{staged.DisplayName} is something Windows needs and was not removed.") { ErrorKey = LocalizableText.Format("reply.needed_not_removed", ("name", staged.DisplayName)) };
         if (entry.Packages.Any(x => x.Users.Any(u => !DebloatGuard.IsSid(u)))) return new(false, "An account id was not understood.");
 
         var families = entry.Packages.Select(x => x.FamilyName).Concat(StagedFamilies(entry)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -114,7 +114,10 @@ public sealed class AppxRemover(IDebloatSystem system, IAppxStore store, IAppxOp
         var notes = new List<string>();
         if (entry.Provisioned.Count > 0 || entry.Packages.Any(x => x.NonRemovable)) notes.Add("Windows will not install it again for new accounts.");
         if (kept.Count > 0) notes.Add(KeptNote(kept));
-        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes), families);
+        return new(true, null, notes.Count == 0 ? null : string.Join(" ", notes), families)
+        {
+            NoteKey = kept.Count == 0 && notes.Count == 1 ? LocalizableText.Get("reply.note.not_for_new_accounts") : null
+        };
     }
 
     private void Relock(IEnumerable<string> families)
@@ -203,13 +206,21 @@ public sealed class LocalDebloatChanger(IDebloatSystem system, AppxRemover appx,
         var userSid = DebloatCleanup.IsAccountSid(request.UserSid) ? request.UserSid : null;
         // An app found on this PC is not in the catalog, so nothing the app says about it is believed: it is judged again here.
         if (DebloatDiscovery.TryParsePackageName(request.Id, out var discovered)) return request.Restore ? RestoreDiscovered(discovered, request) : RemoveDiscovered(discovered);
-        if (request.Id.StartsWith(DebloatDiscovery.Prefix, StringComparison.OrdinalIgnoreCase)) return new(false, "That app was not understood.");
+        if (request.Id.StartsWith(DebloatDiscovery.Prefix, StringComparison.OrdinalIgnoreCase)) return new(false, "That app was not understood.") { ErrorKey = LocalizableText.Get("reply.app_not_understood") };
         var item = catalog.FirstOrDefault(x => string.Equals(x.Id, request.Id, StringComparison.OrdinalIgnoreCase));
-        if (item is null) return new(false, "That item is not in the catalog.");
+        if (item is null) return new(false, "That item is not in the catalog.") { ErrorKey = LocalizableText.Get("reply.item_not_in_catalog") };
         return request.Restore ? Restore(item, request) : Remove(item, userSid);
     }
 
     /// <summary>Why an app found on this PC may not be touched, or null when it may be. The same rules that decided it could be offered.</summary>
+    private LocalizableText? RefuseKey(string name)
+    {
+        if (DebloatGuard.IsProtected(name)) return LocalizableText.Format("reply.needed_not_touched", ("name", name));
+        if (DebloatGuard.IsCatalogExcepted(catalog, name)) return LocalizableText.Format("reply.kept_on_purpose", ("name", name));
+        if (catalog.Any(x => DebloatGuard.Covers(x, name, false))) return LocalizableText.Format("reply.belongs_to_own_item", ("name", name));
+        return null;
+    }
+
     private string? Refuse(string name)
     {
         if (DebloatGuard.IsProtected(name)) return $"{name} is something Windows needs and was not touched.";
@@ -220,26 +231,28 @@ public sealed class LocalDebloatChanger(IDebloatSystem system, AppxRemover appx,
 
     private DebloatOutcome RemoveDiscovered(string name)
     {
-        if (Refuse(name) is { } refused) return new(false, refused);
+        if (Refuse(name) is { } refused) return new(false, refused) { ErrorKey = RefuseKey(name) };
         // Only an app Windows stages for new accounts is ever removed this way, as read from the PC just now. An app somebody installed themselves is not.
         var staged = system.Provisioned().Where(x => string.Equals(x.DisplayName, name, StringComparison.OrdinalIgnoreCase)).ToList();
         var installed = system.PackagesFor([name]).Where(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (staged.Count == 0) return installed.Count > 0 ? new(false, $"{name} was not set up by Windows for new accounts, so it was not touched.") : new(true, null, "It was already gone.");
-        if (installed.Any(x => x.Framework)) return new(false, $"{name} is a shared component other apps use and was not removed.");
+        if (staged.Count == 0) return installed.Count > 0
+            ? new(false, $"{name} was not set up by Windows for new accounts, so it was not touched.") { ErrorKey = LocalizableText.Format("reply.not_set_up_for_new_accounts", ("name", name)) }
+            : new(true, null, "It was already gone.") { NoteKey = LocalizableText.Get("reply.note.already_gone") };
+        if (installed.Any(x => x.Framework)) return new(false, $"{name} is a shared component other apps use and was not removed.") { ErrorKey = LocalizableText.Format("reply.shared_component", ("name", name)) };
         return appx.Remove(new DebloatEntry(DebloatDiscovery.Synthesize(name), installed, staged, null));
     }
 
     private DebloatOutcome RestoreDiscovered(string name, DebloatRequest request)
     {
-        if (Refuse(name) is { } refused) return new(false, refused);
+        if (Refuse(name) is { } refused) return new(false, refused) { ErrorKey = RefuseKey(name) };
         return appx.Allow(DebloatDiscovery.Synthesize(name), request.Families ?? []);
     }
 
     private DebloatOutcome Remove(DebloatItem item, string? userSid)
     {
         var entry = DebloatScan.Find(system, catalog, item.Id, userSid);
-        if (entry is null) return new(true, null, "It was already gone.");
-        if (!entry.CanRemove) return new(false, entry.Lock);
+        if (entry is null) return new(true, null, "It was already gone.") { NoteKey = LocalizableText.Get("reply.note.already_gone") };
+        if (!entry.CanRemove) return new(false, entry.Lock) { ErrorKey = LockReplies.For(entry.Lock) };
         if (item.Kind == DebloatKind.Appx) return appx.Remove(entry);
 
         DebloatOutcome outcome;
@@ -257,10 +270,10 @@ public sealed class LocalDebloatChanger(IDebloatSystem system, AppxRemover appx,
         // A capability or optional feature that Windows finishes after a restart is still there until then, which is not a failure.
         var after = DebloatScan.Find(system, catalog, item.Id, userSid);
         var pendingRestart = outcome.Ok && outcome.Note is { Length: > 0 } && item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature;
-        if (item.Kind != DebloatKind.Recall && after is not null && !pendingRestart) return new(false, outcome.Error ?? $"{item.Name} is still on this PC.");
+        if (item.Kind != DebloatKind.Recall && after is not null && !pendingRestart) return new(false, outcome.Error ?? $"{item.Name} is still on this PC.") { ErrorKey = outcome.Error is null ? LocalizableText.Format("reply.still_on_pc", ("name", item.Name)) : outcome.ErrorKey };
         if (!outcome.Ok) return outcome;
         // What a capability removal reports is the exact names to add again; for the others there is nothing to remember.
-        return new(true, null, outcome.Note, item.Kind == DebloatKind.Capability ? outcome.Families ?? [] : []);
+        return new(true, null, outcome.Note, item.Kind == DebloatKind.Capability ? outcome.Families ?? [] : []) { NoteKey = outcome.NoteKey };
     }
 
     private DebloatOutcome Restore(DebloatItem item, DebloatRequest request)

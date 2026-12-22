@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class UnstickView : UserControl
 {
@@ -21,8 +22,8 @@ public sealed partial class UnstickView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-                Title = "Restart WSL?", Content = new TextBlock { Text = row.Action.Notice + "\n\nSave your work in any Linux terminal first.", TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "Restart WSL", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+                Title = L.Get("unstick.restart_wsl"), Content = new TextBlock { Text = row.Action.DisplayNotice() + L.Get("unstick.save_your_work_in_any_linux_terminal"), TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = L.Get("unstick.restart_wsl_2"), CloseButtonText = L.Get("common.cancel"), DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;
         }

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// Fills the slot of a row that has no "more" button with three faint dots, where <see cref="MoreDots"/> would be.
@@ -14,18 +15,18 @@ namespace TidyWindow.Next.Desktop;
 /// </summary>
 public sealed class NoDots : UserControl
 {
-    private static readonly string[] Lines =
+    private static string[] Lines =>
     [
-        "Three dots mean \"there's more\". This app said everything it had to say.",
-        "No store page, no website, no updater. This app does not want to be found.",
-        "Dot dot dot... and then nothing. An awkward silence, in UI form.",
-        "Click for more options: there are none. Enjoy the mystery.",
-        "An ellipsis promises more to come. This row is not that kind of row.",
-        "No overflow menu here. Nothing overflowed. A very tidy app.",
-        "If this had a menu, it would say \"Nothing\" in a very nice font.",
-        "These dots only show up when there's somewhere to update or find the app. Here: nowhere. Suspicious.",
-        "\"To be continued...\" would be here, but this row has no sequel.",
-        "The dots are not hidden. They were never here. Please stop looking behind the Uninstall button."
+        L.Get("control.three_dots_mean_theres_more_this_app_said"),
+        L.Get("control.no_store_page_no_website_no_updater_this"),
+        L.Get("control.dot_dot_dot_and_then_nothing_an_awkward"),
+        L.Get("control.click_for_more_options_there_are_none"),
+        L.Get("control.an_ellipsis_promises_more_to_come_this"),
+        L.Get("control.no_overflow_menu_here_nothing_overflowed"),
+        L.Get("control.if_this_had_a_menu_it_would_say_nothing"),
+        L.Get("control.these_dots_only_show_up_when_theres"),
+        L.Get("control.to_be_continued_would_be_here_but_this"),
+        L.Get("control.the_dots_are_not_hidden_they_were_never")
     ];
 
     private const double Resting = 0.16, Awake = 0.65;

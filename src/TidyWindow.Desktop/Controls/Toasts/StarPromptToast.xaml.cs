@@ -187,19 +187,19 @@ public sealed partial class StarPromptToast : UserControl
     private void SetBusy(bool busy)
     {
         StarButton.IsEnabled = !busy;
-        StarLabel.Text = busy ? "Starring…" : "Star on GitHub";
+        StarLabel.Text = busy ? L.Get("control.starring") : L.Get("control.star_on_github");
         Spinner.Visibility = busy && animate ? Visibility.Visible : Visibility.Collapsed;
         Spinner.IsActive = busy && animate;
-        AutomationProperties.SetName(StarButton, busy ? "Starring TidyWindow on GitHub" : "Star TidyWindow on GitHub");
+        AutomationProperties.SetName(StarButton, busy ? L.Get("control.starring_tidywindow_on_github") : L.Get("control.star_tidywindow_on_github"));
     }
 
     private void ShowThanks()
     {
         phase = Phase.Thanks;
-        TitleText.Text = "Thanks for the star!";
-        DetailText.Text = "It really helps TidyWindow grow.";
+        TitleText.Text = L.Get("control.thanks_for_the_star");
+        DetailText.Text = L.Get("control.it_really_helps_tidywindow_grow");
         ActionsRow.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetName(Card, "Thanks for the star! It really helps TidyWindow grow.");
+        AutomationProperties.SetName(Card, L.Get("control.thanks_for_the_star_it_really_helps"));
         UpdateAppearance();
         Starred?.Invoke();
         PlayConfetti();

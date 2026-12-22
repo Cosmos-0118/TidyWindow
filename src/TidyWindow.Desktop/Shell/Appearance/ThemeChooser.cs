@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
@@ -11,10 +12,10 @@ public sealed class ThemeOption : ObservableState
     internal AppTheme Theme { get; }
 
     public string Name => Theme.Name;
-    public string Kind => Theme.IsLight ? "Light" : "Dark";
+    public string Kind => Theme.IsLight ? L.Get("app.light") : L.Get("app.dark");
     public bool IsSelected => selected;
     public Visibility SelectedVisibility => selected ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => selected ? $"{Name}, {Kind.ToLowerInvariant()} theme, in use" : $"{Name}, {Kind.ToLowerInvariant()} theme";
+    public string AutomationName => selected ? L.Format("app.theme_in_use", ("name", Name), ("toLowerInvariant", Kind.ToLowerInvariant())) : L.Format("app.theme", ("name", Name), ("toLowerInvariant", Kind.ToLowerInvariant()));
 
     internal void SetSelected(bool value)
     {
@@ -44,7 +45,7 @@ public sealed class ThemeChooser : ObservableState
 {
     private readonly ThemeOption[] options = ThemeCatalog.All.Select(t => new ThemeOption(t)).ToArray();
     private bool follow = ThemePreference.Default.FollowSystem;
-    private string paired = "";
+    private ThemePreference? lastPreference;
 
     public ThemeChooser()
     {
@@ -55,8 +56,10 @@ public sealed class ThemeChooser : ObservableState
     public IReadOnlyList<ThemeOptionGroup> Groups { get; }
 
     /// <summary>"Dark: Nord · Light: GitHub Light" while following Windows, so it is clear what each Windows mode will show.</summary>
-    public string PairedText => paired;
-    public Visibility PairedVisibility => paired.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string PairedText => lastPreference is { FollowSystem: true } pref
+        ? L.Format("app.dark_light", ("name", ThemeCatalog.Get(pref.DarkThemeId, false).Name), ("name2", ThemeCatalog.Get(pref.LightThemeId, true).Name))
+        : "";
+    public Visibility PairedVisibility => lastPreference is { FollowSystem: true } ? Visibility.Visible : Visibility.Collapsed;
 
     public bool FollowSystem
     {
@@ -72,10 +75,8 @@ public sealed class ThemeChooser : ObservableState
     /// <summary>Shows which theme is on and what the saved choice is.</summary>
     internal void Refresh(ThemePreference preference, AppTheme theme)
     {
+        lastPreference = preference;
         foreach (var option in options) option.SetSelected(option.Theme.Id == theme.Id);
-        paired = preference.FollowSystem
-            ? $"Dark: {ThemeCatalog.Get(preference.DarkThemeId, false).Name} · Light: {ThemeCatalog.Get(preference.LightThemeId, true).Name}"
-            : "";
         Changed(nameof(PairedText)); Changed(nameof(PairedVisibility));
         if (follow != preference.FollowSystem) { follow = preference.FollowSystem; Changed(nameof(FollowSystem)); }
     }

@@ -1,0 +1,164 @@
+{
+  "items": {
+    "restart-explorer": {
+      "name": "Restart File Explorer",
+      "button": "Restart",
+      "when": "The taskbar is frozen or will not respond, tray icons are missing, or taskbar previews are stuck.",
+      "does": "Closes File Explorer (explorer.exe) for your account and lets Windows start it again.",
+      "notice": "The taskbar disappears for about two seconds and open folder windows close. Your other apps stay open.",
+      "speed": "About 2 seconds"
+    },
+    "restart-start-menu": {
+      "name": "Restart Start and taskbar flyouts",
+      "button": "Restart",
+      "when": "Start does nothing when you click it, or Quick Settings, the calendar and the volume and Wi-Fi pop-ups will not open.",
+      "does": "Closes StartMenuExperienceHost.exe and ShellExperienceHost.exe for your account. Windows starts fresh ones.",
+      "notice": "Nothing else changes. Open folder windows and the taskbar stay as they are.",
+      "speed": "Under 1 second"
+    },
+    "restart-search-ui": {
+      "name": "Restart Windows search",
+      "button": "Restart",
+      "when": "The search box opens blank or black, spins forever, or ignores what you type, even though searching itself works.",
+      "does": "Closes SearchHost.exe (SearchApp.exe and SearchUI.exe on older Windows) for your account. Windows starts it again.",
+      "notice": "Nothing changes. The search index is not touched or rebuilt.",
+      "speed": "Under 1 second"
+    },
+    "refresh-display": {
+      "name": "Refresh the display",
+      "button": "Refresh",
+      "when": "An app window is black or blank, the screen flickers after sleep or a full-screen game, or a monitor will not redraw.",
+      "does": "Presses Win+Ctrl+Shift+B for you, which asks the Desktop Window Manager to start a fresh picture of the desktop.",
+      "notice": "The screen blinks once and Windows plays a short beep. No windows close.",
+      "speed": "About 1 second"
+    },
+    "unstick-previews": {
+      "name": "Unstick folder previews",
+      "button": "Unstick",
+      "when": "A folder of photos, videos or PDFs shows a green bar that never finishes, or a file cannot be moved or deleted because it is open in COM Surrogate or Preview Host.",
+      "does": "Closes prevhost.exe and only the dllhost.exe that makes thumbnails (the one started with {AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}). Other dllhost.exe programs are left alone.",
+      "notice": "The locked file is released and thumbnails load again. File Explorer stays open.",
+      "speed": "Under 1 second"
+    },
+    "refresh-associations": {
+      "name": "Refresh icons and variables",
+      "button": "Refresh",
+      "when": "Icons did not update after you changed a default app, or you changed an environment variable or PATH and want running programs to notice.",
+      "does": "Tells Windows that file associations changed (SHChangeNotify) and that the environment changed (WM_SETTINGCHANGE).",
+      "notice": "Icons may flicker once. Nothing closes.",
+      "speed": "Under 1 second"
+    },
+    "unstick-input": {
+      "name": "Unstick the emoji panel and typing",
+      "button": "Unstick",
+      "when": "Win+. , Win+V or Win+H leaves a frozen pop-up that blocks clicks, or you cannot type into Start, Search or Settings.",
+      "does": "Closes TextInputHost.exe and TabTip.exe for your account, and starts ctfmon.exe if it is not running.",
+      "notice": "A frozen panel disappears at once and typing comes back.",
+      "speed": "Under 1 second"
+    },
+    "restart-clipboard": {
+      "name": "Restart the clipboard",
+      "button": "Restart",
+      "when": "Copy and paste stop working, apps hang when you copy, Win+V stops recording, or copying between Remote Desktop and this PC fails.",
+      "does": "Checks that the clipboard is free, closes TextInputHost.exe (which draws Win+V), restarts rdpclip.exe if it is running, and restarts your Clipboard User Service by closing its own svchost.exe.",
+      "notice": "Pinned Win+V items stay. Unpinned history may reset.",
+      "speed": "About 3 seconds"
+    },
+    "unstick-snipping": {
+      "name": "Unstick screenshots",
+      "button": "Unstick",
+      "when": "Win+Shift+S or Print Screen works once, then stops dimming the screen or never shows the screenshot.",
+      "does": "Closes ScreenClippingHost.exe and SnippingTool.exe for your account.",
+      "notice": "An open Snipping Tool window closes. The next Win+Shift+S works.",
+      "speed": "Under 1 second"
+    },
+    "restart-notifications": {
+      "name": "Restart notifications",
+      "button": "Restart",
+      "when": "Pop-up notifications stopped appearing, or apps freeze for a few seconds whenever they try to show one.",
+      "does": "Stops and starts your Windows Push Notifications User Service (WpnUserService). Windows allows a signed-in user to do this.",
+      "notice": "A notification on screen closes. New ones appear normally.",
+      "speed": "About 1 second"
+    },
+    "unstick-media": {
+      "name": "Unstick media keys",
+      "button": "Unstick",
+      "when": "Play, Pause and Next keys stop controlling your music or video, or Quick Settings keeps showing a tab you closed.",
+      "does": "Restarts your Now Playing Session Manager (NPSMSvc) by closing its own svchost.exe, which Windows starts again.",
+      "notice": "Old media cards disappear. Players show up again when they next play.",
+      "speed": "About 3 seconds"
+    },
+    "restart-widgets": {
+      "name": "Restart Widgets",
+      "button": "Restart",
+      "when": "The Widgets board opens blank or stays stuck on screen, or Widgets.exe is using a lot of memory or processor time.",
+      "does": "Closes Widgets.exe and WidgetService.exe for your account. Windows starts them when you next open Widgets.",
+      "notice": "Nothing else changes.",
+      "speed": "Under 1 second"
+    },
+    "clear-sign-in": {
+      "name": "Clear stuck sign-in prompts",
+      "button": "Clear",
+      "when": "A Windows Hello, passkey or work or school sign-in says a remote procedure call is already in progress, or its window never appears.",
+      "does": "Closes CredentialUIBroker.exe and Microsoft.AAD.BrokerPlugin.exe for your account. Windows starts them on the next sign-in.",
+      "notice": "A sign-in prompt that is open closes. Start it again afterwards.",
+      "speed": "Under 1 second"
+    },
+    "flush-dns": {
+      "name": "Flush the DNS cache",
+      "button": "Flush",
+      "when": "A website will not load or opens an old address after you changed Wi-Fi or turned a VPN on or off, while other sites work.",
+      "does": "Asks the DNS Client service to forget its cached addresses. This needs no administrator permission, unlike ipconfig /flushdns on current Windows.",
+      "notice": "Nothing visible. Downloads and connections carry on.",
+      "speed": "Under 1 second"
+    },
+    "restart-wsl": {
+      "name": "Restart WSL",
+      "button": "Restart",
+      "when": "vmmemWSL is holding gigabytes of memory, a Linux terminal will not open, or localhost ports stopped forwarding.",
+      "does": "Runs wsl.exe --shutdown. Only shown when WSL is installed.",
+      "notice": "Linux distributions and containers running in WSL stop. The next terminal starts a fresh one.",
+      "speed": "About 2 seconds"
+    },
+    "restart-audio": {
+      "name": "Restart sound",
+      "button": "Restart",
+      "when": "There is no sound, it crackles, or a speaker or headset that worked has disappeared from the list.",
+      "does": "Stops and starts the Windows Audio and Windows Audio Endpoint Builder services.",
+      "notice": "Sound stops for a few seconds. Apps that were playing audio may need to be reopened.",
+      "speed": "A few seconds"
+    },
+    "restart-bluetooth": {
+      "name": "Restart Bluetooth",
+      "button": "Restart",
+      "when": "Headphones, a mouse or a keyboard shows as connected but does nothing, or will not pair.",
+      "does": "Stops and starts the Bluetooth Support service (bthserv).",
+      "notice": "Bluetooth devices drop for a moment and reconnect by themselves. Nothing is unpaired.",
+      "speed": "A few seconds"
+    },
+    "restart-camera": {
+      "name": "Restart the camera",
+      "button": "Restart",
+      "when": "The webcam says it is in use by another app, or no camera is found, often after a video call ended badly.",
+      "does": "Stops and starts the Windows Camera Frame Server, then asks Windows to look for hardware changes.",
+      "notice": "An app using the camera loses it and may need to be reopened.",
+      "speed": "A few seconds"
+    },
+    "clear-print-queue": {
+      "name": "Clear stuck print jobs",
+      "button": "Clear",
+      "when": "A printer says Printing or Deleting forever, or a document cannot be cancelled.",
+      "does": "Stops the print service, empties the print queue folder and starts the service again. Printers and drivers are not touched.",
+      "notice": "Every waiting print job is cancelled.",
+      "speed": "A few seconds"
+    },
+    "rescan-hardware": {
+      "name": "Rescan hardware",
+      "button": "Rescan",
+      "when": "A USB drive, dock or monitor was plugged in but does not show up.",
+      "does": "Asks Windows to look for hardware changes with pnputil /scan-devices, like Scan in Device Manager.",
+      "notice": "Devices Windows finds are set up as usual. Nothing is removed.",
+      "speed": "A few seconds"
+    }
+  }
+}

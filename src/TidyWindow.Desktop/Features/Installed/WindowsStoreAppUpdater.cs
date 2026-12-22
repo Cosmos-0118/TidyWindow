@@ -210,12 +210,12 @@ public sealed class WindowsStoreAppUpdater(TimeSpan? timeout = null) : IStoreApp
 
     private static string Describe(AppInstallState state, int percent) => state switch
     {
-        AppInstallState.Downloading => percent > 0 ? $"Downloading from Microsoft Store… {percent}%" : "Downloading from Microsoft Store…",
-        AppInstallState.Installing or AppInstallState.RestoringData => "Installing from Microsoft Store…",
-        AppInstallState.AcquiringLicense => "Getting the license from the Microsoft Store…",
-        AppInstallState.Completed => "Finished in the Microsoft Store.",
-        _ when IsPaused(state) => "Waiting for the Microsoft Store to resume the download…",
-        _ => "Waiting for the Microsoft Store…"
+        AppInstallState.Downloading => percent > 0 ? L.Format("installed.downloading_from_microsoft_store", ("percent", percent)) : L.Get("installed.downloading_from_microsoft_store_2"),
+        AppInstallState.Installing or AppInstallState.RestoringData => L.Get("installed.installing_from_microsoft_store"),
+        AppInstallState.AcquiringLicense => L.Get("installed.getting_the_license_from_the_microsoft"),
+        AppInstallState.Completed => L.Get("installed.finished_in_the_microsoft_store"),
+        _ when IsPaused(state) => L.Get("installed.waiting_for_the_microsoft_store_to_resume"),
+        _ => L.Get("installed.waiting_for_the_microsoft_store")
     };
 
     private async Task<CommandResult> WaitAsync(AppInstallManager manager, IReadOnlyList<AppInstallItem> items, StoreAppUpdateRequest request, IProgress<CommandOutput>? progress, CancellationToken token)

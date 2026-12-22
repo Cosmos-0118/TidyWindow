@@ -10,7 +10,12 @@ namespace TidyWindow.Next.Core;
 internal sealed record HelperWording(
     string NotRunning = "The administrator helper is not running.",
     string Stopped = "The administrator helper stopped. Try again.",
-    string TimedOut = "The administrator helper did not answer in time, so it was closed. Try again.");
+    string TimedOut = "The administrator helper did not answer in time, so it was closed. Try again.")
+{
+    public LocalizableText NotRunningKey { get; init; } = LocalizableText.Get("helper.not_running");
+    public LocalizableText StoppedKey { get; init; } = LocalizableText.Get("helper.stopped");
+    public LocalizableText TimedOutKey { get; init; } = LocalizableText.Get("helper.timed_out");
+}
 
 /// <summary>
 /// The app side of a one-request-at-a-time conversation with an administrator helper over its private pipe: the part every page's session shares. One request goes
@@ -100,7 +105,7 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
             using var limit = new CancellationTokenSource(timeout);
             lock (state)
             {
-                if (pipe is not { IsConnected: true } || reader is null || writer is null) throw new InvalidOperationException(words.NotRunning);
+                if (pipe is not { IsConnected: true } || reader is null || writer is null) throw LocalizableText.Attach(new InvalidOperationException(words.NotRunning), words.NotRunningKey);
                 (current, input, output) = (pipe, reader, writer);
                 waiting = limit; interrupted = false;
             }
@@ -122,10 +127,10 @@ internal sealed class HelperChannel(string bye, TimeSpan? helloTimeout = null)
                 bool timedOut;
                 lock (state) timedOut = limit.IsCancellationRequested && !interrupted;
                 Drop(current);
-                throw new IOException(timedOut ? words.TimedOut : words.Stopped);
+                throw LocalizableText.Attach(new IOException(timedOut ? words.TimedOut : words.Stopped), timedOut ? words.TimedOutKey : words.StoppedKey);
             }
             finally { lock (state) if (waiting == limit) waiting = null; }
-            if (reply is null) { Drop(current); throw new IOException(words.Stopped); }
+            if (reply is null) { Drop(current); throw LocalizableText.Attach(new IOException(words.Stopped), words.StoppedKey); }
             return reply;
         }
     }

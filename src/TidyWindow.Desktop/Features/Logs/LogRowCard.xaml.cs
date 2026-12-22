@@ -149,7 +149,7 @@ public sealed partial class LogRowCard : UserControl
 
     private void SetChevronLabel(bool open)
     {
-        var label = open ? "Hide details" : "Show details";
+        var label = open ? L.Get("logs.hide_details") : L.Get("common.show_details");
         if (label == chevronLabel) return;
         chevronLabel = label;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ChevronButton, label);

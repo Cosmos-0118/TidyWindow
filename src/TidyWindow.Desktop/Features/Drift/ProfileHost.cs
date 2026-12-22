@@ -42,7 +42,7 @@ internal sealed class ProfileHost(InstallationService management, Func<IReadOnly
     }
 
     public async Task<BucketAddResult> AddBucketAsync(string name, CancellationToken cancellationToken = default) =>
-        Ready(ManagerKind.Scoop) is { } scoop ? await buckets.AddAsync(scoop, name, cancellationToken).ConfigureAwait(false) : new(false, "Scoop is not ready. Refresh its status first.");
+        Ready(ManagerKind.Scoop) is { } scoop ? await buckets.AddAsync(scoop, name, cancellationToken).ConfigureAwait(false) : new(false, L.Get("drift.scoop_is_not_ready_refresh_its_status"));
 
     public void QueueInstalls(IReadOnlyList<ProfilePackage> packages) => enqueue(packages);
 

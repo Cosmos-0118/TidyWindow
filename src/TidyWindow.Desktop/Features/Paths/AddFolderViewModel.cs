@@ -9,8 +9,8 @@ public sealed class FolderResult(FolderCandidate candidate) : ObservableState
     public FolderCandidate Candidate { get; } = candidate;
     public string Folder => Candidate.Folder;
     public string ProgramsText => Candidate.Programs.Count == 0
-        ? "No programs directly inside this folder"
-        : string.Join(", ", Candidate.Programs.Take(4)) + (Candidate.Programs.Count > 4 ? $" and {Candidate.Programs.Count - 4} more" : "");
+        ? L.Get("paths.no_programs_directly_inside_this_folder")
+        : string.Join(", ", Candidate.Programs.Take(4)) + (Candidate.Programs.Count > 4 ? L.Format("paths.and_more", ("count", Candidate.Programs.Count - 4)) : "");
 }
 
 /// <summary>The "Add a folder" window: suggests folders that hold programs, searches them as you type, and takes a pasted path.</summary>
@@ -63,26 +63,26 @@ public sealed class AddFolderViewModel(PathFinder finder, PathSnapshot snapshot)
         if (text.Length == 0)
         {
             list = PathFinder.Suggest(all);
-            Heading = "Suggested folders";
-            Hint = "Folders that hold command-line programs and are not in your PATH yet.";
-            if (!scanning && list.Count == 0) none = "No suggestions found. Search for a program by name, or browse for the folder yourself.";
+            Heading = L.Get("paths.suggested_folders");
+            Hint = L.Get("paths.folders_that_hold_command_line_programs");
+            if (!scanning && list.Count == 0) none = L.Get("paths.no_suggestions_found_search_for_a_program");
         }
         else if (LooksLikePath(text))
         {
             typedPath = true;
-            Heading = "That folder";
+            Heading = L.Get("paths.that_folder");
             Hint = "";
             var folder = Environment.ExpandEnvironmentVariables(text);
-            if (!Directory.Exists(folder)) none = "There is no folder at that path.";
-            else if (inPath.Contains(PathAnalyzer.Key(folder))) none = "That folder is already in your PATH.";
+            if (!Directory.Exists(folder)) none = L.Get("paths.there_is_no_folder_at_that_path");
+            else if (inPath.Contains(PathAnalyzer.Key(folder))) none = L.Get("paths.that_folder_is_already_in_your_path");
             else list = [finder.Describe(folder)];
         }
         else
         {
             list = PathFinder.Search(all, text);
-            Heading = $"Matches for “{text}”";
+            Heading = L.Format("paths.matches_for", ("text", text));
             Hint = "";
-            if (!scanning && list.Count == 0) none = $"Nothing found for “{text}”. Folders already in your PATH are left out. Try the program's name, or browse for the folder yourself.";
+            if (!scanning && list.Count == 0) none = L.Format("paths.nothing_found_for_folders_already_in_your", ("text", text));
         }
         EmptyText = none;
 

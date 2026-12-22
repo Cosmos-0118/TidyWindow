@@ -43,11 +43,11 @@ public sealed partial class LabView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Flashing animation",
-            Content = new TextBlock { Text = "While the check runs, the page shows a flashing pixel animation. If flashing lights affect you, choose a still screen. You can switch any time while it runs.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Run with animation",
-            SecondaryButtonText = "Run with a still screen",
-            CloseButtonText = "Cancel",
+            Title = L.Get("lab.flashing_animation"),
+            Content = new TextBlock { Text = L.Get("lab.while_the_check_runs_the_page_shows_a"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("lab.run_with_animation"),
+            SecondaryButtonText = L.Get("lab.run_with_a_still_screen"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Secondary,
             RequestedTheme = ActualTheme
         };

@@ -193,7 +193,12 @@ public sealed class MachinePathSession(Func<string, Task> launch, TimeSpan? repl
     private static readonly HelperWording Words = new(
         NotRunning: "Editing the Windows-wide PATH is locked.",
         Stopped: "The administrator helper stopped. Unlock editing again to continue.",
-        TimedOut: "The administrator helper did not answer in time, so it was closed. Unlock editing again to continue.");
+        TimedOut: "The administrator helper did not answer in time, so it was closed. Unlock editing again to continue.")
+    {
+        NotRunningKey = LocalizableText.Get("helper.path.locked"),
+        StoppedKey = LocalizableText.Get("helper.path.stopped"),
+        TimedOutKey = LocalizableText.Get("helper.path.timed_out")
+    };
     private readonly TimeSpan timeout = replyTimeout ?? DefaultReplyTimeout;
     // The pipe, and the rule that closing never waits behind an edit that is still in flight, live in the channel.
     private readonly HelperChannel channel = new(JsonSerializer.Serialize(new PathRequest("bye"), Json), helloTimeout);

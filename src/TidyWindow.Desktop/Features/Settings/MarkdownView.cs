@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Shapes;
 using Windows.System;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// Draws GitHub Markdown (a release body) with the app's own theme: headings with an accent bar, tinted callouts, code blocks and pills, task lists, tables and links.
@@ -63,7 +64,7 @@ public sealed class MarkdownView : UserControl
         var palette = new Palette(ThemeEngine.Effective);
         if (document.IsEmpty)
         {
-            host.Children.Add(new TextBlock { Text = "No release notes were published with this release.", FontSize = 13, Foreground = palette.Muted, TextWrapping = TextWrapping.Wrap });
+            host.Children.Add(new TextBlock { Text = L.Get("settings.no_release_notes_were_published_with_this"), FontSize = 13, Foreground = palette.Muted, TextWrapping = TextWrapping.Wrap });
             return;
         }
         foreach (var block in document.Blocks) host.Children.Add(Build(block, palette));
@@ -87,11 +88,11 @@ public sealed class MarkdownView : UserControl
 
         public (Brush Bar, Brush Soft, string Title) Callout(CalloutKind kind) => kind switch
         {
-            CalloutKind.Note => (BrushCache.Of(theme.Info), BrushCache.Of(theme.InfoSoft), "Note"),
-            CalloutKind.Tip => (BrushCache.Of(theme.Good), BrushCache.Of(theme.GoodSoft), "Tip"),
-            CalloutKind.Important => (BrushCache.Of(theme.Violet), BrushCache.Of(theme.VioletSoft), "Important"),
-            CalloutKind.Warning => (BrushCache.Of(theme.Warn), BrushCache.Of(theme.WarnSoft), "Warning"),
-            CalloutKind.Caution => (BrushCache.Of(theme.Error), BrushCache.Of(theme.ErrorSoft), "Caution"),
+            CalloutKind.Note => (BrushCache.Of(theme.Info), BrushCache.Of(theme.InfoSoft), L.Get("settings.note")),
+            CalloutKind.Tip => (BrushCache.Of(theme.Good), BrushCache.Of(theme.GoodSoft), L.Get("settings.tip")),
+            CalloutKind.Important => (BrushCache.Of(theme.Violet), BrushCache.Of(theme.VioletSoft), L.Get("settings.important")),
+            CalloutKind.Warning => (BrushCache.Of(theme.Warn), BrushCache.Of(theme.WarnSoft), L.Get("settings.warning")),
+            CalloutKind.Caution => (BrushCache.Of(theme.Error), BrushCache.Of(theme.ErrorSoft), L.Get("settings.caution")),
             _ => (Accent, AccentSoft, "")
         };
     }
@@ -373,10 +374,10 @@ public sealed class MarkdownView : UserControl
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             {
-                LinkFailed?.Invoke(url, "Only web addresses (http and https) are opened.");
+                LinkFailed?.Invoke(url, L.Get("settings.only_web_addresses_http_and_https_are"));
                 return;
             }
-            if (!await Launcher.LaunchUriAsync(uri)) LinkFailed?.Invoke(url, "The browser could not open this link.");
+            if (!await Launcher.LaunchUriAsync(uri)) LinkFailed?.Invoke(url, L.Get("settings.the_browser_could_not_open_this_link"));
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {

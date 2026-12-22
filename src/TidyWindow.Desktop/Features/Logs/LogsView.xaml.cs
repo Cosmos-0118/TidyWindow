@@ -101,9 +101,9 @@ public sealed partial class LogsView : UserControl
     {
         if (Model is not { } model || model.Rows.Count == 0) return;
         var ok = TryCopy(ActivityLog.Format(model.Visible));
-        CopyLogsLabel.Text = ok ? "Copied" : "Clipboard busy";
+        CopyLogsLabel.Text = ok ? L.Get("common.copied") : L.Get("logs.clipboard_busy");
         await Task.Delay(1500);
-        CopyLogsLabel.Text = "Copy";
+        CopyLogsLabel.Text = L.Get("common.copy");
     }, "copying the log");
 
     private void OpenLogsFolderClick(object sender, RoutedEventArgs e) => OpenFolderRequested?.Invoke(this, EventArgs.Empty);

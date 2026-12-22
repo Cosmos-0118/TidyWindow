@@ -1,0 +1,456 @@
+{
+  "topics": {
+    "File Explorer": "File Explorer",
+    "Shutdown": "Shutdown",
+    "Menus and windows": "Menus and windows",
+    "Microsoft Edge": "Microsoft Edge",
+    "Start, Settings and lock screen": "Start, Settings and lock screen",
+    "Advertising": "Advertising",
+    "Start and Search": "Start and Search",
+    "Privacy": "Privacy",
+    "Windows Store": "Windows Store",
+    "Right-click menu": "Right-click menu",
+    "Mouse": "Mouse",
+    "Accessibility shortcuts": "Accessibility shortcuts",
+    "File names": "File names",
+    "Taskbar": "Taskbar",
+    "Files": "Files",
+    "Games": "Games",
+    "Game Bar": "Game Bar",
+    "Desktop background": "Desktop background",
+    "Sign-in and File Explorer": "Sign-in and File Explorer",
+    "Start menu": "Start menu",
+    "Hardware": "Hardware",
+    "Sign-in": "Sign-in",
+    "Accounts": "Accounts",
+    "OneDrive": "OneDrive",
+    "Window switching": "Window switching",
+    "Keyboard": "Keyboard",
+    "Visual effects": "Visual effects",
+    "Processor": "Processor",
+    "Games and apps": "Games and apps",
+    "Sharing": "Sharing",
+    "Windows Update": "Windows Update",
+    "Lock screen": "Lock screen",
+    "Sound": "Sound",
+    "Printing": "Printing",
+    "Clock": "Clock"
+  },
+  "items": {
+    "folder-discovery": {
+      "name": "Big folders open faster",
+      "summary": "File Explorer stops reading a folder's files to guess whether it holds pictures, music or documents, so folders with thousands of files open without a long wait.",
+      "effect": "Folders no longer switch to a picture or music view on their own; you can still pick a view yourself. Folders you have already set a view for keep it."
+    },
+    "shutdown-apps": {
+      "name": "Stuck apps do not hold up shutdown",
+      "summary": "Shutdown, restart and sign-out stop waiting on apps that will not close. Apps that do not answer are closed after 5 seconds instead of 20.",
+      "effect": "An app with unsaved work that is slow to answer is closed without asking. Save your work before you shut down."
+    },
+    "quick-menus": {
+      "name": "Menus and windows respond sooner",
+      "summary": "Menus open without their short pause, and windows minimize and maximize without animating.",
+      "effect": "Windows lose their small fade and zoom animations."
+    },
+    "edge-background": {
+      "name": "Edge stays closed when closed",
+      "summary": "Edge no longer starts quietly when you sign in and no longer keeps running after you close it, so fewer msedge.exe processes sit in memory.",
+      "effect": "Edge takes a moment longer to open, and background notifications from Edge web apps stop. Edge also says “managed by your organization”, which is how it shows any policy. Applies the next time Edge starts."
+    },
+    "suggestions": {
+      "name": "No suggestions or promoted apps",
+      "summary": "Windows stops suggesting apps and tips in Start, Settings and the lock screen, and stops quietly installing promoted apps for your account.",
+      "effect": "You stop seeing Microsoft's tips and suggestions. Nothing you installed is removed."
+    },
+    "advertising-id": {
+      "name": "No personalized ads in apps",
+      "summary": "Apps can no longer use an advertising ID to show ads based on what you do, and Windows stops tailoring tips from your diagnostic data.",
+      "effect": "You still see ads in apps that show them, just not personalized ones."
+    },
+    "web-search": {
+      "name": "Start search without web results",
+      "summary": "Searching from Start or the taskbar shows only your PC, apps and settings, with no Bing web suggestions mixed in. This is the “Web Searches” switch in Settings > Privacy & security > Search.",
+      "effect": "You search the web from your browser instead. Microsoft Store suggestions in search are a separate switch and stay as they are. Windows 11 26H2 (build 26300.8697 and later) has this setting, and 24H2 (26100.9278) and 25H2 (26200.9278) got it in the August 2026 update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds."
+    },
+    "activity-history": {
+      "name": "No activity history",
+      "summary": "Windows stops recording which apps and files you open into an activity history and stops sending it to Microsoft.",
+      "effect": "Features that continue what you were doing on another device, or list past activities, have nothing to show."
+    },
+    "consumer-features": {
+      "name": "No promoted apps on new accounts",
+      "summary": "Windows stops installing promoted apps and games on new accounts and after updates, for everyone who uses this PC.",
+      "effect": "Windows Spotlight pictures stop on the lock screen and desktop, and the lock screen page in Settings shows as managed by your organization. Apps already installed stay."
+    },
+    "classic-menu": {
+      "name": "Full right-click menu",
+      "summary": "Right-clicking shows the full menu straight away, instead of Windows 11's short one with “Show more options”.",
+      "effect": "You get the older, longer menu. The newer short menu is gone until you turn this off. Recent Windows 11 updates added a second entry for the short menu, and this turns off both."
+    },
+    "mouse-acceleration": {
+      "name": "Pointer follows your hand exactly",
+      "summary": "The pointer moves the same distance for the same hand movement, however fast you move the mouse (Enhance pointer precision off).",
+      "effect": "Small, slow movements can feel less precise to some people. You can switch it back here any time."
+    },
+    "sticky-keys-prompt": {
+      "name": "No Sticky Keys or accessibility pop-ups",
+      "summary": "Pressing Shift five times, holding Shift or Num Lock, or pressing the Mouse Keys, High Contrast or Narrator shortcuts by accident no longer opens a prompt or changes how the screen and keyboard behave in the middle of a game or a document.",
+      "effect": "The shortcuts that start Sticky Keys, Filter Keys, Toggle Keys, Mouse Keys, High Contrast and Narrator stop working. The features themselves can still be turned on in Settings > Accessibility."
+    },
+    "file-extensions": {
+      "name": "Show file endings",
+      "summary": "File names show their real ending, so “invoice.pdf.exe” cannot pass for a PDF.",
+      "effect": "Names are a little longer, and renaming a file lets you change its ending too, so take care when you rename."
+    },
+    "taskbar-end-task": {
+      "name": "End task from the taskbar",
+      "summary": "Right-click an app on the taskbar and choose End task to close one that is stuck, without opening Task Manager.",
+      "effect": "Nothing you would miss. End task closes the app without asking you to save."
+    },
+    "long-paths": {
+      "name": "Long file paths",
+      "summary": "Apps that support it can open files whose full path is longer than 260 characters, instead of failing with “path too long”.",
+      "effect": "Nothing you would miss. Older apps that do not support long paths keep their old limit."
+    },
+    "memory-integrity": {
+      "name": "Memory integrity off",
+      "summary": "Turns off memory integrity (also called HVCI), which runs a security check on drivers inside a protected area. Games and other heavy apps run a few percent faster, up to about 8% in some tests.",
+      "effect": "This lowers your protection. Memory integrity stops malware from loading harmful code into Windows itself, so leave it on unless you have tested that the speed matters to you. A company policy or a firmware lock can still keep it on. It takes effect after a restart, and Windows Security shows a warning while it is off."
+    },
+    "last-active-click": {
+      "name": "Taskbar click opens the last window",
+      "summary": "Clicking an app on the taskbar that has several windows open goes straight to the one you used last, instead of showing a row of previews first. Click again to go to the next window.",
+      "effect": "You can still pick any window from the previews by hovering over the icon. This value is not documented by Microsoft, so a Windows update may stop honoring it."
+    },
+    "explorer-this-pc": {
+      "name": "File Explorer opens to This PC",
+      "summary": "File Explorer opens showing your drives (This PC) instead of Home, which first has to gather your recent and cloud files.",
+      "effect": "Home's recent and pinned files are no longer the first thing you see. They stay one click away in the sidebar."
+    },
+    "detailed-file-transfer": {
+      "name": "File copies show the full details",
+      "summary": "Copying or moving files shows the full progress window at once, with the speed graph and the time left, instead of a small box you have to open with “More details”.",
+      "effect": "The progress window is a little taller. Nothing else changes."
+    },
+    "no-gamebar-popup": {
+      "name": "No Game Bar pop-ups",
+      "summary": "Pressing a controller's Xbox button or starting a game no longer opens Game Bar, or asks you to “get an app to open this ms-gamebar link” when Game Bar has been removed.",
+      "effect": "Game Bar's controller button, clips and “record what happened” stop working. Other recorders, such as OBS, are not affected. The Quiet page has a separate, stronger switch that blocks game recording for everyone."
+    },
+    "wallpaper-quality": {
+      "name": "Full-quality wallpaper",
+      "summary": "A JPEG picture you set as your wallpaper keeps its full quality instead of being compressed again, so gradients and dark pictures show less banding.",
+      "effect": "Only pictures you set from now on are affected: set your wallpaper again after signing back in. The copy Windows keeps is a little larger."
+    },
+    "no-setup-nags": {
+      "name": "No “finish setting up” pages or Explorer banners",
+      "summary": "Stops the full-screen “Let's finish setting up your device” page after updates, and the OneDrive and Microsoft 365 banners at the top of File Explorer.",
+      "effect": "Nothing you use. You can still finish setup from Settings, and OneDrive keeps syncing."
+    },
+    "clean-start": {
+      "name": "Start keeps no recent files or app lists",
+      "summary": "Start's Recommended section stops listing your recent files, recently added apps and most used apps, and stops showing tips and app suggestions. These are the switches in Settings > Personalization > Start, and they work on Windows 11 Home and Pro.",
+      "effect": "Recent files also stop appearing in Jump Lists and in File Explorer's Recent list. Nothing is deleted, and Start's Pinned apps are not touched."
+    },
+    "no-device-companion-apps": {
+      "name": "No maker apps for new devices",
+      "summary": "Windows stops downloading the maker's companion app and custom icons when you plug in a mouse, keyboard, headset or monitor.",
+      "effect": "The device itself still installs through Windows Update and works. If you want the maker's control app, you install it yourself. Applies to every user of this PC."
+    },
+    "fast-startup-off": {
+      "name": "Shut down really shuts down",
+      "summary": "Shut down turns the PC fully off. Normally Windows saves its running state to disk and resumes from it next time (Fast startup), so uptime never resets and driver, USB audio and dual-boot problems carry over.",
+      "effect": "Starting the PC can take a few seconds longer, more on a hard drive than on an SSD. Restart already shuts Windows down fully, so only Shut down changes."
+    },
+    "startup-delay-off": {
+      "name": "Startup apps start at once",
+      "summary": "Apps in your Startup folder and Run list start the moment the desktop appears, instead of waiting about ten seconds, or longer on Windows 11 while it waits for the PC to go quiet.",
+      "effect": "Everything starts together, so the PC is busier for the first minute after you sign in. It only helps if you have apps that start with Windows; the Startup page lists them. The key is missing on some builds and community reports differ on how much it changes."
+    },
+    "search-clean": {
+      "name": "Search without highlights or cloud results",
+      "summary": "The search box stops showing daily “search highlights” pictures, and Start search stops looking in your Microsoft account and work or school account cloud content. These are the switches in Settings > Privacy & security > Search permissions.",
+      "effect": "Search still finds your files, apps and settings. It will not suggest items from your OneDrive, Outlook or SharePoint accounts."
+    },
+    "no-workplace-join": {
+      "name": "No accidental work or school enrollment",
+      "summary": "Signing in to Office, Teams or OneDrive with a work or school account no longer offers “Allow my organization to manage my device”, so clicking OK cannot enroll this personal PC in an organization's management.",
+      "effect": "You can still sign in to the apps. You lose single sign-on across apps for those accounts, and this PC cannot be registered with an organization from that prompt, so leave it off on a PC your employer or school manages."
+    },
+    "edge-clean": {
+      "name": "Edge without first-run, shopping and feed pop-ups",
+      "summary": "Edge skips its welcome screen, stops showing the MSN feed and sponsored shortcuts on new tabs, shopping and coupon pop-ups, recommendations and Microsoft Rewards prompts, and stops asking to be your default browser.",
+      "effect": "Edge also says “managed by your organization”, which is how it shows any policy. New tabs show the plain search page. Applies the next time Edge starts."
+    },
+    "no-onedrive-backup-nag": {
+      "name": "OneDrive stops asking to back up your folders",
+      "summary": "OneDrive stops asking you to move your Desktop, Documents and Pictures folders into OneDrive, and its backup button is turned off.",
+      "effect": "OneDrive still syncs the files you put in it. Folders already moved into OneDrive stay where they are, and you cannot start a new folder backup from OneDrive until this is off. Applies to every user of this PC."
+    },
+    "no-typing-profile": {
+      "name": "Windows keeps no typing profile",
+      "summary": "Windows stops learning from what you type and write, stops collecting contacts for typing suggestions, and stops sending typing and inking data for “improvement”. These are the switches in Settings > Privacy & security > Inking & typing personalization.",
+      "effect": "Suggestions as you type and handwriting recognition are a little less tailored to you. Spell checking and the keyboard keep working. This is a privacy setting, so you may not notice any difference."
+    },
+    "no-language-list": {
+      "name": "Websites cannot read your language list",
+      "summary": "Websites no longer get the list of languages installed on this PC, which they can use to tell you apart from other visitors. This is the “Let websites show me local content by accessing my language list” switch.",
+      "effect": "Sites may pick their language from your browser's own setting instead of your Windows languages. This is a privacy setting, so you may not notice any difference."
+    },
+    "hide-explorer-gallery": {
+      "name": "No Gallery in File Explorer",
+      "summary": "The Gallery entry in File Explorer's left sidebar is gone. Windows gives no switch for this.",
+      "effect": "Nothing you would miss. Your pictures stay in the Pictures folder and in the Photos app."
+    },
+    "explorer-compact-view": {
+      "name": "Closer rows in File Explorer",
+      "summary": "File Explorer lists files with the tighter spacing of Windows 10, so about a third more fit on screen. This is the “Compact view” switch in File Explorer's View menu.",
+      "effect": "Rows are harder to hit with a finger on a touch screen. Windows already open pick it up when you open a new window."
+    },
+    "alt-tab-windows-only": {
+      "name": "Alt+Tab shows windows, not browser tabs",
+      "summary": "Alt+Tab lists your open windows only, without every Edge tab or app tab mixed in. This is the Alt+Tab switch in Settings > System > Multitasking.",
+      "effect": "You switch between tabs inside the browser itself."
+    },
+    "no-aero-shake": {
+      "name": "Shaking a window does nothing",
+      "summary": "Shaking a window by its title bar no longer minimizes every other window. This is the “Title bar window shake” switch in Settings > System > Multitasking.",
+      "effect": "Nothing you would miss. Windows can still be minimized with the buttons or Win+Home."
+    },
+    "no-f1-help": {
+      "name": "F1 does not open a web search",
+      "summary": "Pressing F1 by accident in File Explorer or on the desktop no longer opens Edge with a Bing search for “how to get help in Windows”.",
+      "effect": "Apps with their own help, such as Word, still open it. Only the Windows Help page is gone."
+    },
+    "verbose-status": {
+      "name": "Detailed messages at start-up and shutdown",
+      "summary": "While Windows starts, shuts down, signs in and installs updates it says what it is doing, such as “Installing update 2 of 3”, instead of only “Please wait”.",
+      "effect": "The screen shows a few more words. Nothing else changes."
+    },
+    "mouse-hover-faster": {
+      "name": "Tooltips and previews appear sooner",
+      "summary": "Tooltips, taskbar previews and other hover effects show after 50 milliseconds instead of waiting 400, so the PC feels quicker to respond to the pointer.",
+      "effect": "Tooltips can flash up when the pointer only passes over something. Windows reads this when you sign in, so sign out and back in to see it."
+    },
+    "no-transparency-effects": {
+      "name": "No window transparency blur",
+      "summary": "Start, the taskbar, Settings and other Windows surfaces use solid colors instead of blurred see-through backgrounds. This is the Transparency effects switch in Settings > Personalization > Colors.",
+      "effect": "The look is a little flatter. It saves the graphics chip some work, which is only noticeable on older or low-power PCs."
+    },
+    "keep-thumbnail-cache": {
+      "name": "Keep image and video thumbnails cached",
+      "summary": "Windows's automatic disk cleanup stops deleting the saved picture and video previews, so a folder of photos shows its thumbnails at once instead of building them again.",
+      "effect": "The thumbnail cache stays and grows slowly, usually by a few hundred megabytes. You can still clear it yourself from Disk Cleanup. This covers both the 64-bit and the 32-bit entry."
+    },
+    "explorer-prelaunch-off": {
+      "name": "No File Explorer preloading in the background",
+      "summary": "File Explorer stops keeping a hidden copy of itself running so that the next window opens faster. This is the matching switch in File Explorer's Folder Options.",
+      "effect": "The first File Explorer window can take a moment longer to open, and one idle explorer.exe less sits in memory. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds."
+    },
+    "power-throttling-off": {
+      "name": "No CPU power throttling on background apps",
+      "summary": "Windows stops slowing down apps that run in the background to save power, so a long export, compile or render keeps its full speed while you work in another window.",
+      "effect": "On a laptop the battery drains faster and the PC runs warmer and louder under load, so this suits desktops and PCs that stay plugged in. Applies after a restart."
+    },
+    "fth-off": {
+      "name": "No Fault Tolerant Heap slowdown",
+      "summary": "Windows stops switching on its Fault Tolerant Heap, which slows down an app for good after it has crashed a few times, so a game or program that crashed once does not stay slower.",
+      "effect": "Fault Tolerant Heap is a workaround for unstable older apps. With it off, an app that relied on that workaround can crash again instead of running slowly, so leave it on if you depend on old software. Applies after a restart."
+    },
+    "no-wpbt-bloatware": {
+      "name": "Block firmware boot programs (WPBT)",
+      "summary": "Windows stops running programs that a laptop or motherboard maker places in the firmware (WPBT) at every start, which is how some PCs bring back their own utilities and ads after you remove them.",
+      "effect": "This value is documented by the community more than by Microsoft. Leave it off if an enterprise anti-theft or vendor recovery agent relies on WPBT, because it will stop running. Applies after a restart."
+    },
+    "no-driver-coinstallers": {
+      "name": "No vendor helper software with device drivers",
+      "summary": "Installing a device driver no longer pulls in the maker's extra helper software through a co-installer. Only the driver itself is installed.",
+      "effect": "A few older specialized devices, such as some audio interfaces, need their own installer run by hand to get their control panel. Drivers that are already installed keep their helpers."
+    },
+    "no-edge-desktop-shortcut": {
+      "name": "No Edge desktop shortcut after updates",
+      "summary": "Edge stops putting a new shortcut on the desktop every time it updates.",
+      "effect": "Shortcuts already on the desktop stay, and Edge stays in Start and on the taskbar. Applies at the next Edge update."
+    },
+    "no-search-store-suggestions": {
+      "name": "No Microsoft Store suggestions in Search",
+      "summary": "Start and taskbar search stop suggesting Microsoft Store apps and games next to your results. This is the Store suggestions switch in Settings > Privacy & security > Search.",
+      "effect": "Search still finds your installed apps, files and settings. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds."
+    },
+    "no-search-history": {
+      "name": "No local Search history",
+      "summary": "Search stops remembering what you searched for on this PC and stops suggesting those searches back to you. This is the search history switch in Settings > Privacy & security > Search permissions.",
+      "effect": "Recent searches are no longer suggested. History that is already stored stays until you clear it from the same Settings page."
+    },
+    "no-phone-link-start": {
+      "name": "No Phone Link sidebar in Start",
+      "summary": "Start no longer shows the Phone Link panel beside the app list. This is the phone switch in Settings > Personalization > Start.",
+      "effect": "Phone Link is not removed and still works from the app list. Only the panel in Start goes away."
+    },
+    "no-share-app-suggestions": {
+      "name": "No suggested apps in the Share window",
+      "summary": "The Windows Share window stops listing apps you do not have as places to send a file to.",
+      "effect": "Share still lists the apps you have installed and nearby devices. Windows 11 26H2 (build 26300) has this setting, and 24H2 (26100.9445) and 25H2 (26200.9445) got it in an update. Windows rolls it out in stages, so it can be missing from Settings for a while even on those builds."
+    },
+    "no-explorer-cloud-files": {
+      "name": "No Office.com cloud files in File Explorer",
+      "summary": "File Explorer stops listing your recent Microsoft 365 documents from the web alongside your own files in Home and Quick access. This is the Show files from Office.com option in Folder Options.",
+      "effect": "Files on this PC and in your OneDrive folder still show as before. Only the web-only documents from your account leave the list."
+    },
+    "no-clipboard-cloud-sync": {
+      "name": "Clipboard stays on this PC",
+      "summary": "Windows stops syncing what you copy to your other devices through your Microsoft account.",
+      "effect": "Clipboard history (Win+V) keeps working on this PC, and only the sync between devices is blocked. Settings shows the sync option as managed by your organization. Not supported on Windows Home."
+    },
+    "no-feedback-prompts": {
+      "name": "Windows never asks for feedback",
+      "summary": "Windows stops interrupting you with pop-ups that ask how it is doing. This is “Feedback frequency: Never” in Settings > Privacy & security > Diagnostics & feedback, which works on Windows Home and Pro and shows no managed banner.",
+      "effect": "Nothing you would miss. You can still send feedback yourself from the Feedback Hub."
+    },
+    "no-app-archiving": {
+      "name": "No automatic archiving of Store apps",
+      "summary": "Windows stops shrinking Microsoft Store apps you have not opened for a while to free up space, and the app stays fully installed.",
+      "effect": "Apps keep their full size, so storage use can be a little higher. Settings shows the option as managed by your organization. Not supported on Windows Home."
+    },
+    "no-wu-driver-overwrites": {
+      "name": "No automatic driver updates from Windows Update",
+      "summary": "Windows Update stops installing hardware driver updates together with its monthly updates, so a driver you chose is not replaced by another version.",
+      "effect": "Security and Windows updates continue as normal. You install graphics, chipset and other driver updates yourself from the maker, so a driver fix will not arrive on its own. Windows Update shows as managed by your organization. Not supported on Windows Home."
+    },
+    "no-early-feature-rollouts": {
+      "name": "Wait for regular updates instead of early rollouts",
+      "summary": "Windows waits for the standard monthly release instead of installing new features as soon as they are available. This is the “Get the latest updates as soon as they're available” switch in Settings > Windows Update.",
+      "effect": "New features reach this PC a little later. Security updates are not delayed."
+    },
+    "no-auto-restart-signon": {
+      "name": "Do not auto-sign in after update restarts",
+      "summary": "After Windows restarts to finish an update, it no longer signs you in on its own to complete setup, and waits at the sign-in screen for you.",
+      "effect": "Apps that were open do not come back until you sign in. This suits a shared or unattended PC, but anything that relied on that automatic sign-in waits for you. Applies after a restart. Not supported on Windows Home."
+    },
+    "no-remote-assistance": {
+      "name": "No Remote Assistance connections",
+      "summary": "Nobody can connect to this PC with Windows Remote Assistance. This is the “Allow Remote Assistance connections to this computer” box in System Properties > Remote.",
+      "effect": "Remote Assistance invitations stop working. Quick Assist and Remote Desktop are separate features and are not changed."
+    },
+    "no-lockscreen-notifications": {
+      "name": "No notifications on the lock screen",
+      "summary": "Notifications stop appearing on the lock screen, so nobody walking past a locked PC can read your messages.",
+      "effect": "Notifications still arrive and wait in the notification center once you sign in."
+    },
+    "no-ask-copilot-context-menu": {
+      "name": "No “Ask Copilot” in the right-click menu",
+      "summary": "The right-click menu stops offering “Ask Copilot” on files.",
+      "effect": "The Copilot app is not removed. This applies to every user of this PC and shows after File Explorer restarts."
+    },
+    "show-hidden-files": {
+      "name": "Show hidden files and folders",
+      "summary": "File Explorer shows hidden files and folders, such as AppData, in a lighter shade. This is the “Show hidden files, folders, and drives” option in Folder Options.",
+      "effect": "Folders show more items, and it is easier to delete something Windows needs. Protected operating system files stay hidden."
+    },
+    "always-show-scrollbars": {
+      "name": "Scrollbars stay visible",
+      "summary": "Scrollbars stay on screen instead of shrinking to a thin line until you move the pointer over them. This is the “Always show scroll bars” switch in Settings > Accessibility > Visual effects.",
+      "effect": "Windows and apps use a little more room for the bar. A few apps draw their own scrollbars and ignore the setting."
+    },
+    "no-audio-ducking": {
+      "name": "Calls do not lower your other audio",
+      "summary": "Windows stops turning down music and other sounds when it notices a call or meeting. This is the “Do nothing” choice on the Communications tab of the classic Sound settings.",
+      "effect": "You hear a call and your music at the same volume, so lower the music yourself when you need to."
+    },
+    "keep-default-printer": {
+      "name": "Windows stops changing your default printer",
+      "summary": "Your default printer stays the one you chose, instead of Windows switching it to whichever printer you used last. This turns off “Let Windows manage my default printer” in Settings > Bluetooth & devices > Printers & scanners.",
+      "effect": "When you want another default printer you pick it yourself, in Settings or in the print window."
+    },
+    "no-autoplay": {
+      "name": "No AutoPlay pop-ups for USB drives and media",
+      "summary": "Plugging in a USB drive, memory card or disc no longer opens an AutoPlay prompt. This is the “Use AutoPlay for all media and devices” switch in Settings > Bluetooth & devices > AutoPlay.",
+      "effect": "Drives still show up in File Explorer, and you open what you want yourself."
+    },
+    "no-lock-screen": {
+      "name": "Skip the lock screen cover",
+      "summary": "Windows goes straight to the sign-in box and skips the lock screen picture you first have to dismiss.",
+      "effect": "The lock screen picture, clock and notifications are not shown before sign-in. Win+L still locks the PC and then shows the sign-in box. Applies after a restart. Not supported on Windows Home."
+    },
+    "clear-sign-in-background": {
+      "name": "Crisp sign-in background without blur",
+      "summary": "The sign-in screen shows its picture sharp, instead of blurred behind the sign-in box.",
+      "effect": "Nothing else on the sign-in screen changes. Applies after a restart. Not supported on Windows Home."
+    },
+    "hide-explorer-home": {
+      "name": "No Home in File Explorer",
+      "summary": "The Home entry at the top of File Explorer's sidebar is gone. Windows gives no switch for this.",
+      "effect": "Your recent and pinned files are no longer one click away in the sidebar. File Explorer still opens to Home unless you also turn on “File Explorer opens to This PC”."
+    },
+    "hide-explorer-onedrive": {
+      "name": "No OneDrive in File Explorer sidebar",
+      "summary": "The OneDrive entry in File Explorer's left sidebar is gone. Windows gives no switch for this.",
+      "effect": "OneDrive keeps syncing, and its folder stays in your user folder."
+    },
+    "explorer-full-path": {
+      "name": "Show full folder path in File Explorer title bar",
+      "summary": "File Explorer uses the full folder path, such as C:\\Users\\you\\Documents, as the window's title instead of only the folder name. This is the “Display the full path in the title bar” option in Folder Options.",
+      "effect": "Windows 11's tabs keep showing the short folder name. The full path is what Alt+Tab and taskbar previews show for the window."
+    },
+    "explorer-separate-process": {
+      "name": "Isolate File Explorer windows",
+      "summary": "Each File Explorer window runs on its own, so one that hangs does not freeze the desktop, the taskbar and your other windows with it. This is the “Launch folder windows in a separate process” option in Folder Options.",
+      "effect": "Each window uses a little more memory. Windows you open from now on are affected."
+    },
+    "explorer-merge-conflicts": {
+      "name": "Warn before merging folders with the same name",
+      "summary": "File Explorer asks first when you drop one folder onto another with the same name, instead of quietly merging their contents. This is the “Hide folder merge conflicts” option in Folder Options, switched off.",
+      "effect": "One more click when you merge folders on purpose."
+    },
+    "full-context-over-15-files": {
+      "name": "Keep right-click actions when selecting 16+ files",
+      "summary": "With more than 15 files selected, the right-click menu keeps actions such as Open and Print, which Windows normally drops once a selection passes 15.",
+      "effect": "Choosing Open on a large selection can start that many windows at once. The limit is now 100 files instead of 15."
+    },
+    "drive-letters-first": {
+      "name": "Show drive letters before drive names",
+      "summary": "Drives in This PC and the sidebar read “(C:) Windows” instead of “Windows (C:)”, so the letters line up on the left.",
+      "effect": "Nothing else changes. Network drives and removable drives follow the same order."
+    },
+    "taskbar-clock-seconds": {
+      "name": "Show seconds in the taskbar clock",
+      "summary": "The clock in the taskbar shows seconds. This is the “Show seconds in system tray clock” switch in Settings > Personalization > Taskbar.",
+      "effect": "The clock updates every second, which uses a very small amount of extra power."
+    },
+    "taskbar-battery-percent": {
+      "name": "Show battery percentage on the taskbar",
+      "summary": "The taskbar shows the battery percentage next to the battery icon. It applies to laptops and tablets with a battery; on a desktop nothing changes.",
+      "effect": "The battery icon takes a little more room in the taskbar. Windows 11 24H2 has this setting from build 26100.7019 on."
+    },
+    "no-startup-sound": {
+      "name": "No Windows startup chime",
+      "summary": "Windows stops playing its chime when the PC starts. This is the “Play Windows Startup sound” switch in the Sound settings.",
+      "effect": "Other Windows sounds are not affected. Applies after a restart."
+    },
+    "no-language-switch-hotkeys": {
+      "name": "Stop Alt+Shift and Ctrl+Shift switching keyboards",
+      "summary": "Pressing Alt+Shift or Ctrl+Shift no longer switches the keyboard layout or language, so a game or editor that uses those keys does not suddenly type the wrong letters.",
+      "effect": "Win+Space and the language menu in the taskbar keep working. Leave this off if you change keyboards with Alt+Shift. Applies after you sign out and back in."
+    },
+    "no-dynamic-lighting": {
+      "name": "Windows stops controlling RGB device lighting",
+      "summary": "Windows stops taking over the lighting of your keyboard, mouse and other RGB devices. This is the Dynamic Lighting switch in Settings > Personalization.",
+      "effect": "Lighting goes back to what the device or its maker's app sets. Only PCs with devices that support Dynamic Lighting notice anything."
+    },
+    "no-usb-error-notifications": {
+      "name": "No false-alarm USB connection warnings",
+      "summary": "Windows stops showing pop-ups about USB connection problems, such as a device that could run faster in another port. This is the “Notify me if there are issues connecting USB devices” switch in Settings > Bluetooth & devices > USB.",
+      "effect": "Devices connect as before. A real fault, such as a worn cable, is harder to spot without the pop-up."
+    },
+    "utc-hardware-clock": {
+      "name": "Hardware clock uses UTC for dual-boot",
+      "summary": "Windows reads the PC's hardware clock as UTC, the way Linux and macOS do, so the time is not off by your time-zone difference after you switch between systems.",
+      "effect": "Only for PCs that dual-boot with Linux or macOS. Leave this off on a Windows-only PC, where the clock would be wrong by your time-zone difference until it resyncs. Applies after a restart."
+    },
+    "confirm-recycle-delete": {
+      "name": "Ask before sending files to the Recycle Bin",
+      "summary": "Pressing Delete asks “Are you sure you want to move this file to the Recycle Bin?” before anything is moved.",
+      "effect": "One more click per delete. Files still go to the Recycle Bin and can be restored. Applies to every user of this PC."
+    }
+  }
+}

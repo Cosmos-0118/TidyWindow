@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// The stack of toasts. Each one is a <see cref="ToastCard"/>, which is read from its own file in the install folder the moment a toast appears.
@@ -52,7 +53,7 @@ public sealed class ToastList : ItemsControl
         var text = new StackPanel { Spacing = 4 };
         text.Children.Add(new TextBlock { Text = toast.Title, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold, IsTextSelectionEnabled = true });
         if (toast.Detail.Length > 0) text.Children.Add(new TextBlock { Text = toast.Detail, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Opacity = 0.75, IsTextSelectionEnabled = true });
-        var close = new Button { Content = "Dismiss", FontSize = 12, Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Top };
+        var close = new Button { Content = L.Get("common.dismiss"), FontSize = 12, Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Top };
         close.Click += (_, _) => toast.Dismiss();
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition());

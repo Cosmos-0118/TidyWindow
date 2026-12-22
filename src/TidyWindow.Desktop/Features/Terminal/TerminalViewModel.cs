@@ -17,7 +17,7 @@ public sealed class TerminalRow(string title, string glyph) : ObservableState
     public bool Good { get => good; set { if (Set(ref good, value)) { Changed(nameof(GoodVisibility)); Changed(nameof(PendingVisibility)); Changed(nameof(StateName)); } } }
     public Visibility GoodVisibility => good ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PendingVisibility => good ? Visibility.Collapsed : Visibility.Visible;
-    public string StateName => Title + (good ? ", done" : ", not done");
+    public string StateName => Title + (good ? L.Get("terminal.done") : L.Get("terminal.not_done"));
 
     public string Action { get => action; set { if (Set(ref action, value)) { Changed(nameof(ActionVisibility)); Changed(nameof(ActionName)); } } }
     public Visibility ActionVisibility => action.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -71,10 +71,10 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     public TerminalViewModel(TerminalSetup setup, ICommandRunner runner, OperationQueueViewModel queue, ActivityLog log, ToastCenter toasts, Func<bool> wingetReady, Func<string, string, string, Task<bool>> confirm, FontSession fonts)
     {
         this.setup = setup; this.runner = runner; this.queue = queue; this.log = log; this.toasts = toasts; this.wingetReady = wingetReady; this.confirm = confirm; this.fonts = fonts;
-        Apps = new("Command-line apps", "") { Run = InstallAppsAsync, RunSecondary = RemoveAppsAsync };
-        Module = new("Fuzzy search for PowerShell", "") { Run = InstallModuleAsync, RunSecondary = RemoveModuleAsync };
-        Font = new("Nerd Font", "") { Run = InstallFontAsync, RunSecondary = RemoveFontAsync };
-        Look = new("Colours, prompt and shortcuts", "") { Run = ApplyAsync, RunSecondary = RestoreAsync };
+        Apps = new(L.Get("terminal.command_line_apps"), "") { Run = InstallAppsAsync, RunSecondary = RemoveAppsAsync };
+        Module = new(L.Get("terminal.fuzzy_search_for_powershell"), "") { Run = InstallModuleAsync, RunSecondary = RemoveModuleAsync };
+        Font = new(L.Get("terminal.nerd_font"), "") { Run = InstallFontAsync, RunSecondary = RemoveFontAsync };
+        Look = new(L.Get("terminal.colours_prompt_and_shortcuts"), "") { Run = ApplyAsync, RunSecondary = RestoreAsync };
         Rows = [Apps, Module, Font, Look];
         Apply(null);
     }
@@ -110,44 +110,44 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
         status = value;
         if (value is null)
         {
-            foreach (var row in Rows) { row.Detail = "Checking…"; row.Good = false; row.CanAct = false; row.CanSecondary = false; }
+            foreach (var row in Rows) { row.Detail = L.Get("terminal.checking"); row.Good = false; row.CanAct = false; row.CanSecondary = false; }
             return;
         }
         var pwsh = value.Missing.All(x => x.Command != "pwsh");
         var queued = value.Missing.Count(x => queue.Contains(ManagerKind.Winget, x.WingetId));
 
         Apps.Good = value.AllTools;
-        Apps.Detail = value.AllTools ? $"All {value.ToolCount} are installed." : $"{value.ToolCount - value.Missing.Count} of {value.ToolCount} installed. Missing: {string.Join(", ", value.Missing.Select(x => x.Name))}.";
-        Apps.Action = value.AllTools ? "" : queued == value.Missing.Count ? "In the queue" : $"Install {value.Missing.Count - queued} missing";
+        Apps.Detail = value.AllTools ? L.Format("terminal.all_are_installed", ("toolCount", value.ToolCount)) : L.Format("terminal.of_installed_missing", ("count", value.ToolCount - value.Missing.Count), ("toolCount", value.ToolCount), ("value", string.Join(", ", value.Missing.Select(x => x.Name))));
+        Apps.Action = value.AllTools ? "" : queued == value.Missing.Count ? L.Get("terminal.in_the_queue") : L.Format("terminal.install_missing", ("queued", value.Missing.Count - queued));
         Apps.CanAct = !busy && !value.AllTools && queued < value.Missing.Count && wingetReady();
-        Apps.Secondary = value.Added.Count > 0 ? $"Remove {value.Added.Count} added" : "";
+        Apps.Secondary = value.Added.Count > 0 ? L.Format("terminal.remove_added", ("count", value.Added.Count)) : "";
         Apps.CanSecondary = !busy && value.Added.Count > 0 && wingetReady() && !value.Added.Any(x => queue.Contains(ManagerKind.Winget, x.WingetId));
 
         Module.Good = value.PsFzf;
-        Module.Detail = value.PsFzf ? "PSFzf is installed. Ctrl+R searches history and Ctrl+T finds files." : "PSFzf adds Ctrl+R history search and Ctrl+T file search to PowerShell 7." + (pwsh ? "" : " It needs PowerShell 7 first.");
-        Module.Action = value.PsFzf ? "" : busy && working == nameof(Module) ? "Installing…" : "Install";
+        Module.Detail = value.PsFzf ? L.Get("terminal.psfzf_is_installed_ctrl_r_searches") : L.Get("terminal.psfzf_adds_ctrl_r_history_search_and_ctrl") + (pwsh ? "" : L.Get("terminal.it_needs_powershell_7_first"));
+        Module.Action = value.PsFzf ? "" : busy && working == nameof(Module) ? L.Get("terminal.installing") : L.Get("common.install");
         Module.CanAct = !busy && pwsh && !value.PsFzf;
-        Module.Secondary = value.ModuleAdded ? "Uninstall" : "";
+        Module.Secondary = value.ModuleAdded ? L.Get("common.uninstall") : "";
         Module.CanSecondary = !busy && value.ModuleAdded && pwsh;
 
         Font.Good = value.Font;
         Font.Detail = busy && working == nameof(Font) ? fontStep : value.Font
-            ? $"{TerminalKit.FontFace} is installed, so the icons in the prompt and file lists will draw."
-            : $"The icons need {TerminalKit.FontFace}. Installing downloads it, checks it, and asks Windows for permission once to install it for everyone on this PC, which Windows Terminal needs.";
-        Font.Action = value.Font ? "" : busy && working == nameof(Font) ? "Installing…" : "Install font";
+            ? L.Format("terminal.is_installed_so_the_icons_in_the_prompt", ("fontFace", TerminalKit.FontFace))
+            : L.Format("terminal.the_icons_need_installing_downloads_it", ("fontFace", TerminalKit.FontFace));
+        Font.Action = value.Font ? "" : busy && working == nameof(Font) ? L.Get("terminal.installing") : L.Get("terminal.install_font");
         Font.CanAct = !busy && !value.Font;
-        Font.Secondary = value.FontAdded ? "Uninstall" : "";
+        Font.Secondary = value.FontAdded ? L.Get("common.uninstall") : "";
         Font.CanSecondary = !busy && value.FontAdded;
 
         Look.Good = value.LookApplied;
-        Look.Detail = value.LookApplied ? "Applied: PowerShell profile, Starship prompt and Windows Terminal theme."
-            : "Sets the PowerShell 7 profile, the Starship prompt and the Catppuccin Mocha theme in Windows Terminal." + (value.TerminalFound ? "" : " Open Windows Terminal once to include its theme.")
-            + (value.CanRestore ? "" : " Your current files are backed up first.");
-        Look.Action = value.LookApplied ? "Applied" : busy && working == nameof(Look) ? "Applying…" : "Apply";
+        Look.Detail = value.LookApplied ? L.Get("terminal.applied_powershell_profile_starship")
+            : L.Get("terminal.sets_the_powershell_7_profile_the") + (value.TerminalFound ? "" : L.Get("terminal.open_windows_terminal_once_to_include_its"))
+            + (value.CanRestore ? "" : L.Get("terminal.your_current_files_are_backed_up_first"));
+        Look.Action = value.LookApplied ? L.Get("terminal.applied") : busy && working == nameof(Look) ? L.Get("terminal.applying") : L.Get("common.apply");
         Look.CanAct = !busy && !value.LookApplied;
-        Look.Secondary = value.CanRestore ? "Restore previous" : "";
+        Look.Secondary = value.CanRestore ? L.Get("terminal.restore_previous") : "";
         Look.CanSecondary = !busy && value.CanRestore;
-        if (value.RestorePoint is { } when) Look.Detail += $" Backed up {when.LocalDateTime:d MMM, h:mm tt}.";
+        if (value.RestorePoint is { } when) Look.Detail += L.Format("terminal.backed_up", ("localDateTime", when.LocalDateTime.ToString("d MMM, h:mm tt", L.Culture)));
     }
 
     private string working = "";
@@ -162,7 +162,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
         setup.RememberInstalled(wanted);
         queue.Enqueue(wanted.Select(x => PackageOperation.Install(x.ToPackage())));
         log.Write(ActivityLevel.Info, ActivityArea.Install, $"Queued {wanted.Count} terminal apps", string.Join(", ", wanted.Select(x => x.WingetId)));
-        Show(InfoBarSeverity.Success, $"Queued {wanted.Count} app{(wanted.Count == 1 ? "" : "s")} with WinGet. Follow them in Queue; this list updates when they finish.");
+        Show(InfoBarSeverity.Success, L.Plural("terminal.queued_apps_with_winget_follow_them_in", wanted.Count));
         Apply(status);
         await Task.CompletedTask;
     }
@@ -172,20 +172,20 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
         if (lifetime.IsCancellationRequested || status is null || !wingetReady()) return;
         var added = status.Added.Where(x => !queue.Contains(ManagerKind.Winget, x.WingetId)).ToList();
         if (added.Count == 0) return;
-        if (!await confirm($"Uninstall {added.Count} app{(added.Count == 1 ? "" : "s")} added by this setup?",
-            "Only the apps this setup installed are removed:\n\n" + string.Join(", ", added.Select(x => x.Name)) + "\n\nApps you already had are never touched. Uninstalling runs through the queue, and Windows may ask for permission. If you applied the look, Restore previous first is tidier, though the profile skips missing apps quietly.", "Uninstall")) return;
+        if (!await confirm(L.Plural("terminal.uninstall_apps_added_by_this_setup", added.Count),
+            L.Get("terminal.only_the_apps_this_setup_installed_are") + string.Join(", ", added.Select(x => x.Name)) + L.Get("terminal.apps_you_already_had_are_never_touched"), L.Get("common.uninstall"))) return;
         queue.Enqueue(added.Select(x => PackageOperation.Manage(new ManagedPackage(ManagerKind.Winget, x.WingetId, x.Name, ""), PackageAction.Uninstall)));
         log.Write(ActivityLevel.Info, ActivityArea.Install, $"Queued removal of {added.Count} terminal apps", string.Join(", ", added.Select(x => x.WingetId)));
-        Show(InfoBarSeverity.Success, $"Queued {added.Count} uninstall{(added.Count == 1 ? "" : "s")}. Follow them in Queue; this list updates when they finish.");
+        Show(InfoBarSeverity.Success, L.Plural("terminal.queued_uninstalls_follow_them_in_queue", added.Count));
         Apply(status);
     }
 
     private async Task RemoveModuleAsync()
     {
         if (busy || lifetime.IsCancellationRequested) return;
-        if (!await confirm("Uninstall PSFzf?", "This removes the PSFzf PowerShell module that this setup installed. Ctrl+R and Ctrl+T fall back to PowerShell's normal behaviour.", "Uninstall")) return;
+        if (!await confirm(L.Get("terminal.uninstall_psfzf"), L.Get("terminal.this_removes_the_psfzf_powershell_module"), L.Get("common.uninstall"))) return;
         working = nameof(Module); Busy = true;
-        try { Report(await setup.UninstallPsFzfAsync(runner, null, lifetime.Token), "PSFzf removal"); }
+        try { Report(await setup.UninstallPsFzfAsync(runner, null, lifetime.Token), L.Get("terminal.psfzf_removal")); }
         finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
 
@@ -204,17 +204,17 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     private async Task InstallFontAsync()
     {
         if (busy || lifetime.IsCancellationRequested || status is null || status.Font) return;
-        if (!await confirm($"Install {TerminalKit.FontFace}?",
-            "This downloads the Caskaydia Cove Nerd Font (about 55 MB) from its official GitHub release and checks it against a fixed checksum before anything is installed. Windows then asks for administrator permission once, because Windows Terminal only reliably sees fonts installed for everyone on the PC.\n\nOnly the four Mono font files are added, and Uninstall removes just those.", "Install")) return;
+        if (!await confirm(L.Format("terminal.install", ("fontFace", TerminalKit.FontFace)),
+            L.Get("terminal.this_downloads_the_caskaydia_cove_nerd"), L.Get("common.install"))) return;
         // Remembered only when it was missing before, so a font the person already had is never offered for removal.
-        await RunFontAsync(progress => fonts.InstallAsync(null, progress, lifetime.Token), "Nerd Font", ok => setup.RememberFont(true));
+        await RunFontAsync(progress => fonts.InstallAsync(null, progress, lifetime.Token), L.Get("terminal.nerd_font"), ok => setup.RememberFont(true));
     }
 
     private async Task RemoveFontAsync()
     {
         if (busy || lifetime.IsCancellationRequested) return;
-        if (!await confirm($"Uninstall {TerminalKit.FontFace}?", "This removes the four font files this setup installed, for everyone on this PC. Windows asks for administrator permission. Icons in the prompt draw as empty boxes until a Nerd Font is installed again.", "Uninstall")) return;
-        await RunFontAsync(progress => fonts.RemoveAsync(null, progress, lifetime.Token), "Nerd Font removal", ok => setup.RememberFont(false));
+        if (!await confirm(L.Format("terminal.uninstall", ("fontFace", TerminalKit.FontFace)), L.Get("terminal.this_removes_the_four_font_files_this"), L.Get("common.uninstall"))) return;
+        await RunFontAsync(progress => fonts.RemoveAsync(null, progress, lifetime.Token), L.Get("terminal.nerd_font_removal"), ok => setup.RememberFont(false));
     }
 
     /// <summary>Runs a font change with a progress bar on its row: running without an end while Windows asks for permission, then filling as the helper reports.</summary>
@@ -227,7 +227,7 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
             if (working != nameof(Font)) return;   // an update that arrives after the work has ended must not bring the bar back
             fontStep = step.Step; Font.Detail = step.Step; Font.ShowProgress(step.Percent);
         });
-        working = nameof(Font); fontStep = "Waiting for Windows permission…"; Font.ShowProgress(null); Busy = true;
+        working = nameof(Font); fontStep = L.Get("terminal.waiting_for_windows_permission"); Font.ShowProgress(null); Busy = true;
         try
         {
             var result = await run(progress);
@@ -240,14 +240,14 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     private async Task ApplyAsync()
     {
         if (busy || lifetime.IsCancellationRequested || status is null) return;
-        var extra = status.Font ? "" : $"\n\nThe {TerminalKit.FontFace} font is not installed yet, so icons will show as empty boxes until it is.";
-        if (!await confirm("Apply this terminal look?",
-            "This replaces your PowerShell 7 profile and Starship config, and sets the Catppuccin Mocha theme, font and colours in Windows Terminal. Your other Windows Terminal settings stay.\n\nEverything it changes is backed up first. Restore previous puts it all back exactly as it was." + extra, "Apply")) return;
+        var extra = status.Font ? "" : L.Format("terminal.the_font_is_not_installed_yet_so_icons", ("fontFace", TerminalKit.FontFace));
+        if (!await confirm(L.Get("terminal.apply_this_terminal_look"),
+            L.Get("terminal.this_replaces_your_powershell_7_profile") + extra, L.Get("common.apply"))) return;
         working = nameof(Look); Busy = true;
         try
         {
             var result = await Task.Run(setup.Apply, lifetime.Token);
-            Report(result, "Terminal setup");
+            Report(result, L.Get("terminal.terminal_setup"));
         }
         finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
@@ -255,13 +255,13 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     private async Task RestoreAsync()
     {
         if (busy || lifetime.IsCancellationRequested) return;
-        if (!await confirm("Restore your previous terminal setup?",
-            "This puts back the PowerShell profile, Starship config and Windows Terminal settings as they were before the last time you applied this look. Any edits you made to those files since will be replaced.\n\nThe apps stay installed.", "Restore")) return;
+        if (!await confirm(L.Get("terminal.restore_your_previous_terminal_setup"),
+            L.Get("terminal.this_puts_back_the_powershell_profile"), L.Get("common.restore"))) return;
         working = nameof(Look); Busy = true;
         try
         {
             var result = await Task.Run(setup.Restore, lifetime.Token);
-            Report(result, "Terminal restore");
+            Report(result, L.Get("terminal.terminal_restore"));
         }
         finally { Busy = false; working = ""; if (!lifetime.IsCancellationRequested) await RefreshAsync(); }
     }
@@ -269,8 +269,9 @@ public sealed class TerminalViewModel : ObservableState, IDisposable
     private void Report(TerminalResult result, string what)
     {
         log.Write(result.Ok ? ActivityLevel.Info : ActivityLevel.Warning, ActivityArea.App, result.Message, result.Detail.Length > 0 ? result.Detail : null);
-        Show(result.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning, result.Message, result.Detail);
-        toasts.Show("terminal:" + what, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? what + " finished" : what + " needs attention", result.Message);
+        var shown = result.MessageKey?.Render() ?? result.Message;
+        Show(result.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning, shown, result.Detail);
+        toasts.Show("terminal:" + what, result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? what + " finished" : what + L.Get("terminal.needs_attention"), shown);
     }
 
     private void Show(InfoBarSeverity kind, string text, string more = "")

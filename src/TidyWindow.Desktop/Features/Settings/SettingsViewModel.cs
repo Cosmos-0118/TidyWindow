@@ -37,7 +37,7 @@ public sealed class ReleaseNoteRow : ObservableState
     public string Title => string.IsNullOrWhiteSpace(Release.Title) || Release.Title == Release.TagName ? "" : Release.Title;
     public Visibility TitleVisibility => Title.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public string When => Release.PublishedAt == default ? "" : Release.PublishedAt.ToLocalTime().ToString("d MMM yyyy");
-    public string Notes => string.IsNullOrWhiteSpace(Release.CleanNotes) ? "No notes were published with this release." : Release.CleanNotes;
+    public string Notes => string.IsNullOrWhiteSpace(Release.CleanNotes) ? L.Get("settings.no_notes_were_published_with_this_release") : Release.CleanNotes;
     /// <summary>The release's GitHub Markdown as published, or its cleaned notes when the body is empty. Empty when nothing was published.</summary>
     public string Markdown => SettingsViewModel.MarkdownOf(Release);
     public string Url => Release.HtmlUrl;
@@ -137,7 +137,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         try { saved = writeDownloader(fast); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         if (saved) { fastWinget = fast; fastWingetNote = ""; }
-        else fastWingetNote = "WinGet’s settings file could not be changed, so downloads stay as they were.";
+        else fastWingetNote = L.Get("settings.wingets_settings_file_could_not_be");
         Changed(nameof(FastWingetDownloads));
         Changed(nameof(FastWingetNote));
         Changed(nameof(FastWingetNoteVisibility));
@@ -159,15 +159,15 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public Visibility ElevationStatusVisibility => Show(elevateAtLaunch || BrokerOpen || BrokerState == ElevationBrokerState.Starting || ElevationNote.Length > 0);
     public string ElevationStatusText => BrokerState switch
     {
-        ElevationBrokerState.Active => "Active for this session. Tools won’t ask for permission again.",
-        ElevationBrokerState.Starting => "Waiting for Windows permission…",
-        ElevationBrokerState.Declined => "Not active. The Windows prompt was declined.",
-        ElevationBrokerState.Failed => "Could not start the administrator helper.",
-        _ => elevateAtLaunch ? "Not active. Will ask next time TidyWindow opens." : ""
+        ElevationBrokerState.Active => L.Get("settings.active_for_this_session_tools_wont_ask"),
+        ElevationBrokerState.Starting => L.Get("settings.waiting_for_windows_permission_2"),
+        ElevationBrokerState.Declined => L.Get("settings.not_active_the_windows_prompt_was"),
+        ElevationBrokerState.Failed => L.Get("settings.could_not_start_the_administrator_helper"),
+        _ => elevateAtLaunch ? L.Get("settings.not_active_will_ask_next_time_tidywindow") : ""
     };
     public string ElevationSubtitle => ElevationStatusText.Length > 0
         ? ElevationStatusText
-        : "Approve Windows’ administrator prompt once instead of once per tool. Off by default.";
+        : L.Get("settings.approve_windows_administrator_prompt_once");
     public Visibility ElevationActiveVisibility => Show(BrokerState == ElevationBrokerState.Active);
     public Visibility ElevationDefaultIconVisibility => Show(BrokerState != ElevationBrokerState.Active);
     public Visibility ElevationWarnVisibility => Show(BrokerState is ElevationBrokerState.Declined or ElevationBrokerState.Failed);
@@ -185,7 +185,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             elevateAtLaunch = false;
-            elevationSaveNote = "The setting could not be saved, so it stays off. " + ex.Message;
+            elevationSaveNote = L.Get("settings.the_setting_could_not_be_saved_so_it") + ex.Message;
             NotifyElevation();
             return false;
         }
@@ -208,7 +208,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            elevationSaveNote = "The setting could not be saved, so TidyWindow may still ask at the next launch. " + ex.Message;
+            elevationSaveNote = L.Get("settings.the_setting_could_not_be_saved_so") + ex.Message;
         }
         elevateAtLaunch = false;
         CloseElevation();
@@ -270,31 +270,31 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public bool ReleasesOpen => releasesOpen;
     public bool QueueBusy => queueHasWork();
     public string CurrentVersionText => "v" + updates.CurrentVersion;
-    public string InstallKind => installed ? "Installed with Setup" : "Portable copy";
+    public string InstallKind => installed ? L.Get("settings.installed_with_setup") : L.Get("settings.portable_copy");
     public string LatestVersionText => result?.LatestRelease is { } latest ? "v" + latest.Version : "—";
     public string Headline => phase switch
     {
-        Phase.Checking => "Checking for updates",
-        Phase.Downloading => result?.LatestRelease is { } target ? $"Downloading TidyWindow {target.Version}" : "Downloading the update",
-        _ when result is { UpdateAvailable: true, LatestRelease: { } next } => $"TidyWindow {next.Version} is available",
-        _ when error.Length > 0 => "Couldn't check for updates",
-        _ when result?.LatestRelease is not null => "TidyWindow is up to date",
-        _ => "Updates"
+        Phase.Checking => L.Get("settings.checking_for_updates"),
+        Phase.Downloading => result?.LatestRelease is { } target ? L.Format("settings.downloading_tidywindow", ("version", target.Version)) : L.Get("settings.downloading_the_update"),
+        _ when result is { UpdateAvailable: true, LatestRelease: { } next } => L.Format("settings.tidywindow_is_available", ("version", next.Version)),
+        _ when error.Length > 0 => L.Get("settings.couldnt_check_for_updates"),
+        _ when result?.LatestRelease is not null => L.Get("settings.tidywindow_is_up_to_date"),
+        _ => L.Get("settings.updates")
     };
     public Visibility UpdateVisibility => result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public string StatusDetail => phase switch
     {
-        Phase.Checking => "Checking GitHub for a newer release…",
-        Phase.Downloading => downloadingZip ? "Downloading the portable ZIP…" : "Downloading the installer…",
+        Phase.Checking => L.Get("settings.checking_github_for_a_newer_release"),
+        Phase.Downloading => downloadingZip ? L.Get("settings.downloading_the_portable_zip") : L.Get("settings.downloading_the_installer"),
         _ when error.Length > 0 => error,
         _ when note.Length > 0 => note,
-        _ when result?.LatestRelease is null && result is not null => "No TidyWindow 5 release was found on GitHub.",
+        _ when result?.LatestRelease is null && result is not null => L.Get("settings.no_tidywindow_5_release_was_found_on"),
         _ when result is { UpdateAvailable: true } => "",
         _ when result is { LatestRelease: { } found } && found.Version == updates.CurrentVersion => checkedAt is DateTimeOffset stamp
-            ? $"This is the latest release. Checked {stamp.ToLocalTime():t}."
-            : "This is the latest release.",
-        _ when result?.LatestRelease is { } older => $"This build is newer than {older.TagName}, the latest release on GitHub.",
-        _ => "Not checked yet."
+            ? L.Format("settings.this_is_the_latest_release_checked", ("toLocalTime", stamp.ToLocalTime().ToString("t", L.Culture)))
+            : L.Get("settings.this_is_the_latest_release"),
+        _ when result?.LatestRelease is { } older => L.Format("settings.this_build_is_newer_than_the_latest", ("tagName", older.TagName)),
+        _ => L.Get("settings.not_checked_yet")
     };
     public Visibility StatusGoodVisibility => result is { UpdateAvailable: false, LatestRelease: { } found } && found.Version == updates.CurrentVersion && error.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusWarnVisibility => result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
@@ -306,7 +306,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public Visibility RecheckVisibility => phase == Phase.Idle && result?.UpdateAvailable == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CancelVisibility => phase == Phase.Downloading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ProgressVisibility => phase == Phase.Downloading ? Visibility.Visible : Visibility.Collapsed;
-    public string DownloadText => result?.LatestRelease is { } latest ? $"Update to v{latest.Version}" : "Update";
+    public string DownloadText => result?.LatestRelease is { } latest ? L.Format("settings.update_to_v", ("version", latest.Version)) : L.Get("common.update");
     public Visibility InstallerPrimaryVisibility => CanInstall && installed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility InstallerSecondaryVisibility => CanInstall && !installed ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ZipVisibility => phase == Phase.Idle && !installed && result is { UpdateAvailable: true, LatestRelease.PortableAsset: not null } ? Visibility.Visible : Visibility.Collapsed;
@@ -328,22 +328,22 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
 
     public string PillText => PillState switch
     {
-        UpdatePillState.Checking => "Checking…",
-        UpdatePillState.UpdateAvailable => "Update available",
-        UpdatePillState.UpToDate => "Up to date",
-        UpdatePillState.Downloading => meter.Percent() is { Length: > 0 } percent ? $"Downloading {percent}" : "Downloading…",
-        UpdatePillState.Failed => "Check failed",
-        _ => "Check for updates"
+        UpdatePillState.Checking => L.Get("settings.checking"),
+        UpdatePillState.UpdateAvailable => L.Get("settings.update_available"),
+        UpdatePillState.UpToDate => L.Get("settings.up_to_date"),
+        UpdatePillState.Downloading => meter.Percent() is { Length: > 0 } percent ? L.Format("settings.downloading", ("percent", percent)) : L.Get("settings.downloading_2"),
+        UpdatePillState.Failed => L.Get("settings.check_failed"),
+        _ => L.Get("settings.check_for_updates")
     };
 
     public string PillTooltip => PillState switch
     {
-        UpdatePillState.Checking => "Checking GitHub for a newer release…",
-        UpdatePillState.UpdateAvailable => $"TidyWindow {LatestVersionText} is available — click to view update",
-        UpdatePillState.UpToDate => $"TidyWindow {CurrentVersionText} is the latest release · Click to check again",
-        UpdatePillState.Downloading => $"Downloading TidyWindow {LatestVersionText} — click to view or cancel",
-        UpdatePillState.Failed => $"{(error.Length > 0 ? error : "The check failed.")} · Click to try again",
-        _ => "Check GitHub for a newer release of TidyWindow"
+        UpdatePillState.Checking => L.Get("settings.checking_github_for_a_newer_release"),
+        UpdatePillState.UpdateAvailable => L.Format("settings.tidywindow_is_available_click_to_view", ("latestVersionText", LatestVersionText)),
+        UpdatePillState.UpToDate => L.Format("settings.tidywindow_is_the_latest_release_click_to", ("currentVersionText", CurrentVersionText)),
+        UpdatePillState.Downloading => L.Format("settings.downloading_tidywindow_click_to_view_or", ("latestVersionText", LatestVersionText)),
+        UpdatePillState.Failed => L.Format("settings.click_to_try_again", ("error", error.Length > 0 ? error : L.Get("settings.the_check_failed"))),
+        _ => L.Get("settings.check_github_for_a_newer_release_of")
     };
 
     /// <summary>Whether the orb should show its dot: an update is waiting, or one is being downloaded.</summary>
@@ -374,9 +374,9 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public string PortableSizeText => FormatSize(result?.LatestRelease?.PortableAsset?.SizeBytes ?? 0);
     public string PortableDetailText => Detail(result?.LatestRelease?.PortableAsset);
     public string PrimaryActionText => delivery == UpdateDeliveryKind.Installer
-        ? (result?.LatestRelease is { } latest ? $"Install v{latest.Version}" : "Install")
-        : "Download ZIP";
-    public string DownloadLabel => downloadingZip ? "Downloading portable ZIP…" : "Downloading installer…";
+        ? (result?.LatestRelease is { } latest ? L.Format("settings.install_v", ("version", latest.Version)) : L.Get("common.install"))
+        : L.Get("settings.download_zip");
+    public string DownloadLabel => downloadingZip ? L.Get("settings.downloading_portable_zip") : L.Get("settings.downloading_installer");
     /// <summary>Where the portable ZIP landed once it has downloaded; null until then, and again once another check or download starts.</summary>
     public string? LastDownloadedZipPath => lastZipPath;
     /// <summary>Whether Setup has just been started by the last download, so the update pop-up can close.</summary>
@@ -431,14 +431,14 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     public string ReleasesChevronIcon => releasesOpen ? "ChevronUp" : "ChevronDown";
     /// <summary>The About card's update link: opens the update window when there is something to see, otherwise runs a check.</summary>
     public bool SettingsUpdateOpensDialog => phase == Phase.Downloading || result?.UpdateAvailable == true;
-    public string SettingsUpdateActionText => SettingsUpdateOpensDialog ? "View" : "Check";
+    public string SettingsUpdateActionText => SettingsUpdateOpensDialog ? L.Get("settings.view") : L.Get("settings.check");
     public Visibility SettingsUpdateActionVisibility => phase == Phase.Checking ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ReleasesBodyVisibility => releasesOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasesLoadingVisibility => phase == Phase.Checking && Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasesEmptyVisibility => phase != Phase.Checking && Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReleasesListVisibility => Releases.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    public string ReleasesEmptyTitle => error.Length > 0 ? "Release notes could not be loaded" : "No release notes yet";
-    public string ReleasesEmptyDetail => error.Length > 0 ? "Check your connection and try again." : "They load when GitHub is checked.";
+    public string ReleasesEmptyTitle => error.Length > 0 ? L.Get("settings.release_notes_could_not_be_loaded") : L.Get("settings.no_release_notes_yet");
+    public string ReleasesEmptyDetail => error.Length > 0 ? L.Get("settings.check_your_connection_and_try_again") : L.Get("settings.they_load_when_github_is_checked");
     private bool CanInstall => phase == Phase.Idle && result is { UpdateAvailable: true, LatestRelease.InstallerAsset: not null };
 
     /// <summary>Loads the release list when it is empty and nothing is running, for the Release notes card opened before any check.</summary>
@@ -490,10 +490,11 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         Changed(nameof(ReleasesBodyVisibility));
     }
 
-    public void Report(string title, string detail)
+    /// <param name="logged">The title in English, for the log.</param>
+    public void Report(string title, string detail, string logged)
     {
         if (disposed) return;
-        log.Write(ActivityLevel.Warning, ActivityArea.App, title, detail);
+        log.Write(ActivityLevel.Warning, ActivityArea.App, logged, detail);
         toasts.Show("settings-link", ToastKind.Warning, title, ToastCenter.Flat(detail));
     }
 
@@ -540,7 +541,7 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
                 try { launchInstaller(path); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
                 {
-                    post(() => FailDownload(ex, "The installer downloaded, but it could not start."));
+                    post(() => FailDownload(ex, L.Get("settings.the_installer_downloaded_but_it_could_not"), "The installer downloaded, but it could not start."));
                     return path;
                 }
             }
@@ -549,13 +550,13 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         }
         catch (OperationCanceledException)
         {
-            post(() => StopDownload("Download cancelled."));
+            post(() => StopDownload(L.Get("settings.download_cancelled")));
             return null;
         }
         // A stalled connection, a checksum that does not match, or anything unforeseen: the panel goes back to idle and says what happened.
         catch (Exception ex)
         {
-            post(() => FailDownload(ex, "The update could not be downloaded."));
+            post(() => FailDownload(ex, L.Get("settings.the_update_could_not_be_downloaded"), "The update could not be downloaded."));
             return null;
         }
         finally { animation.Cancel(); }
@@ -651,21 +652,21 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
         lastZipPath = launch ? null : path;
         launched = launch;
         note = launch
-            ? "The installer is starting. TidyWindow closes if Setup needs to replace this copy. Your settings stay on this PC."
-            : $"Portable ZIP downloaded to {path}";
+            ? L.Get("settings.the_installer_is_starting_tidywindow")
+            : L.Format("settings.portable_zip_downloaded_to", ("path", path));
         log.Write(ActivityLevel.Success, ActivityArea.App, launch ? "Update installer started" : "Portable update downloaded", path);
-        toasts.Show("settings-update", launch ? ToastKind.Info : ToastKind.Success, launch ? "Starting the installer…" : "Portable ZIP downloaded",
-            launch ? "TidyWindow closes if Setup needs to replace it." : "The folder opens so you can extract it.", seconds: 12);
+        toasts.Show("settings-update", launch ? ToastKind.Info : ToastKind.Success, launch ? L.Get("settings.starting_the_installer") : L.Get("settings.portable_zip_downloaded"),
+            launch ? L.Get("settings.tidywindow_closes_if_setup_needs_to") : L.Get("settings.the_folder_opens_so_you_can_extract_it"), seconds: 12);
         Notify();
     }
 
-    private void FailDownload(Exception ex, string title)
+    private void FailDownload(Exception ex, string title, string logged)
     {
         if (disposed) return;
         phase = Phase.Idle;
         error = title + " " + Explain(ex);
-        log.Write(ActivityLevel.Warning, ActivityArea.App, title, ex.Message);
-        toasts.Show("settings-update", ToastKind.Warning, title, ToastCenter.Flat(ex.Message));
+        log.Write(ActivityLevel.Warning, ActivityArea.App, logged, ex.Message);
+        toasts.Show("settings-update", ToastKind.Warning, title, ToastCenter.Flat(LocalizableText.Describe(ex)));
         Notify();
     }
 
@@ -701,10 +702,10 @@ public sealed class SettingsViewModel : ObservableState, IDisposable
     private static string Explain(Exception ex) => ex switch
     {
         TimeoutException { Message.Length: > 0 } slow => slow.Message,
-        TimeoutException => "GitHub took too long to answer. Try again in a moment.",
-        HttpRequestException => "GitHub could not be reached. Check your connection and try again.",
+        TimeoutException => L.Get("settings.github_took_too_long_to_answer_try_again"),
+        HttpRequestException => L.Get("settings.github_could_not_be_reached_check_your"),
         InvalidOperationException { Message.Length: > 0 } invalid => invalid.Message,
         InvalidDataException { Message.Length: > 0 } unusable => unusable.Message,
-        _ => "The update information could not be read. Try again in a moment."
+        _ => L.Get("settings.the_update_information_could_not_be_read")
     };
 }

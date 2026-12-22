@@ -29,6 +29,7 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
 {
     private const uint Synchronize = 0x00100000;
     private const int MaxKernelWaits = 64;
+    private const int MaxLooksForAnEndedProcess = 20;
 
     private sealed class Subscription(LiveProcessMonitor owner, Action<ProcessSnapshot> callback, bool windowAware) : IDisposable
     {
@@ -55,6 +56,8 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
     private readonly List<Subscription> subscribers = [];
     private readonly Dictionary<object, HashSet<int>> watched = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, KernelWait> waits = [];
+    // Programs the kernel says have ended that the list may still show, with how many more looks each is worth.
+    private readonly Dictionary<int, int> ending = [];
     private readonly Func<IReadOnlyList<ProcessEntry>> capture;
     private readonly ProcessImageCache cache;
     private readonly int intervalMilliseconds, debounceMilliseconds;
@@ -195,6 +198,7 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
     {
         foreach (var wait in waits.Values) wait.Close();
         waits.Clear();
+        ending.Clear();
     }
 
     private void OnProcessEnded(int pid)
@@ -207,6 +211,7 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
                 try { wait.Close(); } catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException) { }
             }
             if (!running) return;
+            ending[pid] = MaxLooksForAnEndedProcess;
             soon.Change(debounceMilliseconds, Timeout.Infinite);
         }
     }
@@ -266,6 +271,7 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
         try { entries = capture(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return; }
         Interlocked.Increment(ref looks);
+        LookAgainForEndedStillListed(entries);
         var fingerprint = ProcessSnapshot.FingerprintOf(entries);
         bool changed;
         lock (gate)
@@ -286,6 +292,20 @@ public sealed class LiveProcessMonitor : IProcessMonitor, IDisposable
         }
     }
 
+    // Windows can signal an exit a moment before the process leaves the list. Without another look, nobody would notice until the next tick.
+    private void LookAgainForEndedStillListed(IReadOnlyList<ProcessEntry> entries)
+    {
+        lock (gate)
+        {
+            if (!running || ending.Count == 0) return;
+            foreach (var pid in ending.Keys.ToList())
+            {
+                if (ending[pid] <= 0 || !entries.Any(x => x.Pid == pid)) ending.Remove(pid);
+                else ending[pid]--;
+            }
+            if (ending.Count > 0) soon.Change(debounceMilliseconds, Timeout.Infinite);
+        }
+    }
     public void Dispose()
     {
         lock (gate)

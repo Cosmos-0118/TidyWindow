@@ -26,6 +26,16 @@ public sealed record BatteryReading(string Name, string Manufacturer, string Che
     /// <summary>What the battery is doing now: "Charging", "Discharging", "Plugged in" or "Critical". "" when it does not say.</summary>
     public string PowerStateText { get; init; } = "";
 
+    /// <summary><see cref="PowerStateText"/> in the language on screen.</summary>
+    public string PowerStateLabel => PowerStateText switch
+    {
+        "Charging" => L.Get("health.power.charging"),
+        "Discharging" => L.Get("health.power.discharging"),
+        "Plugged in" => L.Get("health.power.plugged_in"),
+        "Critical" => L.Get("health.power.critical"),
+        var other => other
+    };
+
     /// <summary>How much charge is in the battery now, in the same units as the capacities. Null when it does not say.</summary>
     public long? CurrentCapacity { get; init; }
 
@@ -42,7 +52,9 @@ public sealed record BatteryReading(string Name, string Manufacturer, string Che
 
     /// <summary>"+42.5 W (charging)" or "-11.4 W (discharging)". "" when there is no rate, or the battery counts in its own units, which are not watts.</summary>
     public string PowerRateText => RateMilliwatts is { } rate && rate != 0 && !Relative
-        ? $"{(rate > 0 ? "+" : "-")}{Math.Abs(rate / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} W ({(rate > 0 ? "charging" : "discharging")})"
+        ? rate > 0
+            ? L.Format("health.power.rate_charging", ("rate", "+" + Math.Abs(rate / 1000.0).ToString("0.0", L.Culture)))
+            : L.Format("health.power.rate_discharging", ("rate", "-" + Math.Abs(rate / 1000.0).ToString("0.0", L.Culture)))
         : "";
 
     /// <summary>"11.8 V". "" when the battery does not say.</summary>

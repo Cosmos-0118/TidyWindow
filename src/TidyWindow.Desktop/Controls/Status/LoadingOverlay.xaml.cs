@@ -17,7 +17,7 @@ public sealed partial class LoadingOverlay : UserControl
     private static readonly TimeSpan FadeOut = TimeSpan.FromMilliseconds(260);
 
     public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(nameof(IsActive), typeof(bool), typeof(LoadingOverlay), new PropertyMetadata(false, (sender, _) => ((LoadingOverlay)sender).ActiveChanged()));
-    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(LoadingOverlay), new PropertyMetadata("Loading…", (sender, _) => ((LoadingOverlay)sender).TextChanged()));
+    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(LoadingOverlay), new PropertyMetadata("", (sender, _) => ((LoadingOverlay)sender).TextChanged()));
     public static readonly DependencyProperty CancelTextProperty = DependencyProperty.Register(nameof(CancelText), typeof(string), typeof(LoadingOverlay), new PropertyMetadata("", (sender, _) => ((LoadingOverlay)sender).UpdateCancel()));
     public static readonly DependencyProperty HeadingProperty = DependencyProperty.Register(nameof(Heading), typeof(string), typeof(LoadingOverlay), new PropertyMetadata("", (sender, _) => ((LoadingOverlay)sender).DetailChanged()));
     public static readonly DependencyProperty CounterProperty = DependencyProperty.Register(nameof(Counter), typeof(string), typeof(LoadingOverlay), new PropertyMetadata("", (sender, _) => ((LoadingOverlay)sender).DetailChanged()));
@@ -44,7 +44,8 @@ public sealed partial class LoadingOverlay : UserControl
     public LoadingOverlay()
     {
         InitializeComponent();
-        Message.Text = LiveText.Text = Text;
+        // The default message, in the language on screen; a page that gives its own replaces it.
+        Loc.SetText(this, "common.loading");
         // Read through the guarded helper: this runs inside InitializeComponent of every page with an overlay, where a refused setting would end the app at launch.
         if (SystemUi.HighContrast)
         {

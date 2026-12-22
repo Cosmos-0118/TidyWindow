@@ -25,10 +25,10 @@ public sealed class TuneDriftSource(ITuneSystem system, IReadOnlyList<TuneItem> 
     public async Task<DriftOutcome> ReapplyAsync(string id, CancellationToken cancellationToken = default)
     {
         var entry = await Task.Run(() => TuneScan.Find(system, catalog, id), cancellationToken).ConfigureAwait(false);
-        if (entry is null) return DriftOutcome.Failed("That setting is not on this PC.");
+        if (entry is null) return DriftOutcome.Failed("That setting is not on this PC.", LocalizableText.Get("reply.setting_not_on_pc"));
         if (entry.Applied) return DriftOutcome.Done;
         var outcome = await manager.SetAsync(entry, true).ConfigureAwait(false);
-        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error);
+        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error, outcome.ErrorKey);
     }
 
     public Task<DriftOutcome> DismissAsync(string id, CancellationToken cancellationToken = default)
@@ -65,10 +65,10 @@ public sealed class BackgroundDriftSource(IBackgroundSystem system, IReadOnlyLis
     public async Task<DriftOutcome> ReapplyAsync(string id, CancellationToken cancellationToken = default)
     {
         var entry = await Task.Run(() => BackgroundScan.Find(system, catalog, id), cancellationToken).ConfigureAwait(false);
-        if (entry is null) return DriftOutcome.Failed("That item is not on this PC.");
+        if (entry is null) return DriftOutcome.Failed("That item is not on this PC.", LocalizableText.Get("reply.item_not_on_pc"));
         if (!entry.FullyOn) return DriftOutcome.Done;
         var outcome = await manager.SetAsync(entry, false).ConfigureAwait(false);
-        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error);
+        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error, outcome.ErrorKey);
     }
 
     public Task<DriftOutcome> DismissAsync(string id, CancellationToken cancellationToken = default)
@@ -105,7 +105,7 @@ public sealed class DebloatDriftSource(IDebloatSystem system, IReadOnlyList<Debl
         var entry = await Task.Run(() => DebloatScan.Find(system, catalog, id), cancellationToken).ConfigureAwait(false);
         if (entry is null) return DriftOutcome.Done;
         var outcome = await manager.RemoveAsync(entry, cancellationToken).ConfigureAwait(false);
-        return outcome.Ok ? DriftOutcome.WithNote(outcome.Note) : DriftOutcome.Failed(outcome.Error);
+        return outcome.Ok ? DriftOutcome.WithNote(outcome.Note, outcome.NoteKey) : DriftOutcome.Failed(outcome.Error, outcome.ErrorKey);
     }
 
     public Task<DriftOutcome> DismissAsync(string id, CancellationToken cancellationToken = default)
@@ -146,7 +146,7 @@ public sealed class StartupDriftSource(IStartupSystem system, StartupService ser
         var removed = service.History.Get(id)?.Removed ?? false;
         if (!removed && !entry.Enabled) return DriftOutcome.Done;
         var outcome = removed ? await service.RemoveAsync(entry).ConfigureAwait(false) : await service.SetAsync(entry, false).ConfigureAwait(false);
-        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error);
+        return outcome.Ok ? DriftOutcome.Done : DriftOutcome.Failed(outcome.Error, outcome.ErrorKey);
     }
 
     public async Task<DriftOutcome> DismissAsync(string id, CancellationToken cancellationToken = default)
@@ -155,7 +155,7 @@ public sealed class StartupDriftSource(IStartupSystem system, StartupService ser
         if (service.Locks is { } locks && locks.IsLocked(id))
         {
             var cleared = await locks.ClearAsync(id).ConfigureAwait(false);
-            if (!cleared.Ok) return DriftOutcome.Failed(cleared.Error);
+            if (!cleared.Ok) return DriftOutcome.Failed(cleared.Error, cleared.ErrorKey);
         }
         service.History.Remove(id);
         return DriftOutcome.Done;

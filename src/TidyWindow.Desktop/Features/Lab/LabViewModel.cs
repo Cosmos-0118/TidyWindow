@@ -41,7 +41,7 @@ public sealed class MetricRow : ObservableState
     public string Glyph => ProbeGlyphs.Of(kind.Id);
     public string Number => ProbeRunner.Format(metric.Value);
     public string Unit => kind.Unit;
-    public string Direction => kind.HigherIsBetter ? "Higher is better" : "Lower is better";
+    public string Direction => kind.HigherIsBetter ? L.Get("lab.higher_is_better") : L.Get("lab.lower_is_better");
     public bool HasChange => change is not null;
 
     /// <summary>For the delta bar: positive is better, whichever way this test's numbers run; the wobble it must beat; and the shared scale.</summary>
@@ -58,18 +58,18 @@ public sealed class MetricRow : ObservableState
     public ChangeKind Kind => change?.Verdict switch { ProbeVerdict.Better => ChangeKind.Better, ProbeVerdict.Worse => ChangeKind.Worse, _ => ChangeKind.None };
     public string ChangeText => change is null ? "" : change.Verdict switch
     {
-        ProbeVerdict.Better => $"{Math.Abs(change.Percent):0.#}% faster",
-        ProbeVerdict.Worse => $"{Math.Abs(change.Percent):0.#}% slower",
-        _ => "No change"
+        ProbeVerdict.Better => L.Format("lab.faster", ("abs", (Math.Abs(change.Percent)).ToString("0.#", L.Culture))),
+        ProbeVerdict.Worse => L.Format("lab.slower", ("abs", (Math.Abs(change.Percent)).ToString("0.#", L.Culture))),
+        _ => L.Get("lab.no_change")
     };
 
     /// <summary>Why the card says what it says, in a few words, shown with the details.</summary>
-    public string Detail => change is null ? $"Rounds varied {metric.Spread:0.#}%" : change.Verdict switch
+    public string Detail => change is null ? L.Format("lab.rounds_varied", ("spread", metric.Spread.ToString("0.#", L.Culture))) : change.Verdict switch
     {
-        _ when change.Disturbed => "Other apps were busy, so it says little",
-        ProbeVerdict.Better or ProbeVerdict.Worse => "Clear of the normal wobble",
-        _ when !change.Separate && Math.Abs(change.Percent) >= change.Needed => $"Moved {Math.Abs(change.Percent):0.#}%, but the rounds overlap",
-        _ => $"Moved {Math.Abs(change.Percent):0.#}%; needs {change.Needed:0.#}% to count"
+        _ when change.Disturbed => L.Get("lab.other_apps_were_busy_so_it_says_little"),
+        ProbeVerdict.Better or ProbeVerdict.Worse => L.Get("lab.clear_of_the_normal_wobble"),
+        _ when !change.Separate && Math.Abs(change.Percent) >= change.Needed => L.Format("lab.moved_but_the_rounds_overlap", ("abs", (Math.Abs(change.Percent)).ToString("0.#", L.Culture))),
+        _ => L.Format("lab.moved_needs_to_count", ("abs", (Math.Abs(change.Percent)).ToString("0.#", L.Culture)), ("needed", change.Needed.ToString("0.#", L.Culture)))
     };
 
     public RangeBand? Before { get; }
@@ -115,7 +115,7 @@ public sealed class CheckHistoryRow(ProbeRun source, bool comparable, bool isBas
     public ProbeRun Run => source;
     public string When => LabViewModel.When(source);
     public string Plan => source.Plan;
-    public string Memory => source.MemoryIntegrity;
+    public string Memory => LabViewModel.MemoryWords(source.MemoryIntegrity);
     public string Wake => Number("wake");
     public string Work => Number("throughput");
     public string Copy => Number("copy");
@@ -146,7 +146,7 @@ public sealed class AppRow(AppProcess app) : ObservableState
     public AppProcess App { get; private set; } = app;
     public string Name => App.Name;
     public string Title => App.Title.Length > 70 ? App.Title[..70] + "…" : App.Title;
-    public string Memory => $"{App.MemoryMegabytes:N0} MB";
+    public string Memory => L.Format("lab.mb", ("memoryMegabytes", App.MemoryMegabytes.ToString("N0", L.Culture)));
     public bool CanChange => priority is not null;
     /// <summary>Each row needs its own group, or choosing in one row would clear the choice in another.</summary>
     public string GroupName => "priority-" + App.Id;
@@ -267,20 +267,20 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public string AppsCount => Apps.Count.ToString("N0");
     public string HistoryCount => History.Count.ToString("N0");
 
-    public string TabTitle => tab switch { LabTab.Check => "Check", LabTab.Tweaks => "Tweaks", LabTab.Apps => "Apps", _ => "History" };
+    public string TabTitle => tab switch { LabTab.Check => L.Get("lab.check"), LabTab.Tweaks => L.Get("lab.tweaks"), LabTab.Apps => L.Get("lab.apps"), _ => L.Get("common.history") };
     public string TabNote => tab switch
     {
-        LabTab.Check => $"Four short tests, about {ExpectedSeconds} seconds. Close other apps first: anything running changes the numbers.",
-        LabTab.Tweaks => "Change one thing, then run the check again. Every change can be put back.",
-        LabTab.Apps => "Who gets the processor first when it is busy. Windows already favours the window you are using, so this rarely matters. It lasts until the app closes.",
-        _ => "Your earlier checks. Pick one to compare the newest with."
+        LabTab.Check => L.Format("lab.four_short_tests_about_seconds_close", ("expectedSeconds", ExpectedSeconds)),
+        LabTab.Tweaks => L.Get("lab.change_one_thing_then_run_the_check_again"),
+        LabTab.Apps => L.Get("lab.who_gets_the_processor_first_when_it_is"),
+        _ => L.Get("lab.your_earlier_checks_pick_one_to_compare")
     };
 
     // ---- Check ----
 
     public bool Running { get => running; private set { if (Set(ref running, value)) { foreach (var name in new[] { nameof(CanRun), nameof(RunText), nameof(RunningVisibility), nameof(RunningScreenVisibility), nameof(CheckScrollVisibility), nameof(IdleVisibility), nameof(NoResultVisibility), nameof(ResultVisibility), nameof(NudgeVisibility), nameof(AlertsVisibility) }) Changed(name); UpdateAppsFollowing(); } } }
     public bool CanRun => !running;
-    public string RunText => Metrics.Count > 0 ? "Run again" : "Run check";
+    public string RunText => Metrics.Count > 0 ? L.Get("lab.run_again") : L.Get("lab.run_check");
     public Visibility RunningVisibility => running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility IdleVisibility => running ? Visibility.Collapsed : Visibility.Visible;
     public double Progress { get => progress; private set { if (Set(ref progress, value)) Changed(nameof(Percent)); } }
@@ -304,7 +304,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     /// <summary>The warnings and the nudge live behind one button in the header: its count, and whether there is anything to show.</summary>
     private int Alerts => Notices.Count + (nudge.Length > 0 ? 1 : 0);
     public string AlertsCount => Alerts.ToString("N0");
-    public string AlertsLabel => Alerts == 1 ? "1 thing to know about these numbers" : $"{Alerts} things to know about these numbers";
+    public string AlertsLabel => L.Plural("lab.things_to_know_about_these_numbers", Alerts);
     public Visibility AlertsVisibility => Alerts > 0 && !running && Metrics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResultVisibility => Metrics.Count > 0 && !running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoResultVisibility => Metrics.Count == 0 && !running ? Visibility.Visible : Visibility.Collapsed;
@@ -321,7 +321,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public bool NeedsFlashWarning => !prefs.FlashWarned;
     public bool Calm => prefs.Calm;
     public string CalmGlyph => prefs.Calm ? "" : "";
-    public string CalmLabel => prefs.Calm ? "Show animation" : "Stop flashing";
+    public string CalmLabel => prefs.Calm ? L.Get("lab.show_animation") : L.Get("lab.stop_flashing");
 
     public void ChooseCalm(bool calm)
     {
@@ -337,7 +337,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     // ---- Details (the eye) ----
 
     public string DetailsGlyph => details ? "" : "";
-    public string DetailsLabel => details ? "Hide details" : "Show details";
+    public string DetailsLabel => details ? L.Get("lab.hide_details") : L.Get("common.show_details");
 
     public void ToggleDetails()
     {
@@ -351,16 +351,16 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public string PowerName => state?.Active.Name ?? "";
     public Visibility PowerFastVisibility => state is { ActiveIsFast: true } ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PowerNormalVisibility => state is { ActiveIsFast: false } ? Visibility.Visible : Visibility.Collapsed;
-    public string PowerSub => state is { ActiveIsFast: true } ? "Processor stays ready. Uses more power." : "Keeps the processor ready instead of idling down.";
+    public string PowerSub => state is { ActiveIsFast: true } ? L.Get("lab.processor_stays_ready_uses_more_power") : L.Get("lab.keeps_the_processor_ready_instead_of");
     public string PowerText => state switch
     {
         null => "",
-        { ActiveIsFast: true } => "A performance plan is active. The processor stays ready for work instead of slowing down when idle. It uses more power and runs warmer.",
-        _ => "Ultimate Performance keeps the processor ready for work instead of slowing down when idle. On a desktop the gain is small. Run a check before and after to see yours."
+        { ActiveIsFast: true } => L.Get("lab.a_performance_plan_is_active_the"),
+        _ => L.Get("lab.ultimate_performance_keeps_the_processor")
     };
-    public string PowerWarning => hasBattery ? "Uses more battery" : "";
+    public string PowerWarning => hasBattery ? L.Get("lab.uses_more_battery") : "";
     public Visibility PowerWarningVisibility => PowerWarning.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string PowerButton => powerBusy ? "Working…" : state is { ActiveIsFast: true } ? (state.Note is { } note ? $"Back to {note.PreviousName}" : "Back to Balanced") : "Use Ultimate Performance";
+    public string PowerButton => powerBusy ? L.Get("lab.working") : state is { ActiveIsFast: true } ? (state.Note is { } note ? L.Format("lab.back_to", ("previousName", note.PreviousName)) : L.Get("lab.back_to_balanced")) : L.Get("lab.use_ultimate_performance");
     public bool PowerCanClick => state is not null && !powerBusy && (state.ActiveIsFast ? state.Note is not null || state.Plans.Any(x => !PowerMode.IsFast(x)) : true);
     public bool PowerGoesBack => state is { ActiveIsFast: true };
 
@@ -368,17 +368,17 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     public string MemorySub => memoryIntegrity switch
     {
-        "On" => "Safer. Can cost a few percent in games.",
-        "Off" => "A little faster. Less protected.",
-        _ => "Set by Windows."
+        "On" => L.Get("lab.safer_can_cost_a_few_percent_in_games"),
+        "Off" => L.Get("lab.a_little_faster_less_protected"),
+        _ => L.Get("lab.set_by_windows")
     };
     public string MemoryIntegrityText => memoryIntegrity switch
     {
-        "On" => "Windows checks drivers inside a protected area. Turning it off can speed up games by a few percent, but lowers your protection. Run a check, turn it off in Tune, restart, then check again.",
-        "Off" => "Games run a little faster, and Windows Security shows a warning. You can turn it back on in Tune.",
-        _ => "Windows decides. This PC does not say whether it is on."
+        "On" => L.Get("lab.windows_checks_drivers_inside_a_protected"),
+        "Off" => L.Get("lab.games_run_a_little_faster_and_windows"),
+        _ => L.Get("lab.windows_decides_this_pc_does_not_say")
     };
-    public string MemoryIntegrityState => memoryIntegrity;
+    public string MemoryIntegrityState => MemoryWords(memoryIntegrity);
     public Visibility MemoryOnVisibility => memoryIntegrity == "On" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MemoryOffVisibility => memoryIntegrity == "Off" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MemoryUnknownVisibility => memoryIntegrity is "On" or "Off" ? Visibility.Collapsed : Visibility.Visible;
@@ -406,7 +406,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         // Anything at all: this runs unobserved when the page opens, so an unexpected failure must show on the page instead of leaving it empty.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("lab-read", ToastKind.Warning, "The Lab could not read this PC", ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-read", ToastKind.Warning, L.Get("lab.the_lab_could_not_read_this_pc"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Lab could not read this PC", ex.ToString());
         }
         foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(MemoryUnknownVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState), nameof(Calm), nameof(CalmGlyph), nameof(CalmLabel) }) Changed(name);
@@ -417,6 +417,9 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public bool Loaded => loaded;
 
     private string MemoryIntegrityNow() => system.Read(TuneScope.Machine, MemoryIntegrityKey, "Enabled")?.Text switch { "1" => "On", "0" => "Off", _ => "Windows decides" };
+
+    // What is read and saved stays in English so that runs compare; only what is shown is translated.
+    internal static string MemoryWords(string value) => value switch { "On" => L.Get("lab.on"), "Off" => L.Get("lab.off"), "Windows decides" => L.Get("lab.windows_decides"), _ => value };
 
     // ---- Running a check ----
 
@@ -438,7 +441,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         }
         Tab = LabTab.Check;
         SetActiveTest(-1);
-        Running = true; Progress = 0; ProgressTitle = "Getting ready"; ProgressLeft = $"About {ExpectedSeconds} seconds";
+        Running = true; Progress = 0; ProgressTitle = L.Get("lab.getting_ready"); ProgressLeft = L.Format("lab.about_seconds", ("expectedSeconds", ExpectedSeconds));
         // Scoped to this check: disposed when it ends, and Dispose() only cancels it, so the two cannot dispose it twice or read a disposed token.
         using var cts = new CancellationTokenSource();
         checking = cts;
@@ -461,18 +464,18 @@ public sealed class LabViewModel : ObservableState, IDisposable
             Running = false;
             ShowRuns(store.Runs());
             log.Write(ActivityLevel.Success, ActivityArea.App, "Performance check finished", $"{plan}; memory integrity {memory.ToLowerInvariant()}; other programs used {run.Busy:0.#}% of the processor. " + string.Join(", ", metrics.Select(x => $"{x.Id} {ProbeRunner.Format(x.Value)}")));
-            toasts.Show("lab-check", ToastKind.Success, "Check finished", hasBaseline ? Headline : "Change one thing and run it again to compare.");
+            toasts.Show("lab-check", ToastKind.Success, L.Get("lab.check_finished"), hasBaseline ? Headline : L.Get("lab.change_one_thing_and_run_it_again_to"));
         }
-        catch (OperationCanceledException) { toasts.Show("lab-check", ToastKind.Info, "Check stopped", "Nothing was saved."); }
+        catch (OperationCanceledException) { toasts.Show("lab-check", ToastKind.Info, L.Get("lab.check_stopped"), L.Get("lab.nothing_was_saved")); }
         catch (OutOfMemoryException)
         {
-            toasts.Show("lab-check", ToastKind.Warning, "Not enough free memory for the check", "It needs about 400 MB free. Close some apps and try again.");
+            toasts.Show("lab-check", ToastKind.Warning, L.Get("lab.not_enough_free_memory_for_the_check"), L.Get("lab.it_needs_about_400_mb_free_close_some"));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Performance check could not finish", "Not enough free memory.");
         }
         // The button that starts this cannot catch anything itself, so every other failure ends here rather than closing the app.
         catch (Exception ex)
         {
-            toasts.Show("lab-check", ToastKind.Warning, "The check could not finish", ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-check", ToastKind.Warning, L.Get("lab.the_check_could_not_finish"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Performance check could not finish", ex.ToString());
         }
         finally
@@ -493,13 +496,13 @@ public sealed class LabViewModel : ObservableState, IDisposable
             var done = ProbeKinds.All.ToList().FindIndex(x => step.Line.TrimStart().StartsWith(x.Name + ":", StringComparison.Ordinal));
             if (done >= 0) SetActiveTest((done + 1) % ProbeKinds.All.Count);
         }
-        else if (step.Line.StartsWith("Warm", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = "Warming up"; }
-        else if (step.Line.StartsWith("Getting", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = "Getting ready"; }
+        else if (step.Line.StartsWith("Warm", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = L.Get("lab.warming_up"); }
+        else if (step.Line.StartsWith("Getting", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = L.Get("lab.getting_ready"); }
 
-        var round = step.Round > 0 ? $"Round {step.Round} of {step.Rounds} · " : "";
+        var round = step.Round > 0 ? L.Format("lab.round_of", ("round", step.Round), ("rounds", step.Rounds)) : "";
         // The first moments say little about the pace, so the guess starts from the plan and takes over from the real pace once a fifth is done.
         var left = step.Fraction >= 0.2 ? clock.Elapsed.TotalSeconds * (1 - step.Fraction) / step.Fraction : ExpectedSeconds * (1 - step.Fraction);
-        ProgressLeft = round + (left < 3 ? "almost done" : $"about {Math.Ceiling(left):0} s left");
+        ProgressLeft = round + (left < 3 ? L.Get("lab.almost_done") : L.Format("lab.about_s_left", ("ceiling", (Math.Ceiling(left)).ToString("0", L.Culture))));
     }
 
     private void SetActiveTest(int index)
@@ -563,33 +566,33 @@ public sealed class LabViewModel : ObservableState, IDisposable
     private static string Describe(ProbeRun run, ProbeRun? other)
     {
         var text = $"{When(run)} · {run.Plan}";
-        return other is not null && other.MemoryIntegrity != run.MemoryIntegrity ? $"{text} · memory integrity {run.MemoryIntegrity.ToLowerInvariant()}" : text;
+        return other is not null && other.MemoryIntegrity != run.MemoryIntegrity ? L.Format("lab.memory_integrity_2", ("text", text), ("toLowerInvariant", MemoryWords(run.MemoryIntegrity).ToLower(L.Culture))) : text;
     }
 
     /// <summary>One line naming the result, for the toast when a check finishes, and whether the two checks ran under the same settings.</summary>
     private void Verdict(ProbeRun latest, ProbeRun? baseline, IReadOnlyList<ProbeChange> changes)
     {
         sameSettings = false;
-        if (baseline is null) { Headline = "Starting point saved"; return; }
+        if (baseline is null) { Headline = L.Get("lab.starting_point_saved"); return; }
         sameSettings = baseline.Plan == latest.Plan && baseline.MemoryIntegrity == latest.MemoryIntegrity;
-        if (changes.Any(x => x.Disturbed)) { Headline = "Can't compare fairly: other apps were busy"; return; }
+        if (changes.Any(x => x.Disturbed)) { Headline = L.Get("lab.cant_compare_fairly_other_apps_were_busy"); return; }
 
         var better = changes.Where(x => x.Verdict == ProbeVerdict.Better).ToList(); var worse = changes.Where(x => x.Verdict == ProbeVerdict.Worse).ToList();
-        if (better.Count == 0 && worse.Count == 0) Headline = "No clear difference";
-        else if (worse.Count == 0) Headline = better.Count == 1 ? $"{better[0].Kind.Name} is {Math.Abs(better[0].Percent):0.#}% faster" : $"{better.Count} of {changes.Count} tests got faster";
-        else if (better.Count == 0) Headline = worse.Count == 1 ? $"{worse[0].Kind.Name} is {Math.Abs(worse[0].Percent):0.#}% slower" : $"{worse.Count} of {changes.Count} tests got slower";
-        else Headline = $"{better.Count} faster, {worse.Count} slower";
+        if (better.Count == 0 && worse.Count == 0) Headline = L.Get("lab.no_clear_difference");
+        else if (worse.Count == 0) Headline = better.Count == 1 ? L.Format("lab.is_faster", ("name", better[0].Kind.Name), ("abs", (Math.Abs(better[0].Percent)).ToString("0.#", L.Culture))) : L.Plural("lab.of_tests_got_faster", changes.Count, ("better", better.Count));
+        else if (better.Count == 0) Headline = worse.Count == 1 ? L.Format("lab.is_slower", ("name", worse[0].Kind.Name), ("abs", (Math.Abs(worse[0].Percent)).ToString("0.#", L.Culture))) : L.Plural("lab.of_tests_got_slower", changes.Count, ("worse", worse.Count));
+        else Headline = L.Format("lab.faster_slower", ("count", better.Count), ("count2", worse.Count));
     }
 
     /// <summary>Reasons a pair of checks may not be a fair match, said in a line each.</summary>
     private void Caveats(ProbeRun latest, ProbeRun? baseline)
     {
         var notes = new List<string>();
-        if (latest.Busy is > ProbeCompare.BusyLimit) notes.Add($"Other apps used {latest.Busy:0}% of the processor during this check, so no test is called faster or slower.");
-        if (baseline?.Busy is > ProbeCompare.BusyLimit) notes.Add($"Other apps used {baseline.Busy:0}% of the processor during the earlier check, so no test is called faster or slower.");
-        if (baseline is not null && latest.OnBattery != baseline.OnBattery && latest.OnBattery is not null && baseline.OnBattery is not null) notes.Add("One check ran on battery, the other plugged in.");
-        else if (latest.OnBattery == true) notes.Add("Ran on battery, which slows the PC. Plug in for real numbers.");
-        if (baseline is not null && sameSettings && Metrics.Any(x => x.Kind != ChangeKind.None)) notes.Add("Same settings, yet a test moved. Run again before trusting it.");
+        if (latest.Busy is > ProbeCompare.BusyLimit) notes.Add(L.Format("lab.other_apps_used_of_the_processor_during", ("busy", latest.Busy.Value.ToString("0", L.Culture))));
+        if (baseline?.Busy is > ProbeCompare.BusyLimit) notes.Add(L.Format("lab.other_apps_used_of_the_processor_during_2", ("busy", baseline.Busy.Value.ToString("0", L.Culture))));
+        if (baseline is not null && latest.OnBattery != baseline.OnBattery && latest.OnBattery is not null && baseline.OnBattery is not null) notes.Add(L.Get("lab.one_check_ran_on_battery_the_other"));
+        else if (latest.OnBattery == true) notes.Add(L.Get("lab.ran_on_battery_which_slows_the_pc_plug_in"));
+        if (baseline is not null && sameSettings && Metrics.Any(x => x.Kind != ChangeKind.None)) notes.Add(L.Get("lab.same_settings_yet_a_test_moved_run_again"));
         Notices.Reset(notes);
     }
 
@@ -599,9 +602,9 @@ public sealed class LabViewModel : ObservableState, IDisposable
         if (runs.Count == 0 || state is null) { Nudge = ""; return; }
         var latest = runs[0];
         var parts = new List<string>();
-        if (latest.Plan != state.Active.Name) parts.Add($"Power plan is now {state.Active.Name}");
-        if (latest.MemoryIntegrity != memoryIntegrity) parts.Add($"memory integrity is now {memoryIntegrity.ToLowerInvariant()}");
-        Nudge = parts.Count == 0 ? "" : $"{string.Join(" and ", parts)}. Run again to see what it did.";
+        if (latest.Plan != state.Active.Name) parts.Add(L.Format("lab.power_plan_is_now", ("name", state.Active.Name)));
+        if (latest.MemoryIntegrity != memoryIntegrity) parts.Add(L.Format("lab.memory_integrity_is_now", ("toLowerInvariant", MemoryWords(memoryIntegrity).ToLower(L.Culture))));
+        Nudge = parts.Count == 0 ? "" : L.Format("lab.run_again_to_see", ("changes", string.Join(L.Get("lab.and"), parts)));
     }
 
     public async Task ClearHistoryAsync()
@@ -621,13 +624,13 @@ public sealed class LabViewModel : ObservableState, IDisposable
         try
         {
             var result = await Task.Run(() => goBack ? power.Restore() : power.Switch());
-            toasts.Show("lab-power", result.Ok ? ToastKind.Success : ToastKind.Warning, goBack ? "Power plan changed back" : "Power plan changed", result.Message, goBack ? "" : "Check now", goBack ? null : () => RunCheckAsync(), 12);
+            toasts.Show("lab-power", result.Ok ? ToastKind.Success : ToastKind.Warning, goBack ? L.Get("lab.power_plan_changed_back") : L.Get("lab.power_plan_changed"), result.MessageKey?.Render() ?? result.Message, goBack ? "" : L.Get("lab.check_now"), goBack ? null : () => RunCheckAsync(), 12);
             log.Write(result.Ok ? ActivityLevel.Success : ActivityLevel.Warning, ActivityArea.App, goBack ? "Power plan put back" : "Power plan switched", result.Message);
         }
         // Includes the note on disk being unwritable (a read-only Lab folder), which used to escape and close the app.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            toasts.Show("lab-power", ToastKind.Warning, "The power plan could not be changed", ToastCenter.Flat(ex.Message));
+            toasts.Show("lab-power", ToastKind.Warning, L.Get("lab.the_power_plan_could_not_be_changed"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Power plan could not be changed", ex.ToString());
         }
         finally { powerBusy = false; await LoadAsync(); }
@@ -663,7 +666,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public async Task SetAppAsync(AppRow row, BoostLevel level)
     {
         var result = await Task.Run(() => boost.Set(row.App, level));
-        toasts.Show("lab-app", result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? "Priority changed" : $"{row.Name} was not changed", result.Message, seconds: 8);
+        toasts.Show("lab-app", result.Ok ? ToastKind.Success : ToastKind.Warning, result.Ok ? L.Get("lab.priority_changed") : L.Format("lab.was_not_changed", ("name", row.Name)), result.Message, seconds: 8);
         if (result.Ok) log.Write(ActivityLevel.Info, ActivityArea.App, "App priority changed", result.Message);
         await RefreshAppsAsync();
     }
@@ -672,7 +675,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
     {
         var running = await Task.Run(boost.List);
         var done = await Task.Run(() => boost.ResetAll(running));
-        toasts.Show("lab-app", ToastKind.Success, done == 0 ? "Nothing to put back" : done == 1 ? "1 app put back" : $"{done} apps put back");
+        toasts.Show("lab-app", ToastKind.Success, done == 0 ? L.Get("lab.nothing_to_put_back") : L.Plural("lab.apps_put_back", done));
         await RefreshAppsAsync();
     }
 

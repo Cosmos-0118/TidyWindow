@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using TidyWindow.Next.Core;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace TidyWindow.Next.Desktop;
@@ -49,8 +50,8 @@ public sealed class KeptOffMark : UserControl
         IsTabStop = false;
         VerticalAlignment = VerticalAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(this, "Kept off");
-        ToolTipService.SetToolTip(this, "If this switches itself back on, TidyWindow switches it off again.");
+        Loc.SetAutomationName(this, "control.kept_off");
+        Loc.SetToolTip(this, "control.if_this_switches_itself_back_on");
 
         // 2x the grid keeps every pixel on a whole device pixel. Same box as the running bolt, so the two cues line up.
         Content = new Viewbox { Width = 14, Height = 18, Child = new Grid { Children = { dim, lit } } };

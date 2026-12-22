@@ -329,6 +329,10 @@ The research notes explain what each tool changes, the evidence behind it and wh
 | [Lab](docs/lab-research.md) | What the performance check measures and how comparisons work. |
 | [System info](docs/health-research.md) | Where each number on the System info page comes from, why WMI and hardware-monitor drivers were not used, how battery and drive health are graded, and what a part that does not report looks like. |
 
+## Translations
+
+TidyWindow follows the Windows display language when it has a translation for it, and you can pick one under **Settings → Language**. See [how much of each language is translated](locales/README.md#status) and how to add your own.
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [Open an issue](https://github.com/Cosmos-0118/TidyWindow/issues/new/choose) with the page you were using, your Windows version and what you expected to happen. Review logs before sharing them: the account name is replaced by `%USERPROFILE%`, but package names, other local paths and, for a crash, the stack trace can still appear.

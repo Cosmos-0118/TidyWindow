@@ -18,8 +18,8 @@
       <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-      <Button Content="Dismiss" Click="DismissClick" IsEnabled="{Binding CanDismiss}" FontSize="12" Padding="12,6" ToolTipService.ToolTip="Accept Windows' version and stop watching this item" AutomationProperties.Name="{Binding DismissName}" />
-      <Button Content="Re-apply" Click="ReapplyClick" IsEnabled="{Binding CanReapply}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding ReapplyName}" />
+      <Button local:Loc.Content="common.dismiss" Click="DismissClick" IsEnabled="{Binding CanDismiss}" FontSize="12" Padding="12,6" local:Loc.ToolTip="drift.accept_windows_version_and_stop_watching" AutomationProperties.Name="{Binding DismissName}" />
+      <Button local:Loc.Content="drift.re_apply" Click="ReapplyClick" IsEnabled="{Binding CanReapply}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding ReapplyName}" />
      </StackPanel>
     </Grid>
    </DataTemplate>
@@ -34,7 +34,7 @@
    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
     <TextBlock Text="{Binding CheckedText}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" Margin="0,0,4,0" ToolTipService.ToolTip="{Binding WindowsLine}" />
     <!-- What the last action did, or what went wrong, lives behind one quiet icon, as on Cleanup: blue for a result, amber when something needs a look. Only there when there is something to say. -->
-    <Button x:Name="NoteButton" Visibility="{Binding NoteVisibility}" Padding="10,7" VerticalAlignment="Center" AutomationProperties.Name="Last result" ToolTipService.ToolTip="{Binding NoteTitle}">
+    <Button x:Name="NoteButton" Visibility="{Binding NoteVisibility}" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="drift.last_result" ToolTipService.ToolTip="{Binding NoteTitle}">
      <Grid Width="16" Height="16">
       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
@@ -54,17 +54,17 @@
       </Flyout>
      </Button.Flyout>
     </Button>
-    <Button Click="CheckClick" IsEnabled="{Binding CanCheck}" Padding="12,7" AutomationProperties.Name="Check for drift again" ToolTipService.ToolTip="Look again at everything TidyWindow changed">
+    <Button Click="CheckClick" IsEnabled="{Binding CanCheck}" Padding="12,7" local:Loc.AutomationName="drift.check_for_drift_again" local:Loc.ToolTip="drift.look_again_at_everything_tidywindow">
      <StackPanel Orientation="Horizontal" Spacing="8">
       <FontIcon x:Name="CheckGlyph" Glyph="&#xE72C;" FontSize="12" />
       <TextBlock Text="{Binding CheckLabel}" FontSize="12" />
      </StackPanel>
     </Button>
-    <Button Click="ImportClick" IsEnabled="{Binding CanTransfer}" Padding="12,7" AutomationProperties.Name="Import a profile" ToolTipService.ToolTip="Read a .tidywindow profile and choose what to apply">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock Text="Import" FontSize="12" /></StackPanel>
+    <Button Click="ImportClick" IsEnabled="{Binding CanTransfer}" Padding="12,7" local:Loc.AutomationName="drift.import_a_profile" local:Loc.ToolTip="drift.read_a_tidywindow_profile_and_choose_what">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE896;" FontSize="12" /><TextBlock local:Loc.Text="common.import" FontSize="12" /></StackPanel>
     </Button>
-    <Button Click="ExportClick" IsEnabled="{Binding CanTransfer}" Style="{StaticResource PrimaryButton}" Padding="13,7" AutomationProperties.Name="Export a profile" ToolTipService.ToolTip="Save your setup as a .tidywindow profile">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE898;" FontSize="12" /><TextBlock Text="Export" FontSize="12" /></StackPanel>
+    <Button Click="ExportClick" IsEnabled="{Binding CanTransfer}" Style="{StaticResource PrimaryButton}" Padding="13,7" local:Loc.AutomationName="drift.export_a_profile" local:Loc.ToolTip="drift.save_your_setup_as_a_tidywindow_profile">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE898;" FontSize="12" /><TextBlock local:Loc.Text="common.export" FontSize="12" /></StackPanel>
     </Button>
    </StackPanel>
   </Grid>
@@ -75,7 +75,7 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
     <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
     <TextBlock Grid.Column="1" Text="{Binding UpdateNotice}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
-    <Button Grid.Column="2" Content="Got it" Click="AcknowledgeClick" FontSize="12" Padding="12,5" VerticalAlignment="Center" AutomationProperties.Name="Dismiss the Windows update notice" />
+    <Button Grid.Column="2" local:Loc.Content="drift.got_it" Click="AcknowledgeClick" FontSize="12" Padding="12,5" VerticalAlignment="Center" local:Loc.AutomationName="drift.dismiss_the_windows_update_notice" />
    </Grid>
   </Border>
 
@@ -87,10 +87,10 @@
       <Grid Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
        <TextBlock Text="{Binding ListTitle}" Style="{StaticResource ItemTitle}" VerticalAlignment="Center" />
-       <Button Grid.Column="1" Content="Re-apply all" Click="ReapplyAllClick" IsEnabled="{Binding CanReapplyAll}" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="13,6" AutomationProperties.Name="Re-apply everything that drifted" />
+       <Button Grid.Column="1" local:Loc.Content="drift.re_apply_all" Click="ReapplyAllClick" IsEnabled="{Binding CanReapplyAll}" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="13,6" local:Loc.AutomationName="drift.re_apply_everything_that_drifted" />
       </Grid>
       <!-- The last row's hairline sits under the card's own border instead of beside it. -->
-      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DriftRowTemplate}" IsTabStop="False" Margin="0,0,0,-1" AutomationProperties.Name="Items that drifted" />
+      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DriftRowTemplate}" IsTabStop="False" Margin="0,0,0,-1" local:Loc.AutomationName="drift.items_that_drifted" />
      </StackPanel>
     </Border>
    </ScrollViewer>

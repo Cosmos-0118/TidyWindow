@@ -30,10 +30,10 @@ public sealed partial class CrashesView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Clear saved crash history?",
-            Content = new TextBlock { Text = "This forgets what TidyWindow saved, including crashes Windows has since removed from its own log. Windows’ records are not touched, and whatever it still has is read in again now.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Clear",
-            CloseButtonText = "Cancel",
+            Title = L.Get("crashes.clear_saved_crash_history"),
+            Content = new TextBlock { Text = L.Get("crashes.this_forgets_what_tidywindow_saved"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = L.Get("common.clear"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme
         };
@@ -44,10 +44,10 @@ public sealed partial class CrashesView : UserControl
     {
         if (Model is not { } model) return;
         var ok = TryCopy(model.Report());
-        CopyLabel.Text = ok ? "Copied" : "Clipboard busy";
+        CopyLabel.Text = ok ? L.Get("common.copied") : L.Get("crashes.clipboard_busy");
         CopyIcon.Glyph = ok ? "" : "";
         await Task.Delay(1500);
-        CopyLabel.Text = "Copy";
+        CopyLabel.Text = L.Get("common.copy");
         CopyIcon.Glyph = "";
     }
 
@@ -94,6 +94,6 @@ public sealed partial class CrashesView : UserControl
     }
     private void SearchWebClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.SearchWeb(row.Event); }
     private void OpenReportClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.OpenReport(row.Event); }
-    private void ShowProgramClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.ShowFile(row.Event.AppPath, "That program is no longer where it was"); }
-    private void ShowAppFolderClick(object sender, RoutedEventArgs e) { if (Row<CrashAppRow>(sender) is { } row) Model?.ShowFile(row.Path, "That program is no longer where it was"); }
+    private void ShowProgramClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.ShowFile(row.Event.AppPath, L.Get("crashes.that_program_is_no_longer_where_it_was")); }
+    private void ShowAppFolderClick(object sender, RoutedEventArgs e) { if (Row<CrashAppRow>(sender) is { } row) Model?.ShowFile(row.Path, L.Get("crashes.that_program_is_no_longer_where_it_was")); }
 }

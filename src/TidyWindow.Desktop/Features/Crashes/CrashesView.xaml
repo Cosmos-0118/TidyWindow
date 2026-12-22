@@ -25,7 +25,7 @@
         <TextBlock Text="{Binding Headline}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" MaxLines="2" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
-       <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" ToolTipService.ToolTip="Happened this many times within a few minutes of each other"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
+       <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" local:Loc.ToolTip="crashes.happened_this_many_times_within_a_few"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
@@ -36,17 +36,17 @@
        <!-- The actions sit under the facts, set apart by a hairline. -->
        <Border Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
         <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Click="CopyEventClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy details" ToolTipService.ToolTip="Copy these details, with your Windows account name hidden, to paste into a support request">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy details" /></StackPanel>
+         <Button Click="CopyEventClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.copy_details" local:Loc.ToolTip="crashes.copy_these_details_with_your_windows">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock local:Loc.Text="crashes.copy_details" /></StackPanel>
          </Button>
-         <Button Click="SearchWebClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Search the web for this problem" ToolTipService.ToolTip="Opens a web search for this error in your browser">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE774;" FontSize="12" /><TextBlock Text="Search the web" /></StackPanel>
+         <Button Click="SearchWebClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.search_the_web_for_this_problem" local:Loc.ToolTip="crashes.opens_a_web_search_for_this_error_in_your">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE774;" FontSize="12" /><TextBlock local:Loc.Text="crashes.search_the_web" /></StackPanel>
          </Button>
-         <Button Click="OpenReportClick" Visibility="{Binding ReportVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Open Windows report folder" ToolTipService.ToolTip="The report Windows saved for this problem, if it still keeps it">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9F9;" FontSize="12" /><TextBlock Text="Windows report" /></StackPanel>
+         <Button Click="OpenReportClick" Visibility="{Binding ReportVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.open_windows_report_folder" local:Loc.ToolTip="crashes.the_report_windows_saved_for_this_problem">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9F9;" FontSize="12" /><TextBlock local:Loc.Text="crashes.windows_report" /></StackPanel>
          </Button>
-         <Button Click="ShowProgramClick" Visibility="{Binding ProgramVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show program" /></StackPanel>
+         <Button Click="ShowProgramClick" Visibility="{Binding ProgramVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.show_the_program_in_its_folder">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="crashes.show_program" /></StackPanel>
          </Button>
          <Button Click="TechnicalClick" Style="{StaticResource RowAction}" AutomationProperties.Name="{Binding TechnicalLabel}">
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE946;" FontSize="12" /><TextBlock Text="{Binding TechnicalLabel}" /></StackPanel>
@@ -72,19 +72,19 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
         <ProgressBar Value="{Binding Bar}" Minimum="0" Maximum="1" Height="3" MinHeight="3" Margin="0,5,0,0" CornerRadius="1.5" Foreground="{ThemeResource WarnBrush}" Background="{ThemeResource BadgeBrush}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
        </StackPanel>
-       <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" VerticalAlignment="Center" Height="26" IsTabStop="False" ToolTipService.ToolTip="Problems per day, oldest to newest" AutomationProperties.AccessibilityView="Raw">
+       <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" VerticalAlignment="Center" Height="26" IsTabStop="False" local:Loc.ToolTip="crashes.problems_per_day_oldest_to_newest" AutomationProperties.AccessibilityView="Raw">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
          <DataTemplate><Border Width="4" Height="{Binding Height}" Opacity="{Binding Opacity}" VerticalAlignment="Bottom" CornerRadius="1" Background="{ThemeResource MutedBrush}" ToolTipService.ToolTip="{Binding Tip}" /></DataTemplate>
         </ItemsControl.ItemTemplate>
        </ItemsControl>
-       <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" MinWidth="36" ToolTipService.ToolTip="Crashes, times it stopped responding, and times it could not start"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
+       <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" MinWidth="36" local:Loc.ToolTip="crashes.crashes_times_it_stopped_responding_and"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
       <StackPanel Spacing="10">
        <StackPanel Visibility="{Binding SignaturesVisibility}" Spacing="6">
-        <TextBlock Text="What failed" Style="{StaticResource GroupLabel}" />
+        <TextBlock local:Loc.Text="crashes.what_failed" Style="{StaticResource GroupLabel}" />
         <ItemsControl ItemsSource="{Binding Signatures}" IsTabStop="False">
          <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -100,14 +100,14 @@
        <TextBlock Text="{Binding Versions}" Visibility="{Binding VersionsVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
        <TextBlock Visibility="{Binding PathVisibility}" Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
        <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="CopyAppClick" Style="{StaticResource RowAction}" AutomationProperties.Name="Copy a summary of this program" ToolTipService.ToolTip="Copy a summary and the latest events, with your Windows account name hidden">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock Text="Copy summary" /></StackPanel>
+        <Button Click="CopyAppClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.copy_a_summary_of_this_program" local:Loc.ToolTip="crashes.copy_a_summary_and_the_latest_events_with">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock local:Loc.Text="crashes.copy_summary" /></StackPanel>
         </Button>
-        <Button Click="ShowAppFolderClick" Visibility="{Binding PathVisibility}" Style="{StaticResource RowAction}" AutomationProperties.Name="Show the program in its folder">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock Text="Show in folder" /></StackPanel>
+        <Button Click="ShowAppFolderClick" Visibility="{Binding PathVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.show_the_program_in_its_folder">
+         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="crashes.show_in_folder" /></StackPanel>
         </Button>
        </StackPanel>
-       <TextBlock Text="What happened" Style="{StaticResource GroupLabel}" Margin="0,6,0,0" />
+       <TextBlock local:Loc.Text="crashes.what_happened" Style="{StaticResource GroupLabel}" Margin="0,6,0,0" />
        <!-- The events run edge to edge, past the drawer's own padding, like rows of the list itself. -->
        <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Margin="-18,0,-18,0">
         <ItemsControl ItemsSource="{Binding Events}" ItemTemplate="{StaticResource EventRowTemplate}" IsTabStop="False" />
@@ -130,7 +130,7 @@
        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
       </StackPanel>
       <Button Grid.Column="2" Click="DismissInsightClick" Padding="6" MinWidth="0" MinHeight="0" VerticalAlignment="Top" Margin="0,-4,-6,0" Background="Transparent" BorderThickness="0"
-              AutomationProperties.Name="Dismiss this observation" ToolTipService.ToolTip="Dismiss. It comes back only if the situation changes.">
+              local:Loc.AutomationName="crashes.dismiss_this_observation" local:Loc.ToolTip="crashes.dismiss_it_comes_back_only_if_the">
        <FontIcon Glyph="&#xE711;" FontSize="11" />
       </Button>
      </Grid>
@@ -146,37 +146,37 @@
 
   <!-- Title, then any warning or observation. They share a row, so when there are none the tabs follow the title as closely as on the other pages. -->
   <StackPanel Spacing="14">
-  <local:PageHeader Title="Crashes" InfoSummary="Apps that crashed or froze, and problems Windows hit, read from Windows’ own records." InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="Nothing runs in the background.">
+  <local:PageHeader local:Loc.Title="crashes.crashes" local:Loc.InfoSummary="crashes.apps_that_crashed_or_froze_and_problems" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" local:Loc.InfoNote="crashes.nothing_runs_in_the_background">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="By app" ToolTipService.ToolTip="Which programs crash or freeze the most">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="By app" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.by_app" local:Loc.ToolTip="crashes.which_programs_crash_or_freeze_the_most">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.by_app" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Windows" ToolTipService.ToolTip="Blue screens, unexpected shutdowns, failing services, drivers, disks and hardware">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.windows" local:Loc.ToolTip="crashes.blue_screens_unexpected_shutdowns_failing">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
-     <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="Timeline" ToolTipService.ToolTip="Everything, newest first">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Timeline" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.timeline" local:Loc.ToolTip="crashes.everything_newest_first">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.timeline" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
     <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="260" />
-    <Button Click="RefreshClick" IsEnabled="{Binding CanScan}" Padding="12,7" AutomationProperties.Name="Check again" ToolTipService.ToolTip="Read anything new from Windows">
+    <Button Click="RefreshClick" IsEnabled="{Binding CanScan}" Padding="12,7" local:Loc.AutomationName="crashes.check_again" local:Loc.ToolTip="crashes.read_anything_new_from_windows">
      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
     </Button>
-    <Button Click="CopyClick" Padding="12,7" AutomationProperties.Name="Copy report" ToolTipService.ToolTip="Copy what is shown as text, with your Windows account name hidden">
-     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyLabel" Text="Copy" FontSize="12" /></StackPanel>
+    <Button Click="CopyClick" Padding="12,7" local:Loc.AutomationName="crashes.copy_report" local:Loc.ToolTip="crashes.copy_what_is_shown_as_text_with_your">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyLabel" local:Loc.Text="common.copy" FontSize="12" /></StackPanel>
     </Button>
-    <Button Padding="10,7" AutomationProperties.Name="More options">
+    <Button Padding="10,7" local:Loc.AutomationName="crashes.more_options">
      <FontIcon Glyph="&#xE712;" FontSize="12" />
      <Button.Flyout>
       <MenuFlyout>
-       <MenuFlyoutItem Text="Read the last 90 days again" Click="ReadAgainClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-       <MenuFlyoutItem Text="Open Event Viewer" Click="EventViewerClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+       <MenuFlyoutItem local:Loc.Text="crashes.read_the_last_90_days_again" Click="ReadAgainClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+       <MenuFlyoutItem local:Loc.Text="crashes.open_event_viewer" Click="EventViewerClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
        <MenuFlyoutSeparator />
-       <MenuFlyoutItem Text="Clear saved history…" Click="ClearClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+       <MenuFlyoutItem local:Loc.Text="crashes.clear_saved_history" Click="ClearClick"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
       </MenuFlyout>
      </Button.Flyout>
     </Button>
@@ -202,14 +202,14 @@
   <StackPanel Grid.Row="1" Spacing="8">
    <Grid ColumnSpacing="10">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="560" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-    <TextBox x:Name="SearchBox" PlaceholderText="Search: an app, an error, or app:chrome kind:hang since:7d" MaxLength="200" TextChanged="QueryChanged" AutomationProperties.Name="Search crashes" VerticalAlignment="Center" />
+    <TextBox x:Name="SearchBox" local:Loc.Placeholder="crashes.search_an_app_an_error_or_app_chrome_kind" MaxLength="200" TextChanged="QueryChanged" local:Loc.AutomationName="crashes.search_crashes" VerticalAlignment="Center" />
     <local:SearchTipsButton Grid.Column="1" Guide="Crashes" />
     <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
       <RadioButton GroupName="CrashRange" Tag="Day" Checked="RangeChecked" Content="24 h" Style="{StaticResource SegmentStyle}" />
-      <RadioButton GroupName="CrashRange" Tag="Week" Checked="RangeChecked" Content="7 days" Style="{StaticResource SegmentStyle}" />
-      <RadioButton GroupName="CrashRange" Tag="Month" IsChecked="True" Checked="RangeChecked" Content="30 days" Style="{StaticResource SegmentStyle}" />
-      <RadioButton GroupName="CrashRange" Tag="Quarter" Checked="RangeChecked" Content="90 days" Style="{StaticResource SegmentStyle}" />
+      <RadioButton GroupName="CrashRange" Tag="Week" Checked="RangeChecked" local:Loc.Content="crashes.7_days" Style="{StaticResource SegmentStyle}" />
+      <RadioButton GroupName="CrashRange" Tag="Month" IsChecked="True" Checked="RangeChecked" local:Loc.Content="crashes.30_days" Style="{StaticResource SegmentStyle}" />
+      <RadioButton GroupName="CrashRange" Tag="Quarter" Checked="RangeChecked" local:Loc.Content="crashes.90_days" Style="{StaticResource SegmentStyle}" />
      </StackPanel>
     </Border>
    </Grid>
@@ -218,15 +218,15 @@
     <TextBlock Text="{Binding Understood}" Visibility="{Binding UnderstoodVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
     <Border Grid.Column="1" Visibility="{Binding FilterVisibility}" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
-      <RadioButton GroupName="CrashFilter" Tag="All" IsChecked="True" Checked="FilterChecked" Content="All" Style="{StaticResource SegmentStyle}" />
-      <RadioButton GroupName="CrashFilter" Tag="Crashes" Checked="FilterChecked" Content="Crashes" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only programs that closed unexpectedly" />
-      <RadioButton GroupName="CrashFilter" Tag="Hangs" Checked="FilterChecked" Content="Not responding" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Only programs that froze" />
+      <RadioButton GroupName="CrashFilter" Tag="All" IsChecked="True" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource SegmentStyle}" />
+      <RadioButton GroupName="CrashFilter" Tag="Crashes" Checked="FilterChecked" local:Loc.Content="crashes.crashes" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="crashes.only_programs_that_closed_unexpectedly" />
+      <RadioButton GroupName="CrashFilter" Tag="Hangs" Checked="FilterChecked" local:Loc.Content="crashes.not_responding" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="crashes.only_programs_that_froze" />
      </StackPanel>
     </Border>
     <Border Grid.Column="2" Visibility="{Binding SortVisibility}" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
      <StackPanel Orientation="Horizontal" Spacing="2">
-      <RadioButton GroupName="CrashSort" Tag="Most" IsChecked="True" Checked="SortChecked" Content="Most" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Most problems first" />
-      <RadioButton GroupName="CrashSort" Tag="Recent" Checked="SortChecked" Content="Recent" Style="{StaticResource SegmentStyle}" ToolTipService.ToolTip="Most recent first" />
+      <RadioButton GroupName="CrashSort" Tag="Most" IsChecked="True" Checked="SortChecked" local:Loc.Content="crashes.most" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="crashes.most_problems_first" />
+      <RadioButton GroupName="CrashSort" Tag="Recent" Checked="SortChecked" local:Loc.Content="crashes.recent" Style="{StaticResource SegmentStyle}" local:Loc.ToolTip="crashes.most_recent_first" />
       <RadioButton GroupName="CrashSort" Tag="Name" Checked="SortChecked" Content="A–Z" Style="{StaticResource SegmentStyle}" />
      </StackPanel>
     </Border>
@@ -236,13 +236,13 @@
   <!-- The lists -->
   <Grid x:Name="TabBody" Grid.Row="2">
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Apps that crashed or froze" />
+    <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.apps_that_crashed_or_froze" />
    </Border>
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding WindowsVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding WindowsEvents}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Windows problems" />
+    <ListView ItemsSource="{Binding WindowsEvents}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.windows_problems" />
    </Border>
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding TimelineVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding Timeline}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" AutomationProperties.Name="Everything, newest first" />
+    <ListView ItemsSource="{Binding Timeline}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.everything_newest_first" />
    </Border>
    <TextBlock Text="{Binding MoreRowsNote}" Visibility="{Binding MoreRowsVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Center" />
 

@@ -16,15 +16,15 @@ public sealed class DriveRow(DriveSummary drive) : ObservableState
     public DriveSummary Drive { get; } = drive;
     public string Root => Drive.Root;
     public string Title => Drive.Label.Length > 0 ? $"{Drive.Root.TrimEnd('\\')}  {Drive.Label}" : Drive.Root.TrimEnd('\\');
-    public string UsageText => Drive.IsReady ? $"{StorageText.Size(Drive.UsedBytes)} of {StorageText.Size(Drive.TotalBytes)} used" : "Not ready";
-    public string FreeText => Drive.IsReady ? $"{StorageText.Size(Drive.FreeBytes)} free" : "";
+    public string UsageText => Drive.IsReady ? L.Format("storage.of_used", ("size", StorageText.Size(Drive.UsedBytes)), ("size2", StorageText.Size(Drive.TotalBytes))) : L.Get("storage.not_ready");
+    public string FreeText => Drive.IsReady ? L.Format("storage.free", ("size", StorageText.Size(Drive.FreeBytes))) : "";
     public double Percent => Drive.UsedPercent;
     public bool IsWarn => Drive.UsedPercent >= 90;
     /// <summary>NTFS drives are sized from their file table in seconds, with permission; the rest are read folder by folder.</summary>
-    public string Hint => Drive.IsNtfs ? "NTFS · fast scan" : Drive.FileSystem.Length > 0 ? Drive.FileSystem : "";
+    public string Hint => Drive.IsNtfs ? L.Get("storage.ntfs_fast_scan") : Drive.FileSystem.Length > 0 ? Drive.FileSystem : "";
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) Changed(nameof(SelectedVisibility)); } }
     public Visibility SelectedVisibility => selected ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"{Title}, {UsageText}. Scan this drive";
+    public string AutomationName => L.Format("storage.scan_this_drive", ("title", Title), ("usageText", UsageText));
 }
 
 /// <summary>A folder the person added to the root page, shown beside the drives: a click reads it, and the small cross takes it off the page again (the folder itself is never touched).</summary>
@@ -37,16 +37,16 @@ public sealed class SpaceFolderRow(string path) : ObservableState
     /// <summary>Where the folder lives, shortened in the middle; the card's tooltip has the whole path.</summary>
     public string Subtitle => PathText.Compact(Path, 34);
     /// <summary>What was found the last time it was read, or a plain label until it has been.</summary>
-    public string SummaryText => summary ?? "Custom folder";
+    public string SummaryText => summary ?? L.Get("storage.custom_folder");
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) Changed(nameof(SelectedVisibility)); } }
     public Visibility SelectedVisibility => selected ? Visibility.Visible : Visibility.Collapsed;
-    public string AutomationName => $"{Title}, {SummaryText}. Scan this folder";
-    public string RemoveName => $"Remove {Title}";
+    public string AutomationName => L.Format("storage.scan_this_folder", ("title", Title), ("summaryText", SummaryText));
+    public string RemoveName => L.Format("storage.remove", ("title", Title));
 
     /// <summary>Remembers what a finished read of the folder found, so the card says it.</summary>
     public void SetScan(long bytes, long files)
     {
-        summary = $"{StorageText.Size(bytes)} · {files:N0} {(files == 1 ? "file" : "files")}";
+        summary = $"{StorageText.Size(bytes)} · {L.Plural("storage.file_count", files, ("count", files.ToString("N0", L.Culture)))}";
         Changed(nameof(SummaryText)); Changed(nameof(AutomationName));
     }
 }
@@ -76,7 +76,7 @@ public sealed class SpaceRow(SpaceNode node, FileCategory category, long folderB
     }
     /// <summary>The bar is drawn against the biggest line, so the shape of the list reads at a glance even when one folder is most of the space.</summary>
     public double BarPercent => largest <= 0 ? 0 : Node.AllocatedBytes * 100d / largest;
-    public string Detail => IsFolder ? $"{Node.FileCount:N0} {(Node.FileCount == 1 ? "file" : "files")}" : Node.Modified is { } when ? $"Changed {when:d MMM yyyy}" : "";
+    public string Detail => IsFolder ? L.Plural("storage.file_count", Node.FileCount, ("count", Node.FileCount.ToString("N0", L.Culture))) : Node.Modified is { } when ? L.Format("storage.changed", ("when", when.ToString("d MMM yyyy", L.Culture))) : "";
     public string AutomationName => $"{Name}, {SizeText}";
     public Visibility OpenVisibility => IsFolder ? Visibility.Visible : Visibility.Collapsed;
 }
@@ -137,7 +137,7 @@ public sealed class LargeFileRow(LargestFileItem item)
     public string Icon => StorageIconPaths.ForCategory(Item.Category);
     public string SizeText => StorageText.Size(Item.AllocatedBytes);
     public string DateText => Item.Modified.ToLocalTime().ToString("d MMM yyyy");
-    public string AutomationName => $"{Name}, {SizeText}, in {Folder}";
+    public string AutomationName => L.Format("storage.in", ("name", Name), ("sizeText", SizeText), ("folder", Folder));
 }
 
 /// <summary>One line of a disk's details: a label, a value, and whether the value is a path or a name (set in monospace). Same shape as the Startup page's facts, for <c>FactList</c>.</summary>
@@ -171,9 +171,9 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
         VhdxKind.Wsl => "Wsl",
         _ => "HardDrive"
     };
-    public string KindText => Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => "WSL 2", _ => "Virtual disk" };
+    public string KindText => Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => "WSL 2", _ => L.Get("storage.virtual_disk") };
     /// <summary>The second line: what it is, and the size it may grow to. No path, which is in the details.</summary>
-    public string Subtitle => Disk.VirtualBytes > 0 ? $"{KindText} · {StorageText.Size(Disk.VirtualBytes)} max" : KindText;
+    public string Subtitle => Disk.VirtualBytes > 0 ? L.Format("storage.max", ("kindText", KindText), ("size", StorageText.Size(Disk.VirtualBytes))) : KindText;
     public string OnDiskText => StorageText.Size(Disk.HostOnDiskBytes);
     public string Note => Disk.Note ?? "";
     public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -181,21 +181,21 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
 
     public bool HasReclaimable => Disk.EstimatedReclaimableBytes > 0;
     /// <summary>What compacting could give back, in a few characters.</summary>
-    public string ReclaimBadgeText => $"~{StorageText.Size(Disk.EstimatedReclaimableBytes)} freeable";
+    public string ReclaimBadgeText => L.Format("storage.freeable", ("size", StorageText.Size(Disk.EstimatedReclaimableBytes)));
     public Visibility ReclaimBadgeVisibility => HasReclaimable ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The bar only shows when there is something to free: the part of the file the guest uses, against the track of what could be given back.</summary>
     public Visibility BarVisibility => HasReclaimable && Disk.HostOnDiskBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
     public double UsedPercent => Disk.GuestUsedBytes is { } used && Disk.HostOnDiskBytes > 0 ? Math.Clamp(used * 100d / Disk.HostOnDiskBytes, 0, 100) : 0;
     /// <summary>What stands where the bar would be when there is nothing to free, in one quiet word.</summary>
-    public string QuietText => Disk.HasGuestInfo ? "Compact" : Disk.IsSparse ? "Sparse" : "On disk";
+    public string QuietText => Disk.HasGuestInfo ? L.Get("storage.compact") : Disk.IsSparse ? L.Get("storage.sparse") : L.Get("storage.on_disk_2");
     public Visibility QuietVisibility => HasReclaimable ? Visibility.Collapsed : Visibility.Visible;
 
     private bool CanMutate => canMutate?.Invoke() ?? true;
     public bool CanCompact => Disk.HostOnDiskBytes > 0 && !Disk.HasParent && CanMutate;
     public bool CanDelete => CanMutate;
-    public string CompactTip => Disk.HasParent ? "Cannot compact a differencing disk" : HasReclaimable ? $"Compact disk (~{StorageText.Size(Disk.EstimatedReclaimableBytes)} can be freed)" : "Compact disk";
-    public string AutomationName => $"{Name}, {OnDiskText} on disk";
-    public string DetailsName => $"Details of {Name}";
+    public string CompactTip => Disk.HasParent ? L.Get("storage.cannot_compact_a_differencing_disk") : HasReclaimable ? L.Format("storage.compact_disk_can_be_freed", ("size", StorageText.Size(Disk.EstimatedReclaimableBytes))) : L.Get("storage.compact_disk");
+    public string AutomationName => L.Format("storage.on_disk_3", ("name", Name), ("onDiskText", OnDiskText));
+    public string DetailsName => L.Format("storage.details_of", ("name", Name));
 
     /// <summary>Short target filename for the delete confirmation card, with the full path in its tooltip.</summary>
     public string FileName => System.IO.Path.GetFileName(Disk.Path) is { Length: > 0 } file ? file : Disk.Path;
@@ -203,15 +203,15 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
     /// <summary>One-line summary for the delete confirmation dialog.</summary>
     public string DeleteSummaryText => Disk.Kind switch
     {
-        VhdxKind.Wsl => $"Unregisters {Disk.Distro ?? Name} from WSL and permanently removes its virtual disk. This cannot be undone.",
-        VhdxKind.Docker => "Deletes this Docker Desktop disk along with all local images, containers, and volumes. This cannot be undone.",
-        _ => "Detaches and permanently deletes this virtual disk file. This cannot be undone." + (Disk.HasParent ? " Its parent disk is untouched." : "")
+        VhdxKind.Wsl => L.Format("storage.unregisters_from_wsl_and_permanently", ("value", Disk.Distro ?? Name)),
+        VhdxKind.Docker => L.Get("storage.deletes_this_docker_desktop_disk_along"),
+        _ => L.Get("storage.detaches_and_permanently_deletes_this") + (Disk.HasParent ? L.Get("storage.its_parent_disk_is_untouched") : "")
     };
 
     /// <summary>Short running-state notice shown only when the instance is currently active.</summary>
     public string? DeleteRunningNotice => !IsRunning ? null
-        : Disk.Kind == VhdxKind.Docker ? "Docker Desktop is running — quit it from the tray first."
-        : $"Running now — {Name} will be stopped first.";
+        : Disk.Kind == VhdxKind.Docker ? L.Get("storage.docker_desktop_is_running_quit_it_from")
+        : L.Format("storage.running_now_will_be_stopped_first", ("name", Name));
 
     public bool Expanded { get => expanded; set => Set(ref expanded, value); }
     public IReadOnlyList<DiskFact> Facts => facts ??= BuildFacts();
@@ -227,25 +227,25 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
     {
         var list = new List<DiskFact>
         {
-            new("Type", Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => "WSL 2 distribution", _ => "Custom virtual disk" }, false)
+            new(L.Get("storage.type"), Disk.Kind switch { VhdxKind.Docker => "Docker Desktop", VhdxKind.Wsl => L.Get("storage.wsl_2_distribution"), _ => L.Get("storage.custom_virtual_disk") }, false)
         };
-        if (Disk.Distro is { Length: > 0 } distro) list.Add(new DiskFact("Distribution", distro, true));
+        if (Disk.Distro is { Length: > 0 } distro) list.Add(new DiskFact(L.Get("storage.distribution"), distro, true));
         // A disk added by hand has no way to say whether something is running on it, so only the two kinds that do show a status.
-        if (Disk.Kind != VhdxKind.Custom) list.Add(new DiskFact("Status", IsRunning ? "Running" : "Stopped", false));
-        list.Add(new DiskFact("Location", Disk.Path, true));
-        var sparse = Disk.IsSparse && Disk.HostApparentBytes > 0 && Disk.HostApparentBytes != Disk.HostOnDiskBytes ? $" (sparse · {StorageText.Size(Disk.HostApparentBytes)} logical)" : "";
-        list.Add(new DiskFact("Size on drive", OnDiskText + sparse, false));
-        if (Disk.VirtualBytes > 0) list.Add(new DiskFact("Virtual limit", StorageText.Size(Disk.VirtualBytes), false));
+        if (Disk.Kind != VhdxKind.Custom) list.Add(new DiskFact(L.Get("common.status"), IsRunning ? L.Get("storage.running") : L.Get("storage.stopped"), false));
+        list.Add(new DiskFact(L.Get("storage.location"), Disk.Path, true));
+        var sparse = Disk.IsSparse && Disk.HostApparentBytes > 0 && Disk.HostApparentBytes != Disk.HostOnDiskBytes ? L.Format("storage.sparse_logical", ("size", StorageText.Size(Disk.HostApparentBytes))) : "";
+        list.Add(new DiskFact(L.Get("storage.size_on_drive"), OnDiskText + sparse, false));
+        if (Disk.VirtualBytes > 0) list.Add(new DiskFact(L.Get("storage.virtual_limit"), StorageText.Size(Disk.VirtualBytes), false));
         if (Disk.GuestUsedBytes is { } used)
         {
             // A big file system counts the tables it sets aside for later as used, so on a mostly empty disk this can be more than the file holds; the words say so rather than leave the two numbers disagreeing.
-            list.Add(new DiskFact("Inside disk", used > Disk.HostOnDiskBytes ? $"{StorageText.Size(used)} reserved by ext4 (sparse on drive — already compact)"
-                : Disk.EstimatedReclaimableBytes > 0 ? $"{StorageText.Size(used)} used · about {StorageText.Size(Disk.EstimatedReclaimableBytes)} can be freed" : $"{StorageText.Size(used)} used · already compact", false));
+            list.Add(new DiskFact(L.Get("storage.inside_disk"), used > Disk.HostOnDiskBytes ? L.Format("storage.reserved_by_ext4_sparse_on_drive_already", ("size", StorageText.Size(used)))
+                : Disk.EstimatedReclaimableBytes > 0 ? L.Format("storage.used_about_can_be_freed", ("size", StorageText.Size(used)), ("size2", StorageText.Size(Disk.EstimatedReclaimableBytes))) : L.Format("storage.used_already_compact", ("size", StorageText.Size(used))), false));
             // The note is also shown on its own, since it is not what "Inside disk" says.
-            if (Note.Length > 0) list.Add(new DiskFact("Note", Note, false));
+            if (Note.Length > 0) list.Add(new DiskFact(L.Get("storage.note"), Note, false));
         }
         // With nothing read from inside, the note is the reason why, and it stands in that place.
-        else if (Note.Length > 0) list.Add(new DiskFact("Inside disk", Note, false));
+        else if (Note.Length > 0) list.Add(new DiskFact(L.Get("storage.inside_disk"), Note, false));
         return list;
     }
 }
@@ -270,7 +270,7 @@ public sealed class FolderChip(string path, string label, bool custom, Action? c
     public string Icon => !IsCustom && KnownIcons.TryGetValue(Label, out var icon) ? icon : "Folder";
     /// <summary>The full path, shown on hover. The list itself only shows the folder's name.</summary>
     public string ToolTip => Path;
-    public string RemoveName => $"Remove {Label}";
+    public string RemoveName => L.Format("storage.remove_2", ("label", Label));
     /// <summary>Room at the right of a folder added by hand for its remove button, which sits over the row.</summary>
     public Thickness TrailingInset => IsCustom ? new Thickness(0, 0, 36, 0) : new Thickness(0);
     public Visibility DefaultVisibility => IsCustom ? Visibility.Collapsed : Visibility.Visible;
@@ -288,7 +288,7 @@ public sealed class DuplicateFileRow(DuplicateFile file, Action changed) : Obser
     /// <summary>Ticked copies are the ones that will be moved to the undo folder. An unticked copy is a kept one.</summary>
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) { Changed(nameof(KeepVisibility)); changed(); } } }
     public Visibility KeepVisibility => selected ? Visibility.Collapsed : Visibility.Visible;
-    public string AutomationName => $"{Name} in {Folder}, {(selected ? "will be moved to the undo folder" : "kept")}";
+    public string AutomationName => selected ? L.Format("storage.copy_will_be_moved", ("name", Name), ("folder", Folder)) : L.Format("storage.copy_kept", ("name", Name), ("folder", Folder));
 }
 
 public sealed class DuplicateGroupRow : ObservableState
@@ -306,8 +306,8 @@ public sealed class DuplicateGroupRow : ObservableState
     public string Name => Group.Name;
     /// <summary>The icon of the kind of file the copies are (a picture, a video, an archive...), the same one the Space Map's lists use.</summary>
     public string Icon => StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(Name)));
-    public string WastedText => $"{StorageText.Size(Group.WastedBytes)} wasted";
-    public string DetailText => $"{Group.Files.Count} copies of {StorageText.Size(Group.Length)}";
+    public string WastedText => L.Format("storage.wasted", ("size", StorageText.Size(Group.WastedBytes)));
+    public string DetailText => L.Plural("storage.copies_of", Group.Files.Count, ("size", StorageText.Size(Group.Length)));
     public bool Expanded { get => expanded; set => Set(ref expanded, value); }
     /// <summary>Every copy is ticked, which would leave none. The page asks before it lets that happen.</summary>
     public bool AllSelected => Files.All(x => x.IsSelected);
@@ -321,7 +321,7 @@ public sealed record StatItem(string Label, string Value, bool Warn = false);
 /// <summary>The label above one day of the Undo tab, with how much is under it.</summary>
 public sealed record HeldDateHeader(string Label, int Count, string Size)
 {
-    public string Right => (Count == 1 ? "1 item" : $"{Count:N0} items") + (Size.Length > 0 ? " · " + Size : "");
+    public string Right => (L.Plural("storage.items", Count, ("count", Count.ToString("N0", L.Culture)))) + (Size.Length > 0 ? " · " + Size : "");
 }
 
 /// <summary>One file inside a held batch, shown when that batch's row is opened.</summary>
@@ -355,12 +355,12 @@ public sealed class HeldBatchRow : ObservableState
     /// <summary>The file's own name, or the first name and how many came with it.</summary>
     public string Title => Files.Count switch
     {
-        0 => "Held files",
+        0 => L.Get("storage.held_files"),
         1 => Files[0].Name,
-        _ => $"{Files[0].Name} and {Files.Count - 1:N0} more"
+        _ => L.Format("storage.and_more", ("name", Files[0].Name), ("count", (Files.Count - 1).ToString("N0", L.Culture)))
     };
 
-    public string Kind => Batch.Source == DuplicateQuarantiner.LargeFileSource ? "Large file" : "Duplicates";
+    public string Kind => Batch.Source == DuplicateQuarantiner.LargeFileSource ? L.Get("storage.large_file") : L.Get("storage.duplicates");
     public string Icon => StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(Files.Count > 0 ? Files[0].Name : "")));
     public string Time => Created.ToLocalTime().ToString("h:mm tt");
     public string When => Created.ToLocalTime().ToString("d MMM yyyy, h:mm tt");
@@ -373,7 +373,7 @@ public sealed class HeldBatchRow : ObservableState
             if (Files.Count == 0) return "";
             if (Files.Count == 1) return PathText.Compact(Files[0].Folder);
             var folders = Folders;
-            return folders.Count == 1 ? $"{Files.Count:N0} files in {PathText.Compact(folders[0])}" : $"{Files.Count:N0} files from {folders.Count:N0} folders";
+            return folders.Count == 1 ? L.Plural("storage.files_in", Files.Count, ("count", Files.Count.ToString("N0", L.Culture)), ("compact", PathText.Compact(folders[0]))) : L.Plural("storage.files_from_folders", Files.Count, ("count", Files.Count.ToString("N0", L.Culture)), ("count2", folders.Count.ToString("N0", L.Culture)));
         }
     }
 
@@ -388,13 +388,13 @@ public sealed class HeldBatchRow : ObservableState
         get
         {
             var days = (int)Math.Ceiling((Created + CleanupQuarantine.Retention - DateTimeOffset.Now).TotalDays);
-            return days <= 0 ? "Deleted soon" : days == 1 ? "Deleted tomorrow" : $"Deleted in {days} days";
+            return days <= 0 ? L.Get("storage.deleted_soon") : days == 1 ? L.Get("storage.deleted_tomorrow") : L.Plural("storage.deleted_in_days", days);
         }
     }
 
-    public string DeletedText => $"Deleted {(Created + CleanupQuarantine.Retention).ToLocalTime():d MMM yyyy}, unless you put them back first.";
-    public string UndoName => $"Undo {Title}: put it back where it was";
-    public string RemoveName => $"Delete {Title} for good";
-    public string ToggleName => open ? $"Hide the files in {Title}" : $"Show the files in {Title}";
+    public string DeletedText => L.Format("storage.deleted_unless_you_put_them_back_first", ("toLocalTime", ((Created + CleanupQuarantine.Retention).ToLocalTime()).ToString("d MMM yyyy", L.Culture)));
+    public string UndoName => L.Format("storage.undo_put_it_back_where_it_was", ("title", Title));
+    public string RemoveName => L.Format("storage.delete_for_good", ("title", Title));
+    public string ToggleName => open ? L.Format("storage.hide_the_files_in", ("title", Title)) : L.Format("storage.show_the_files_in", ("title", Title));
     public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
 }
