@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using TidyWindow.Next.Core;
 
@@ -222,7 +221,7 @@ public sealed class BatteryDeviceRow : ObservableState
             // Watts are only known for batteries that count in milliwatt-hours; the rest say what they are doing without a number.
             var rates = readings!.Where(x => !x.Relative && x.RateMilliwatts is not null).Select(x => x.RateMilliwatts!.Value).ToList();
             var watts = rates.Sum() / 1000.0;
-            var size = Math.Abs(watts).ToString("0.0", CultureInfo.InvariantCulture);
+            var size = Math.Abs(watts).ToString("0.0", L.Culture);
             if (rates.Count > 0 && state == "Charging" && watts > 0) return L.Format("health.charging_w", ("size", size));
             if (rates.Count > 0 && state is "Discharging" or "Critical" && watts < 0) return $"{shown} {size} W";
             var measured = readings!.Where(x => x.ChargePercent is not null).ToList();
@@ -672,7 +671,7 @@ public sealed class HealthViewModel : ObservableState, IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (disposed) return;
-            Battery.Fail(ex is InvalidOperationException ? ex.Message : "The battery could not be read. " + ex.Message, now());
+            Battery.Fail(ex is InvalidOperationException ? ex.Message : L.Format("health.the_battery_could_not_be_read", ("message", ex.Message)), now());
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Battery health could not be read", ex.ToString());
         }
     }

@@ -248,7 +248,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             if (back.Count > 0)
             {
                 var title = back.Count == 1 ? L.Format("tune.was_changed_back", ("name", back[0].Name)) : L.Plural("tune.tweaks_were_changed_back", back.Count);
-                const string why = "Something, such as a Windows update, put them back.";
+                var why = L.Get("tune.something_such_as_a_windows_update_put_2");
                 if (RevertedRows.Count > 0) toasts.Show("tune-reverted", ToastKind.Info, title, why, L.Get("tune.turn_on_again"), TurnOnAgainAsync, 12);
                 else toasts.Show("tune-reverted", ToastKind.Info, title, why + L.Get("tune.you_can_turn_them_on_again_here"), seconds: 10);
             }
