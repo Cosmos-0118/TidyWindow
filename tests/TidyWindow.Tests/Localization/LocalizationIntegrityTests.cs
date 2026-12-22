@@ -34,6 +34,27 @@ public sealed partial class LocalizationIntegrityTests
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Select(f => (System.IO.Path.GetRelativePath(Root, f), File.ReadAllText(f)));
 
+    /// <summary>The table in locales/README.md is written from the same counts the app shows, so it cannot drift from the files.</summary>
+    [Fact]
+    public void The_translation_status_table_is_current()
+    {
+        const string start = "<!-- status:start -->", end = "<!-- status:end -->", update = "TIDYWINDOW_UPDATE_LOCALE_STATUS";
+        var file = Path.Combine(LocalesFolder, "README.md");
+        var text = File.ReadAllText(file);
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+        var languages = Localizer.Create([LocaleLoader.LoadEmbedded(), .. LocaleLoader.LoadDirectory(LocalesFolder, LocaleSource.Bundled)], "en").AvailableLocales;
+        var rows = languages.Select(l => $"| [{l.EnglishName}]({l.Code}/) | `{l.Code}` | {l.UiPercent}% | {l.CatalogPercent}% | **{l.Percent}%** |");
+        var table = string.Join(newline, rows.Prepend("| --- | --- | ---: | ---: | ---: |").Prepend("| Language | Code | Interface | Catalogs | Overall |"));
+
+        var from = text.IndexOf(start, StringComparison.Ordinal) + start.Length;
+        var to = text.IndexOf(end, StringComparison.Ordinal);
+        Assert.True(from >= start.Length && to >= from, $"{file}: the {start} and {end} markers are missing.");
+        var wanted = text[..from] + newline + table + newline + text[to..];
+
+        if (Environment.GetEnvironmentVariable(update) == "1") File.WriteAllText(file, wanted);
+        else Assert.True(wanted == text, $"locales/README.md has an old translation status table. Run the localization tests with {update}=1 and commit the file.");
+    }
     [Fact]
     public void Every_language_file_reads_cleanly_and_names_itself()
     {

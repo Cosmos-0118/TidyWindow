@@ -2,6 +2,16 @@
 
 Everything the app says lives here as JSON. English (`en/`) is the source; every other language is a folder beside it.
 
+## Status
+
+How much of each shipped language is translated. A string counts when the language has it; the number does not say how good it is, or whether the English has been reworded since.
+
+<!-- status:start -->
+| Language | Code | Interface | Catalogs | Overall |
+| --- | --- | ---: | ---: | ---: |
+| [English](en/) | `en` | 100% | 100% | **100%** |
+<!-- status:end -->
+
 ## Try a translation in five minutes
 
 1. Open TidyWindow, go to **Settings → Language**.
@@ -9,6 +19,8 @@ Everything the app says lives here as JSON. English (`en/`) is the source; every
 3. Open the file. Set `_meta` to your language, then translate the values (never the keys).
 4. Press **Import…** and pick the file. The app switches to it at once.
 5. Keep editing the copy under **Open folder** (`%LocalAppData%\TidyWindow.Next\locales\`) and press **Reload** to see each change without restarting.
+
+The template holds the interface text only. To translate the fixes, tweaks and cleanup rules too, copy the other files from [`en/`](en/) into a `<code>/` folder. Settings shows the share of both that is done.
 
 Anything you have not translated shows in English, so a half-finished file is perfectly usable. Your own files survive app updates and override a shipped language with the same code.
 
@@ -64,4 +76,12 @@ Keys are flat, lowercase and dotted: `<area>.<first words of the English>`. `com
 
 1. Copy your files to `locales/<code>/`.
 2. Run `dotnet test TidyWindow.slnx --filter FullyQualifiedName~Localization`. It checks JSON, duplicate keys, `_meta`, placeholders and plural forms, and names each problem.
-3. Open a pull request. No code change is needed: the build picks up the new folder by itself.
+3. Refresh the [status table](#status), then commit it with your files. In PowerShell:
+
+   ```powershell
+   $env:TIDYWINDOW_UPDATE_LOCALE_STATUS = '1'
+   dotnet test TidyWindow.slnx --filter FullyQualifiedName~translation_status
+   Remove-Item Env:TIDYWINDOW_UPDATE_LOCALE_STATUS
+   ```
+
+4. Open a pull request. No code change is needed: the build picks up the new folder by itself.

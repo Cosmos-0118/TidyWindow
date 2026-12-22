@@ -96,7 +96,7 @@ public sealed class LanguageViewModel : ObservableState
     private static string Describe(LocaleMetadata locale)
     {
         var label = locale.NativeName.Equals(locale.EnglishName, StringComparison.OrdinalIgnoreCase) ? locale.NativeName : $"{locale.NativeName} ({locale.EnglishName})";
-        if (locale.UiPercent < 100) label += " · " + L.Format("settings.language.percent", ("percent", locale.UiPercent));
+        if (locale.Percent < 100) label += " · " + L.Format("settings.language.percent", ("percent", locale.Percent));
         if (locale.Source == LocaleSource.Custom) label += " · " + L.Get("settings.language.custom");
         if (locale.LoadError is not null) label += " · " + L.Get("settings.language.error_badge");
         return label;

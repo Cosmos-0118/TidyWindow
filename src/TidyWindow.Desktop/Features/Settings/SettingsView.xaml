@@ -174,12 +174,12 @@
      </Border>
     </StackPanel>
 
-    <!-- Language: follows Windows unless a person picks one. The row below it is for translators. -->
+    <!-- Language: follows Windows unless a person picks one. One row each for following, picking and the translator tools. -->
     <StackPanel x:Name="LanguageSection" Spacing="8">
      <TextBlock local:Loc.Text="settings.language.title" Style="{StaticResource GroupLabel}" Margin="2,0,0,0" />
      <Border Style="{StaticResource SettingsCard}" local:CardClip.Enabled="True">
-      <StackPanel Padding="18,14" Spacing="12">
-       <Grid ColumnSpacing="14">
+      <StackPanel>
+       <Grid Padding="18,14" ColumnSpacing="14">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="Auto" />
          <ColumnDefinition Width="*" />
@@ -194,17 +194,49 @@
         </StackPanel>
         <ToggleSwitch Grid.Column="2" IsOn="{Binding FollowSystem}" OnContent="" OffContent="" MinWidth="0" Toggled="FollowLanguageToggled" VerticalAlignment="Center" local:Loc.AutomationName="settings.language.follow" />
        </Grid>
-       <ComboBox x:Name="LanguagePicker" SelectionChanged="LanguagePicked" HorizontalAlignment="Left" MinWidth="260" local:Loc.AutomationName="settings.language.picker" />
-       <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.open_folder" Click="OpenLocalesClick" />
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.import" Click="ImportLocaleClick" />
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.export" Click="ExportLocaleClick" />
-         <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.reload" Click="ReloadLocalesClick" local:Loc.ToolTip="settings.language.reload_tip" />
-        </StackPanel>
-       </ScrollViewer>
-       <TextBlock Text="{Binding Status}" Visibility="{Binding StatusVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" AutomationProperties.LiveSetting="Polite" />
-       <TextBlock Text="{Binding Attribution}" Visibility="{Binding AttributionVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+
+       <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,14">
+        <Grid ColumnSpacing="14">
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+         </Grid.ColumnDefinitions>
+         <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+          <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="Languages" /></Viewbox>
+         </Border>
+         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock local:Loc.Text="settings.language.picker" Style="{StaticResource ItemTitle}" />
+          <TextBlock local:Loc.Text="settings.language.picker_sub" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+          <TextBlock Text="{Binding Attribution}" Visibility="{Binding AttributionVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+         </StackPanel>
+         <ComboBox x:Name="LanguagePicker" Grid.Column="2" SelectionChanged="LanguagePicked" MinWidth="240" VerticalAlignment="Center" local:Loc.AutomationName="settings.language.picker" />
+        </Grid>
+       </Border>
+
+       <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,14">
+        <Grid ColumnSpacing="14">
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+         </Grid.ColumnDefinitions>
+         <Border Style="{StaticResource IconTile}" VerticalAlignment="Center">
+          <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" local:FixIcon.Kind="FileText" /></Viewbox>
+         </Border>
+         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock local:Loc.Text="settings.language.files" Style="{StaticResource ItemTitle}" />
+          <TextBlock local:Loc.Text="settings.language.files_sub" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
+          <TextBlock Text="{Binding Status}" Visibility="{Binding StatusVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" AutomationProperties.LiveSetting="Polite" />
+         </StackPanel>
+         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.open_folder" Click="OpenLocalesClick" />
+          <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.import" Click="ImportLocaleClick" />
+          <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.export" Click="ExportLocaleClick" />
+          <Button Style="{StaticResource SettingsActionButton}" Padding="11,5" FontSize="12" local:Loc.Content="settings.language.reload" Click="ReloadLocalesClick" local:Loc.ToolTip="settings.language.reload_tip" />
+         </StackPanel>
+        </Grid>
+       </Border>
       </StackPanel>
      </Border>
     </StackPanel>

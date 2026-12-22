@@ -135,6 +135,17 @@ public sealed class LocalizationTests : IDisposable
     }
 
     [Fact]
+    public void The_translated_percentage_counts_catalogs_as_well_as_the_interface()
+    {
+        Write("bundled/en/ui.json", """{"a":"A"}""");
+        Write("bundled/en/fixes.json", """{"items":{"x":{"name":"X","summary":"S","effect":"E"}}}""");
+        Write("bundled/fr/ui.json", """{"a":"Â"}""");
+        var english = LocaleLoader.LoadDirectory(Path.Combine(root, "bundled"), LocaleSource.Embedded).Single(p => p.Code == "en");
+        var french = LocaleLoader.LoadDirectory(Path.Combine(root, "bundled"), LocaleSource.Bundled).Single(p => p.Code == "fr");
+        var status = Localizer.Create([english, french], "fr").Active!;
+        Assert.Equal((100, 0, 25), (status.UiPercent, status.CatalogPercent, status.Percent));
+    }
+    [Fact]
     public void Custom_files_override_shipped_ones_key_by_key()
     {
         Write("bundled/fr/ui.json", """{"a":"livré","b":"livré"}""");
@@ -146,6 +157,7 @@ public sealed class LocalizationTests : IDisposable
         Assert.Equal(["à moi", "livré", "C"], new[] { french.Get("a"), french.Get("b"), french.Get("c") });
         Assert.Equal(LocaleSource.Custom, french.Active!.Source);
         Assert.Equal(66, french.Active.UiPercent);
+        Assert.Equal(66, french.Active.Percent);
         Assert.Equal(["Ada"], french.Active.Authors);
     }
 

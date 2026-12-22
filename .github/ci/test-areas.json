@@ -8,7 +8,11 @@
   "ignore": [
     "docs/**",
     "tools/**",
-    "**/*.md",
+    "*.md",
+    ".github/**/*.md",
+    "src/**/*.md",
+    "tests/**/*.md",
+    "installer/**/*.md",
     "LICENSE",
     ".gitignore",
     ".github/dependabot.yml",

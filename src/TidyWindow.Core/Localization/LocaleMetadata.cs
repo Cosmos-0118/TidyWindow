@@ -21,6 +21,10 @@ public sealed record LocaleMetadata(
 {
     public bool IsRightToLeft => Direction.Equals("rtl", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Whole percent of the interface text that is translated. Rounded down, so 100 means every string.</summary>
-    public int UiPercent => UiTotalCount == 0 ? 100 : (int)(UiTranslatedCount * 100L / UiTotalCount);
+    /// <summary>Whole percent of everything translatable, interface and catalogs together. Rounded down, so 100 means every string.</summary>
+    public int Percent => Share(UiTranslatedCount + CatalogTranslatedCount, UiTotalCount + CatalogTotalCount);
+    public int UiPercent => Share(UiTranslatedCount, UiTotalCount);
+    public int CatalogPercent => Share(CatalogTranslatedCount, CatalogTotalCount);
+
+    private static int Share(int translated, int total) => total == 0 ? 100 : (int)(translated * 100L / total);
 }

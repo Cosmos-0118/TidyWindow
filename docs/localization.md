@@ -61,6 +61,10 @@ Sources, lowest first: embedded English, `{app}\locales\`, `%LocalAppData%\TidyW
 
 A message already raised (a toast, the result line of a finished operation) keeps the language it was made in.
 
+## Translation status
+
+`LocaleMetadata.Percent` counts interface and catalog strings together. The picker shows it for a language below 100%, and `LocalizationIntegrityTests` holds the table in [locales/README.md](../locales/README.md#status) to the same counts. `locales/README.md` is deliberately left out of the CI ignore rules, so editing the table by hand is caught.
+
 ## Catalog overlays
 
 The six catalogs stay the only source of what a rule, fix or tweak *does*. Overlay files are looked up by id for prose alone (`groups`, `topics`, `name`, `detail`, `summary`, `effect`, `duration`, `button`, `when`, `does`, `notice`, `speed`, option `label`/`detail`, step `title`). Every other field is dropped while loading. Fix steps carry an `id` so reordering them does not shift translations. `locales/en` must match the catalogs exactly; a test enforces it, so **edit both when you change a catalog**.
