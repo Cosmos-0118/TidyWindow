@@ -48,7 +48,7 @@ public sealed record MemoryInfo(ulong InstalledBytes, ulong UsableBytes, ulong A
     public string TypeAndSpeed => HealthFormat.Join(Type, ConfiguredMts > 0 ? $"{ConfiguredMts} MT/s" : "");
 
     /// <summary>"2 of 4 slots", "" when the firmware did not say how many slots there are.</summary>
-    public string SlotsText => SlotCount > 0 && Modules.Count > 0 ? $"{Math.Min(Modules.Count, SlotCount)} of {HealthFormat.Plural(SlotCount, "slot")}" : "";
+    public string SlotsText => SlotCount > 0 && Modules.Count > 0 ? L.Format("health.slots_used", ("used", Math.Min(Modules.Count, SlotCount)), ("slots", L.Plural("health.unit_slot", SlotCount))) : "";
 
     /// <summary>What Windows says the load is, or worked out from the usable and available memory when it says nothing sensible.</summary>
     internal static int LoadFor(uint loadPercent, ulong usable, ulong available) =>

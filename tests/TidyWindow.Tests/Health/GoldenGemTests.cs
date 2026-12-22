@@ -53,8 +53,8 @@ public sealed class SystemGemTests
     {
         var card = HealthSections.System(SystemSummaryTests.Summary() with { SerialNumber = "ABC1234" });
         Assert.Equal("ABC1234", Gems.Fact(card.Groups.First(x => x.Title == "This PC"), "Serial number"));
-        Assert.True(new HealthFact("Serial number", "x").IsCode);
-        Assert.True(new HealthFact("Microcode", "x").IsCode);
+        Assert.True(new HealthFact("Serial number", "x", true).IsCode);
+        Assert.True(new HealthFact("Microcode", "x", true).IsCode);
         Assert.False(Gems.Has(HealthSections.System(SystemSummaryTests.Summary()), "Serial number"));
     }
 

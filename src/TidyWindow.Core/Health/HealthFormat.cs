@@ -84,7 +84,7 @@ public static partial class HealthFormat
     /// <summary>How fast data is moving now: "14.2 Mbps", "480 Kbps", "1.25 Gbps", or "Idle" below 1 Kbps. Link speeds say "866 Mbps"; this keeps a decimal, because it moves.</summary>
     public static string Throughput(double bitsPerSecond)
     {
-        if (double.IsNaN(bitsPerSecond) || bitsPerSecond < 1000) return "Idle";
+        if (double.IsNaN(bitsPerSecond) || bitsPerSecond < 1000) return L.Get("health.idle");
         if (bitsPerSecond >= 1e9) return Math.Round(bitsPerSecond / 1e9, 2, MidpointRounding.AwayFromZero).ToString("0.##", Inv) + " Gbps";
         if (bitsPerSecond >= 999_500) return Math.Round(bitsPerSecond / 1e6, 1, MidpointRounding.AwayFromZero).ToString("0.0", Inv) + " Mbps";
         return Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero).ToString("0", Inv) + " Kbps";
@@ -100,14 +100,14 @@ public static partial class HealthFormat
     /// <summary>How long a PC has been on, in the two largest units: "2 days, 4 hours".</summary>
     public static string Uptime(TimeSpan span)
     {
-        if (span < TimeSpan.FromMinutes(1)) return "less than a minute";
-        if (span.TotalDays >= 1) return Pair((int)span.TotalDays, "day", span.Hours, "hour");
-        if (span.TotalHours >= 1) return Pair(span.Hours, "hour", span.Minutes, "minute");
-        return Plural(span.Minutes, "minute");
+        if (span < TimeSpan.FromMinutes(1)) return L.Get("health.less_than_a_minute");
+        if (span.TotalDays >= 1) return Pair((int)span.TotalDays, "health.unit_day", span.Hours, "health.unit_hour");
+        if (span.TotalHours >= 1) return Pair(span.Hours, "health.unit_hour", span.Minutes, "health.unit_minute");
+        return L.Plural("health.unit_minute", span.Minutes);
     }
 
-    private static string Pair(int big, string bigWord, int small, string smallWord) =>
-        small > 0 ? $"{Plural(big, bigWord)}, {Plural(small, smallWord)}" : Plural(big, bigWord);
+    private static string Pair(int big, string bigKey, int small, string smallKey) =>
+        small > 0 ? L.Format("health.two_units", ("first", L.Plural(bigKey, big)), ("second", L.Plural(smallKey, small))) : L.Plural(bigKey, big);
 
     /// <summary>A hardware address as AA:BB:CC:DD:EE:FF.</summary>
     public static string Mac(byte[]? address) => address is { Length: > 0 } ? string.Join(":", address.Select(x => x.ToString("X2", Inv))) : "";

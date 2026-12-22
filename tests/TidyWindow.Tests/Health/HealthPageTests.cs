@@ -165,7 +165,7 @@ public sealed class HealthSectionTests
         Assert.True(facts["Build"].IsCode);
         Assert.True(facts["BIOS version"].IsCode);
         Assert.False(facts["Edition"].IsCode);
-        Assert.True(new HealthFact("MAC address", "AA:BB").IsCode);
+        Assert.True(new HealthFact("MAC address", "AA:BB", true).IsCode);
     }
 
     [Fact]

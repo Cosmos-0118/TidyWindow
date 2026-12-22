@@ -74,9 +74,20 @@ public static class CrashKnowledge
     /// <summary>How the parser words a .NET program that stopped itself, and one whose runtime failed. The headline and explanation key on these.</summary>
     internal const string FailFast = "Environment.FailFast", RuntimeFailure = "Fatal error inside the .NET runtime";
 
-    public static string ExceptionName(string code) => TryParse(code, out var value) && Exceptions.TryGetValue(value, out var known) ? known.Name : "";
+    private static string MeaningOf(uint exception) => Known($"exception_{exception:x8}_meaning", Exceptions[exception].Meaning);
+
+    // The tables above are the English. A language says each entry its own way under a key made from the code.
+    private static string Known(string key, string english) => L.Current.Has("crashes.code." + key) ? L.Get("crashes.code." + key) : english;
+
+    /// <summary>Every sentence in the tables with its text key, so the English language file can be checked against them.</summary>
+    internal static IEnumerable<(string Key, string English)> Translatable() =>
+        Exceptions.SelectMany(x => new[] { ($"crashes.code.exception_{x.Key:x8}_name", x.Value.Name), ($"crashes.code.exception_{x.Key:x8}_meaning", x.Value.Meaning) })
+            .Concat(Bugchecks.Select(x => ($"crashes.code.stop_{x.Key:x}_meaning", x.Value.Meaning)))
+            .Concat(LiveKernel.Select(x => ($"crashes.code.live_{x.Key:x}", x.Value)));
+
+    public static string ExceptionName(string code) => TryParse(code, out var value) && Exceptions.TryGetValue(value, out var known) ? Known($"exception_{value:x8}_name", known.Name) : "";
     public static string BugcheckName(string code) => TryParse(code, out var value) && Bugchecks.TryGetValue(value, out var known) ? known.Name : "";
-    public static string LiveKernelName(string code) => TryParse(code, out var value) && LiveKernel.TryGetValue(value, out var known) ? known : "";
+    public static string LiveKernelName(string code) => TryParse(code, out var value) && LiveKernel.TryGetValue(value, out var known) ? Known($"live_{value:x}", known) : "";
 
     /// <summary>"c0000005", "0xC0000005" and "0x0000009f" all become one canonical spelling; text that is not a code is returned as it came.</summary>
     public static string NormalizeCode(string code)
@@ -98,46 +109,46 @@ public static class CrashKnowledge
         var who = e.AppName;
         return e.Kind switch
         {
-            CrashKind.AppCrash when e.Managed.StartsWith(FailFast + ": ", StringComparison.Ordinal) => $"{who} stopped itself: {e.Managed[(FailFast.Length + 2)..]}",
-            CrashKind.AppCrash => e.Managed.Length > 0 ? $"{who} crashed: {e.Managed}" : e.Module.Length > 0 ? $"{who} crashed in {e.Module}" : $"{who} crashed",
-            CrashKind.AppStartFailure => $"{who} could not start",
-            CrashKind.AppHang => $"{who} stopped responding",
-            CrashKind.BlueScreen => e.CodeName.Length > 0 ? $"Windows showed a blue screen: {e.CodeName}" : "Windows showed a blue screen",
-            CrashKind.UnexpectedShutdown => "Windows stopped without shutting down properly",
-            CrashKind.ServiceFailure => e.Detail.StartsWith("failed", StringComparison.OrdinalIgnoreCase) || e.Detail.StartsWith("timed", StringComparison.OrdinalIgnoreCase) ? $"{who} {e.Detail.Split('\n')[0].TrimEnd('.')}" : $"{who} stopped unexpectedly",
-            CrashKind.DriverReset => e.CodeName.Length > 0 ? e.CodeName : e.App.Length > 0 ? $"The {who} display driver stopped responding and recovered" : e.Detail.Length > 0 ? e.Detail.Split('\n')[0] : "A driver stopped responding and recovered",
-            CrashKind.HardwareError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : "Windows reported a hardware error",
-            CrashKind.StorageError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : "A disk reported an error",
-            CrashKind.LowMemory => "Windows ran low on memory",
-            _ => "Report"
+            CrashKind.AppCrash when e.Managed.StartsWith(FailFast + ": ", StringComparison.Ordinal) => L.Format("crashes.stopped_itself", ("who", who), ("managed", e.Managed[(FailFast.Length + 2)..])),
+            CrashKind.AppCrash => e.Managed.Length > 0 ? L.Format("crashes.crashed", ("who", who), ("managed", e.Managed)) : e.Module.Length > 0 ? L.Format("crashes.crashed_in", ("who", who), ("module", e.Module)) : L.Format("crashes.crashed_2", ("who", who)),
+            CrashKind.AppStartFailure => L.Format("crashes.could_not_start_2", ("who", who)),
+            CrashKind.AppHang => L.Format("crashes.stopped_responding", ("who", who)),
+            CrashKind.BlueScreen => e.CodeName.Length > 0 ? L.Format("crashes.windows_showed_a_blue_screen", ("codeName", e.CodeName)) : L.Get("crashes.windows_showed_a_blue_screen_2"),
+            CrashKind.UnexpectedShutdown => L.Get("crashes.windows_stopped_without_shutting_down"),
+            CrashKind.ServiceFailure => e.Detail.StartsWith("failed", StringComparison.OrdinalIgnoreCase) || e.Detail.StartsWith("timed", StringComparison.OrdinalIgnoreCase) ? $"{who} {e.Detail.Split('\n')[0].TrimEnd('.')}" : L.Format("crashes.stopped_unexpectedly", ("who", who)),
+            CrashKind.DriverReset => e.CodeName.Length > 0 ? e.CodeName : e.App.Length > 0 ? L.Format("crashes.the_display_driver_stopped_responding_and", ("who", who)) : e.Detail.Length > 0 ? e.Detail.Split('\n')[0] : L.Get("crashes.a_driver_stopped_responding_and_recovered"),
+            CrashKind.HardwareError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : L.Get("crashes.windows_reported_a_hardware_error"),
+            CrashKind.StorageError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : L.Get("crashes.a_disk_reported_an_error"),
+            CrashKind.LowMemory => L.Get("crashes.windows_ran_low_on_memory"),
+            _ => L.Get("crashes.report")
         };
     }
 
     public static string Explain(CrashEvent e)
     {
-        if (e.Kind == CrashKind.BlueScreen && TryParse(e.Code, out var stop) && Bugchecks.TryGetValue(stop, out var bug)) return bug.Meaning;
-        if (e.Kind == CrashKind.AppHang) return "The program stopped answering Windows, so Windows offered to close it. Often it was busy, waiting on a slow disk or network, or stuck on a bug.";
+        if (e.Kind == CrashKind.BlueScreen && TryParse(e.Code, out var stop) && Bugchecks.TryGetValue(stop, out var bug)) return Known($"stop_{stop:x}_meaning", bug.Meaning);
+        if (e.Kind == CrashKind.AppHang) return L.Get("crashes.the_program_stopped_answering_windows_so");
         if (e.Kind == CrashKind.AppStartFailure) return StartFailure(e.Detail);
         // A .NET crash is often also written by Windows under a native code such as an access violation. The .NET record names the real cause, so it decides.
         if (e.Kind == CrashKind.AppCrash && e.Managed.Length > 0)
-            return Exceptions[e.Managed.StartsWith(FailFast, StringComparison.Ordinal) ? 0x80131623 : e.Managed == RuntimeFailure ? 0x80131506 : 0xE0434352].Meaning;
-        if (e.Kind == CrashKind.AppCrash && TryParse(e.Code, out var code) && Exceptions.TryGetValue(code, out var known)) return known.Meaning;
+            return MeaningOf(e.Managed.StartsWith(FailFast, StringComparison.Ordinal) ? 0x80131623 : e.Managed == RuntimeFailure ? 0x80131506 : 0xE0434352);
+        if (e.Kind == CrashKind.AppCrash && TryParse(e.Code, out var code) && Exceptions.ContainsKey(code)) return MeaningOf(code);
         return e.Kind switch
         {
-            CrashKind.UnexpectedShutdown => "Windows lost power or was reset before it could shut down. Look for a failing power supply or battery, overheating, or a freeze that ended in holding the power button.",
-            CrashKind.ServiceFailure => "A Windows background service ended without being asked to. Windows may have restarted it.",
-            CrashKind.DriverReset => "Windows reset the graphics driver after it stopped responding. Repeated resets point to the graphics driver, overheating or a failing graphics card.",
-            CrashKind.HardwareError => "The processor, memory or a device reported a hardware fault to Windows. Repeated ones are worth taking seriously.",
-            CrashKind.StorageError => "Windows hit a problem reading or writing a disk. Check the disk's health and back up what matters.",
-            CrashKind.LowMemory => "Windows ran short of memory and may have closed programs. Close programs you are not using, or add memory.",
+            CrashKind.UnexpectedShutdown => L.Get("crashes.windows_lost_power_or_was_reset_before_it"),
+            CrashKind.ServiceFailure => L.Get("crashes.a_windows_background_service_ended"),
+            CrashKind.DriverReset => L.Get("crashes.windows_reset_the_graphics_driver_after"),
+            CrashKind.HardwareError => L.Get("crashes.the_processor_memory_or_a_device_reported"),
+            CrashKind.StorageError => L.Get("crashes.windows_hit_a_problem_reading_or_writing"),
+            CrashKind.LowMemory => L.Get("crashes.windows_ran_short_of_memory_and_may_have"),
             _ => ""
         };
     }
 
     private static string StartFailure(string message) =>
         message.Contains("install or update .NET", StringComparison.OrdinalIgnoreCase) || message.Contains("framework", StringComparison.OrdinalIgnoreCase)
-            ? "The version of .NET this program needs is not installed. The details name the version; installing it from Microsoft's .NET download page fixes this."
+            ? L.Get("crashes.the_version_of_net_this_program_needs_is")
         : message.Contains("does not exist", StringComparison.OrdinalIgnoreCase) || message.Contains("not found", StringComparison.OrdinalIgnoreCase)
-            ? "One of the program's own files is missing, so .NET could not start it. Reinstalling or repairing the program fixes this."
-        : ".NET could not start this program. The details below say why.";
+            ? L.Get("crashes.one_of_the_programs_own_files_is_missing")
+        : L.Get("crashes.net_could_not_start_this_program_the");
 }

@@ -68,7 +68,7 @@ public sealed record SystemSummary(
     /// <summary>"Windows 11 Pro · 24H2 (Build 26100.1234) · 64-bit"</summary>
     public string OsLine => HealthFormat.Join(ProductName, DisplayVersion, Build > 0 ? $"Build {Build}" + (Revision > 0 ? $".{Revision}" : "") : "", Architecture);
 
-    public string UptimeText => "Up " + HealthFormat.Uptime(Uptime);
+    public string UptimeText => L.Format("health.up", ("uptime", HealthFormat.Uptime(Uptime)));
 
     public string SecureBootText => SecureBoot switch { SecureBootState.Enabled => "On", SecureBootState.Disabled => "Off", _ => BootMode == "Legacy BIOS" ? "Not available with Legacy BIOS" : "Not reported" };
 
