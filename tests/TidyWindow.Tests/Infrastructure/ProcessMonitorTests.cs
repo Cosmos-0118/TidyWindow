@@ -374,6 +374,32 @@ public sealed class LiveProcessMonitorTests
     }
 
     [Fact]
+    public void AProgramStillListedRightAfterItEndedIsLookedForAgain()
+    {
+        var child = TestProcesses.Start(30);
+        try
+        {
+            // Windows can signal the exit a moment before the process leaves the list: the first two looks after it still show it.
+            var pc = new FakePc();
+            pc.Start(P(child.Id, "closing"));
+            var stale = 2;
+            using var monitor = new LiveProcessMonitor(() =>
+            {
+                var list = pc.Read();
+                if (child.HasExited && Interlocked.Decrement(ref stale) < 0) { pc.End(child.Id); list = pc.Read(); }
+                return list;
+            }, 60_000, 30, new ProcessImageCache());
+            var gone = new ManualResetEventSlim();
+            using var subscription = monitor.Subscribe(snapshot => { if (snapshot.Processes.All(x => x.Pid != child.Id)) gone.Set(); });
+            Assert.True(WaitFor(() => monitor.Looks >= 1), "no first look");
+            monitor.WatchPids(this, [child.Id]);
+
+            child.Kill();
+            Assert.True(gone.Wait(3000), "the closing program was not looked for again");
+        }
+        finally { TestProcesses.Stop(child); }
+    }
+    [Fact]
     public void ARealProgramThatStartsIsFoundByTheLightLook()
     {
         using var monitor = new LiveProcessMonitor(null, 100, 30, new ProcessImageCache());
