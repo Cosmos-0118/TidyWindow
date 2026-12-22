@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Windows.System;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 /// <summary>
 /// The update pop-up. One surface with two stages in the same place: the update options (installer or portable ZIP, with the download's progress) and the release notes.
@@ -42,7 +43,7 @@ public sealed partial class AppUpdateDialog : ContentDialog
         notesVisual = ElementCompositionPreview.GetElementVisual(ReleaseNotesStage);
         ElementCompositionPreview.SetIsTranslationEnabled(UpdateStage, true);
         ElementCompositionPreview.SetIsTranslationEnabled(ReleaseNotesStage, true);
-        NotesView.LinkFailed += (_, message) => model.Report("The link could not be opened", message);
+        NotesView.LinkFailed += (_, message) => model.Report(L.Get("settings.the_link_could_not_be_opened"), message, "The link could not be opened");
         // Listening starts when it is actually shown: the window's dialog gate can turn it away, and then Closed never comes.
         Opened += DialogOpened;
         Closed += DialogClosed;
@@ -154,15 +155,15 @@ public sealed partial class AppUpdateDialog : ContentDialog
         var delivery = model.SelectedDelivery;
         if (downloading || delivery != UpdateDeliveryKind.Installer) busyAsked = false;
 
-        UpdateTitle.Text = downloading ? "Downloading update" : "Update available";
+        UpdateTitle.Text = downloading ? L.Get("settings.downloading_update") : L.Get("settings.update_available");
         CurrentVersion.Text = model.CurrentVersionText;
         LatestVersion.Text = model.LatestVersionText;
         ReleasedOn.Text = latest is { PublishedAt: var published } && published != default ? "· " + published.ToLocalTime().ToString("d MMM yyyy") : "";
 
         InstallerCard.IsEnabled = model.InstallerAvailable && !downloading;
         PortableCard.IsEnabled = model.PortableAvailable && !downloading;
-        InstallerFile.Text = model.InstallerAvailable ? model.InstallerDetailText : "Not published with this release";
-        PortableFile.Text = model.PortableAvailable ? model.PortableDetailText : "Not published with this release";
+        InstallerFile.Text = model.InstallerAvailable ? model.InstallerDetailText : L.Get("settings.not_published_with_this_release");
+        PortableFile.Text = model.PortableAvailable ? model.PortableDetailText : L.Get("settings.not_published_with_this_release");
         ApplySelection();
 
         BusyBanner.Visibility = busyAsked ? Visibility.Visible : Visibility.Collapsed;
@@ -186,14 +187,14 @@ public sealed partial class AppUpdateDialog : ContentDialog
         AutomationProperties.SetName(PrimaryButton, primary);
 
         // The notes stage.
-        NotesTitle.Text = latest is null || string.IsNullOrWhiteSpace(latest.Title) || latest.Title == latest.TagName ? "Release notes" : latest.Title;
+        NotesTitle.Text = latest is null || string.IsNullOrWhiteSpace(latest.Title) || latest.Title == latest.TagName ? L.Get("settings.release_notes") : latest.Title;
         NotesVersion.Text = model.LatestVersionText;
         NotesLatestBadge.Visibility = latest is not null ? Visibility.Visible : Visibility.Collapsed;
         NotesDate.Text = latest is { PublishedAt: var when } && when != default ? when.ToLocalTime().ToString("d MMM yyyy") : "";
         NotesGitHub.Visibility = latest is { HtmlUrl.Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         var notes = model.LatestNotesMarkdown;
         if (notes != shownNotes) { shownNotes = notes; NotesView.Markdown = notes; }
-        DeliverySummary.Text = "Update options · " + (delivery == UpdateDeliveryKind.Installer ? "Installer" : "Portable ZIP");
+        DeliverySummary.Text = L.Get("settings.update_options") + (delivery == UpdateDeliveryKind.Installer ? L.Get("settings.installer") : L.Get("settings.portable_zip"));
         NotesProgress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
         NotesPrimaryButton.Visibility = downloading ? Visibility.Collapsed : Visibility.Visible;
         NotesCancelButton.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
@@ -227,7 +228,7 @@ public sealed partial class AppUpdateDialog : ContentDialog
             ring.Stroke = BrushCache.Of(theme.BorderStrong);
             dot.Visibility = Visibility.Collapsed;
         }
-        AutomationProperties.SetName(card, (card.Name == "InstallerCard" ? "Installer" : "Portable ZIP") + (selected ? ", selected" : ""));
+        AutomationProperties.SetName(card, (card.Name == "InstallerCard" ? L.Get("settings.installer") : L.Get("settings.portable_zip")) + (selected ? L.Get("settings.selected") : ""));
     }
 
     // ---- the download bars ----
@@ -458,11 +459,11 @@ public sealed partial class AppUpdateDialog : ContentDialog
         if (string.IsNullOrWhiteSpace(folder)) return;
         try
         {
-            if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException("File Explorer could not open the download folder.");
+            if (!await Launcher.LaunchFolderPathAsync(folder)) throw new IOException(L.Get("settings.file_explorer_could_not_open_the_download"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
         {
-            model.Report("The download folder could not be opened", ex.Message);
+            model.Report(L.Get("settings.the_download_folder_could_not_be_opened"), ex.Message, "The download folder could not be opened");
         }
     }
 
@@ -471,11 +472,11 @@ public sealed partial class AppUpdateDialog : ContentDialog
         try
         {
             if (!Uri.TryCreate(model.ReleasePageUrl, UriKind.Absolute, out var uri)) throw new UriFormatException(model.ReleasePageUrl);
-            if (!await Launcher.LaunchUriAsync(uri)) throw new IOException("The browser could not open this link.");
+            if (!await Launcher.LaunchUriAsync(uri)) throw new IOException(L.Get("settings.the_browser_could_not_open_this_link"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or UriFormatException or ArgumentException)
         {
-            model.Report("The link could not be opened", ex.Message);
+            model.Report(L.Get("settings.the_link_could_not_be_opened"), ex.Message, "The link could not be opened");
         }
     }
 }

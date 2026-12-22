@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.System;
 
 namespace TidyWindow.Next.Desktop;
+using TidyWindow.Next.Core;
 
 public sealed partial class SettingsView : UserControl
 {
@@ -15,6 +16,66 @@ public sealed partial class SettingsView : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => LoadLogo();
+        LanguageSection.DataContext = language = new LanguageViewModel();
+        // The language event is static, so it is followed only while the page is on screen.
+        LanguageSection.Loaded += (_, _) => { LocalizationEngine.Changed -= LanguageChanged; LocalizationEngine.Changed += LanguageChanged; LanguageChanged(null, EventArgs.Empty); };
+        LanguageSection.Unloaded += (_, _) => LocalizationEngine.Changed -= LanguageChanged;
+    }
+
+    private readonly LanguageViewModel language;
+    // Set while the list is rebuilt, so that the selection moving is not taken for the person's choice.
+    private bool refreshingLanguage;
+
+    private void LanguageChanged(object? sender, EventArgs e)
+    {
+        refreshingLanguage = true;
+        try
+        {
+            language.Refresh();
+            // Set here rather than bound: the selection has to be given after the list, and a binding refresh promises no order.
+            LanguagePicker.ItemsSource = language.Choices;
+            LanguagePicker.SelectedItem = language.Selected;
+        }
+        finally { refreshingLanguage = false; }
+    }
+
+    private void FollowLanguageToggled(object sender, RoutedEventArgs e)
+    {
+        if (!refreshingLanguage && sender is ToggleSwitch toggle) language.SetFollowSystem(toggle.IsOn);
+    }
+
+    private void LanguagePicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (!refreshingLanguage && sender is ComboBox { SelectedItem: LanguageChoice choice }) language.Pick(choice);
+    }
+
+    private void OpenLocalesClick(object sender, RoutedEventArgs e) => language.OpenFolder();
+    private void ReloadLocalesClick(object sender, RoutedEventArgs e) => language.Reload();
+
+    private async void ImportLocaleClick(object sender, RoutedEventArgs e)
+    {
+        if (MainWindow.Open is not { } window) return;
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            picker.FileTypeFilter.Add(".json");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, window.Handle);
+            if (await picker.PickSingleFileAsync() is { } file) language.Import(file.Path);
+        }
+        catch (COMException ex) { window.ReportPickerFailure(ex); }
+    }
+
+    private async void ExportLocaleClick(object sender, RoutedEventArgs e)
+    {
+        if (MainWindow.Open is not { } window) return;
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "xx", SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+            picker.FileTypeChoices.Add("JSON", [".json"]);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, window.Handle);
+            if (await picker.PickSaveFileAsync() is { } file) language.Export(file.Path);
+        }
+        catch (COMException ex) { window.ReportPickerFailure(ex); }
     }
 
     /// <summary>The app's logo in the About card. Missing art must never stop the page from opening.</summary>
@@ -122,11 +183,11 @@ public sealed partial class SettingsView : UserControl
         try
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new UriFormatException(url);
-            if (!await Launcher.LaunchUriAsync(uri)) throw new IOException("The browser could not open this link.");
+            if (!await Launcher.LaunchUriAsync(uri)) throw new IOException(L.Get("settings.the_browser_could_not_open_this_link"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or UriFormatException or ArgumentException)
         {
-            Model?.Report("The link could not be opened", ex.Message);
+            Model?.Report(L.Get("settings.the_link_could_not_be_opened"), ex.Message, "The link could not be opened");
         }
     }
 }

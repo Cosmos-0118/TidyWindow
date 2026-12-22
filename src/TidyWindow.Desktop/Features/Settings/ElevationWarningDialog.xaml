@@ -70,8 +70,8 @@
     <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
    </Border>
    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-    <TextBlock Text="Security warning &#xB7; Off by default" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
-    <TextBlock Text="Stay elevated for the whole session?" FontSize="17" FontWeight="Bold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+    <TextBlock local:Loc.Text="settings.security_warning_off_by_default" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
+    <TextBlock local:Loc.Text="settings.stay_elevated_for_the_whole_session" FontSize="17" FontWeight="Bold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
    </StackPanel>
   </Grid>
 
@@ -84,8 +84,8 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
        <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Clock" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
-        <TextBlock Text="No further UAC prompts" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
-        <TextBlock Text="Windows asks once at launch. Admin tools then run without asking until you close TidyWindow."
+        <TextBlock local:Loc.Text="settings.no_further_uac_prompts" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="settings.windows_asks_once_at_launch_admin_tools"
                    FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
        </StackPanel>
       </Grid>
@@ -93,8 +93,8 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
        <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Lock" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
-        <TextBlock Text="Higher risk if left open" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
-        <TextBlock Text="Anyone at an unlocked PC, or other apps on your account, can run admin tools without a prompt."
+        <TextBlock local:Loc.Text="settings.higher_risk_if_left_open" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="settings.anyone_at_an_unlocked_pc_or_other_apps_on"
                    FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
        </StackPanel>
       </Grid>
@@ -102,24 +102,24 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
        <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Shield" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
-        <TextBlock Text="Scoped to TidyWindow&#x2019;s helper" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
-        <TextBlock Text="The window stays on your normal account. Third-party installers may still prompt on their own."
+        <TextBlock local:Loc.Text="settings.scoped_to_tidywindows_helper" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+        <TextBlock local:Loc.Text="settings.the_window_stays_on_your_normal_account"
                    FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
        </StackPanel>
       </Grid>
      </StackPanel>
     </Border>
 
-    <CheckBox x:Name="Acknowledge" Content="I understand the risks and want to enable this" Checked="AcknowledgeChanged" Unchecked="AcknowledgeChanged"
-              FontSize="12.5" MinWidth="0" AutomationProperties.Name="I understand the risks and want to enable this" />
+    <CheckBox x:Name="Acknowledge" local:Loc.Content="settings.i_understand_the_risks_and_want_to_enable" Checked="AcknowledgeChanged" Unchecked="AcknowledgeChanged"
+              FontSize="12.5" MinWidth="0" local:Loc.AutomationName="settings.i_understand_the_risks_and_want_to_enable" />
    </StackPanel>
   </ScrollViewer>
 
   <!-- ===== Footer ===== -->
   <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,12,22,16">
    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-    <Button x:Name="KeepOffButton" Click="KeepOffClick" Padding="16,7" MinWidth="96" Content="Keep off" FontSize="12" AutomationProperties.Name="Keep off" />
-    <Button x:Name="EnableButton" Click="EnableClick" Style="{StaticResource WarnButton}" MinWidth="150" IsEnabled="False" FontSize="12" Content="Enable &amp; elevate now" AutomationProperties.Name="Enable and elevate now" />
+    <Button x:Name="KeepOffButton" Click="KeepOffClick" Padding="16,7" MinWidth="96" local:Loc.Content="settings.keep_off" FontSize="12" local:Loc.AutomationName="settings.keep_off" />
+    <Button x:Name="EnableButton" Click="EnableClick" Style="{StaticResource WarnButton}" MinWidth="150" IsEnabled="False" FontSize="12" local:Loc.Content="settings.enable_elevate_now" local:Loc.AutomationName="settings.enable_and_elevate_now" />
    </StackPanel>
   </Border>
  </Grid>
