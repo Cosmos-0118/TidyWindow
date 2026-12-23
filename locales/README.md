@@ -10,6 +10,7 @@ How much of each shipped language is translated. A string counts when the langua
 | Language | Code | Interface | Catalogs | Overall |
 | --- | --- | ---: | ---: | ---: |
 | [English](en/) | `en` | 100% | 100% | **100%** |
+| [Russian](ru/) | `ru` | 100% | 100% | **100%** |
 <!-- status:end -->
 
 ## Try a translation in five minutes
