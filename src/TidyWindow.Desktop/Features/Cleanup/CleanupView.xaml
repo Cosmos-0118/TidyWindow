@@ -121,7 +121,7 @@
               <!-- Metadata rails grouped tightly so notices, safety and permission align down the page without wide gaps. -->
               <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
                <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
+                <ColumnDefinition Width="18" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
                </Grid.ColumnDefinitions>
                <local:RunningBolt HorizontalAlignment="Center" Visibility="{Binding AppOpenVisibility}" local:Loc.ToolTip="cleanup.app_open_files_it_is_using_will_be" local:Loc.AutomationName="cleanup.app_open" />
                <Grid Grid.Column="1" Visibility="{Binding UndoableVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="cleanup.undoable_files_are_held_for_14_days_so" local:Loc.AutomationName="cleanup.undoable"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox></Grid>

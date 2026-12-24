@@ -5,11 +5,6 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <Style x:Key="GhostIcon" TargetType="Button">
-    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" />
-    <Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="CornerRadius" Value="6" />
-   </Style>
-
    <!-- One row for each thing Windows runs in the background. The line says what it is and has the switch; the small print opens underneath. -->
    <DataTemplate x:Key="BackgroundRowTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
@@ -26,34 +21,29 @@
        </Border>
 
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
+        <!-- The icons follow the name, always in the same order, so a row without one leaves no hole. The star column lets a long name trim instead of pushing them out. -->
+        <Grid HorizontalAlignment="Left" ColumnSpacing="8" Opacity="{Binding Dim}">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <local:RunningBolt Visibility="{Binding RunningVisibility}" />
+          <local:StateMark Glyph="Partly" Tone="Muted" Visibility="{Binding PartlyVisibility}" local:Loc.ToolTip="quiet.partly_off_some_parts_of_this_are_off_and" local:Loc.AutomationName="quiet.partly_off" />
+          <local:StateMark Glyph="Wake" Tone="Muted" Visibility="{Binding WakeVisibility}" local:Loc.ToolTip="quiet.can_wake_pc_a_scheduled_task_here_can" local:Loc.AutomationName="quiet.can_wake_pc" />
+         </StackPanel>
+        </Grid>
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <TextBlock local:Loc.Text="quiet.windows_turned_this_back_on_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
-       <!-- Fixed 16px cue slots, rarest on the left and the always-present shield on the right, so every icon sits on the same vertical rail down the page. A collapsed child still leaves its slot. -->
-       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding WakeVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.can_wake_pc_a_scheduled_task_here_can" local:Loc.AutomationName="quiet.can_wake_pc"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Sun" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.partly_off_some_parts_of_this_are_off_and" local:Loc.AutomationName="quiet.partly_off"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
-        <local:RunningBolt Grid.Column="2" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" />
-        <Grid Grid.Column="3" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.careful_turning_this_off_can_affect_a" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="4" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="quiet.admin_changing_this_asks_for" local:Loc.AutomationName="quiet.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </Grid>
+       <!-- Beside the switch, and only on an item made of several parts. The switch has its own column, so it stays on one line either way. -->
+       <Button Grid.Column="2" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="quiet.choose_individual_services_tasks_or" AutomationProperties.Name="{Binding CustomizeName}">
+        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
+       </Button>
 
-       <!-- Fixed action slots: the wrench always owns 30px and the switch (or lock) 44px, so the switches stay on one vertical line whether or not a row has parts to choose. -->
-       <Grid Grid.Column="3" ColumnSpacing="8" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="44" /></Grid.ColumnDefinitions>
-        <Button Grid.Column="0" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" local:Loc.ToolTip="quiet.choose_individual_services_tasks_or" AutomationProperties.Name="{Binding CustomizeName}">
-         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
-        </Button>
-        <Grid Grid.Column="1" Width="44" VerticalAlignment="Center">
-         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-         <Grid Visibility="{Binding LockVisibility}" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" local:Loc.ToolTip="quiet.other_things_rely_on_this_so_it_cannot_be" local:Loc.AutomationName="quiet.locked"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox></Grid>
-        </Grid>
+       <Grid Grid.Column="3" Width="44" VerticalAlignment="Center">
+        <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="quiet.admin_changing_this_asks_for" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" local:Loc.ToolTip="quiet.other_things_rely_on_this_so_it_cannot_be" local:Loc.AutomationName="quiet.locked" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>

@@ -68,6 +68,20 @@ public static partial class StartupGuard
 
     public const string UnusualTaskReason = "Sits among Windows' own scheduled tasks but runs a program that is not part of Windows. Drivers and system helpers do this, and so does unwanted software that wants to blend in, so check what it is before you change it.";
 
+    public const string FalseSecurityReason = "Says it is security software, but its signature could not be verified. Check it before you change anything.";
+    public const string FalseMicrosoftReason = "Says it is from Microsoft, but its signature could not be verified. Check it before you change anything.";
+    public const string ScratchFolderReason = "Not signed and starts from a temporary folder, or one that any program can write to. That is a common sign of unwanted software, so check what it is.";
+    public const string ScriptReason = "Runs a script or command instead of a program. Check what it starts before you change it.";
+
+    /// <summary>
+    /// Whether something about the item itself looks wrong and is worth a look, as opposed to an ordinary item that is only Careful because turning it off
+    /// can take a feature with it. Services and hardware helpers are Careful by the dozen, so a mark on all of them would hide the few that matter.
+    /// </summary>
+    public static bool NeedsChecking(StartupEntry entry) => entry.Risk == StartupRisk.Careful
+        && (entry.Kind == StartupKind.WindowsSetting
+            || entry.Source is StartupLocations.PolicyRun or StartupLocations.PolicyRun32
+            || entry.Reason is UnusualTaskReason or FalseSecurityReason or FalseMicrosoftReason or ScratchFolderReason or ScriptReason);
+
     /// <summary>The wording for an item with nothing special about it, so a screen can skip repeating it on every row.</summary>
     public const string OrdinaryReason = "Starting with Windows is optional. The app still works when you open it yourself.";
 
@@ -175,9 +189,7 @@ public static partial class StartupGuard
 
         var microsoft = publisher.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
         var claims = (security || microsoft) && !trusted && !missing;
-        var claim = security
-            ? "Says it is security software, but its signature could not be verified. Check it before you change anything."
-            : "Says it is from Microsoft, but its signature could not be verified. Check it before you change anything.";
+        var claim = security ? FalseSecurityReason : FalseMicrosoftReason;
         if (kind == StartupKind.Service)
         {
             if (microsoft && trusted) return (StartupRisk.Protected, "A Microsoft service. Parts of Windows can depend on it, so it cannot be changed here.");
@@ -189,11 +201,11 @@ public static partial class StartupGuard
         }
 
         if (launcher)
-            return (StartupRisk.Careful, "Runs a script or command instead of a program. Check what it starts before you change it.");
+            return (StartupRisk.Careful, ScriptReason);
         if (claims)
             return (StartupRisk.Careful, claim);
         if (trust is StartupTrust.Unsigned or StartupTrust.Invalid && places.InScratch(exePath))
-            return (StartupRisk.Careful, "Not signed and starts from a temporary folder, or one that any program can write to. That is a common sign of unwanted software, so check what it is.");
+            return (StartupRisk.Careful, ScratchFolderReason);
         if (HardwareMarkers().IsMatch(publisher) || HardwareMarkers().IsMatch(exePath.Replace('\\', ' ')))
             return (StartupRisk.Careful, "Supports your hardware, such as keys, lights, audio or the touchpad. The hardware keeps working, but extras may stop.");
         if (bootAsSystem)

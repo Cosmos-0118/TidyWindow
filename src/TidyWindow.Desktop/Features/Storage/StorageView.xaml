@@ -259,9 +259,9 @@
          <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
         </StackPanel>
 
-        <!-- Two fixed 16px cue slots, so the icons sit on one vertical line down the list: the bolt while it runs, the warning when there is something to know. -->
+        <!-- Two fixed cue slots, so the icons sit on one vertical line down the list: the bolt while it runs, the warning when there is something to know. -->
         <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
          <local:RunningBolt Grid.Column="0" HorizontalAlignment="Center" Visibility="{Binding RunningVisibility}" local:Loc.ToolTip="storage.running_now" local:Loc.AutomationName="storage.running_now" />
          <Grid Grid.Column="1" Visibility="{Binding NoteVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" AutomationProperties.Name="{Binding Note}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox></Grid>
         </Grid>
