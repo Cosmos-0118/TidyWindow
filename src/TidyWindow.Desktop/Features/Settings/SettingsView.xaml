@@ -208,9 +208,11 @@
          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
           <TextBlock local:Loc.Text="settings.language.picker" Style="{StaticResource ItemTitle}" />
           <TextBlock local:Loc.Text="settings.language.picker_sub" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
-          <TextBlock Text="{Binding Attribution}" Visibility="{Binding AttributionVisibility}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
          </StackPanel>
-         <ComboBox x:Name="LanguagePicker" Grid.Column="2" SelectionChanged="LanguagePicked" MinWidth="240" VerticalAlignment="Center" local:Loc.AutomationName="settings.language.picker" />
+         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+          <local:TranslatorCredit x:Name="Translators" VerticalAlignment="Center" />
+          <ComboBox x:Name="LanguagePicker" SelectionChanged="LanguagePicked" MinWidth="240" VerticalAlignment="Center" local:Loc.AutomationName="settings.language.picker" />
+         </StackPanel>
         </Grid>
        </Border>
 
@@ -479,7 +481,7 @@
        </Border>
        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
         <TextBlock local:Loc.Text="settings.buy_me_a_coffee" Style="{StaticResource ItemTitle}" />
-        <TextBlock local:Loc.Text="settings.tidywindow_is_free_open_source_and_built" FontSize="12" LineHeight="18" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxWidth="680" HorizontalAlignment="Left" />
+        <TextBlock local:Loc.Text="settings.tidywindow_is_free_open_source_and_built" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
        </StackPanel>
        <Button Grid.Column="2" Style="{StaticResource SettingsActionButton}" Click="CoffeeClick" local:Loc.AutomationName="settings.buy_me_a_coffee">
         <StackPanel Orientation="Horizontal" Spacing="8">

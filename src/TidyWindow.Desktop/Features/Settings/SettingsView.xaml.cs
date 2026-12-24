@@ -35,6 +35,7 @@ public sealed partial class SettingsView : UserControl
             // Set here rather than bound: the selection has to be given after the list, and a binding refresh promises no order.
             LanguagePicker.ItemsSource = language.Choices;
             LanguagePicker.SelectedItem = language.Selected;
+            Translators.Show(language.Authors, language.Attribution);
         }
         finally { refreshingLanguage = false; }
     }
