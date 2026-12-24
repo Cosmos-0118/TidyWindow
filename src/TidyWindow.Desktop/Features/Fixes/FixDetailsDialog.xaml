@@ -140,13 +140,6 @@
        <TextBlock x:Name="RestartBannerText" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
       </Grid>
      </Border>
-     <Border Visibility="{Binding AdviceVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
-      <Grid ColumnSpacing="10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Grid Background="Transparent" VerticalAlignment="Top" Margin="0,2,0,0" local:Loc.ToolTip="fixes.found_on_this_pc" local:Loc.AutomationName="fixes.found_on_this_pc"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-       <TextBlock Grid.Column="1" Text="{Binding Advice}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
-      </Grid>
-     </Border>
 
      <TextBlock Text="{Binding Lead}" FontSize="13.5" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" ToolTipService.ToolTip="{Binding Summary}" IsTextSelectionEnabled="True" Margin="0,0,0,3" />
 
