@@ -176,6 +176,10 @@ internal sealed record AppTheme
         };
     }
 
+    /// <summary><paramref name="color"/> as text on <paramref name="surface"/>: untouched when it already reads, otherwise nudged only as far as it must.</summary>
+    internal static ThemeColor Readable(ThemeColor color, bool light, ThemeColor surface) =>
+        Reach(color, TextContrast, light ? ThemeColor.FromRgb(0x000000) : ThemeColor.FromRgb(0xFFFFFF), surface);
+
     /// <summary>
     /// <paramref name="color"/>, moved toward <paramref name="toward"/> in small steps until it reaches <paramref name="target"/> contrast on every
     /// surface in <paramref name="surfaces"/>. A colour that already reads is returned untouched, so a theme only changes where it has to.

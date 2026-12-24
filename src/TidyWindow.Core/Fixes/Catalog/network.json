@@ -8,7 +8,18 @@
       "scope": "machine",
       "icon": "E839",
       "summary": "For websites that will not load, a connection that says no internet, or problems after switching networks. Checks the connection first, clears saved lookups, and asks the router for a fresh address. Restarts network adapters only if still needed.",
+      "lead": "For no internet, or trouble after switching networks.",
       "effect": "Checks the connection first, then clears saved name lookups and address caches and asks the router for a new IP address. Your connection may drop briefly. A fixed IP address is kept, and VPN and virtual adapters are never touched. If it still fails, or you tick the adapter option, Wi-Fi and Ethernet adapters are restarted, renewed and checked again.",
+      "brief": "Your connection may drop for a moment",
+      "changes": [
+        { "text": "Saved website names and addresses are cleared" },
+        { "text": "The router is asked for a new IP address", "detail": "Your connection may drop briefly. Clear the option to skip this." },
+        { "text": "Wi-Fi and Ethernet adapters restart", "detail": "Only if it still fails or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "A fixed IP address" },
+        { "text": "VPN and virtual adapters" }
+      ],
       "duration": "Under a minute",
       "keywords": ["no internet", "connected no internet", "unidentified network", "169.254", "apipa", "ipconfig", "renew", "flushdns", "arp", "dhcp", "refresh network", "internet dropped", "ethernet not working", "wifi connected no internet"],
       "then": ["reset-dns", "clear-proxy", "diagnose-network", "reset-network"],
@@ -51,7 +62,10 @@
       "scope": "user",
       "icon": "E9D9",
       "summary": "For no internet, a network icon with a warning, or websites that will not load. Also covers hotel and airport sign-in pages and secure-site errors caused by a wrong clock.",
+      "lead": "For no internet, or websites that will not load.",
       "effect": "Changes nothing and restarts nothing. It only reads and tests: adapters, Wi-Fi signal, Airplane Mode, core services, IP addresses, packet size (MTU), conflicting adapters, leftover VPN kill switch rules, proxy, hosts file, packet loss to the router, internet access, sign-in pages, clock errors and DNS. Ends with a verdict and the next steps.",
+      "brief": "Nothing is changed or restarted",
+      "note": "It reads your network settings and tests the router, the internet and DNS.",
       "duration": "About 15 seconds",
       "keywords": ["no internet", "network diagnostics", "troubleshoot network", "captive portal", "hotel wifi", "ERR_CERT_DATE_INVALID", "TLS", "ipv6 only", "packet loss", "vpn kill switch", "mtu", "weak wifi", "cant connect", "internet not working"],
       "then": ["refresh-network", "reset-dns", "clear-proxy", "restart-wifi-services", "reset-network"],
@@ -67,7 +81,10 @@
       "scope": "user",
       "icon": "E945",
       "summary": "For slow downloads, lag spikes, buffering or pages that take long to start. Finds the slow part: the cable or Wi-Fi link, the router, your internet provider, DNS, Windows network settings, background Windows downloads, or a VPN or proxy.",
+      "lead": "For slow downloads, lag or buffering. Finds the slow part.",
       "effect": "Changes nothing, and no speed test or test file is downloaded. Reads the connection speed (it catches 100 Mbps on a gigabit cable), the Wi-Fi band and signal, delay and packet loss to the router compared with the internet, DNS answer times, Windows network tuning (TCP auto-tuning and RSS), and any background Windows downloads running now. Reports any VPN or proxy in the path.",
+      "brief": "Nothing is changed or downloaded",
+      "note": "No speed test runs and no test file is downloaded.",
       "duration": "About 15 seconds",
       "keywords": ["slow internet", "slow download", "high ping", "lag", "jitter", "packet loss", "buffering", "100 mbps", "gigabit", "2.4 ghz", "slow wifi", "throttled", "slow browsing", "bandwidth", "delivery optimization", "bits"],
       "then": ["repair-tcp-settings", "restart-wifi-services", "reset-dns", "clear-proxy", "refresh-network"],
@@ -84,7 +101,19 @@
       "scope": "machine",
       "icon": "E774",
       "summary": "For websites that will not load while the internet still works. Often happens after a VPN was removed or a DNS server stopped answering. Finds the DNS servers that do not answer and removes only those.",
+      "lead": "For websites that will not load while the internet still works.",
       "effect": "Tests each DNS server (the service that turns names into addresses). Servers you set by hand that do not answer are removed, so Windows uses your router's. Working ones, such as a Pi-hole, are kept. If the router's servers fail too, Cloudflare (1.1.1.1) and Google (8.8.8.8) are used until you change it. Leftover VPN rules sending sites to a missing server are removed. The connection does not drop.",
+      "brief": "DNS servers that do not answer are removed",
+      "changes": [
+        { "text": "DNS servers you set by hand that do not answer are removed", "detail": "Windows then uses the ones from your router. A DNS server turns website names into addresses." },
+        { "text": "Cloudflare and Google DNS take over if the router’s servers fail too", "detail": "They stay in use (1.1.1.1 and 8.8.8.8) until you change it." },
+        { "text": "Leftover VPN rules are removed", "detail": "Only the ones that send websites to a server that is gone." }
+      ],
+      "keeps": [
+        { "text": "DNS servers that work, such as a Pi-hole", "detail": "They are tested first, and kept when they answer." },
+        { "text": "Your connection", "detail": "It does not drop." }
+      ],
+      "note": "To go back to automatic DNS later, run this again with the last option ticked.",
       "duration": "Under a minute",
       "keywords": ["DNS_PROBE_FINISHED_NXDOMAIN", "DNS_PROBE_FINISHED_NO_INTERNET", "ERR_NAME_NOT_RESOLVED", "ERR_NAME_RESOLUTION_FAILED", "0x80072ee7", "server not found", "site can't be reached", "dns server not responding", "pihole", "1.1.1.1", "8.8.8.8"],
       "then": ["clear-proxy", "refresh-network", "diagnose-network"],
@@ -113,7 +142,15 @@
       "scope": "machine",
       "icon": "E774",
       "summary": "For when Refresh did not help and no app can get online. Often caused by a VPN or antivirus that was removed but left network settings behind. Checks first, lists what will be lost, then resets the network settings.",
+      "lead": "For when Refresh did not help and no app can get online.",
       "effect": "Checks first. Looks for leftover network add-ons (Winsock and LSP entries, which sit between apps and the network) from removed VPNs or antivirus, then lists the fixed IP addresses, custom DNS servers and proxy settings that will be cleared. Nothing is backed up automatically, so note any you need. On a healthy PC nothing is reset unless you tick the force option. Restart the PC to finish.",
+      "brief": "Clears fixed IP addresses; needs a restart",
+      "changes": [
+        { "text": "Network settings go back to Windows' defaults", "detail": "Fixed IP addresses are cleared. They are listed first but not backed up, so note any you need." },
+        { "text": "Leftovers of removed VPNs and antivirus are cleared" },
+        { "text": "Custom DNS servers and the proxy are cleared", "detail": "Only if you tick the options." }
+      ],
+      "note": "Restart the PC to finish.",
       "risk": "careful",
       "restart": "always",
       "duration": "A minute, then restart",
@@ -146,7 +183,17 @@
       "scope": "machine",
       "icon": "E968",
       "summary": "For other PCs, a NAS (network storage box) or shared folders that do not show under Network in File Explorer. Also covers Windows 11 (version 24H2) blocking a NAS. Checks the network type, discovery services, firewall and file sharing logs before repairing.",
+      "lead": "For PCs, a NAS or shared folders missing under Network.",
       "effect": "Checks if the network is Public, if discovery services are turned off, if the firewall allows discovery on Private networks (read only), if other devices are visible, and if Windows 11 file sharing security rules blocked a NAS (see the logs). Firewall and file sharing security rules are never weakened silently.",
+      "brief": "Discovery services restart; security rules stay",
+      "changes": [
+        { "text": "Discovery services restart" },
+        { "text": "Services that something turned off are turned on", "detail": "Only if you tick the option." },
+        { "text": "A Public network becomes Private", "detail": "Only if you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Firewall and file sharing security rules", "detail": "They are checked, never weakened." }
+      ],
       "duration": "A few seconds",
       "keywords": ["network discovery", "nas", "shared folder", "file sharing", "smb", "24h2", "guest logon", "smb signing", "31017", "31010", "0x80070035", "network path not found", "other pcs not showing", "fdphost", "fdrespub", "ssdp", "upnp"],
       "then": ["clear-network-shares", "refresh-network", "diagnose-network"],
@@ -183,7 +230,17 @@
       "scope": "user",
       "icon": "E7BA",
       "summary": "For apps and browsers that will not connect, such as Discord, Steam or the Microsoft Store. Often left behind after a VPN, a debugging tool such as Fiddler, or adware clean-up, which leaves a proxy (a middleman for internet traffic) that no longer answers.",
+      "lead": "For apps and browsers that will not connect, often after a VPN.",
       "effect": "Tests first whether the proxy answers and whether the setup script (PAC) can be reached. Only a dead proxy or unreachable script is turned off automatically. A working proxy, such as one at work or school, is reported and left alone unless you tick the option. Group policy and the proxy used by Windows services are reported but never changed here. Ends with a connection test.",
+      "brief": "Only a proxy that no longer answers is turned off",
+      "changes": [
+        { "text": "A proxy or setup script that no longer answers is turned off" }
+      ],
+      "keeps": [
+        { "text": "A proxy that works, such as one at work or school", "detail": "Unless you tick the option." },
+        { "text": "Group policy and the proxy of Windows services", "detail": "They are reported, never changed." }
+      ],
+      "note": "It ends with a connection test.",
       "duration": "A few seconds",
       "keywords": ["proxy", "ERR_PROXY_CONNECTION_FAILED", "ERR_TUNNEL_CONNECTION_FAILED", "0x80072efd", "pac", "autoconfigurl", "fiddler", "charles", "stuck proxy", "winhttp", "discord not connecting", "steam not connecting"],
       "then": ["reset-dns", "reset-network", "diagnose-network"],
@@ -209,7 +266,18 @@
       "scope": "machine",
       "icon": "E701",
       "summary": "For Wi-Fi that keeps dropping, an empty Wi-Fi list, or a \"no internet\" icon while websites open. Checks the Wi-Fi hardware, services and recent connection events first, then repairs the lightest fix first.",
+      "lead": "For Wi-Fi that keeps dropping, or an empty Wi-Fi list.",
       "effect": "Checks that Wi-Fi hardware is present, Airplane Mode, the Wi-Fi services (WlanSvc, Wcmsvc, NlaSvc), adapter errors, driver age, recent Wi-Fi disconnect events (8002, 8003, 11001) and the policy behind the \"no internet\" icon (NCSI NoActiveProbe). Restarts the Wi-Fi services and Network Location Awareness, then checks again. The Wi-Fi adapter is turned off and on only if that still fails or you tick the option. Ethernet is not touched.",
+      "brief": "Wi-Fi drops for a moment; Ethernet is not touched",
+      "changes": [
+        { "text": "Wi-Fi services restart", "detail": "Wi-Fi drops for a moment." },
+        { "text": "The Wi-Fi adapter is turned off and on", "detail": "Only if it still fails or you tick the option." },
+        { "text": "Wi-Fi power saving is turned off", "detail": "Only if you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Ethernet" },
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
       "duration": "About half a minute",
       "keywords": ["wifi", "wi-fi", "no wifi", "wifi list empty", "wifi missing after sleep", "no internet icon", "globe icon", "ncsi", "NoActiveProbe", "wlansvc", "nlasvc", "wifi keeps disconnecting", "8002", "8003", "11001", "airplane mode"],
       "then": ["refresh-network", "diagnose-network", "diagnose-slow-internet"],
@@ -245,7 +313,16 @@
       "scope": "user",
       "icon": "E8B7",
       "summary": "For a shared folder or NAS that will not open, or a stuck network drive that makes File Explorer freeze. Often shows a message that the same server cannot be used with more than one user name.",
+      "lead": "For a shared folder that will not open, or a stuck network drive.",
       "effect": "Lists open network folder connections, disconnects the active ones for your account, then checks that none remain. Close files you have open from network shares first: they are closed without saving, so unsaved changes are lost. Saved mapped drives (drive letters linked to shares) are kept and reconnect when opened again. Saved passwords are not touched.",
+      "brief": "Save first: open network files close without saving",
+      "changes": [
+        { "text": "Open network folders are disconnected", "detail": "Files open from them close without saving, so save your work first." }
+      ],
+      "keeps": [
+        { "text": "Mapped drives you saved", "detail": "They reconnect when you open them." },
+        { "text": "Saved passwords" }
+      ],
       "duration": "A few seconds",
       "keywords": ["1219", "error 1219", "multiple connections", "network drive", "mapped drive", "shared folder", "smb", "nas", "unc", "explorer freeze", "stuck share"],
       "then": ["fix-network-discovery", "refresh-network"],
@@ -264,7 +341,17 @@
       "scope": "machine",
       "icon": "E945",
       "summary": "For slow downloads on a fast connection after a \"network booster\" or gaming tweak changed Windows settings. Compares them with Windows defaults and changes only the ones that are wrong.",
+      "lead": "For slow downloads after a network booster or gaming tweak.",
       "effect": "Reads the receive auto-tuning, window scaling (heuristics) and Receive-Side Scaling (RSS) settings. Leftover optimizer tweaks, such as NetworkThrottlingIndex, TcpAckFrequency and TCPNoDelay, are reported, not silently changed. Only settings that differ from Windows defaults are restored, and they are checked afterward. No restart is needed.",
+      "brief": "Only settings that differ from Windows defaults change",
+      "changes": [
+        { "text": "Download settings that differ from Windows defaults are restored", "detail": "Auto-tuning, window scaling and Receive-Side Scaling." }
+      ],
+      "keeps": [
+        { "text": "Settings that are already right" },
+        { "text": "Other tweaks from optimizer apps", "detail": "Such as NetworkThrottlingIndex. They are reported, not changed." }
+      ],
+      "note": "No restart is needed.",
       "duration": "A few seconds",
       "keywords": ["slow download", "autotuning", "autotuninglevel", "rss", "receive side scaling", "heuristics", "tcp optimizer", "network booster", "gaming tweak", "NetworkThrottlingIndex", "TcpAckFrequency", "TCPNoDelay", "throttled download"],
       "then": ["diagnose-slow-internet", "refresh-network", "reset-network"],
@@ -288,7 +375,17 @@
       "scope": "machine",
       "icon": "E705",
       "summary": "For a built-in Windows VPN (L2TP, IKEv2, SSTP or PPTP) that will not connect. Checks the VPN services and adapters, the NAT setting and the VPN connection logs before repairing.",
+      "lead": "For a built-in Windows VPN that will not connect.",
       "effect": "Checks the VPN services (RasMan, IKEEXT, PolicyAgent, SstpSvc and BFE), the VPN network adapters (WAN Miniport) in Device Manager, your VPN profiles, the L2TP behind NAT setting (shown only, never changed), and recent VPN error codes, explained in plain words. Restarts the VPN services in order, repairs any broken VPN adapters, then checks again.",
+      "brief": "VPN services restart; your VPN profiles stay",
+      "changes": [
+        { "text": "VPN services restart" },
+        { "text": "Broken VPN adapters are repaired" }
+      ],
+      "keeps": [
+        { "text": "Your VPN profiles" },
+        { "text": "The L2TP behind NAT setting", "detail": "It is shown, never changed." }
+      ],
       "duration": "Under a minute",
       "keywords": ["vpn", "rasman", "ikeext", "policyagent", "sstpsvc", "l2tp", "ikev2", "sstp", "pptp", "wan miniport", "error 809", "error 789", "error 800", "error 868", "error 691", "error 720", "error 619", "error 812", "error 13801", "809", "789", "800", "868", "691", "720", "rasclient", "vpn wont connect", "AssumeUDPEncapsulationContextOnSendRule"],
       "then": ["reset-dns", "refresh-network", "diagnose-network", "reset-network"],

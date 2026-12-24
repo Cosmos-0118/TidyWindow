@@ -259,13 +259,18 @@ public static class LocaleLoader
                 var prefix = $"items.{item.Name}.{field.Name}";
                 switch (field.Name)
                 {
-                    case "name" or "area" or "detail" or "summary" or "effect" or "duration" or "button" or "when" or "does" or "notice" or "speed":
+                    case "name" or "area" or "detail" or "summary" or "lead" or "effect" or "brief" or "note" or "work" or "duration" or "button" or "when" or "does" or "notice" or "speed":
                         Take(prefix, field.Value);
                         break;
                     case "options":
                         foreach (var option in Members(field.Value))
                         foreach (var part in Members(option.Value).Where(p => p.Name is "label" or "detail"))
                             Take($"{prefix}.{option.Name}.{part.Name}", part.Value);
+                        break;
+                    case "changes" or "keeps":
+                        foreach (var point in Members(field.Value))
+                        foreach (var part in Members(point.Value).Where(p => p.Name is "text" or "detail"))
+                            Take($"{prefix}.{point.Name}.{part.Name}", part.Value);
                         break;
                     case "steps":
                         foreach (var step in Members(field.Value))

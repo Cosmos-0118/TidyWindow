@@ -8,7 +8,16 @@
       "scope": "machine",
       "icon": "E749",
       "summary": "For a printer stuck on “printing”, documents that cannot be cancelled, or a print service that stopped. Says which printer has a problem, restarts the print service, empties the queue and checks again.",
+      "lead": "For a printer stuck on printing, or jobs that cannot be cancelled.",
       "effect": "The print service is restarted. If documents are waiting, or the service is not working properly, the queue is emptied and all waiting print jobs are cancelled. Printers and drivers are not touched. A stuck service is ended, and Windows starts it again by itself. The enable option sets a Print Spooler that something turned off back to Automatic, which is how Windows ships it.",
+      "brief": "Waiting print jobs are cancelled; printers stay",
+      "changes": [
+        { "text": "The print service restarts" },
+        { "text": "All waiting print jobs are cancelled", "detail": "Only if documents are waiting or the service is not working properly." }
+      ],
+      "keeps": [
+        { "text": "Your printers and drivers" }
+      ],
       "duration": "A few seconds, or a minute if the print service is stuck",
       "sources": ["Microsoft Support: Printer spooler troubleshooting (clear the PRINTERS folder)", "Microsoft Learn: Win32_Printer, Win32_PrintJob and Win32_TCPIPPrinterPort classes"],
       "keywords": ["printer", "printing", "print queue", "stuck print job", "cannot cancel document", "spooler", "print spooler stopped", "printer offline", "printer not printing", "0x000006ba", "0x00000709", "0x0000011b", "spoolsv.exe"],
@@ -33,7 +42,10 @@
       "scope": "user",
       "icon": "E749",
       "summary": "For a printer that is offline, paused or silent. Checks the print service, the queue, each printer’s state, its network address and its driver errors, and says which printer has which problem.",
+      "lead": "For a printer that is offline, paused or silent.",
       "effect": "Nothing is changed and no print job is cancelled. It may connect to a network printer’s port to see whether it responds.",
+      "brief": "Nothing is changed; no print job is cancelled",
+      "note": "It may contact a network printer to see whether it responds.",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Win32_Printer, Win32_PrintJob and Win32_TCPIPPrinterPort classes", "Microsoft Learn: PrintService event 808 (a printer driver part failed to load)"],
       "keywords": ["printer offline", "printer not printing", "printer not responding", "printer paused", "out of paper", "network printer", "wireless printer", "WSD port", "error 0x0000011b", "0x00000709", "0x0000007c", "cannot connect to printer", "default printer"],
@@ -50,7 +62,18 @@
       "scope": "machine",
       "icon": "E767",
       "summary": "For no sound, crackling, or a speaker or headset that Windows does not see. Checks what is wrong, restarts the services that run audio, and restarts the sound hardware if there is still nothing to play sound through.",
+      "lead": "For no sound, crackling, or a speaker Windows does not see.",
       "effect": "Sound stops for a few seconds, and apps playing audio may need restarting. Audio helper services stopped with Windows Audio are started again. If no speaker or headphones are ready afterwards, or a sound driver reports an error, each sound chip, USB headset or HDMI device is turned off and on. Virtual sound drivers are never touched. The options can change how a turned-off sound service starts.",
+      "brief": "Sound stops for a few seconds",
+      "changes": [
+        { "text": "Sound services restart", "detail": "Sound stops for a few seconds." },
+        { "text": "Sound hardware is turned off and on", "detail": "Only if there is still nothing to play sound through, a driver reports an error or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Virtual sound drivers" },
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
+      "note": "Apps that play audio may need to be reopened.",
       "duration": "A few seconds",
       "sources": ["Microsoft Support: Fix sound or audio problems", "Microsoft Learn: Disable-PnpDevice and Enable-PnpDevice; Core Audio endpoint device states", "Realtek and Waves jack detection services (WavesSysSvc, RtkAudUService) are started only if installed"],
       "keywords": ["no sound", "no audio", "sound not working", "speakers", "headphones not detected", "headset", "crackling", "audio service not running", "audio services not responding", "red x on speaker", "audiodg.exe", "0xc00d11d1", "no audio output device is installed"],
@@ -95,7 +118,15 @@
       "scope": "user",
       "icon": "E7F6",
       "summary": "For no sound, headphones or a USB headset that Windows does not notice, or sound from the wrong speaker. Reads the sound devices, services, drivers, crashes and settings behind it and says what is wrong and which fix to run.",
+      "lead": "For no sound, or sound from the wrong speaker.",
       "effect": "Nothing is changed unless you tick the option, and nothing is restarted. It names the default speakers and microphone, says when sound goes to a screen or a virtual cable, whether it is muted or at 0%, which devices are turned off, and checks the services, the drivers, audio enhancements, sound crashes, microphone privacy and Fast Startup.",
+      "brief": "Nothing changes unless you turn on the option",
+      "changes": [
+        { "text": "A muted speaker is unmuted", "detail": "Only if you tick the option. A volume of 0% goes up to 35%." }
+      ],
+      "keeps": [
+        { "text": "Everything else", "detail": "Nothing is restarted." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Core Audio APIs (IMMDeviceEnumerator, IAudioEndpointVolume, endpoint form factor); Get-PnpDevice; Get-PnpDeviceProperty", "Microsoft Support: Fix sound or audio problems in Windows"],
       "keywords": ["no sound", "sound goes to monitor", "HDMI audio", "wrong output device", "headphones not detected", "headphone jack", "muted", "volume", "quiet", "distorted", "crackling", "audio enhancements", "microphone not working", "audiodg.exe"],
@@ -118,7 +149,17 @@
       "scope": "machine",
       "icon": "E702",
       "summary": "For Bluetooth headphones, a mouse or a keyboard that shows as connected but does nothing, or will not pair. Checks the switch, the adapter and the services, restarts Bluetooth, and restarts the adapter if something is still wrong.",
+      "lead": "For Bluetooth devices that do nothing or will not pair.",
       "effect": "Bluetooth devices disconnect for a moment and reconnect by themselves. Nothing is unpaired. The Bluetooth adapter is turned off and on only if an error is still there after the services restart, or if you tick the option. The option also turns on an adapter that is turned off in Device Manager. With the enable option a Bluetooth service that something turned off is set back to Manual, which is how Windows ships it.",
+      "brief": "Bluetooth drops for a moment; nothing is unpaired",
+      "changes": [
+        { "text": "Bluetooth services restart", "detail": "Devices disconnect for a moment and reconnect by themselves." },
+        { "text": "The Bluetooth adapter is turned off and on", "detail": "Only if an error is still there or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your paired devices" },
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Support: Fix Bluetooth problems in Windows", "Microsoft Learn: Windows.Devices.Radios.Radio (the Bluetooth switch)"],
       "keywords": ["bluetooth", "bluetooth missing", "cannot pair", "connected but not working", "bluetooth headphones", "bluetooth mouse", "airplane mode", "code 43", "code 10", "bluetooth toggle gone"],
@@ -152,7 +193,16 @@
       "scope": "machine",
       "icon": "E772",
       "summary": "For a USB device or dock that was plugged in but does not show up. Asks Windows to look for hardware changes, like Device Manager’s Scan button, and says which device reports an error, what it means and what to do.",
+      "lead": "For a USB device or dock that does not show up.",
       "effect": "Nothing is removed or changed; devices Windows finds are set up as usual. It finishes with a warning when a device reports an error.",
+      "brief": "New devices are set up; nothing is removed",
+      "changes": [
+        { "text": "New devices are set up", "detail": "The same as Scan for hardware changes in Device Manager." }
+      ],
+      "keeps": [
+        { "text": "Devices you already have" }
+      ],
+      "work": "Look for new hardware",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: PnPUtil /scan-devices; Get-PnpDevice"],
       "keywords": ["device not showing", "not detected", "plugged in but nothing happens", "scan for hardware changes", "USB device not recognized", "dock", "Device Manager"],
@@ -171,7 +221,16 @@
       "scope": "machine",
       "icon": "E722",
       "summary": "For a webcam that says “in use by another app” or “no camera found”, often after a video call ended badly. Checks the camera, restarts the services that share it between apps, and restarts the camera itself if it still reports an error.",
+      "lead": "For a webcam that is “in use by another app” or not found.",
       "effect": "Any app using the camera loses it and may need to be reopened. The camera is turned off and on only if it still reports an error after the services restart, or if you tick the option. The option also turns on a camera that is turned off in Device Manager. With the enable option a camera service that something turned off is set back to Manual, which is how Windows ships it.",
+      "brief": "Apps using the camera may need to be reopened",
+      "changes": [
+        { "text": "Camera services restart", "detail": "Apps using the camera lose it and may need to be reopened." },
+        { "text": "The camera is turned off and on", "detail": "Only if it still reports an error or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Support: Camera does not work in Windows (Windows Camera Frame Server)", "Microsoft Learn: Privacy policy CSP (LetAppsAccessCamera)"],
       "keywords": ["camera", "webcam", "0xA00F4244", "0xA00F4243", "0xA00F429F", "no camera found", "no cameras are attached", "camera in use by another app", "black camera picture", "video call"],
@@ -202,7 +261,10 @@
       "scope": "user",
       "icon": "E720",
       "summary": "For a camera or microphone that an app cannot use. Reads the privacy switches, which app holds the camera or microphone now or used it last, whether Windows sees them and whether they are muted.",
+      "lead": "For a camera or microphone that an app cannot use.",
       "effect": "Nothing is changed and no app is closed.",
+      "brief": "Nothing is changed; no app is closed",
+      "note": "No app is closed.",
       "duration": "A few seconds",
       "sources": ["Microsoft Support: Windows camera, microphone and privacy", "Microsoft Learn: Privacy policy CSP (LetAppsAccessCamera, LetAppsAccessMicrophone); Core Audio APIs"],
       "keywords": ["microphone not working", "mic not working", "nobody can hear me", "camera blocked", "camera permission", "privacy", "0xA00F4243", "0xA00F4244", "in use by another app", "Teams", "Zoom", "Discord"],
@@ -220,7 +282,10 @@
       "scope": "user",
       "icon": "E9D9",
       "summary": "For a device that Device Manager marks with a yellow warning, or that stopped working after sleep. Lists every device that reports an error, what the code means, its driver and what to do next.",
+      "lead": "Lists devices with an error, what it means and what to do.",
       "effect": "Nothing is changed; this only reads and reports. Devices you turned off are mentioned but not counted as a problem.",
+      "brief": "Nothing is changed; it only reads and reports",
+      "note": "Devices you turned off are mentioned, but not counted as a problem.",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Get-PnpDevice (ProblemDescription is Device Manager’s own wording); Device Manager error codes"],
       "keywords": ["yellow exclamation", "yellow triangle", "code 10", "code 28", "code 43", "driver missing", "unknown device", "this device cannot start", "Device Manager"],
@@ -236,7 +301,18 @@
       "scope": "machine",
       "icon": "E895",
       "summary": "For a USB, Bluetooth, audio, camera or input device with a yellow warning after sleep or a crash. Turns each such device off and on again, then checks that it works.",
+      "lead": "For a device with a yellow warning, often after sleep or a crash.",
       "effect": "Only devices that report an error are touched, and only USB, Bluetooth, audio, camera, input and similar devices; display, disk, system and network devices are never restarted here. A device that is still broken afterwards is listed with its driver and what its error code means. Devices you turned off yourself stay off unless you tick the option.",
+      "brief": "Only devices that show an error are restarted",
+      "changes": [
+        { "text": "Devices that show an error are turned off and on" }
+      ],
+      "keeps": [
+        { "text": "Devices that work fine" },
+        { "text": "Display, disk, system and network devices" },
+        { "text": "Devices you turned off yourself", "detail": "Unless you tick the option." }
+      ],
+      "note": "A device that still fails is listed with its driver and what the error means.",
       "risk": "careful",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Disable-PnpDevice and Enable-PnpDevice; Device Manager error codes"],
@@ -260,7 +336,15 @@
       "scope": "machine",
       "icon": "EDA2",
       "summary": "For a USB stick, external disk or memory card that is missing from File Explorer. Says whether it is offline, has no drive letter, is not set up, unreadable, read-only, hidden by a policy or not seen at all, and gives a drive letter to a healthy one that has none.",
+      "lead": "For a USB stick, disk or memory card missing from File Explorer.",
       "effect": "The only change is a drive letter for a healthy volume (a partition Windows can label) on a USB drive or memory card that has none. Nothing is formatted, initialised or deleted, and nothing on a drive is changed.",
+      "brief": "Only a missing drive letter is added",
+      "changes": [
+        { "text": "A healthy drive without a letter gets one", "detail": "Only USB drives and memory cards." }
+      ],
+      "keeps": [
+        { "text": "Everything on your drives", "detail": "Nothing is formatted, set up or deleted." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Storage module (Get-Disk, Get-Partition, Get-Volume, Add-PartitionAccessPath)", "Microsoft Learn: Disk Management troubleshooting"],
       "keywords": ["USB stick not showing", "external hard drive not detected", "SD card", "drive missing", "no drive letter", "RAW", "you need to format the disk", "unallocated", "not initialized", "offline disk", "write protected", "read only"],
@@ -279,7 +363,17 @@
       "scope": "machine",
       "icon": "E88E",
       "summary": "For a USB mouse, keyboard, headset or drive that keeps disconnecting, or does not wake after sleep. Looks for USB errors, turns off USB power saving if it is on and restarts USB devices that report an error.",
+      "lead": "For USB devices that keep disconnecting or do not wake up.",
       "effect": "USB selective suspend (power saving for idle USB devices) is turned off, plugged in and on battery, for the power plan in use only; a laptop on battery then uses a little more power. To turn it back on: Control Panel > Power Options > Change plan settings > Change advanced power settings > USB settings. Restarting a USB device that reports an error can make what is plugged into it reconnect.",
+      "brief": "USB power saving is turned off; uses a bit more battery",
+      "changes": [
+        { "text": "USB power saving is turned off", "detail": "Only for the power plan in use. A laptop on battery uses a little more power." },
+        { "text": "USB devices with an error restart", "detail": "What is plugged into them may reconnect." }
+      ],
+      "keeps": [
+        { "text": "USB devices that work fine" }
+      ],
+      "note": "To turn power saving back on: Control Panel > Power Options > Change plan settings > Change advanced power settings > USB settings.",
       "risk": "careful",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: powercfg (/setacvalueindex, /setdcvalueindex, /setactive); USB selective suspend"],
@@ -309,7 +403,15 @@
       "scope": "machine",
       "icon": "E8FE",
       "summary": "For a scanner that Windows says it cannot find, or a phone or camera whose photos will not import. Checks whether Windows sees it, restarts Windows Image Acquisition and the service that notices new hardware, then checks again.",
+      "lead": "For a scanner Windows cannot find, or photos that will not import.",
       "effect": "Scanning and import apps lose their connection and may need to be reopened. AutoPlay notices pause for a moment. With the enable option a service that something turned off is set back to the startup type Windows ships it with.",
+      "brief": "Scanning apps may need to be reopened",
+      "changes": [
+        { "text": "Scanning and photo import services restart", "detail": "Apps using them may need to be reopened. AutoPlay notices pause for a moment." }
+      ],
+      "keeps": [
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Support: Fix scanner problems in Windows (Windows Image Acquisition)"],
       "keywords": ["scanner not found", "cannot scan", "Windows Fax and Scan", "photos will not import", "phone photos", "WIA", "stisvc", "no scanner was detected"],
@@ -337,7 +439,16 @@
       "scope": "machine",
       "icon": "E7FC",
       "summary": "For an Xbox, PlayStation or USB controller that lights up but is not found by games. Says whether Windows sees a controller at all and whether Microsoft GameInput keeps crashing, restarts the input services and checks again.",
+      "lead": "For a controller that lights up but is not found by games.",
       "effect": "Controllers and keyboard media keys pause for a second or two. Mouse and keyboard keep working. Games may need to be restarted to see the controller. With the enable option a service that something turned off is set back to Manual, which is how Windows ships it.",
+      "brief": "Controllers pause for a second or two",
+      "changes": [
+        { "text": "Controller services restart", "detail": "Controllers and media keys pause for a second or two. A game may need to be restarted." }
+      ],
+      "keeps": [
+        { "text": "Mouse and keyboard typing" },
+        { "text": "Services you turned off", "detail": "Unless you tick the option." }
+      ],
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Microsoft GameInput; Human Interface Device Service; HID usages for joysticks and gamepads; XInput", "Microsoft Q&A community reports of GameInput service crash loops"],
       "keywords": ["controller not detected", "gamepad", "joystick", "Xbox controller", "PS5 controller", "DualSense", "GameInput", "GameInputSvc crash", "controller not working in game"],
@@ -365,7 +476,10 @@
       "scope": "user",
       "icon": "E7F4",
       "summary": "For a screen that flickers, goes black for a moment or stays black. Reads the graphics driver resets Windows recorded, the graphics driver, and how the screens are connected.",
+      "lead": "For a screen that flickers or goes black.",
       "effect": "Nothing is changed and the graphics driver is not restarted.",
+      "brief": "Nothing is changed or restarted",
+      "note": "The graphics driver is not restarted.",
       "duration": "A few seconds",
       "sources": ["Microsoft Learn: Timeout Detection and Recovery (event 4101), bug checks 0x117 and 0x141"],
       "keywords": ["screen flickering", "black screen", "display driver stopped responding and has recovered", "event 4101", "LiveKernelEvent 141", "LiveKernelEvent 117", "TDR", "monitor goes black", "nvlddmkm", "amdkmdag", "Microsoft Basic Display Adapter"],

@@ -8,7 +8,16 @@
       "scope": "machine",
       "icon": "E90F",
       "summary": "For crashes, errors about missing or damaged files, or Windows features that stopped working. Repairs Windows' own files, checks the result, and tries a second time if something is still damaged.",
+      "lead": "For crashes, or errors about missing or damaged Windows files.",
       "effect": "Only damaged Windows files are replaced. It can take a long time and may ask for a restart. It ends by saying which files were repaired or could not be repaired, and how to repair from a Windows ISO (a disk image of Windows) if that is what is left.",
+      "brief": "Only damaged Windows files are replaced",
+      "changes": [
+        { "text": "Damaged Windows files are replaced", "detail": "Files that are fine are left alone." }
+      ],
+      "keeps": [
+        { "text": "Your files, apps and settings" }
+      ],
+      "note": "It can take a long time and may ask for a restart. It ends by saying which files were repaired, and what to do about any that were not.",
       "restart": "maybe",
       "restartFirst": true,
       "duration": "20 to 60 minutes",
@@ -39,7 +48,18 @@
       "scope": "machine",
       "icon": "E895",
       "summary": "For updates that fail, get stuck downloading, or never finish checking. Reads why they fail, restarts the update services, clears the downloaded files only when that can help, and checks it with a real search for updates.",
+      "lead": "For updates that fail, get stuck or never finish checking.",
       "effect": "The update services are restarted and a real search for updates is made. Downloaded update files are renamed to .bak (kept, not deleted), and the Delivery Optimization cache is emptied only when the errors call for it or the option below is ticked. The update database and signature store are reset only if the error codes point at them or the first try failed. Past updates then show as an empty list in Settings. Installed updates are not removed.",
+      "brief": "Update services restart; installed updates stay",
+      "changes": [
+        { "text": "Update services restart" },
+        { "text": "Downloaded update files are set aside", "detail": "Renamed to .bak, not deleted, and only when the errors call for it or you tick the option." },
+        { "text": "The update history may start empty", "detail": "Only if the stronger repair was needed." }
+      ],
+      "keeps": [
+        { "text": "Updates you already installed" },
+        { "text": "Your files and apps" }
+      ],
       "restartFirst": true,
       "duration": "A few minutes",
       "keywords": ["windows update", "update stuck", "downloading stuck", "updates failed", "0x80248007", "0x80070002", "0x80070003", "0x800b0109", "0x80096004", "0x80070422", "0x80240034", "0x80240fff", "0x8024200d", "0x8007000d", "softwaredistribution", "catroot2"],
@@ -89,7 +109,10 @@
       "scope": "user",
       "icon": "E946",
       "summary": "Reads updates that failed in the last 30 days, explains each error in plain words, and names the next step.",
+      "lead": "Explains each failed update from the last 30 days in plain words.",
       "effect": "Nothing is changed. It reads the System log and the Windows Update settings.",
+      "brief": "Nothing is changed",
+      "note": "It reads the System log and the Windows Update settings.",
       "duration": "A few seconds",
       "keywords": ["update failed", "why update fails", "update error", "0x80070643", "0x800f0922", "0x80073712", "0x800f0831", "0x800f081f", "0x80070070", "0x80240fff", "0x8024401c", "0x8024402c", "0x80072ee2", "0x80070005", "KB", "recovery partition", "winre"],
       "then": ["reset-windows-update", "repair-windows-files", "sync-clock"],
@@ -106,7 +129,10 @@
       "scope": "machine",
       "icon": "E8B7",
       "summary": "For slow or freezing PCs, files that will not open, or strange crashes. Reads each drive's health, wear and recorded errors, checks the file system (how files are stored on the drive), and says what to do.",
+      "lead": "For a slow or freezing PC, or files that will not open.",
       "effect": "Nothing is changed; this only reads and reports. If the file system needs repair, it tells you the command to run.",
+      "brief": "Nothing is changed; it only reads and reports",
+      "note": "If the drive needs a repair, it tells you which command to run.",
       "duration": "A few minutes",
       "keywords": ["chkdsk", "disk", "drive", "ssd", "hard disk", "bad sector", "bad block", "smart", "freeze", "slow", "corrupted file", "event 7", "event 153", "event 129", "ntfs", "0x80070570"],
       "then": ["repair-windows-files"],
@@ -125,7 +151,18 @@
       "scope": "machine",
       "icon": "E777",
       "summary": "A save point to go back to if something goes wrong after a change. Good to do before repairs or installing drivers.",
+      "lead": "A save point to go back to if a change goes wrong.",
       "effect": "Uses a little disk space. Windows allows one restore point every 24 hours; if one is already there, this says when it was made. If System Protection (the setting that allows restore points) is off for your system drive, the option below turns it on (it is off by default on many new PCs). It ends by checking that a restore point from today really exists.",
+      "brief": "Uses a little disk space",
+      "changes": [
+        { "text": "A restore point is added", "detail": "It uses a little disk space." },
+        { "text": "System Protection is turned on if it is off", "detail": "Restore points need it, and many new PCs have it off. Clear the option to leave it alone." }
+      ],
+      "keeps": [
+        { "text": "Your files, apps and settings" }
+      ],
+      "note": "Windows allows one restore point every 24 hours. If there is one already, this says when it was made.",
+      "work": "Create the restore point",
       "duration": "About a minute",
       "keywords": ["restore point", "system restore", "system protection", "undo", "checkpoint", "vss", "backup before change"],
       "then": ["repair-windows-files"],
@@ -148,7 +185,18 @@
       "scope": "machine",
       "icon": "E823",
       "summary": "For a clock that is a few minutes off, which also causes website certificate errors and sign-in problems. Updates it from a time server, checks it again, and goes further only as far as needed.",
+      "lead": "For a clock that is off, or sign-in and certificate errors it causes.",
       "effect": "Windows is asked to update the clock from a time server. If the clock is still wrong after that, the list of time servers is reset to time.windows.com and pool.ntp.org. If a server answers but the clock still stays wrong, the Windows Time service settings are rebuilt. The time zone is never changed. A PC joined to a work domain keeps its domain settings.",
+      "brief": "The time is corrected; your time zone stays",
+      "changes": [
+        { "text": "The time is updated from a time server" },
+        { "text": "The list of time servers is reset", "detail": "Only if the clock is still wrong. It then uses time.windows.com and pool.ntp.org." },
+        { "text": "The Windows Time service settings are rebuilt", "detail": "Only if a server answers but the clock still stays wrong." }
+      ],
+      "keeps": [
+        { "text": "Your time zone" },
+        { "text": "Time settings from a work domain", "detail": "A PC joined to a domain keeps them." }
+      ],
       "duration": "A few seconds",
       "keywords": ["clock", "time", "wrong time", "certificate error", "NET::ERR_CERT_DATE_INVALID", "your clock is behind", "time zone", "ntp", "w32time", "no time data was available", "time sync failed", "dual boot", "0x80072f8f"],
       "then": ["diagnose-network", "reset-windows-update"],
@@ -184,7 +232,17 @@
       "scope": "machine",
       "icon": "E721",
       "summary": "For Windows search that finds nothing, shows old files, or keeps crashing. Checks the search service and index, restarts it first, and rebuilds the index only if that did not help or the database is damaged.",
+      "lead": "For Windows search that finds nothing, shows old files or crashes.",
       "effect": "A rebuild deletes the search database (Windows.edb, or Windows.db and its journal files on Windows 11) and Windows builds a new one. Search results are incomplete meanwhile, from a few minutes to over an hour. A healthy index is kept; only the search service is restarted.",
+      "brief": "Search may be incomplete while the index is rebuilt",
+      "changes": [
+        { "text": "The search service restarts" },
+        { "text": "The search index is deleted and built again", "detail": "Only if a restart did not help, the index is damaged or you tick the option. Search is incomplete meanwhile, from a few minutes to over an hour." }
+      ],
+      "keeps": [
+        { "text": "A healthy index" },
+        { "text": "Your files" }
+      ],
       "risk": "careful",
       "duration": "A minute, then Windows indexes in the background",
       "keywords": ["search", "search not working", "windows search", "index", "searchindexer", "search high disk", "start menu search", "outlook search", "0x80040d06", "0x80070002 search"],
@@ -215,7 +273,18 @@
       "scope": "machine",
       "icon": "E83D",
       "summary": "Checks that Defender is working, gets the latest virus definitions, and scans the places malware usually hides.",
+      "lead": "Gets the latest virus definitions and scans where malware hides.",
       "effect": "Nothing is removed unless Defender decides to remove it. If another antivirus has turned Microsoft Defender off, it says so and scans nothing. It ends by saying \"No threats were found.\" or listing the threats and how to deal with them.",
+      "brief": "Only threats that Defender finds are removed",
+      "changes": [
+        { "text": "Virus definitions are updated" },
+        { "text": "Threats may be removed", "detail": "Only if Defender finds one and decides to remove it." }
+      ],
+      "keeps": [
+        { "text": "Another antivirus", "detail": "If one has turned Defender off, this says so and scans nothing." }
+      ],
+      "note": "It ends by saying that no threats were found, or lists them and how to deal with them.",
+      "work": "Update Defender and scan",
       "duration": "5 to 20 minutes",
       "keywords": ["virus", "malware", "defender", "antivirus", "scan", "trojan", "threat", "infected", "real-time protection", "definitions", "security intelligence", "offline scan"],
       "then": ["repair-windows-security", "diagnose-windows-update"],
@@ -239,7 +308,16 @@
       "scope": "machine",
       "icon": "E8D2",
       "summary": "For text that shows empty boxes or garbled letters, or fonts that are missing from apps. Checks the font files and service, then builds a fresh font database.",
+      "lead": "For empty boxes, garbled letters or fonts missing from apps.",
       "effect": "Apps may be slow for a moment the first time they load fonts afterwards. Installed fonts are not removed. Restart open apps (or Windows) for the new cache to be used everywhere. Windows keeps the old font cache file FNTCACHE.DAT open while you are signed in. If so, it is left alone and the result says so.",
+      "brief": "Your fonts stay; apps may start slower once",
+      "changes": [
+        { "text": "The font cache is deleted and built again", "detail": "Apps may be slow for a moment the first time they load fonts." }
+      ],
+      "keeps": [
+        { "text": "Your installed fonts" }
+      ],
+      "note": "Restart open apps, or Windows, so the new cache is used everywhere.",
       "risk": "careful",
       "restart": "maybe",
       "duration": "A few seconds",
@@ -265,7 +343,17 @@
       "scope": "machine",
       "icon": "E713",
       "summary": "For system information tools, hardware readouts, some installers and games that fail or time out. Checks WMI (the Windows system information service) and repairs it only when something is wrong.",
+      "lead": "For system tools, installers or games that fail or time out.",
       "effect": "A healthy WMI is left as it is. The repair keeps everything it can still read and drops only what is damaged; programs that registered their own WMI parts may need to be repaired or reinstalled if they stop working. The repository (WMI's database) is never wiped.",
+      "brief": "Damaged WMI entries are dropped; a healthy WMI is kept",
+      "changes": [
+        { "text": "Damaged parts of WMI are dropped", "detail": "Only when something is wrong. Everything it can still read is kept." }
+      ],
+      "keeps": [
+        { "text": "A healthy WMI" },
+        { "text": "The WMI database", "detail": "It is never wiped." }
+      ],
+      "note": "A program that added its own parts to WMI may need to be repaired or reinstalled if it stops working.",
       "risk": "careful",
       "duration": "A minute",
       "keywords": ["wmi", "0x80041002", "0x80041010", "0x80041003", "invalid namespace", "invalid class", "winmgmt", "provider failure", "system information empty"],
@@ -292,7 +380,14 @@
       "scope": "machine",
       "icon": "E9D9",
       "summary": "For blank or zero graphs in Task Manager or Resource Monitor, or monitoring tools with no CPU or disk figures. Reads the counters themselves and rebuilds them only if they do not respond.",
+      "lead": "For blank or zero graphs in Task Manager and monitoring tools.",
       "effect": "Windows is asked to read its counter list again. Only if counters still do not respond are turned-off counters switched on and the list rebuilt from Windows' own backup. Counters that a program added after that backup come back when the program is repaired. A restart may be needed.",
+      "brief": "Some programs may need a repair to show counters again",
+      "changes": [
+        { "text": "Windows reads its list of counters again" },
+        { "text": "Counters are turned on and rebuilt", "detail": "Only if they still do not respond. Windows keeps its own backup for this." }
+      ],
+      "note": "Counters that a program added later come back when that program is repaired. A restart may be needed.",
       "risk": "careful",
       "restart": "maybe",
       "duration": "A few seconds",
@@ -320,7 +415,15 @@
       "scope": "machine",
       "icon": "E708",
       "summary": "For a PC that will not go to sleep, wakes up by itself, or fails to resume. Names what keeps it awake, what woke it and which devices may wake it, and can stop mice or network adapters from waking it.",
+      "lead": "For a PC that will not sleep, or wakes up by itself.",
       "effect": "The check changes nothing. An option stops a kind of device from waking the PC (turn it back on in Device Manager, on the device's Power Management tab). Rebuilding the hibernation file only happens if hibernation is on. Resetting the power plans to Windows' defaults deletes custom plans, including the ones from the PC maker.",
+      "brief": "Nothing changes unless you turn on an option",
+      "changes": [
+        { "text": "Network adapters or mice can no longer wake the PC", "detail": "Only if you tick it. You can turn it back on in Device Manager, on the Power Management tab of the device." },
+        { "text": "The hibernation file is rebuilt", "detail": "Only if you tick it and hibernation is on." },
+        { "text": "Power plans go back to Windows' defaults", "detail": "Only if you tick it. This deletes custom plans, including the ones from the PC maker." }
+      ],
+      "note": "Without an option, this only looks and changes nothing.",
       "risk": "careful",
       "duration": "A few seconds",
       "keywords": ["sleep", "wont sleep", "wakes up by itself", "wakes at night", "wake on lan", "mouse wakes computer", "hibernate", "fast startup", "powercfg", "modern standby", "black screen after sleep", "resume"],
@@ -348,7 +451,10 @@
       "scope": "machine",
       "icon": "EC4A",
       "summary": "Reads how long recent starts took and names what Windows recorded as slowing them down.",
+      "lead": "Shows how long recent starts took and what slowed them down.",
       "effect": "Nothing is changed. It reads Windows' own startup measurements, which need administrator rights.",
+      "brief": "Nothing is changed",
+      "note": "It reads the startup times Windows keeps, which needs administrator rights.",
       "duration": "A few seconds",
       "keywords": ["slow boot", "slow startup", "takes long to start", "boot time", "startup apps", "slow after restart", "event 100", "event 101", "last bios time"],
       "then": ["check-disk", "repair-windows-files"],
@@ -365,7 +471,17 @@
       "scope": "machine",
       "icon": "E7B8",
       "summary": "For programs that will not install or uninstall, or setups that fail partway through. Checks the Windows Installer service, unfinished installs, missing folders and recent failures, and repairs what is broken.",
+      "lead": "For programs that will not install or uninstall.",
       "effect": "The Windows Installer service (the part that installs programs) is started. A missing folder is created and, only if the service is badly registered, the Windows Installer is registered again. Installed programs are not touched.",
+      "brief": "The installer service is repaired; your programs stay",
+      "changes": [
+        { "text": "The Windows Installer service is started", "detail": "It is the part of Windows that installs programs." },
+        { "text": "A missing folder is created" },
+        { "text": "Windows Installer is registered again", "detail": "Only if it is badly registered or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your installed programs" }
+      ],
       "risk": "careful",
       "restart": "maybe",
       "duration": "A few seconds",

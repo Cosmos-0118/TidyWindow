@@ -13,9 +13,46 @@ public sealed class FixOptionRow(FixItem item, FixOption option, Action changed)
     public string Id => option.Id;
     public string Label => option.DisplayLabel(item);
     public string Detail => option.DisplayDetail(item);
-    public string ShortDetail => FixText.FirstSentence(Detail);
     public Visibility DetailVisibility => option.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public bool IsOn { get => on; set { if (Set(ref on, value)) changed(); } }
+    public string AboutName => L.Format("fixes.about_option", ("label", Label));
+    public bool IsOn { get => on; set { if (Set(ref on, value)) { Changed(nameof(OnVisibility)); changed(); } } }
+    public Visibility OnVisibility => on ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A hairline above every option but the first.</summary>
+    public Thickness TopLine { get; init; }
+
+    /// <summary>What the option does, without the advice on when to leave it off.</summary>
+    public string DetailMain => Split().Main;
+    /// <summary>The advice on when to leave it off, which is said apart so it is not read over.</summary>
+    public string DetailTip => Split().Tip;
+    public Visibility DetailTipVisibility => DetailTip.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private (string Main, string Tip) Split()
+    {
+        // The advice is found in the English text; a translation with as many sentences has it in the same place, any other is shown in one piece.
+        var english = FixText.Sentences(option.Detail);
+        var shown = FixText.Sentences(Detail);
+        bool Advice(int i) => english[i].StartsWith("Leave ", StringComparison.Ordinal);
+        if (english.Count != shown.Count || !Enumerable.Range(0, english.Count).Any(Advice) || Enumerable.Range(0, english.Count).All(Advice)) return (Detail, "");
+        return (string.Join(' ', shown.Where((_, i) => !Advice(i))), string.Join(' ', shown.Where((_, i) => Advice(i))));
+    }
+}
+
+/// <summary>Two short options side by side. An empty place at the end holds the button that ticks them all.</summary>
+public sealed class FixOptionPair(FixOptionRow left, FixOptionRow? right, bool first)
+{
+    public FixOptionRow Left => left;
+    public FixOptionRow? Right => right;
+    public Visibility RightVisibility => right is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility AllVisibility => right is null ? Visibility.Visible : Visibility.Collapsed;
+    public Thickness TopLine => new(0, first ? 0 : 1, 0, 0);
+}
+
+/// <summary>One thing a fix changes or leaves alone.</summary>
+public sealed class FixPointRow(FixItem item, FixPoint point, string list)
+{
+    public string Text => point.DisplayText(item, list);
+    public string Detail => point.DisplayDetail(item, list);
+    public Visibility DetailVisibility => point.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 }
 
 /// <summary>One finding of a finished fix, with the sign that says what kind it is.</summary>
@@ -26,8 +63,8 @@ public sealed class FixFindingRow(FixFinding finding, int number = 0)
     public string Text => finding.Text;
     public Visibility ProblemVisibility => Is(FixFindingKind.Problem);
     public Visibility NextVisibility => Is(FixFindingKind.Next);
-    public Visibility FixedVisibility => Is(FixFindingKind.Fixed);
-    public Visibility OtherVisibility => finding.Kind is FixFindingKind.Maybe or FixFindingKind.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FixedVisibility => finding.Kind is FixFindingKind.Fixed or FixFindingKind.Good ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OtherVisibility => Is(FixFindingKind.Maybe);
     private Visibility Is(FixFindingKind kind) => finding.Kind == kind ? Visibility.Visible : Visibility.Collapsed;
 }
 
@@ -42,7 +79,7 @@ public sealed class FixRow : ObservableState
     public FixRow(FixItem item)
     {
         Item = item;
-        Options = item.Options.Select(x => new FixOptionRow(item, x, OptionsChanged)).ToList();
+        Options = item.Options.Select((x, i) => new FixOptionRow(item, x, OptionsChanged) { TopLine = new(0, i == 0 ? 0 : 1, 0, 0) }).ToList();
     }
 
     public FixItem Item { get; }
@@ -65,6 +102,9 @@ public sealed class FixRow : ObservableState
     protected override void Relocalize()
     {
         searchFields = null;
+        stages = null;
+        runStages = null;
+        Follow();
         NotifyAllChanged();
     }
 
@@ -73,9 +113,16 @@ public sealed class FixRow : ObservableState
     public string Summary => Item.DisplaySummary();
     public string ShortSummary => FixText.ShortSummary(Summary);
     public string Effect => Item.DisplayEffect();
-    public string ShortEffect => FixText.FirstSentence(Effect);
-    public bool HasExtraNotes => !string.Equals(ShortEffect, Effect.Trim(), StringComparison.Ordinal) || !IsCareful && Effect.Length > 0 || Item.Sources.Length > 0;
-    public Visibility ExtraNotesVisibility => HasExtraNotes ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>What it is for in one line, and the one thing to know about what it changes.</summary>
+    public string Lead => Item.DisplayLead();
+    public string Brief => Item.DisplayBrief();
+    public IReadOnlyList<FixPointRow> Changes => Item.Changes.Select(x => new FixPointRow(Item, x, "changes")).ToList();
+    public IReadOnlyList<FixPointRow> Keeps => Item.Keeps.Select(x => new FixPointRow(Item, x, "keeps")).ToList();
+    public string Note => Item.DisplayNote();
+    public Visibility ChangesVisibility => Item.Changes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NothingChangesVisibility => Item.Changes.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility KeepsVisibility => Item.Keeps.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoteVisibility => Item.Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Glyph => char.ConvertFromUtf32(int.TryParse(Item.Icon, System.Globalization.NumberStyles.HexNumber, null, out var code) ? code : 0xE90F);
 
     // ---- What it is: risk, permission, restart, time ----
@@ -98,8 +145,6 @@ public sealed class FixRow : ObservableState
     public string MetaText => ShortDuration.Length > 0 ? $"{ShortDuration} · {FixText.StepCount(ActiveStepCount)}" : FixText.StepCount(ActiveStepCount);
     public string MetaTip => Item.Duration.Length > 0 ? L.Format("fixes.usually_takes_with_the_current_options", ("duration", DurationText), ("stepCount", FixText.StepCount(ActiveStepCount))) : L.Format("fixes.with_the_current_options", ("stepCount", FixText.StepCount(ActiveStepCount)));
     public string SourceLine => L.Get("fixes.source") + string.Join(", ", Item.Sources);
-    /// <summary>Compact header subtitle in the popup: tab and short duration.</summary>
-    public string DialogMeta => string.Join(" · ", new[] { GroupText, ShortDuration.Length > 0 ? ShortDuration : DurationText }.Where(x => x.Length > 0));
     public Visibility SourceVisibility => Item.Sources.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- Options and the steps they switch on ----
@@ -112,14 +157,31 @@ public sealed class FixRow : ObservableState
     public string OptionsCountShort => Options.Count == 0 ? "" : Options.Any(x => x.IsOn != Item.Options.First(o => o.Id == x.Id).Default) ? $"{Options.Count(x => x.IsOn)}/{Options.Count}" : $"{Options.Count}";
     public string OptionsName => L.Format("fixes.options_for", ("name", Name), ("optionsBadgeText", OptionsBadgeText));
     public string OptionsTip => L.Format("fixes.click_to_configure", ("optionsBadgeText", OptionsBadgeText));
-    public string OptionsNote => Options.Count == 0 ? "" : L.Format("fixes.options_on", ("count", Options.Count(x => x.IsOn)), ("count2", Options.Count));
+
+    // Many short options stand in two columns; anything longer gets a full line of its own, in whatever language it is shown.
+    private const int ShortLabel = 28;
+    private bool PairsOptions => Options.Count > 2 && Options.All(x => x.Label.Length <= ShortLabel && x.DetailVisibility == Visibility.Collapsed);
+    public Visibility OptionListVisibility => Options.Count > 0 && !PairsOptions ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OptionPairsVisibility => PairsOptions ? Visibility.Visible : Visibility.Collapsed;
+    public IReadOnlyList<FixOptionPair> OptionPairs => PairsOptions ? Options.Chunk(2).Select((x, i) => new FixOptionPair(x[0], x.Length > 1 ? x[1] : null, i == 0)).ToList() : [];
+    public string AllOptionsText => Options.All(x => x.IsOn) ? L.Get("fixes.clear_all") : L.Get("fixes.select_all");
+    /// <summary>Ticks every option, or clears them when all are ticked.</summary>
+    public void ToggleAllOptions() { var on = !Options.All(x => x.IsOn); foreach (var option in Options) option.IsOn = on; }
 
     /// <summary>Only the steps the ticked options switch on, exactly as the runner will take them.</summary>
     public IReadOnlyList<FixStepView> ActiveSteps => steps ??= FixText.BuildSteps(Item, SelectedOptions);
     public int ActiveStepCount => ActiveSteps.Count;
-    public string CommandsTabLabel => L.Format("fixes.commands_2", ("activeStepCount", ActiveStepCount));
-    public string StepsHeading => L.Format("fixes.steps_2", ("activeStepCount", ActiveStepCount));
-    public string CommandsHint => FixText.StepCount(ActiveStepCount);
+
+    private IReadOnlyList<FixStageView>? stages;
+    /// <summary>The same steps as the few stages a person can follow.</summary>
+    public IReadOnlyList<FixStageView> Stages => stages ??= FixStageView.Build(Item, SelectedOptions);
+    public IReadOnlyList<FixLineView> Lines => Stages.SelectMany(x => x.Lines).ToList();
+    /// <summary>Opens one stage and closes the others, or closes it when it was open.</summary>
+    public void ToggleStage(FixStageView stage) { var open = !stage.Open; foreach (var other in Stages) other.Open = open && ReferenceEquals(other, stage); }
+    public void CloseStages() { foreach (var stage in Stages) stage.Open = false; }
+    public string HowText => Item.IsDiagnosis ? L.Get("fixes.how_looks_only")
+        : ActiveSteps.Count > 0 && Stages.All(x => x.Steps.All(s => s.Phase != FixPhase.Repair)) ? L.Get("fixes.how_looks_until_option")
+        : Item.Work.Length > 0 ? L.Get("fixes.how_works") : L.Get("fixes.how_repairs");
     public string AllCommandsText => FixText.CopyAll(Name, ActiveSteps);
     /// <summary>Ticks exactly these options.</summary>
     public void UseOptions(IReadOnlyList<string> on) { foreach (var option in Options) option.IsOn = on.Contains(option.Id, StringComparer.OrdinalIgnoreCase); }
@@ -135,7 +197,8 @@ public sealed class FixRow : ObservableState
     private void OptionsChanged()
     {
         steps = null;
-        foreach (var name in new[] { nameof(ActiveSteps), nameof(ActiveStepCount), nameof(CommandsTabLabel), nameof(StepsHeading), nameof(CommandsHint), nameof(AllCommandsText), nameof(MetaText), nameof(MetaTip), nameof(OptionsBadgeText), nameof(OptionsCountShort), nameof(OptionsName), nameof(OptionsTip), nameof(OptionsNote) })
+        stages = null;
+        foreach (var name in new[] { nameof(ActiveSteps), nameof(ActiveStepCount), nameof(Stages), nameof(Lines), nameof(HowText), nameof(AllOptionsText), nameof(AllCommandsText), nameof(MetaText), nameof(MetaTip), nameof(OptionsBadgeText), nameof(OptionsCountShort), nameof(OptionsName), nameof(OptionsTip) })
             Changed(name);
     }
     // ---- Queue state ----
@@ -189,9 +252,6 @@ public sealed class FixRow : ObservableState
     // ---- Last recorded run, for the dialog ----
 
     public bool HasNote => note is not null;
-    public Visibility LastRunVisibility => note is not null && !Busy ? Visibility.Visible : Visibility.Collapsed;
-    public string LastRunTitle => note is null ? "" : FixText.OutcomeWords(note.Outcome);
-    public string LastRunTime => note is null ? "" : FixText.FullTime(note.When.ToLocalTime());
     public string LastRunDetail => note is null ? "" : note.Detail.Length > 0 ? note.Detail : note.Message;
     private IReadOnlyList<FormattedOutputLine>? lastRunDocument;
     private FixRunNote? lastRunDocumentFor;
@@ -204,8 +264,6 @@ public sealed class FixRow : ObservableState
             return lastRunDocument;
         }
     }
-    public Visibility LastRunGoodVisibility => note is not null && FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LastRunWarnVisibility => note is not null && !FixText.WentWell(note.Outcome) ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- Live output for the dialog's Output tab, from this session's queue entry ----
 
@@ -259,17 +317,39 @@ public sealed class FixRow : ObservableState
     private bool StatusGood => entry is { Result: { } result } ? result.Outcome is ActionOutcome.Completed or ActionOutcome.RestartRequired : entry is null && note is not null && FixText.WentWell(note.Outcome);
     public Visibility StatusGoodVisibility => !Busy && StatusGood ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StatusWarnVisibility => !Busy && !StatusGood && (entry is not null || note is not null) ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility StatusIdleVisibility => entry is null && note is null ? Visibility.Visible : Visibility.Collapsed;
     public bool CanStop => Running && !entry!.StopRequested;
     public bool CanStopWaiting => Running && entry!.StopRequested;
     public bool CanCancelQueued => Queued;
     public Visibility StopVisibility => CanStop ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StopWaitingVisibility => CanStopWaiting ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CancelQueuedVisibility => CanCancelQueued ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>The dot on the Output tab: lit while the fix is queued or running.</summary>
-    public Visibility OutputLiveDotVisibility => BusyVisibility;
-    /// <summary>A quieter dot when there is output or a recorded run to look at.</summary>
-    public Visibility OutputDotVisibility => !Busy && (entry is not null || note is not null) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The line on the popup's first page that leads to what is happening now, or to how the last run went.</summary>
+    public Visibility RunRowVisibility => entry is not null || note is not null ? Visibility.Visible : Visibility.Collapsed;
+    public string RunRowTitle => Busy ? L.Get("fixes.running_now") : L.Get("fixes.last_run_label");
+    public string RunRowText => entry is null && note is not null ? FixText.ShortLast(note.Outcome, note.When.ToLocalTime(), DateTimeOffset.Now) : StatusLabel;
+    public string RunRowIcon => Busy ? "Clock" : StatusGood ? "CircleCheck" : "Warning";
+    public FixTone RunRowTone => Busy ? FixTone.Quiet : StatusGood ? FixTone.Good : FixTone.Strong;
+
+    // ---- The stages of the run on screen ----
+
+    private IReadOnlyList<FixStageView>? runStages;
+    private FixProgress? progress;
+    private Guid? progressFor;
+    /// <summary>The stages of this session's run, with the options it was started with, whatever is ticked now. Empty for a run of an earlier session.</summary>
+    public IReadOnlyList<FixStageView> RunStages => entry is null ? [] : runStages ??= FixStageView.Build(Item, entry.Operation.Fix?.Options ?? []);
+    public Visibility RunStagesVisibility => entry is not null ? Visibility.Visible : Visibility.Collapsed;
+
+    private void Follow()
+    {
+        if (entry is null) { runStages = null; progress = null; progressFor = null; return; }
+        if (progressFor != entry.Id) { runStages = null; progress = new(FixPlan.Build(Item, entry.Operation.Fix?.Options ?? []).Count); progressFor = entry.Id; }
+        progress!.Read(entry.OutputSegments ?? [], entry.State is QueueItemState.Finished or QueueItemState.Cancelled);
+        foreach (var stage in RunStages) stage.Follow(progress.States);
+    }
+
+    /// <summary>The theme changed while the popup is open.</summary>
+    public void Repaint() { foreach (var stage in Stages.Concat(RunStages)) stage.Repaint(); Changed(nameof(RunRowTone)); }
 
     // ---- What the last run found, repaired and left to do ----
 
@@ -297,13 +377,14 @@ public sealed class FixRow : ObservableState
         nameof(BusyVisibility), nameof(IdleVisibility), nameof(ResultVisibility), nameof(ResultText), nameof(ResultTip), nameof(ResultGoodVisibility), nameof(ResultWarnVisibility),
         nameof(HasLiveSessionEntry), nameof(SessionOutputVisibility), nameof(NoteOutputVisibility), nameof(NoOutputVisibility), nameof(OutputDocument), nameof(OutputText), nameof(HasOutput),
         nameof(CopyOutputVisibility), nameof(ProgressValue), nameof(ProgressVisibility), nameof(StatusLabel), nameof(StatusMessage), nameof(StatusMessageVisibility),
-        nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatusIdleVisibility), nameof(CanStop), nameof(CanStopWaiting), nameof(CanCancelQueued),
-        nameof(StopVisibility), nameof(StopWaitingVisibility), nameof(CancelQueuedVisibility), nameof(OutputLiveDotVisibility), nameof(OutputDotVisibility),
+        nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(CanStop), nameof(CanStopWaiting), nameof(CanCancelQueued),
+        nameof(StopVisibility), nameof(StopWaitingVisibility), nameof(CancelQueuedVisibility),
+        nameof(RunRowVisibility), nameof(RunRowTitle), nameof(RunRowText), nameof(RunRowIcon), nameof(RunRowTone), nameof(RunStagesVisibility),
         nameof(Findings), nameof(FindingsVisibility), nameof(Found), nameof(FoundVisibility), nameof(ToTry), nameof(ToTryVisibility), nameof(AdviceVisibility)
     ];
     private static readonly string[] NoteProperties =
     [
-        nameof(NeedsRestart), nameof(HasNote), nameof(LastRunVisibility), nameof(LastRunTitle), nameof(LastRunTime), nameof(LastRunDetail), nameof(LastRunDocument), nameof(LastRunGoodVisibility), nameof(LastRunWarnVisibility)
+        nameof(NeedsRestart), nameof(HasNote), nameof(LastRunDetail), nameof(LastRunDocument)
     ];
     public void Update(QueueEntry? latest, FixRunNote? last)
     {
@@ -311,8 +392,11 @@ public sealed class FixRow : ObservableState
         var entryChanged = !Equals(entry, latest);
         var noteChanged = !Equals(note, last);
         if (!entryChanged && !noteChanged) return;
+        var another = entry?.Id != latest?.Id;
         entry = latest;
         note = last;
+        Follow();
+        if (another) Changed(nameof(RunStages));
         foreach (var name in EntryProperties) Changed(name);
         if (noteChanged) foreach (var name in NoteProperties) Changed(name);
     }
@@ -449,6 +533,15 @@ public sealed class FixesViewModel : ObservableState, IDisposable
             parts.Add(L.Format("fixes.windows_has_a_restart_pending_restart", ("pendingRestart", pendingRestart)));
         if (row.Item.Risk == FixRisk.Careful) parts.Add(row.Effect);
         return parts.Count == 0 ? null : string.Join("\n\n", parts);
+    }
+
+    /// <summary>The same question in a line, for the popup, whose first page has already said what it is about. Null when nothing has to be confirmed.</summary>
+    public static string? ShortWarning(FixRow row)
+    {
+        var parts = new List<string>();
+        if (row.Item.RestartFirst && PendingRestart.Find() is not null) parts.Add(L.Get("fixes.confirm_restart_pending"));
+        if (row.Item.Risk == FixRisk.Careful) parts.Add(L.Format("fixes.confirm_careful", ("brief", row.Brief)));
+        return parts.Count == 0 ? null : string.Join(" ", parts) + " " + L.Get("fixes.confirm_run");
     }
 
     /// <summary>Adds the fix to the queue. Returns false when it is already queued or running.</summary>

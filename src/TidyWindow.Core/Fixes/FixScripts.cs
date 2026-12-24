@@ -30,6 +30,22 @@ public static class FixScripts
         return text.ToString().Trim('\n');
     }
 
+    /// <summary>
+    /// The same text as <see cref="Load"/>, taken apart for a person to read: what it does (its opening comment as sentences), the script itself,
+    /// and the helpers that are written in before it.
+    /// </summary>
+    public static (string About, string Code, string Helpers) Parts(string name)
+    {
+        var lines = Raw(name).Split('\n');
+        var opening = lines.TakeWhile(x => x.StartsWith('#')).ToList();
+        var about = string.Join(' ', opening.Where(x => !IsUse(x)).Select(x => x.TrimStart('#').Trim()).Where(x => x.Length > 0));
+        var head = string.Join('\n', opening.Where(x => !IsUse(x)));
+        var code = string.Join('\n', lines.Skip(opening.Count)).Trim('\n');
+        var whole = Load(name);
+        var helpers = whole[head.Length..^code.Length].Trim('\n');
+        return (about, code, helpers);
+    }
+
     /// <summary>A script as it is in its file, before its helpers are written in.</summary>
     public static string Raw(string name) => Files.Value.TryGetValue(name, out var text) ? text : throw new InvalidOperationException($"The fix script “{name}” is missing from the app.");
 

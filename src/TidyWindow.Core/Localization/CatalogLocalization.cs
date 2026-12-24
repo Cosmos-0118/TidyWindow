@@ -35,6 +35,13 @@ public static class CatalogLocalization
     public static string DisplayArea(this FixItem item) => Text(Fixes, $"items.{item.Id}.area", item.Area);
     public static string DisplaySummary(this FixItem item) => Text(Fixes, $"items.{item.Id}.summary", item.Summary);
     public static string DisplayEffect(this FixItem item) => Text(Fixes, $"items.{item.Id}.effect", item.Effect);
+    public static string DisplayLead(this FixItem item) => Text(Fixes, $"items.{item.Id}.lead", item.Lead);
+    public static string DisplayBrief(this FixItem item) => Text(Fixes, $"items.{item.Id}.brief", item.Brief);
+    public static string DisplayNote(this FixItem item) => Text(Fixes, $"items.{item.Id}.note", item.Note);
+    /// <param name="list">"changes" or "keeps".</param>
+    public static string DisplayText(this FixPoint point, FixItem item, string list) => Text(Fixes, $"items.{item.Id}.{list}.{point.Key}.text", point.Text);
+    public static string DisplayDetail(this FixPoint point, FixItem item, string list) => Text(Fixes, $"items.{item.Id}.{list}.{point.Key}.detail", point.Detail);
+    public static string DisplayWork(this FixItem item) => Text(Fixes, $"items.{item.Id}.work", item.Work);
     public static string DisplayDuration(this FixItem item) => Text(Fixes, $"items.{item.Id}.duration", item.Duration);
     public static string DisplayLabel(this FixOption option, FixItem item) => Text(Fixes, $"items.{item.Id}.options.{option.Id}.label", option.Label);
     public static string DisplayDetail(this FixOption option, FixItem item) => Text(Fixes, $"items.{item.Id}.options.{option.Id}.detail", option.Detail);

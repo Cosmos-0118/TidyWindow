@@ -15,7 +15,7 @@ public sealed partial class FixesView : UserControl
         // The first look starts when the page is opened, not at launch: it only reads, but it is still work nobody asked for before then.
         Loaded += (_, _) => _ = Model?.Checkup.EnsureScannedAsync();
         Checkup.SearchRequested += query => { SearchBox.Text = query; SearchBox.Focus(FocusState.Programmatic); SearchBox.Select(query.Length, 0); };
-        Checkup.DetailsRequested += row => { if (!row.Fix.Busy) FixCheckupViewModel.Prepare(row); Open(row.Fix, row.Fix.Busy ? FixDialogTab.Output : FixDialogTab.Overview); };
+        Checkup.DetailsRequested += row => { if (!row.Fix.Busy) FixCheckupViewModel.Prepare(row); Open(row.Fix, row.Fix.Busy ? FixPage.Run : FixPage.Home); };
         Checkup.RunRequested += async row => { FixCheckupViewModel.Prepare(row); await ConfirmAndRunAsync(row.Fix); };
     }
 
@@ -88,29 +88,23 @@ public sealed partial class FixesView : UserControl
         if (sender is not FrameworkElement { DataContext: FixRow row } card) return;
         for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, card); node = VisualTreeHelper.GetParent(node))
             if (node is ButtonBase) return;
-        Open(row, row.Busy ? FixDialogTab.Output : FixDialogTab.Overview);
+        Open(row, row.Busy ? FixPage.Run : FixPage.Home);
     }
 
-    private void DetailsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixDialogTab.Overview); }
-    private void OptionsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixDialogTab.Overview); }
-    private void CommandsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixDialogTab.Commands); }
-    private void WatchClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixDialogTab.Output); }
+    private void DetailsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Home); }
+    private void OptionsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Home); }
+    private void CommandsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Commands); }
+    private void WatchClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Run); }
 
-    private async void Open(FixRow row, FixDialogTab tab)
+    private async void Open(FixRow row, FixPage page)
     {
         if (Model is not { } model) return;
-        // The popup closes itself when the person asks to run a fix that needs a confirmation first (only one dialog can be up at a time);
-        // once confirmed, it opens again on the output.
-        while (true)
-        {
-            var dialog = new FixDetailsDialog(row, model, tab);
-            dialog.Prepare(XamlRoot);
-            await dialog.ShowGatedAsync();
-            if (dialog.OpenQueueRequested) { model.OpenQueue(); return; }
-            if (!dialog.RunRequested || !await ConfirmAndRunAsync(row)) return;
-            tab = FixDialogTab.Output;
-        }
+        var dialog = new FixDetailsDialog(row, model, page);
+        dialog.Prepare(XamlRoot);
+        await dialog.ShowGatedAsync();
+        if (dialog.OpenQueueRequested) model.OpenQueue();
     }
+
     private async void RestartClick(object sender, RoutedEventArgs e)
     {
         if (Model is not { } model) return;

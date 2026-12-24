@@ -9,60 +9,17 @@ namespace TidyWindow.Next.Desktop;
 /// <summary>Which fixes the page lists: all of them, only the ones without a trade-off, or only the ones that ask first.</summary>
 public enum FixFilter { All, Safe, Careful }
 public enum FixLayoutMode { Cards, List }
-public enum FixDialogTab { Overview, Commands, Output }
+/// <summary>The pages of a fix's popup. Home is where it opens; the others are one click away and come back to it.</summary>
+public enum FixPage { Home, How, Changes, Commands, Run }
 
 /// <summary>Computed dimensions for the details popup so it scales comfortably with the window and never overflows.</summary>
 public readonly record struct FixDialogSize(double MaxWidth, double ContentWidth, double MaxHeight, double BodyHeight);
 /// <summary>One step a fix will take, with the exact command beside its plain-English title.</summary>
-public sealed class FixStepView : ObservableState
+public sealed class FixStepView(int number, FixStep step, FixItem? item = null)
 {
-    /// <summary>Commands longer than this start folded to a few lines; Copy still copies all of it.</summary>
-    public const int LongCommand = 220;
-    private bool expanded;
-    private bool copied;
-    private readonly FixStep step;
-    private readonly FixItem? item;
-
-    public FixStepView(int number, FixStep step, FixItem? item = null)
-    {
-        Number = number;
-        this.step = step;
-        this.item = item;
-        Command = FixPlan.Describe(step);
-        // Every check may fail without stopping the fix, so marking them says nothing; on a repair it does.
-        Optional = step.Optional && step.Phase == FixPhase.Repair;
-        IfNeeded = step.If.Length > 0;
-        Always = step.Always;
-        Uninterruptible = step.Uninterruptible;
-    }
-
-    public int Number { get; }
-    public string NumberText => Number.ToString(CultureInfo.CurrentCulture);
+    public int Number { get; } = number;
     public string Title => item is null ? step.Title : step.DisplayTitle(item);
-    public string Command { get; }
-    public bool Optional { get; }
-    public bool Always { get; }
-    /// <summary>A step that only runs when a check before it found something wrong.</summary>
-    public bool IfNeeded { get; }
-    public Visibility IfNeededVisibility => IfNeeded ? Visibility.Visible : Visibility.Collapsed;
-    public bool Uninterruptible { get; }
-    public Visibility OptionalVisibility => Optional ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AlwaysVisibility => Always ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility UninterruptibleVisibility => Uninterruptible ? Visibility.Visible : Visibility.Collapsed;
-
-    public bool IsLong => Command.Length > LongCommand;
-    public bool Expanded => expanded;
-    /// <summary>0 means no limit, which is how a TextBlock reads it.</summary>
-    public int CommandMaxLines => IsLong && !expanded ? 4 : 0;
-    public Visibility ToggleVisibility => IsLong ? Visibility.Visible : Visibility.Collapsed;
-    public string ToggleText => expanded ? L.Get("common.show_less") : L.Get("fixes.show_full_command");
-    public void ToggleCommand() { expanded = !expanded; Changed(nameof(Expanded)); Changed(nameof(CommandMaxLines)); Changed(nameof(ToggleText)); }
-
-    public string CopyGlyph => copied ? "" : "";
-    public void SetCopied(bool value) { if (copied == value) return; copied = value; Changed(nameof(CopyGlyph)); }
-
-    public string CopyName => L.Format("fixes.copy_the_command_for_step", ("number", Number), ("title", Title));
-    public string ToggleName => L.Format("fixes.for_step", ("toggleText", ToggleText), ("number", Number));
+    public string Command { get; } = FixPlan.Describe(step);
     public override string ToString() => L.Format("fixes.step", ("number", Number), ("title", Title));
 }
 
@@ -86,6 +43,28 @@ public static partial class FixText
         if (trimmed.Length == 0) return "";
         var match = SentenceBreak().Match(trimmed);
         return match.Success ? trimmed[..(match.Index + 1)].Trim() : trimmed;
+    }
+
+    /// <summary>A text taken apart into its sentences.</summary>
+    public static IReadOnlyList<string> Sentences(string text)
+    {
+        var found = new List<string>();
+        var at = 0;
+        foreach (Match match in SentenceBreak().Matches(text))
+        {
+            found.Add(text[at..(match.Index + 1)].Trim());
+            at = match.Index + match.Length;
+        }
+        if (text[at..].Trim() is { Length: > 0 } rest) found.Add(rest);
+        return found;
+    }
+
+    /// <summary>The size of a fix's popup: one calm column, the same width on every page. The body scrolls when the window is too low for it.</summary>
+    public static (double Width, double Height, double Body) PopupSizeFor(double availableWidth, double availableHeight)
+    {
+        var width = Math.Clamp((availableWidth > 0 ? availableWidth : 1200) - 48, 340, 540);
+        var height = Math.Clamp((availableHeight > 0 ? availableHeight : 800) - 64, 300, 760);
+        return (width, height, Math.Max(150, height - 118));
     }
 
     /// <summary>A tight, scannable one-line summary for cards and dialog headers.</summary>

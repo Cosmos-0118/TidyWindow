@@ -232,6 +232,19 @@ public sealed partial class LocalizationIntegrityTests
         foreach (var fix in FixCatalog.Load())
         {
             Item("fixes", fix.Id, "", fix.Name, fix.Summary, fix.Effect);
+            Entry(expected["fixes"], $"items.{fix.Id}.lead", fix.Lead);
+            Entry(expected["fixes"], $"items.{fix.Id}.brief", fix.Brief);
+            Entry(expected["fixes"], $"items.{fix.Id}.work", fix.Work);
+            Entry(expected["fixes"], $"items.{fix.Id}.note", fix.Note);
+            foreach (var (list, points) in new[] { ("changes", fix.Changes), ("keeps", fix.Keeps) })
+            {
+                Assert.Equal(points.Length, points.Select(x => x.Key).Distinct(StringComparer.Ordinal).Count());
+                foreach (var point in points)
+                {
+                    Entry(expected["fixes"], $"items.{fix.Id}.{list}.{point.Key}.text", point.Text);
+                    Entry(expected["fixes"], $"items.{fix.Id}.{list}.{point.Key}.detail", point.Detail);
+                }
+            }
             Entry(expected["fixes"], $"items.{fix.Id}.duration", fix.Duration);
             if (fix.Area.Length > 0) Entry(expected["fixes"], $"items.{fix.Id}.area", fix.Area);
             foreach (var option in fix.Options)

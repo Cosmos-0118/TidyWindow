@@ -92,6 +92,16 @@ public sealed class FixStep
     public int Data { get; init; }
 }
 
+/// <summary>One thing a fix changes or leaves alone: a short line, and a sentence more when it needs one.</summary>
+public sealed class FixPoint
+{
+    public required string Text { get; init; }
+    public string Detail { get; init; } = "";
+    /// <summary>The name its translation is filed under. It follows the words, so a line that changes is shown in English until it is translated again.</summary>
+    [JsonIgnore]
+    public string Key => CatalogLocalization.Slug(Text);
+}
+
 /// <summary>One repair, described for a person. Items are data (the Catalog folder).</summary>
 public sealed class FixItem
 {
@@ -104,8 +114,20 @@ public sealed class FixItem
     public required string Summary { get; init; }
     /// <summary>What the page's own check looks at, as a thing ("Clock", not "Fix the clock"), for the list of what is fine. Needed by every fix that check covers.</summary>
     public string Area { get; init; } = "";
+    /// <summary>What problem this is for in one short line, for the top of the fix's popup. It does not repeat the name.</summary>
+    public string Lead { get; init; } = "";
     /// <summary>What it changes, and what you give up or need to know.</summary>
     public required string Effect { get; init; }
+    /// <summary>The one thing to know about <see cref="Effect"/>, short enough for a single line. A careful fix names its trade-off here: it is what the person agrees to.</summary>
+    public string Brief { get; init; } = "";
+    /// <summary>What it changes, point by point. Empty for a fix that only looks.</summary>
+    public FixPoint[] Changes { get; init; } = [];
+    /// <summary>What it leaves alone, for the things a person may worry about.</summary>
+    public FixPoint[] Keeps { get; init; } = [];
+    /// <summary>One more thing worth knowing, or nothing.</summary>
+    public string Note { get; init; } = "";
+    /// <summary>What the main stage does, for a fix that does not repair something ("Create the restore point"). Empty when "Repair" says it.</summary>
+    public string Work { get; init; } = "";
     public FixRisk Risk { get; init; } = FixRisk.Safe;
     public FixRestart Restart { get; init; } = FixRestart.Never;
     /// <summary>

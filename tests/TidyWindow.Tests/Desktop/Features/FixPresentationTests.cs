@@ -96,32 +96,6 @@ public sealed class FixPresentationTests
     }
 
     [Fact]
-    public void LongCommandsFoldUntilShownInFull()
-    {
-        var step = new FixStepView(1, new FixStep { Title = "Long", File = "powershell.exe", Args = ["-Command", new string('x', FixStepView.LongCommand + 10)] });
-        Assert.True(step.IsLong);
-        Assert.Equal(4, step.CommandMaxLines);
-        Assert.Equal(Visibility.Visible, step.ToggleVisibility);
-        step.ToggleCommand();
-        Assert.Equal(0, step.CommandMaxLines);
-        Assert.Equal("Show less", step.ToggleText);
-
-        var shortStep = new FixStepView(2, new FixStep { Title = "Short", File = "ipconfig.exe", Args = ["/flushdns"] });
-        Assert.Equal(0, shortStep.CommandMaxLines);
-        Assert.Equal(Visibility.Collapsed, shortStep.ToggleVisibility);
-        Assert.Equal("ipconfig.exe /flushdns", shortStep.Command);
-    }
-
-    [Fact]
-    public void CopiedStateSwapsTheGlyph()
-    {
-        var step = new FixStepView(1, new FixStep { Title = "Step", File = "ipconfig.exe" });
-        Assert.Equal("", step.CopyGlyph);
-        step.SetCopied(true);
-        Assert.Equal("", step.CopyGlyph);
-    }
-
-    [Fact]
     public void RiskFilterSplitsTheCatalog()
     {
         var catalog = FixCatalog.Load();
@@ -146,6 +120,26 @@ public sealed class FixPresentationTests
             Assert.NotEmpty(s);
             Assert.True(s.Length <= item.Summary.Length);
         });
+    }
+
+    [Fact]
+    public void ATextComesApartIntoItsSentences()
+    {
+        Assert.Equal(["Uses 1.1.1.1 and .bak files.", "Leave this off."], FixText.Sentences("Uses 1.1.1.1 and .bak files. Leave this off."));
+        Assert.Equal(["One"], FixText.Sentences(" One "));
+        Assert.Empty(FixText.Sentences(""));
+    }
+
+    [Fact]
+    public void TheFixPopupKeepsOneCalmWidthAndAlwaysFits()
+    {
+        Assert.Equal(540, FixText.PopupSizeFor(1280, 800).Width);
+        Assert.Equal(540, FixText.PopupSizeFor(3840, 2160).Width);
+        foreach (var (width, height) in new[] { (480.0, 420.0), (640, 480), (1920, 1080) })
+        {
+            var size = FixText.PopupSizeFor(width, height);
+            Assert.True(size.Width <= width && size.Height <= height && size.Body < size.Height);
+        }
     }
 
     [Fact]

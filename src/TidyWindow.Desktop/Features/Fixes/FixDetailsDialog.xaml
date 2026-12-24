@@ -8,371 +8,526 @@
  Padding="0">
  <ContentDialog.Resources>
   <ResourceDictionary>
-   <x:Double x:Key="ContentDialogMaxWidth">920</x:Double>
-   <x:Double x:Key="ContentDialogMaxHeight">820</x:Double>
+   <x:Double x:Key="ContentDialogMaxWidth">540</x:Double>
+   <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
+   <x:Double x:Key="ContentDialogMinWidth">320</x:Double>
    <Thickness x:Key="ContentDialogPadding">0</Thickness>
-   <Style x:Key="CueStroke" TargetType="Path">
-    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" />
-    <Setter Property="StrokeThickness" Value="2" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
-    <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
-   </Style>
-   <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
-   </Style>
+   <local:FixTint x:Key="Tint" />
+
    <Style x:Key="PrimaryTextStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource PrimaryTextBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource PrimaryTextBrush}" /><Setter Property="StrokeThickness" Value="2" />
    </Style>
-   <Style x:Key="CueBox" TargetType="Viewbox">
-    <Setter Property="Width" Value="14" /><Setter Property="Height" Value="14" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
+   <Style x:Key="FooterButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="Padding" Value="14,7" /><Setter Property="FontSize" Value="12" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="ToolTipService.Placement" Value="Top" />
    </Style>
-   <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-    <Setter Property="Padding" Value="10,5" /><Setter Property="FontSize" Value="12" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="ToolTipService.Placement" Value="Bottom" />
+   <Style x:Key="Chevron" TargetType="FontIcon">
+    <Setter Property="FontSize" Value="10" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="MirroredWhenRightToLeft" Value="True" />
    </Style>
+   <Style x:Key="PointText" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="13" /><Setter Property="LineHeight" Value="19" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="IsTextSelectionEnabled" Value="True" />
+   </Style>
+   <Style x:Key="PointDetail" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="12" /><Setter Property="LineHeight" Value="18" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="IsTextSelectionEnabled" Value="True" />
+   </Style>
+   <Style x:Key="SheetLabel" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="LineHeight" Value="19" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" /><Setter Property="TextWrapping" Value="Wrap" />
+   </Style>
+
+   <!-- A whole row that is one click target. Its wash is inset, so it never touches the rounded edge of the card around it. -->
+   <Style x:Key="RowButton" TargetType="Button">
+    <Setter Property="Padding" Value="14,11" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="CornerRadius" Value="7" /><Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="FocusVisualMargin" Value="2" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid Background="Transparent">
+        <Border x:Name="Wash" Margin="3" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+        </Border>
+        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled" />
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
+   <!-- These popups open over the same surface they are made of, so their edge is a step stronger. -->
+   <Style x:Key="OverCard" TargetType="FlyoutPresenter" BasedOn="{StaticResource PopoverPresenterStyle}">
+    <Setter Property="BorderBrush" Value="{ThemeResource LineStrongBrush}" />
+   </Style>
+   <Style x:Key="Card" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource PanelBrush}" /><Setter Property="BorderBrush" Value="{ThemeResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="9" />
+   </Style>
+
+   <!-- One option. The info button opens what it does in a small popup, so the card never moves. -->
+   <DataTemplate x:Key="OptionCell">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Border Grid.ColumnSpan="2" Background="{ThemeResource AccentSoftBrush}" Visibility="{Binding OnVisibility}" IsHitTestVisible="False" />
+     <CheckBox IsChecked="{Binding IsOn, Mode=TwoWay}" MinWidth="0" MinHeight="48" Padding="10,6,6,6" Margin="14,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Label}">
+      <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
+     </CheckBox>
+     <Button Grid.Column="1" Style="{StaticResource GhostIcon}" Margin="0,0,10,0" Visibility="{Binding DetailVisibility}" AutomationProperties.Name="{Binding AboutName}">
+      <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+      <Button.Flyout>
+       <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource OverCard}" Opening="OptionInfoOpening">
+        <StackPanel>
+         <TextBlock Text="{Binding DetailMain}" Style="{StaticResource PopoverBody}" FontSize="13" LineHeight="20" Foreground="{ThemeResource InkBrush}" Margin="16,14,16,14" IsTextSelectionEnabled="True" />
+         <Border Style="{StaticResource PopoverBand}" Padding="16,11,16,13" Visibility="{Binding DetailTipVisibility}">
+          <Grid ColumnSpacing="10">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,0,0"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+           <TextBlock Grid.Column="1" Text="{Binding DetailTip}" Style="{StaticResource PopoverBody}" LineHeight="19" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
+          </Grid>
+         </Border>
+        </StackPanel>
+       </Flyout>
+      </Button.Flyout>
+     </Button>
+    </Grid>
+   </DataTemplate>
+
+   <DataTemplate x:Key="PointTemplate">
+    <StackPanel Margin="0,0,0,11" Spacing="1">
+     <TextBlock Text="{Binding Text}" Style="{StaticResource PointText}" />
+     <TextBlock Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Style="{StaticResource PointDetail}" />
+    </StackPanel>
+   </DataTemplate>
   </ResourceDictionary>
  </ContentDialog.Resources>
 
- <Grid x:Name="DialogRoot" KeyboardAcceleratorPlacementMode="Hidden" Background="{ThemeResource ElevatedBrush}" Padding="22,18,22,16" RowSpacing="14" UseLayoutRounding="True">
+ <Grid x:Name="DialogRoot" KeyboardAcceleratorPlacementMode="Hidden" Background="{ThemeResource ElevatedBrush}" UseLayoutRounding="True">
   <Grid.KeyboardAccelerators>
    <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked" />
+   <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BackInvoked" />
   </Grid.KeyboardAccelerators>
-  <Grid.RowDefinitions>
-   <RowDefinition Height="Auto" />
-   <RowDefinition Height="Auto" />
-   <RowDefinition Height="Auto" />
-   <RowDefinition Height="Auto" />
-  </Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
 
-  <!-- Header: icon, title, concise meta, pixel-snapped vector cue icons, and close button -->
-  <Grid ColumnSpacing="12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-   <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" VerticalAlignment="Center">
-    <FontIcon Glyph="{Binding Glyph}" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-   </Border>
-   <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-    <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
-    <StackPanel Orientation="Horizontal" Spacing="9">
-     <TextBlock Text="{Binding DialogMeta}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding MetaTip}" />
-     <Grid Visibility="{Binding CarefulVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.careful_has_a_trade_off_asks_before" local:Loc.AutomationName="fixes.careful_fix">
-      <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
-     </Grid>
-     <Grid Visibility="{Binding RestartVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
-      <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
-     </Grid>
-     <Grid Visibility="{Binding AdminVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding PermissionNote}" AutomationProperties.Name="{Binding PermissionText}">
-      <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox>
-     </Grid>
-    </StackPanel>
-   </StackPanel>
-   <Button Grid.Column="2" Click="CloseClick" Padding="8" Background="Transparent" BorderThickness="0" VerticalAlignment="Top" local:Loc.AutomationName="common.close" local:Loc.ToolTip="fixes.close_esc">
-    <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Close" /></Viewbox>
-   </Button>
-  </Grid>
-
-  <!-- Tabs: Overview, Commands, Output -->
-  <Border Grid.Row="1" HorizontalAlignment="Left" Style="{StaticResource SegmentTrack}">
-   <StackPanel Orientation="Horizontal" Spacing="2">
-    <RadioButton x:Name="OverviewTab" GroupName="FixDialogTabs" Tag="Overview" local:Loc.Content="common.overview" Checked="TabChecked" Style="{StaticResource SegmentStyle}" local:Loc.AutomationName="common.overview" />
-    <RadioButton x:Name="CommandsTab" GroupName="FixDialogTabs" Tag="Commands" Content="{Binding CommandsTabLabel}" Checked="TabChecked" Style="{StaticResource SegmentStyle}" AutomationProperties.Name="{Binding CommandsTabLabel}" />
-    <RadioButton x:Name="OutputTab" GroupName="FixDialogTabs" Tag="Output" Checked="TabChecked" Style="{StaticResource SegmentStyle}" local:Loc.AutomationName="fixes.output">
-     <StackPanel Orientation="Horizontal" Spacing="6">
-      <TextBlock local:Loc.Text="fixes.output" VerticalAlignment="Center" />
-      <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" Visibility="{Binding OutputLiveDotVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.running_or_queued_now" />
-      <Ellipse Width="6" Height="6" Fill="{ThemeResource MutedBrush}" Opacity="0.6" Visibility="{Binding OutputDotVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.has_output_from_a_run" />
-     </StackPanel>
-    </RadioButton>
-   </StackPanel>
+  <!-- One slim line: where you are, and the way out. The same height on every page, so nothing jumps. -->
+  <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,11,12,11">
+   <Grid ColumnSpacing="10" MinHeight="30">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+    <Button x:Name="BackButton" Click="BackClick" Style="{StaticResource GhostIcon}" Margin="-9,0,-4,0" Visibility="Collapsed" local:Loc.AutomationName="fixes.back" local:Loc.ToolTip="fixes.back">
+     <FontIcon Glyph="&#xE76B;" Style="{StaticResource Chevron}" FontSize="12" Foreground="{ThemeResource InkBrush}" />
+    </Button>
+    <FontIcon x:Name="FixGlyph" Glyph="{Binding Glyph}" FontSize="17" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+    <Grid Grid.Column="1" ColumnSpacing="9" VerticalAlignment="Center">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+     <TextBlock x:Name="PageTitle" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" AutomationProperties.HeadingLevel="Level1" />
+     <TextBlock x:Name="PageSub" Grid.Column="1" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+    </Grid>
+    <Button Grid.Column="2" Click="CloseClick" Style="{StaticResource GhostIcon}" local:Loc.AutomationName="common.close" local:Loc.ToolTip="fixes.close_esc">
+     <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" StrokeThickness="2" local:FixIcon.Kind="Close" /></Viewbox>
+    </Button>
+   </Grid>
   </Border>
 
-  <!-- Content area: Overview and Commands hug content up to MaxHeight; Output uses a generous terminal height -->
-  <Grid Grid.Row="2">
-   <ScrollViewer x:Name="OverviewPanel" MaxHeight="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-    <StackPanel Spacing="12" Padding="0,0,6,2">
+  <Grid Grid.Row="1">
+   <!-- Home: what it is for, the choices, and three ways to learn more. -->
+   <ScrollViewer x:Name="HomePanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <StackPanel Padding="20,16,20,18" Spacing="10">
      <Border x:Name="RestartBanner" Visibility="Collapsed" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
       <Grid ColumnSpacing="10">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+       <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,0,0"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
        <TextBlock x:Name="RestartBannerText" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
       </Grid>
      </Border>
-
      <Border Visibility="{Binding AdviceVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
       <Grid ColumnSpacing="10">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Grid Background="Transparent" VerticalAlignment="Top" Margin="0,2,0,0" local:Loc.ToolTip="fixes.found_on_this_pc" local:Loc.AutomationName="fixes.found_on_this_pc"><Viewbox Width="14" Height="14"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+       <Grid Background="Transparent" VerticalAlignment="Top" Margin="0,2,0,0" local:Loc.ToolTip="fixes.found_on_this_pc" local:Loc.AutomationName="fixes.found_on_this_pc"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
        <TextBlock Grid.Column="1" Text="{Binding Advice}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
       </Grid>
      </Border>
 
-     <TextBlock Text="{Binding ShortSummary}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" ToolTipService.ToolTip="{Binding Summary}" IsTextSelectionEnabled="True" />
+     <TextBlock Text="{Binding Lead}" FontSize="13.5" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" ToolTipService.ToolTip="{Binding Summary}" IsTextSelectionEnabled="True" Margin="0,0,0,3" />
 
-     <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
-      <Grid ColumnSpacing="10">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-       <TextBlock Grid.Column="1" Text="{Binding ShortEffect}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
-      </Grid>
+     <Border Style="{StaticResource Card}" Visibility="{Binding OptionListVisibility}">
+      <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" local:Loc.AutomationName="fixes.options">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="{Binding TopLine}">
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OptionCell}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+         </Border>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Border>
+     <Border Style="{StaticResource Card}" Visibility="{Binding OptionPairsVisibility}">
+      <ItemsControl ItemsSource="{Binding OptionPairs}" IsTabStop="False" local:Loc.AutomationName="fixes.options">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="{Binding TopLine}">
+          <Grid>
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <ContentControl Content="{Binding Left}" ContentTemplate="{StaticResource OptionCell}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+           <Border Grid.Column="1" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1,0,0,0">
+            <Grid>
+             <ContentControl Content="{Binding Right}" Visibility="{Binding RightVisibility}" ContentTemplate="{StaticResource OptionCell}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+             <Button Click="ToggleAllClick" Loaded="ToggleAllLoaded" Visibility="{Binding AllVisibility}" Style="{StaticResource RowButton}" Padding="0" HorizontalContentAlignment="Center" VerticalAlignment="Stretch" FontSize="13" Foreground="{ThemeResource AccentTextBrush}" />
+            </Grid>
+           </Border>
+          </Grid>
+         </Border>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
      </Border>
 
-     <StackPanel Spacing="6" Visibility="{Binding OptionsVisibility}">
-      <TextBlock local:Loc.Text="fixes.options" Style="{StaticResource GroupLabel}" />
-      <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8,12,2">
-       <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False">
-        <ItemsControl.ItemTemplate>
-         <DataTemplate>
-          <StackPanel Margin="0,0,0,6">
-           <CheckBox IsChecked="{Binding IsOn, Mode=TwoWay}" Content="{Binding Label}" MinWidth="0" FontSize="13" AutomationProperties.Name="{Binding Label}" />
-           <TextBlock Text="{Binding ShortDetail}" Visibility="{Binding DetailVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Detail}" Margin="32,-4,0,0" />
-          </StackPanel>
-         </DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </Border>
-     </StackPanel>
-
-     <StackPanel Spacing="6">
-      <Grid>
-       <TextBlock Text="{Binding StepsHeading}" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" />
-       <HyperlinkButton local:Loc.Content="fixes.commands" Click="ViewCommandsClick" Padding="0" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" local:Loc.AutomationName="fixes.view_the_exact_commands" />
-      </Grid>
-      <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10,12,4">
-       <ItemsControl ItemsSource="{Binding ActiveSteps}" IsTabStop="False">
-        <ItemsControl.ItemTemplate>
-         <DataTemplate>
-          <Grid ColumnSpacing="8" Margin="0,0,0,6">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-           <TextBlock FontSize="12.5" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular"><Run Text="{Binding NumberText}" />.</TextBlock>
-           <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
-           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-            <TextBlock local:Loc.Text="fixes.if_needed" Visibility="{Binding IfNeededVisibility}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.if_needed_tip" />
-            <Grid Visibility="{Binding OptionalVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.optional_may_fail_without_stopping_the" local:Loc.AutomationName="fixes.optional_step">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
-            </Grid>
-            <Grid Visibility="{Binding AlwaysVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.cleanup_always_runs_even_after_an_error" local:Loc.AutomationName="fixes.cleanup_step">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox>
-            </Grid>
-            <Grid Visibility="{Binding UninterruptibleVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.runs_to_completion_not_stopped_mid_step" local:Loc.AutomationName="fixes.runs_to_completion">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox>
-            </Grid>
-           </StackPanel>
-          </Grid>
-         </DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-      </Border>
-     </StackPanel>
-
-     <!-- Optional fine print, tucked away by default -->
-     <StackPanel Spacing="8" Visibility="{Binding ExtraNotesVisibility}">
-      <Button Click="ToggleMoreClick" Background="Transparent" BorderThickness="0" Padding="0,2" HorizontalAlignment="Left" local:Loc.AutomationName="fixes.show_or_hide_more_details">
-       <StackPanel Orientation="Horizontal" Spacing="6">
-        <FontIcon x:Name="MoreChevron" Glyph="&#xE70D;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        <TextBlock x:Name="MoreLabel" local:Loc.Text="fixes.more_details" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       </StackPanel>
-      </Button>
-      <Border x:Name="MorePanel" Visibility="Collapsed" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
-       <StackPanel Spacing="8">
-        <TextBlock Text="{Binding Effect}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-        <TextBlock Text="{Binding PermissionNote}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding SourceLine}" Visibility="{Binding SourceVisibility}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-       </StackPanel>
-      </Border>
-     </StackPanel>
-    </StackPanel>
-   </ScrollViewer>
-
-   <!-- Commands: paired step title and exact command with quick copy -->
-   <ScrollViewer x:Name="CommandsPanel" Visibility="Collapsed" MaxHeight="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-    <StackPanel Spacing="10" Padding="0,0,6,2">
-     <Grid ColumnSpacing="10">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-       <TextBlock Text="{Binding CommandsHint}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-       <HyperlinkButton Visibility="{Binding OptionsVisibility}" Content="{Binding OptionsNote}" Click="ChangeOptionsClick" Padding="0" FontSize="12" VerticalAlignment="Center" local:Loc.AutomationName="fixes.change_options" local:Loc.ToolTip="fixes.switch_to_overview_to_change_options" />
-      </StackPanel>
-      <Button Grid.Column="1" Click="CopyAllClick" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.copy_every_step_and_command" local:Loc.ToolTip="fixes.copy_all_commands">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon x:Name="CopyAllIcon" Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyAllLabel" local:Loc.Text="fixes.copy_all" FontSize="12" /></StackPanel>
-      </Button>
-     </Grid>
-     <ItemsControl ItemsSource="{Binding ActiveSteps}" IsTabStop="False">
-      <ItemsControl.ItemTemplate>
-       <DataTemplate>
-        <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
-         <StackPanel Spacing="8">
-          <Grid ColumnSpacing="8">
-           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-           <Border Width="22" Height="22" CornerRadius="11" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
-            <TextBlock Text="{Binding NumberText}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" VerticalAlignment="Center" />
-           </Border>
-           <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
-           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-            <TextBlock local:Loc.Text="fixes.if_needed" Visibility="{Binding IfNeededVisibility}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.if_needed_tip" />
-            <Grid Visibility="{Binding OptionalVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.optional_may_fail_without_stopping_the" local:Loc.AutomationName="fixes.optional_step">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
-            </Grid>
-            <Grid Visibility="{Binding AlwaysVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.cleanup_always_runs_even_after_an_error" local:Loc.AutomationName="fixes.cleanup_step">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox>
-            </Grid>
-            <Grid Visibility="{Binding UninterruptibleVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.runs_to_completion_not_stopped_mid_step" local:Loc.AutomationName="fixes.runs_to_completion">
-             <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Lock" /></Viewbox>
-            </Grid>
-           </StackPanel>
-           <Button Grid.Column="3" Click="CopyStepClick" Padding="7,4" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding CopyName}" local:Loc.ToolTip="fixes.copy_command">
-            <FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />
-           </Button>
-          </Grid>
-          <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8">
-           <TextBlock Text="{Binding Command}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" IsTextSelectionEnabled="True" TextWrapping="Wrap" MaxLines="{Binding CommandMaxLines}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource InkBrush}" />
-          </Border>
-          <HyperlinkButton Content="{Binding ToggleText}" Visibility="{Binding ToggleVisibility}" Click="ToggleCommandClick" Padding="0" Margin="0,-4,0,0" FontSize="12" AutomationProperties.Name="{Binding ToggleName}" />
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <Button Click="HowClick" Style="{StaticResource RowButton}" local:Loc.AutomationName="fixes.how_it_works">
+        <Grid ColumnSpacing="13">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="List" /></Viewbox>
+         <StackPanel Grid.Column="1" Spacing="1">
+          <TextBlock local:Loc.Text="fixes.how_it_works" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" />
+          <TextBlock Text="{Binding HowText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
          </StackPanel>
-        </Border>
-       </DataTemplate>
-      </ItemsControl.ItemTemplate>
-     </ItemsControl>
+         <FontIcon Grid.Column="2" Glyph="&#xE76C;" Style="{StaticResource Chevron}" />
+        </Grid>
+       </Button>
+       <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
+        <Button Click="ChangesClick" Style="{StaticResource RowButton}" local:Loc.AutomationName="fixes.what_it_changes">
+         <Grid ColumnSpacing="13">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NotCarefulVisibility}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding CarefulVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+          <StackPanel Grid.Column="1" Spacing="1">
+           <TextBlock local:Loc.Text="fixes.what_it_changes" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" />
+           <TextBlock Text="{Binding Brief}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <FontIcon Grid.Column="2" Glyph="&#xE76C;" Style="{StaticResource Chevron}" />
+         </Grid>
+        </Button>
+       </Border>
+       <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Visibility="{Binding RunRowVisibility}">
+        <Button Click="LastRunClick" Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding RunRowTitle}">
+         <Grid ColumnSpacing="13">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Stroke="{Binding RunRowTone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding RunRowIcon}" /></Viewbox>
+          <StackPanel Grid.Column="1" Spacing="1">
+           <TextBlock Text="{Binding RunRowTitle}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" />
+           <TextBlock Text="{Binding RunRowText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <FontIcon Grid.Column="2" Glyph="&#xE76C;" Style="{StaticResource Chevron}" />
+         </Grid>
+        </Button>
+       </Border>
+      </StackPanel>
+     </Border>
     </StackPanel>
    </ScrollViewer>
 
-   <!-- Output: live command output inside the popup -->
-   <Grid x:Name="OutputPanel" Visibility="Collapsed" Height="420" RowSpacing="10">
-    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-    <Grid ColumnSpacing="12">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <StackPanel Spacing="4" VerticalAlignment="Center">
-      <StackPanel Orientation="Horizontal" Spacing="9">
-       <local:PixelRunBar IsActive="{Binding Busy}" IsQueued="{Binding Queued}" Visibility="{Binding BusyVisibility}" />
-       <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding StatusGoodVisibility}" Fill="{ThemeResource GoodBrush}" />
-       <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding StatusWarnVisibility}" Fill="{ThemeResource WarnBrush}" />
-       <Ellipse Style="{StaticResource StateDot}" Visibility="{Binding StatusIdleVisibility}" Fill="{ThemeResource DimBrush}" />
-       <TextBlock Text="{Binding StatusLabel}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+   <!-- How it works: the stages on one line, each in its own colour. -->
+   <ScrollViewer x:Name="HowPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <ItemsControl ItemsSource="{Binding Stages}" IsTabStop="False" Margin="10,12,10,12">
+     <ItemsControl.ItemTemplate>
+      <DataTemplate>
+       <StackPanel>
+        <Grid Visibility="{Binding ForkVisibility}" ColumnSpacing="14" Margin="10,12,10,8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+         <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Ellipse Width="3" Height="3" Fill="{ThemeResource MutedBrush}" /><Ellipse Width="3" Height="3" Fill="{ThemeResource MutedBrush}" /><Ellipse Width="3" Height="3" Fill="{ThemeResource MutedBrush}" />
+         </StackPanel>
+         <TextBlock Grid.Column="1" local:Loc.Text="fixes.stage_fork" FontSize="12.5" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+         <Border Grid.Column="2" Height="1" Background="{ThemeResource LineBrush}" VerticalAlignment="Center" />
+        </Grid>
+        <Grid>
+         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+         <Rectangle Grid.RowSpan="2" Width="2" HorizontalAlignment="Left" Margin="29,59,0,-7" Fill="{Binding Tone, Converter={StaticResource Tint}, ConverterParameter=Rail}" Visibility="{Binding RailVisibility}" />
+         <Button Click="StageClick" Style="{StaticResource RowButton}" Padding="10,13,12,13" IsHitTestVisible="{Binding CanOpen}" IsTabStop="{Binding CanOpen}" AutomationProperties.Name="{Binding OpenName}">
+          <Grid ColumnSpacing="14">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Border Width="40" Height="40" CornerRadius="12" BorderThickness="1" Background="{Binding Tone, Converter={StaticResource Tint}, ConverterParameter=Soft}" BorderBrush="{Binding Tone, Converter={StaticResource Tint}, ConverterParameter=Edge}">
+            <Viewbox Width="20" Height="20">
+             <Grid Width="24" Height="24">
+              <Path Opacity="0.28" Fill="{Binding Tone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding IconFill}" />
+              <Path Style="{StaticResource CueStroke}" StrokeThickness="1.7" Stroke="{Binding Tone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding Icon}" />
+             </Grid>
+            </Viewbox>
+           </Border>
+           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{Binding Tone, Converter={StaticResource Tint}}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Say}" FontSize="12.5" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+           </StackPanel>
+           <FontIcon Grid.Column="2" Glyph="{Binding ChevronGlyph}" Visibility="{Binding OpenVisibility}" Style="{StaticResource Chevron}" />
+          </Grid>
+         </Button>
+         <ItemsControl Grid.Row="1" ItemsSource="{Binding Lines}" Visibility="{Binding LinesVisibility}" IsTabStop="False" Margin="64,-2,12,12">
+          <ItemsControl.ItemTemplate>
+           <DataTemplate>
+            <Grid ColumnSpacing="11" Padding="0,8">
+             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+             <Viewbox Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,0,0">
+              <Grid Width="24" Height="24">
+               <Path Opacity="0.28" Fill="{Binding Tone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding IconFill}" />
+               <Path Style="{StaticResource CueStroke}" StrokeThickness="2" Stroke="{Binding Tone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding Icon}" />
+              </Grid>
+             </Viewbox>
+             <StackPanel Grid.Column="1">
+              <TextBlock Text="{Binding Title}" FontSize="13" LineHeight="19" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+              <Grid Visibility="{Binding NamesVisibility}" ColumnSpacing="16" Margin="0,4,0,0">
+               <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+               <TextBlock Text="{Binding NamesLeft}" FontSize="12" LineHeight="23" LineStackingStrategy="BlockLineHeight" Foreground="{Binding StageTone, Converter={StaticResource Tint}, ConverterParameter=Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+               <TextBlock Grid.Column="1" Text="{Binding NamesRight}" FontSize="12" LineHeight="23" LineStackingStrategy="BlockLineHeight" Foreground="{Binding StageTone, Converter={StaticResource Tint}, ConverterParameter=Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              </Grid>
+             </StackPanel>
+            </Grid>
+           </DataTemplate>
+          </ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </Grid>
+       </StackPanel>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </ScrollViewer>
+
+   <!-- What it changes: an open page, so a long explanation only makes it longer. -->
+   <ScrollViewer x:Name="ChangesPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+    <StackPanel Padding="20,18,20,18" Spacing="16">
+     <Grid Visibility="{Binding NothingChangesVisibility}" ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Border x:Name="NothingTile" Width="40" Height="40" CornerRadius="12" BorderThickness="1" VerticalAlignment="Top">
+       <Viewbox Width="20" Height="20"><Grid Width="24" Height="24"><Path x:Name="NothingFill" Opacity="0.28" local:FixIcon.Kind="Shield" /><Path x:Name="NothingLine" Style="{StaticResource CueStroke}" StrokeThickness="1.7" local:FixIcon.Kind="ShieldCheck" /></Grid></Viewbox>
+      </Border>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+       <TextBlock local:Loc.Text="fixes.nothing_is_changed" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
+       <TextBlock local:Loc.Text="fixes.nothing_is_changed_note" FontSize="12.5" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
       </StackPanel>
-      <TextBlock Text="{Binding StatusMessage}" Visibility="{Binding StatusMessageVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-      <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Visibility="{Binding ProgressVisibility}" Height="3" Margin="0,2,0,0" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
-     </StackPanel>
-     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-      <Button Click="CopyOutputClick" Visibility="{Binding CopyOutputVisibility}" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.copy_the_output">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon x:Name="CopyOutputIcon" Glyph="&#xE8C8;" FontSize="12" /><TextBlock x:Name="CopyOutputLabel" local:Loc.Text="common.copy" FontSize="12" /></StackPanel>
-      </Button>
-      <Button Click="StopClick" Visibility="{Binding StopVisibility}" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.stop_this_fix" local:Loc.ToolTip="fixes.stop_after_the_current_step">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE71A;" FontSize="12" /><TextBlock local:Loc.Text="common.stop" FontSize="12" /></StackPanel>
-      </Button>
-      <Button Click="StopWaitingClick" Visibility="{Binding StopWaitingVisibility}" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.stop_waiting_for_this_fix" local:Loc.ToolTip="fixes.let_the_queue_move_on_while_this_finishes">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE711;" FontSize="12" /><TextBlock local:Loc.Text="fixes.stop_waiting" FontSize="12" /></StackPanel>
-      </Button>
-      <Button Click="RemoveClick" Visibility="{Binding CancelQueuedVisibility}" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.remove_this_fix_from_the_queue" local:Loc.ToolTip="fixes.remove_from_queue_before_it_starts">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE711;" FontSize="12" /><TextBlock local:Loc.Text="common.remove" FontSize="12" /></StackPanel>
-      </Button>
-      <Button Click="OpenQueueClick" Style="{StaticResource SmallButton}" local:Loc.AutomationName="fixes.close_this_and_open_the_queue" local:Loc.ToolTip="fixes.open_in_queue">
-       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE8A7;" FontSize="12" /><TextBlock local:Loc.Text="fixes.queue" FontSize="12" /></StackPanel>
-      </Button>
+     </Grid>
+     <Grid Visibility="{Binding ChangesVisibility}" ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="104" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,-5,0"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{ThemeResource AccentTextBrush}" local:FixIcon.Kind="Wrench" /></Viewbox>
+      <TextBlock Grid.Column="1" local:Loc.Text="fixes.changes" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
+      <ItemsControl Grid.Column="2" ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource PointTemplate}" IsTabStop="False" Margin="0,0,0,-11" />
+     </Grid>
+     <Border Visibility="{Binding KeepsVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+      <Grid ColumnSpacing="14">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="104" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+       <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,-5,0"><Path Style="{StaticResource GoodStroke}" StrokeThickness="1.9" local:FixIcon.Kind="ShieldCheck" /></Viewbox>
+       <TextBlock Grid.Column="1" local:Loc.Text="fixes.stays_the_same" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
+       <ItemsControl Grid.Column="2" ItemsSource="{Binding Keeps}" ItemTemplate="{StaticResource PointTemplate}" IsTabStop="False" Margin="0,0,0,-11" />
+      </Grid>
+     </Border>
+     <Border Visibility="{Binding NoteVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+      <Grid ColumnSpacing="14">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="104" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+       <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,-5,0"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" local:FixIcon.Kind="Info" /></Viewbox>
+       <TextBlock Grid.Column="1" local:Loc.Text="fixes.good_to_know" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
+       <TextBlock Grid.Column="2" Text="{Binding Note}" Style="{StaticResource PointText}" />
+      </Grid>
+     </Border>
+     <TextBlock Text="{Binding SourceLine}" Visibility="{Binding SourceVisibility}" ToolTipService.ToolTip="{Binding SourceLine}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+   </ScrollViewer>
+
+   <!-- Commands: one step at a time in the full width. The size never changes, so the arrows stay under the pointer. -->
+   <Grid x:Name="CommandsPanel" Visibility="Collapsed" Padding="20,13,20,18" KeyDown="CommandsKeyDown">
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <Grid x:Name="Chapters" Height="16" Margin="0,0,0,11" />
+    <Grid Grid.Row="1" ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <Button x:Name="StepPicker" Style="{StaticResource RowButton}" Padding="10,6" Margin="-10,0,0,0" HorizontalAlignment="Left" local:Loc.ToolTip="fixes.choose_a_step">
+      <StackPanel Spacing="1">
+       <TextBlock x:Name="StepStage" FontSize="12" FontWeight="SemiBold" />
+       <Grid ColumnSpacing="7">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBlock x:Name="StepTitle" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+        <FontIcon Grid.Column="1" Glyph="&#xE70D;" FontSize="9" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Margin="0,2,0,0" />
+       </Grid>
+      </StackPanel>
+      <Button.Flyout>
+       <Flyout x:Name="StepFlyout" Placement="BottomEdgeAlignedLeft" FlyoutPresenterStyle="{StaticResource OverCard}" Opening="StepListOpening">
+        <ScrollViewer x:Name="StepListScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="StepList" Padding="5,6" /></ScrollViewer>
+       </Flyout>
+      </Button.Flyout>
+     </Button>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,-7,0">
+      <Button x:Name="PreviousStep" Click="PreviousStepClick" Style="{StaticResource GhostIcon}" local:Loc.AutomationName="fixes.previous_step" local:Loc.ToolTip="fixes.previous_step"><FontIcon Glyph="&#xE76B;" Style="{StaticResource Chevron}" FontSize="11" Foreground="{ThemeResource InkBrush}" /></Button>
+      <TextBlock x:Name="StepPlace" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+      <Button x:Name="NextStep" Click="NextStepClick" Style="{StaticResource GhostIcon}" local:Loc.AutomationName="fixes.next_step" local:Loc.ToolTip="fixes.next_step"><FontIcon Glyph="&#xE76C;" Style="{StaticResource Chevron}" FontSize="11" Foreground="{ThemeResource InkBrush}" /></Button>
      </StackPanel>
     </Grid>
-
-    <!-- Inline stop confirmation because WinUI allows only one ContentDialog at a time. -->
-    <Border x:Name="ConfirmBar" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
-     <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <TextBlock x:Name="ConfirmText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-       <Button x:Name="ConfirmYes" Click="ConfirmYesClick" Style="{StaticResource SmallButton}" />
-       <Button x:Name="ConfirmNo" Click="ConfirmNoClick" Style="{StaticResource SmallButton}" />
-      </StackPanel>
+    <TextBlock x:Name="StepAbout" Grid.Row="2" Height="36" Margin="0,5,0,11" FontSize="12.5" LineHeight="18" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Foreground="{ThemeResource MutedBrush}" />
+    <Border x:Name="CodeBox" Grid.Row="3" Height="250" Background="{ThemeResource CodeWellBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="9">
+     <Grid>
+      <ScrollViewer x:Name="CodeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,11,0,11">
+       <ItemsRepeater x:Name="CodeLines">
+        <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
+        <ItemsRepeater.ItemTemplate>
+         <DataTemplate>
+          <Grid>
+           <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <TextBlock Text="{Binding Number}" FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="19" Opacity="0.7" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,13,0" AutomationProperties.AccessibilityView="Raw" />
+           <TextBlock Grid.Column="1" local:FixCodeText.Line="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="12" LineHeight="19" TextWrapping="Wrap" Margin="0,0,46,0" IsTextSelectionEnabled="True" FlowDirection="LeftToRight" />
+          </Grid>
+         </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+       </ItemsRepeater>
+      </ScrollViewer>
+      <Button Click="CopyStepClick" Style="{StaticResource GhostIcon}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,13,0" local:Loc.AutomationName="fixes.copy_command" local:Loc.ToolTip="fixes.copy_command">
+       <FontIcon x:Name="CopyStepIcon" Glyph="&#xE8C8;" FontSize="13" Foreground="{ThemeResource MutedBrush}" />
+      </Button>
      </Grid>
     </Border>
+   </Grid>
 
-    <!-- The verdict first, grouped. The raw output is one click away, never beside it. -->
-    <ScrollViewer x:Name="SummaryScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" local:Loc.AutomationName="fixes.result">
-     <StackPanel Spacing="16" Padding="0,2,6,2">
-      <StackPanel Spacing="6" Visibility="{Binding FoundVisibility}">
-       <TextBlock local:Loc.Text="fixes.what_was_found" Style="{StaticResource GroupLabel}" AutomationProperties.HeadingLevel="Level2" />
-       <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,6">
+   <!-- The run: the same stages as a checklist while it works, then the verdict first. The raw output is one click away, never beside it. -->
+   <Grid x:Name="RunPanel" Visibility="Collapsed">
+    <ScrollViewer x:Name="SummaryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" local:Loc.AutomationName="fixes.result">
+     <StackPanel Padding="20,18,20,18" Spacing="16">
+      <Grid ColumnSpacing="14">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+       <Border x:Name="VerdictTile" Width="40" Height="40" CornerRadius="12" BorderThickness="1" VerticalAlignment="Top">
+        <Grid>
+         <ProgressRing Width="20" Height="20" IsActive="{Binding Busy}" Visibility="{Binding BusyVisibility}" Foreground="{ThemeResource AccentTextBrush}" />
+         <Viewbox Width="20" Height="20" Visibility="{Binding IdleVisibility}"><Path x:Name="VerdictLine" Style="{StaticResource CueStroke}" StrokeThickness="1.8" /></Viewbox>
+        </Grid>
+       </Border>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+        <TextBlock Text="{Binding StatusLabel}" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding StatusMessage}" Visibility="{Binding StatusMessageVisibility}" FontSize="12.5" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Visibility="{Binding ProgressVisibility}" Height="3" Margin="0,5,0,0" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
+       </StackPanel>
+      </Grid>
+
+      <Border Visibility="{Binding FoundVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+       <StackPanel Spacing="4">
+        <TextBlock local:Loc.Text="fixes.what_was_found" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
         <ItemsControl ItemsSource="{Binding Found}" IsTabStop="False" local:Loc.AutomationName="fixes.what_was_found">
          <ItemsControl.ItemTemplate>
           <DataTemplate>
-           <Grid ColumnSpacing="12" Padding="0,6">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+           <Grid ColumnSpacing="11" Padding="0,5">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Grid Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,0,0">
-             <Viewbox Visibility="{Binding ProblemVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
-             <Viewbox Visibility="{Binding FixedVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
-             <Viewbox Visibility="{Binding OtherVisibility}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+             <Viewbox Visibility="{Binding ProblemVisibility}"><Path Style="{StaticResource WarnStroke}" StrokeThickness="2" local:FixIcon.Kind="Warning" /></Viewbox>
+             <Viewbox Visibility="{Binding FixedVisibility}"><Path Style="{StaticResource GoodStroke}" StrokeThickness="2" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+             <Viewbox Visibility="{Binding OtherVisibility}"><Path Style="{StaticResource CueStroke}" StrokeThickness="2" local:FixIcon.Kind="Info" /></Viewbox>
             </Grid>
-            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12.5" LineHeight="19" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource PointText}" />
            </Grid>
           </DataTemplate>
          </ItemsControl.ItemTemplate>
         </ItemsControl>
-       </Border>
-      </StackPanel>
+       </StackPanel>
+      </Border>
 
-      <StackPanel Spacing="6" Visibility="{Binding ToTryVisibility}">
-       <TextBlock local:Loc.Text="fixes.what_to_try" Style="{StaticResource GroupLabel}" AutomationProperties.HeadingLevel="Level2" />
-       <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,6">
+      <Border Visibility="{Binding ToTryVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+       <StackPanel Spacing="4">
+        <TextBlock local:Loc.Text="fixes.what_to_try" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
         <ItemsControl ItemsSource="{Binding ToTry}" IsTabStop="False" local:Loc.AutomationName="fixes.what_to_try">
          <ItemsControl.ItemTemplate>
           <DataTemplate>
-           <Grid ColumnSpacing="12" Padding="0,6">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Border Width="22" Height="22" CornerRadius="11" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" VerticalAlignment="Top">
-             <TextBlock Text="{Binding NumberText}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12.5" LineHeight="19" Margin="0,2,0,0" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+           <Grid ColumnSpacing="11" Padding="0,5">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="15" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding NumberText}" FontSize="13" LineHeight="19" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" HorizontalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource PointText}" />
            </Grid>
           </DataTemplate>
          </ItemsControl.ItemTemplate>
         </ItemsControl>
-       </Border>
-      </StackPanel>
+       </StackPanel>
+      </Border>
 
+      <Border Visibility="{Binding RunStagesVisibility}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+       <ItemsControl ItemsSource="{Binding RunStages}" IsTabStop="False" local:Loc.AutomationName="fixes.how_it_works">
+        <ItemsControl.ItemTemplate>
+         <DataTemplate>
+          <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{Binding RunName}">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+           <Border Width="30" Height="30" CornerRadius="9" BorderThickness="1" Background="{Binding RunTone, Converter={StaticResource Tint}, ConverterParameter=Soft}" BorderBrush="{Binding RunTone, Converter={StaticResource Tint}, ConverterParameter=Edge}">
+            <Viewbox Width="16" Height="16">
+             <Grid Width="24" Height="24">
+              <Path Opacity="0.28" Fill="{Binding RunTone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding IconFill}" />
+              <Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{Binding RunTone, Converter={StaticResource Tint}}" local:FixIcon.Kind="{Binding Icon}" />
+             </Grid>
+            </Viewbox>
+           </Border>
+           <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" Foreground="{Binding RunTone, Converter={StaticResource Tint}}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Current}" Visibility="{Binding CurrentVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+           </StackPanel>
+           <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="12" Foreground="{Binding StateTone, Converter={StaticResource Tint}}" VerticalAlignment="Center" />
+           <ProgressRing Grid.Column="2" Width="16" Height="16" IsActive="{Binding IsRunning}" Visibility="{Binding RunningVisibility}" Foreground="{ThemeResource AccentTextBrush}" />
+          </Grid>
+         </DataTemplate>
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </Border>
      </StackPanel>
     </ScrollViewer>
 
-    <Grid x:Name="LogHost" Grid.Row="2">
-    <Border Visibility="{Binding SessionOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
-     <ScrollViewer x:Name="OutputScroll" Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OutputViewChanged" local:Loc.AutomationName="fixes.command_output">
-      <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" SizeChanged="OutputSizeChanged" />
-     </ScrollViewer>
-    </Border>
-
-    <Border Visibility="{Binding NoteOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
-     <ScrollViewer Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" local:Loc.AutomationName="fixes.output_of_the_last_run">
-      <StackPanel Spacing="12">
-       <Grid ColumnSpacing="8" Padding="0,0,0,10" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE81C;" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center"><Run x:Name="LastRunHeading" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding LastRunTitle}" /><Run Text="  ·  " /><Run Text="{Binding LastRunTime}" /></TextBlock>
-       </Grid>
-       <local:CommandOutputView Document="{Binding LastRunDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-      </StackPanel>
-     </ScrollViewer>
-    </Border>
-
-    <StackPanel Visibility="{Binding NoOutputVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
-     <Border Width="40" Height="40" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" HorizontalAlignment="Center">
-      <FontIcon Glyph="&#xE756;" FontSize="16" Foreground="{ThemeResource MutedBrush}" />
+    <Grid x:Name="LogHost" Visibility="Collapsed" Padding="20,16,20,16">
+     <Border Visibility="{Binding SessionOutputVisibility}" Background="{ThemeResource CodeWellBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="9">
+      <ScrollViewer x:Name="OutputScroll" Padding="14,12,16,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OutputViewChanged" local:Loc.AutomationName="fixes.command_output">
+       <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" SizeChanged="OutputSizeChanged" />
+      </ScrollViewer>
      </Border>
-     <TextBlock local:Loc.Text="fixes.no_output_yet_run_this_fix_to_watch_live" Style="{StaticResource Muted}" FontSize="12.5" TextAlignment="Center" MaxWidth="320" />
-    </StackPanel>
+     <Border Visibility="{Binding NoteOutputVisibility}" Background="{ThemeResource CodeWellBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="9">
+      <ScrollViewer Padding="14,12,16,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" local:Loc.AutomationName="fixes.output_of_the_last_run">
+       <local:CommandOutputView Document="{Binding LastRunDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+      </ScrollViewer>
+     </Border>
     </Grid>
-
-    <Button x:Name="LogToggle" Grid.Row="3" Click="ToggleLogClick" Background="Transparent" BorderThickness="0" Padding="0,2" HorizontalAlignment="Left">
-     <StackPanel Orientation="Horizontal" Spacing="6">
-      <FontIcon x:Name="LogChevron" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-      <TextBlock x:Name="LogLabel" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
-     </StackPanel>
-    </Button>
    </Grid>
   </Grid>
 
-  <!-- Crisp right-aligned themed footer bar (replaces WinUI's stretched generic ContentDialog button row) -->
-  <Border Grid.Row="3" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
-   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-    <Button Click="CloseClick" Padding="16,7" MinWidth="84" local:Loc.Content="common.close" FontSize="12" local:Loc.AutomationName="common.close" />
-    <Button Click="RunFixClick" IsEnabled="{Binding CanRun}" Style="{StaticResource PrimaryButton}" Padding="16,7" MinWidth="104" AutomationProperties.Name="{Binding AutomationName}">
-     <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
-      <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path Style="{StaticResource PrimaryTextStroke}" local:FixIcon.Kind="Play" /></Viewbox>
-      <TextBlock Text="{Binding DialogRunText}" FontSize="12" VerticalAlignment="Center" />
+  <!-- One main action on every page. A question to confirm takes the footer's place instead of another popup. -->
+  <Border Grid.Row="2" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,12,20,13">
+   <Grid MinHeight="34">
+    <Grid x:Name="Footer" ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <StackPanel x:Name="DurationLine" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Clock" /></Viewbox>
+      <TextBlock Text="{Binding DurationText}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+      <Grid Visibility="{Binding RestartVisibility}" Background="Transparent" Margin="5,0,0,0" ToolTipService.ToolTip="{Binding RestartTip}" AutomationProperties.Name="{Binding RestartTip}">
+       <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox>
+      </Grid>
      </StackPanel>
-    </Button>
-   </StackPanel>
+     <Button x:Name="ViewCommands" Click="CommandsClick" Style="{StaticResource FooterButton}" HorizontalAlignment="Left" Visibility="Collapsed" local:Loc.Content="fixes.view_commands" local:Loc.AutomationName="fixes.view_the_exact_commands" />
+     <Button x:Name="CopyAll" Click="CopyAllClick" Style="{StaticResource FooterButton}" HorizontalAlignment="Left" Visibility="Collapsed" local:Loc.AutomationName="fixes.copy_every_step_and_command"><TextBlock x:Name="CopyAllLabel" local:Loc.Text="fixes.copy_all" FontSize="12" /></Button>
+     <StackPanel x:Name="RunTools" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+      <Button x:Name="LogToggle" Click="ToggleLogClick" Style="{StaticResource FooterButton}" />
+      <Button x:Name="CopyLog" Click="CopyOutputClick" Style="{StaticResource FooterButton}" local:Loc.AutomationName="fixes.copy_the_output"><TextBlock x:Name="CopyOutputLabel" local:Loc.Text="common.copy" FontSize="12" /></Button>
+      <Button Click="OpenQueueClick" Visibility="{Binding BusyVisibility}" Style="{StaticResource FooterButton}" local:Loc.Content="fixes.queue" local:Loc.AutomationName="fixes.close_this_and_open_the_queue" local:Loc.ToolTip="fixes.open_in_queue" />
+     </StackPanel>
+
+     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+      <StackPanel x:Name="RunActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+       <Button Click="StopClick" Visibility="{Binding StopVisibility}" Style="{StaticResource FooterButton}" local:Loc.Content="common.stop" local:Loc.AutomationName="fixes.stop_this_fix" local:Loc.ToolTip="fixes.stop_after_the_current_step" />
+       <Button Click="StopWaitingClick" Visibility="{Binding StopWaitingVisibility}" Style="{StaticResource FooterButton}" local:Loc.Content="fixes.stop_waiting" local:Loc.AutomationName="fixes.stop_waiting_for_this_fix" local:Loc.ToolTip="fixes.let_the_queue_move_on_while_this_finishes" />
+       <Button Click="RemoveClick" Visibility="{Binding CancelQueuedVisibility}" Style="{StaticResource FooterButton}" local:Loc.Content="common.remove" local:Loc.AutomationName="fixes.remove_this_fix_from_the_queue" local:Loc.ToolTip="fixes.remove_from_queue_before_it_starts" />
+       <Button Click="RunFixClick" Visibility="{Binding IdleVisibility}" Style="{StaticResource FooterButton}" local:Loc.Content="fixes.run_again" AutomationProperties.Name="{Binding AutomationName}" />
+       <Button Click="CloseClick" Visibility="{Binding IdleVisibility}" Style="{StaticResource PrimaryButton}" Padding="18,8" local:Loc.Content="common.done" />
+      </StackPanel>
+      <Button x:Name="RunButton" Click="RunFixClick" IsEnabled="{Binding CanRun}" Style="{StaticResource PrimaryButton}" Padding="16,8" ToolTipService.ToolTip="{Binding PermissionNote}" AutomationProperties.Name="{Binding AutomationName}">
+       <StackPanel Orientation="Horizontal" Spacing="7">
+        <Viewbox Width="13" Height="13" VerticalAlignment="Center" Visibility="{Binding AdminVisibility}"><Path Style="{StaticResource PrimaryTextStroke}" local:FixIcon.Kind="Shield" /></Viewbox>
+        <TextBlock Text="{Binding DialogRunText}" FontSize="12" VerticalAlignment="Center" />
+       </StackPanel>
+      </Button>
+     </StackPanel>
+    </Grid>
+
+    <StackPanel x:Name="ConfirmBar" Visibility="Collapsed" Spacing="11">
+     <TextBlock x:Name="ConfirmText" FontSize="12.5" LineHeight="18" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" AutomationProperties.LiveSetting="Assertive" />
+     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="ConfirmNo" Click="ConfirmNoClick" Style="{StaticResource FooterButton}" />
+      <Button x:Name="ConfirmYes" Click="ConfirmYesClick" Style="{StaticResource PrimaryButton}" Padding="16,8" />
+     </StackPanel>
+    </StackPanel>
+   </Grid>
   </Border>
  </Grid>
 </ContentDialog>

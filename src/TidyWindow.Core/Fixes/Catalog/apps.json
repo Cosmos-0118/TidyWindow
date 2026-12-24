@@ -8,7 +8,17 @@
       "scope": "machine",
       "icon": "E719",
       "summary": "For a Store that will not open, loads forever, or fails to download or update apps.",
+      "lead": "For a Store that will not open, or fails to download apps.",
       "effect": "Starts the Store's background services and clears its cache. You stay signed in and keep all your apps. The Store is only re-registered (set up again for your account) if its files are missing or damaged, or if a check afterwards still finds a problem. Windows asks for administrator permission.",
+      "brief": "The Store cache is cleared; you stay signed in",
+      "changes": [
+        { "text": "The Store cache is cleared and its services are started" },
+        { "text": "The Store is set up again for your account", "detail": "Only if its files are damaged, a problem is still found or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your apps" },
+        { "text": "Your Store sign-in" }
+      ],
       "duration": "A minute",
       "keywords": ["microsoft store", "wsreset", "0x80131500", "0x80072efd", "0x80073cf9", "0x80073d02", "0x80070422", "store not opening", "store stuck downloading", "store error", "clipsvc", "appx", "removewindowsstore"],
       "then": ["clear-proxy", "reset-dns", "sync-clock", "fix-account-sign-in"],
@@ -42,7 +52,16 @@
       "scope": "user",
       "icon": "E80F",
       "summary": "For a Start menu or search box that will not open, a frozen taskbar, or a Settings app that closes at once.",
+      "lead": "For a Start menu, search box or taskbar that is stuck.",
       "effect": "Restarts the Start menu, search and File Explorer. The taskbar disappears for a few seconds. Windows' built-in shell apps for these are set up again only if any are missing, damaged or still broken afterwards. Your pinned items and settings are kept.",
+      "brief": "The taskbar disappears for a few seconds",
+      "changes": [
+        { "text": "The Start menu, search and File Explorer restart", "detail": "The taskbar disappears for a few seconds." },
+        { "text": "Windows' own apps for these are set up again", "detail": "Only if they are missing, damaged or still broken, or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your pinned items and settings" }
+      ],
       "duration": "1 to 3 minutes",
       "keywords": ["start menu", "taskbar", "search box", "settings app", "startmenuexperiencehost", "shellexperiencehost", "searchhost", "explorerpatcher", "startallback", "start11", "staterepository", "taskbar frozen"],
       "then": ["fix-slow-explorer", "rebuild-icon-cache", "repair-windows-files"],
@@ -72,7 +91,16 @@
       "scope": "user",
       "icon": "E91B",
       "summary": "For icons that show the wrong picture, plain white icons, or thumbnails that never appear. Deletes the saved icon pictures (the icon cache) so Windows draws them again.",
+      "lead": "For wrong pictures, white icons or missing thumbnails.",
       "effect": "Closes File Explorer, clears the saved icon pictures, and starts File Explorer again so Windows redraws your icons. Your files are never touched. Turn off the thumbnail option to keep photo and video previews and only fix icons.",
+      "brief": "File Explorer restarts; your files are not touched",
+      "changes": [
+        { "text": "Saved icon pictures are deleted and drawn again", "detail": "File Explorer closes and opens again." },
+        { "text": "Photo and video previews are too", "detail": "Clear the option to keep them." }
+      ],
+      "keeps": [
+        { "text": "Your files" }
+      ],
       "duration": "Under a minute",
       "keywords": ["blank icons", "white icons", "wrong icon", "broken thumbnails", "iconcache", "thumbcache", "desktop icons", "taskbar icons"],
       "then": ["fix-slow-explorer", "fix-file-associations", "repair-start-menu"],
@@ -98,7 +126,16 @@
       "scope": "user",
       "icon": "E753",
       "summary": "For OneDrive that is stuck syncing, shows the wrong status, crashes or will not start. Restarts OneDrive first and only resets it if needed, without deleting your files.",
+      "lead": "For OneDrive that is stuck syncing, crashes or will not start.",
       "effect": "Closes and restarts OneDrive without re-checking all your files. Only runs a full OneDrive reset if restarting does not bring it back or you tick the full reset option. Your files are never deleted.",
+      "brief": "OneDrive restarts; your files are never deleted",
+      "changes": [
+        { "text": "OneDrive restarts" },
+        { "text": "OneDrive is reset", "detail": "Only if a restart does not bring it back or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your files", "detail": "They are never deleted." }
+      ],
       "duration": "A minute, then OneDrive syncs again",
       "keywords": ["onedrive", "sync stuck", "onedrive not starting", "files on demand", "0xc0000005", "onedrive reset", "cloud sync", "processing changes", "disablefilesyncngsc"],
       "then": ["fix-account-sign-in", "clear-proxy", "reset-dns"],
@@ -129,7 +166,16 @@
       "scope": "user",
       "icon": "E72E",
       "summary": "For Windows Security that opens blank, closes at once, or says it needs a new app to open.",
+      "lead": "For a Windows Security window that is blank or closes at once.",
       "effect": "Sets up the Windows Security app again for your account, and resets its saved screen data only if it is still broken or you ask for that. Your virus protection settings and exclusions are kept.",
+      "brief": "The app is set up again; your protection settings stay",
+      "changes": [
+        { "text": "The Windows Security app is set up again for your account" },
+        { "text": "Its saved screen data is reset", "detail": "Only if it is still broken or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your protection settings and exclusions" }
+      ],
       "duration": "A few seconds",
       "keywords": ["windows security", "blank", "defender", "sechealthui", "windowsdefender", "need a new app to open", "security center", "wscsvc", "securityhealthservice", "virus and threat protection"],
       "then": ["defender-quick-scan", "repair-windows-files"],
@@ -157,7 +203,17 @@
       "scope": "user",
       "icon": "E896",
       "summary": "For the winget command that stopped working after an update, or that Windows does not recognize.",
+      "lead": "For the winget command that stopped working or is not found.",
       "effect": "Checks winget and refreshes its app lists. App Installer (the package that provides winget) is set up again only if it is missing or damaged. Nothing you installed is touched. If a source stays broken, it tells you the administrator command to reset it.",
+      "brief": "Nothing you installed is touched",
+      "changes": [
+        { "text": "The app lists of winget are refreshed" },
+        { "text": "App Installer is set up again", "detail": "Only if it is missing or damaged, or you tick the option. It is the package that contains winget." }
+      ],
+      "keeps": [
+        { "text": "Everything you installed" }
+      ],
+      "note": "If a source stays broken, it tells you the command to reset it.",
       "duration": "Under a minute",
       "keywords": ["winget", "app installer", "0x8a15000f", "0x80072ee7", "0x801901a0", "data required by the source is missing", "source update", "source reset", "app execution alias", "winget not recognized"],
       "then": ["reset-store", "reset-dns", "clear-proxy"],
@@ -187,7 +243,18 @@
       "scope": "user",
       "icon": "E71D",
       "summary": "For Snipping Tool, Photos, Calculator, Notepad, Paint, Terminal or Camera that will not open.",
+      "lead": "Covers Photos, Notepad, Calculator and four other built-in apps.",
       "effect": "Sets up again any built-in app found damaged or crashing, plus any app you tick below. Your files and app settings are kept. Apps you removed are not brought back, and open apps are reported rather than closed.",
+      "brief": "Your files and app settings are kept",
+      "changes": [
+        { "text": "Damaged or crashing apps are set up again" },
+        { "text": "So is any app you tick" }
+      ],
+      "keeps": [
+        { "text": "Your files and app settings" },
+        { "text": "Apps you removed stay removed" },
+        { "text": "Open apps are not closed" }
+      ],
       "duration": "A few seconds",
       "keywords": ["snipping tool", "photos", "calculator", "notepad", "paint", "terminal", "camera", "this app can't open", "built-in apps", "windows apps", "vclibs", "windowsappruntime", "0x80073d02"],
       "then": ["reset-store", "repair-start-menu", "repair-windows-files"],
@@ -225,7 +292,16 @@
       "scope": "machine",
       "icon": "E768",
       "summary": "For Xbox app or Game Pass games that will not install or start, or that open a Store page.",
+      "lead": "For Xbox or Game Pass games that will not install or start.",
       "effect": "Starts the Gaming Services and Xbox background services and checks the game drivers. Re-registers installed Xbox and Gaming apps only if something is still broken afterwards. Nothing is installed or removed.",
+      "brief": "Nothing is installed or removed",
+      "changes": [
+        { "text": "Gaming Services and Xbox services are started" },
+        { "text": "Xbox and Gaming apps are registered again", "detail": "Only if something is still broken or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Your games and apps", "detail": "Nothing is installed or removed." }
+      ],
       "duration": "A few seconds",
       "keywords": ["gaming services", "xbox app", "game pass", "0x80073d26", "0x80070424", "0x87e00017", "0x80070490", "xvdd", "gameflt", "game will not install", "game will not launch", "xblauthmanager"],
       "then": ["reset-store", "fix-account-sign-in", "repair-windows-files"],
@@ -261,7 +337,16 @@
       "scope": "user",
       "icon": "E8B7",
       "summary": "For File Explorer that hangs, is slow to open right-click menus, freezes on Quick Access, or crashes.",
+      "lead": "For File Explorer that hangs, is slow or crashes.",
       "effect": "Checks Explorer crashes, third-party right-click extensions, icon overlays (the small badges on icons), network drives and Quick Access, then restarts File Explorer. Never disables any extension by itself. Quick Access is only cleared if you tick that option, which removes your pinned Quick Access folders.",
+      "brief": "File Explorer restarts; no extension is turned off",
+      "changes": [
+        { "text": "File Explorer restarts" },
+        { "text": "Quick Access is cleared", "detail": "Only if you tick the option. This removes the folders you pinned." }
+      ],
+      "keeps": [
+        { "text": "Extensions from other programs", "detail": "They are checked, never turned off." }
+      ],
       "duration": "Under a minute",
       "keywords": ["file explorer", "slow explorer", "explorer freeze", "explorer crash", "not responding", "right click slow", "context menu", "shell extension", "quick access", "jump list", "icon overlay", "working on it"],
       "then": ["clear-network-shares", "rebuild-icon-cache", "repair-start-menu"],
@@ -290,7 +375,16 @@
       "scope": "machine",
       "icon": "E77B",
       "summary": "For sign-in errors in Microsoft 365, Teams, OneDrive, the Store or Xbox. Restarts the Windows sign-in services first, and fixes the sign-in apps only if they are broken.",
+      "lead": "For sign-in errors in Microsoft 365, Teams, the Store or Xbox.",
       "effect": "Restarts the Windows sign-in services and checks the sign-in apps, the secure connection setting (TLS 1.2), the Windows time service and access to Microsoft servers. Sign-in apps are set up again only if they are missing, damaged or still failing. Saved passwords and sign-in keys (tokens) are never deleted.",
+      "brief": "Sign-in services restart; saved passwords stay",
+      "changes": [
+        { "text": "Windows sign-in services restart" },
+        { "text": "Sign-in apps are set up again", "detail": "Only if they are missing, damaged or still failing, or you tick the option." }
+      ],
+      "keeps": [
+        { "text": "Saved passwords and sign-in keys", "detail": "They are never deleted." }
+      ],
       "duration": "Under a minute",
       "keywords": ["sign in", "microsoft account", "work account", "school account", "0x80190001", "0x800704cf", "0x80070426", "1001", "something went wrong", "caa50021", "caa2000b", "tokenbroker", "wlidsvc", "aad broker", "office sign in", "teams sign in"],
       "then": ["sync-clock", "clear-proxy", "reset-dns", "reset-store"],
@@ -326,7 +420,16 @@
       "scope": "user",
       "icon": "E774",
       "summary": "For Teams, new Outlook, Widgets or other web-based windows that open blank, white or black, or crash on startup.",
+      "lead": "For Teams, Outlook or Widgets windows that open blank or crash.",
       "effect": "Checks WebView2 (the built-in component these windows use), crashes and graphics state, then restarts running WebView2 windows so Teams, Outlook and Widgets reload cleanly. Nothing is downloaded; if WebView2 is missing or damaged, it tells you which installer to get from Microsoft.",
+      "brief": "These windows restart; nothing is downloaded",
+      "changes": [
+        { "text": "Open Teams, Outlook and Widgets windows reload", "detail": "They close and open again." }
+      ],
+      "keeps": [
+        { "text": "Your apps", "detail": "Nothing is downloaded." }
+      ],
+      "note": "If the part these windows share (WebView2) is missing or damaged, it tells you which installer to get from Microsoft.",
       "duration": "A few seconds",
       "keywords": ["webview2", "blank window", "blank teams", "blank outlook", "widgets blank", "msedgewebview2", "edge webview2", "white screen", "black window", "new outlook", "teams blank"],
       "then": ["repair-winget", "repair-builtin-apps", "find-problem-devices"],
@@ -350,7 +453,10 @@
       "scope": "user",
       "icon": "E8A5",
       "summary": "For files or web links that open in the wrong program or do not open at all.",
+      "lead": "Finds files and links that open in the wrong app, or not at all.",
       "effect": "Checks .exe, .lnk, web links and common file types to find defaults pointing to uninstalled apps. Nothing is changed because Windows protects default app choices; when any are broken, it lists them and points you to Settings > Apps > Default apps.",
+      "brief": "Nothing is changed; it shows what to correct",
+      "note": "Windows protects these choices, so it shows you where to correct them: Settings > Apps > Default apps.",
       "duration": "A few seconds",
       "keywords": ["file associations", "default apps", "open with", "wrong app", "links not opening", "exe broken", "lnk broken", "pdf not opening", "userchoice", "progid"],
       "then": ["repair-builtin-apps", "rebuild-icon-cache", "fix-slow-explorer"],

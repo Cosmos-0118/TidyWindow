@@ -40,7 +40,7 @@ A person who runs a fix has a reason: they see the symptom, even when no check c
 - `always: true`: puts something back, and runs whatever happened. Every stopped service needs one, with the same `if` as the stop or none.
 - `uninterruptible: true`: ending it half way does harm (a device that is off, DISM).
 
-Fields of a fix: `area` (what the page's own check looks at, as a thing: "Clock", not "Fix the clock"; needed exactly when a step has `scan`), `keywords` (what people type: error codes, symptoms, everyday words; searched, not shown) and `then` (ids of the fixes to try next when this one did not help).
+Fields of a fix: `lead` (what it is for in one line of at most 72 characters, without repeating the name), `brief` (the one thing to know about what it changes, at most 56 characters and no full stop; a careful fix names its trade-off here, because it is what the person agrees to), `changes` and `keeps` (what it changes and what it leaves alone, as points of a short `text` and, when needed, a `detail`; `changes` is empty only for a fix that never changes anything), `note` (one more thing worth knowing), `work` (the name of the main stage when "Repair" does not fit, as for a restore point), `area` (what the page's own check looks at, as a thing: "Clock", not "Fix the clock"; needed exactly when a step has `scan`), `keywords` (what people type: error codes, symptoms, everyday words; searched, not shown) and `then` (ids of the fixes to try next when this one did not help).
 
 ## Writing a script
 
