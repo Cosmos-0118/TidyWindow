@@ -233,100 +233,6 @@ public sealed class FixEngineTests
         foreach (var text in new[] { "Stop-This", "Set-That", "Wi-Fi", "Do-Not", "Remove-All" }) Assert.DoesNotContain(text, code);
     }
 
-    // ---- The scan ----
-
-    private static FixItem Scannable(string id, params FixStep[] steps) => new() { Id = id, Name = id, Group = FixGroup.Network, Scope = FixScope.Machine, Summary = "s", Effect = "e", Options = [new FixOption { Id = "force", Label = "Force" }, new FixOption { Id = "usual", Label = "Usual", Default = true }], Steps = steps };
-    private static FixStep ScanStep(string title) => new() { Title = title, Phase = FixPhase.Check, Scan = true, File = "netsh.exe", Args = ["int", "tcp", "show", "global"], Warn = [1] };
-
-    [Fact]
-    public async Task TheScanSaysWhichFixesAreNeededAndTicksTheOptionsThatHelp()
-    {
-        var executor = new ScriptedExecutor
-        {
-            Codes = { ["a"] = 1, ["broken"] = 2 },
-            Prints = { ["a"] = "::problem[force,unknown]:: It is off.\n", ["b"] = "::good:: Fine.\n", ["broken"] = "::problem:: Half an answer.\n" },
-            Throws = { ["gone"] = new InvalidOperationException("no") }
-        };
-        var scanner = new FixScanner([Scannable("one", ScanStep("a")), Scannable("two", ScanStep("b")), Scannable("three", ScanStep("broken")), Scannable("four", ScanStep("gone")), Scannable("five", Repair("never run"))], executor);
-        Assert.Equal(["one", "two", "three", "four"], scanner.Covered.Select(x => x.Id));
-        var results = (await scanner.RunAsync(null, CancellationToken.None)).ToDictionary(x => x.Item.Id);
-        Assert.True(results["one"].HasProblem);
-        Assert.Equal(["usual", "force"], results["one"].Options);
-        Assert.False(results["two"].HasProblem);
-        // A check that broke says nothing: no alarm, and no "fine" either.
-        Assert.Empty(results["three"].Findings);
-        Assert.False(results["three"].Answered || results["four"].Answered);
-        Assert.DoesNotContain("never run", executor.Ran);
-    }
-
-    [Fact]
-    public async Task ACheckThatHangsDoesNotHoldUpTheScan()
-    {
-        var results = await new FixScanner([Scannable("slow", ScanStep("slow"))], new Hanging(), TimeSpan.FromMilliseconds(50)).RunAsync(null, CancellationToken.None);
-        Assert.False(Assert.Single(results).Answered);
-        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FixScanner([Scannable("slow", ScanStep("slow"))], new Hanging()).RunAsync(null, stop.Token));
-    }
-
-    [Fact]
-    public async Task TheScanRefusesAStepThatChangesSomethingEvenInACatalogBuiltByHand()
-    {
-        var bad = Scannable("bad", new FixStep { Title = "t", Scan = true, File = "ipconfig.exe", Args = ["/flushdns"] });
-        Assert.NotEmpty(FixGuard.Validate([bad]));
-        var executor = new ScriptedExecutor();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new FixScanner([bad], executor).RunAsync(null, CancellationToken.None));
-        Assert.Empty(executor.Ran);
-    }
-
-    private static FixScanResult Result(FixItem item, bool answered, params FixFinding[] findings) => new(item, findings, answered);
-    private static FixItem With(string id, string[] then, FixRestart restart, params FixStep[] steps) => new() { Id = id, Name = id, Group = FixGroup.Network, Scope = FixScope.Machine, Summary = "s", Effect = "e", Then = then, Restart = restart, Steps = steps };
-
-    [Fact]
-    public void AdviceSortsTheResultsAndADiagnosisDoesNotRepeatWhatAFixAlreadyFound()
-    {
-        FixFinding problem = new(FixFindingKind.Problem, "Broken."), maybe = new(FixFindingKind.Maybe, "Odd."), good = new(FixFindingKind.Good, "Fine.");
-        var diagnosis = With("diagnosis", ["repair"], FixRestart.Never, ScanStep("a"));
-        var repair = With("repair", [], FixRestart.Never, ScanStep("a"), Repair("r"));
-        var heavy = With("heavy", [], FixRestart.Always, ScanStep("a"), Repair("r"));
-        var other = With("other", [], FixRestart.Never, ScanStep("a"), Repair("r"));
-        var advice = FixAdvice.From([Result(heavy, true, problem), Result(diagnosis, true, problem), Result(repair, true, problem), Result(other, true, maybe)]);
-        Assert.Equal(["repair", "heavy"], advice.Needed.Select(x => x.Item.Id));
-        Assert.Equal(["other"], advice.WorthALook.Select(x => x.Item.Id));
-        // Alone, the diagnosis is what there is to run.
-        Assert.Equal(["diagnosis"], FixAdvice.From([Result(diagnosis, true, problem), Result(repair, true, good)]).Needed.Select(x => x.Item.Id));
-        Assert.Equal(["repair"], FixAdvice.From([Result(repair, false)]).Unknown.Select(x => x.Item.Id));
-    }
-
-    [Fact]
-    public void AFixIsOnlyOfferedWhenRunningItWouldChangeWhatWasFound()
-    {
-        FixFinding problem = new(FixFindingKind.Problem, "Broken."), maybe = new(FixFindingKind.Maybe, "Odd."), fixable = new(FixFindingKind.Maybe, "Off.", ["force"]), advice = new(FixFindingKind.Next, "Do this.");
-        var diagnosis = With("diagnosis", [], FixRestart.Never, ScanStep("a")); var repair = With("repair", [], FixRestart.Never, ScanStep("a"), Repair("r"));
-        Assert.True(Result(repair, true, problem).CanRepair);
-        Assert.True(Result(repair, true, fixable).CanRepair);
-        Assert.False(Result(repair, true, maybe).CanRepair);
-        Assert.False(Result(diagnosis, true, problem, advice).CanRepair);
-        Assert.Equal(["Do this."], Result(diagnosis, true, problem, advice).Advice);
-    }
-
-    [Fact]
-    public void WhatIsIgnoredStaysAwayEvenWhenItsNumbersChangeAndComesBackWhenCleared()
-    {
-        var folder = Directory.CreateTempSubdirectory("tidywindow-ignored-").FullName;
-        try
-        {
-            var item = With("repair", [], FixRestart.Never, ScanStep("a"), Repair("r"));
-            new FixIgnoreStore(folder).Add(item, [new(FixFindingKind.Maybe, "Not restarted for 3 days.")]);
-            var store = new FixIgnoreStore(folder);
-            Assert.True(store.Contains(item, new(FixFindingKind.Maybe, "Not restarted for 12 days.")));
-            Assert.False(store.Contains(item, new(FixFindingKind.Maybe, "Something else.")));
-            Assert.Empty(FixAdvice.From([Result(item, true, new FixFinding(FixFindingKind.Maybe, "Not restarted for 9 days."))], store.Contains).WorthALook);
-            store.Clear();
-            Assert.Equal(0, new FixIgnoreStore(folder).Count);
-        }
-        finally { Directory.Delete(folder, true); }
-    }
-
     private sealed class Recording : IFixStepExecutor
     {
         public readonly List<(string Step, DateTimeOffset? Since)> Seen = [];
@@ -342,35 +248,6 @@ public sealed class FixEngineTests
         Assert.Equal(["look", "light", "again"], recording.Seen.Select(x => x.Step));
         Assert.Null(recording.Seen[0].Since);
         Assert.InRange(recording.Seen[2].Since!.Value, before, DateTimeOffset.Now);
-    }
-
-    [Fact]
-    public async Task TheScanDoesNotBringUpWhatTheLastRunAlreadyDealtWith()
-    {
-        var last = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
-        var recording = new Recording();
-        await new FixScanner([Scannable("one", ScanStep("a")), Scannable("two", ScanStep("b"))], recording, lastRun: x => x.Id == "one" ? last : null).RunAsync(null, CancellationToken.None);
-        Assert.Equal(last, recording.Seen.Single(x => x.Step == "a").Since);
-        Assert.Null(recording.Seen.Single(x => x.Step == "b").Since);
-    }
-
-    [Fact]
-    public void OnlyARepairThatWorkedMakesOldTroubleOld()
-    {
-        var folder = Directory.CreateTempSubdirectory("tidywindow-runs-").FullName;
-        try
-        {
-            var store = new FixRunStore(folder); var when = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
-            FixItem repair = With("repair", [], FixRestart.Never, ScanStep("a"), Repair("r")), diagnosis = With("diagnosis", [], FixRestart.Never, ScanStep("a"));
-            DateTimeOffset? After(FixItem item, ActionOutcome outcome) { store.Set(new(item.Id, when, outcome.ToString(), "m")); return store.LastRepaired(item); }
-            Assert.Null(store.LastRepaired(repair));
-            Assert.Equal(when, After(repair, ActionOutcome.Completed));
-            Assert.Equal(when, After(repair, ActionOutcome.RestartRequired));
-            Assert.Null(After(repair, ActionOutcome.Unverified));
-            Assert.Null(After(repair, ActionOutcome.Failed));
-            Assert.Null(After(diagnosis, ActionOutcome.Completed));
-        }
-        finally { Directory.Delete(folder, true); }
     }
 
     /// <summary>
@@ -476,31 +353,9 @@ public sealed class FixEngineTests
         var repairs = item.Steps.Any(x => x.Phase == FixPhase.Repair);
         if (repairs) Assert.Contains(item.Steps, x => x.Phase == FixPhase.Verify);
         Assert.NotEmpty(item.Keywords);
-        Assert.NotEmpty(item.Then);
         // A finding can only tick an option the fix has.
         foreach (var step in item.Steps.Where(x => x.Script.Length > 0))
             foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(FixScripts.Raw(step.Script), @"(?m)^[^#\n]*\b(?:problem|maybe)\b[^\n]*'\s*\)?\s+'([a-z0-9,\-]+)'"))
                 Assert.All(match.Groups[1].Value.Split(','), x => Assert.Contains(item.Options, o => o.Id == x));
-    }
-
-    // ---- The "For you" page ----
-
-    /// <summary>A shortcut on the page has an icon, and its search puts a fix for that very problem first.</summary>
-    [Fact]
-    public void EverySymptomShortcutHasAnIconAndLeadsToItsFix()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !Directory.Exists(Path.Combine(folder.FullName, "locales"))) folder = folder.Parent;
-        var source = File.ReadAllText(Path.Combine(folder!.FullName, "src", "TidyWindow.Desktop", "Features", "Fixes", "FixCheckupViewModel.cs"));
-        var symptoms = System.Text.RegularExpressions.Regex.Matches(source, @"new\(""fixes\.symptom_(\w+)"", ""(\w+)"", ""([^""]+)""\)").Select(x => (Key: x.Groups[1].Value, Icon: x.Groups[2].Value, Query: x.Groups[3].Value)).ToList();
-        Assert.Equal(12, symptoms.Count);
-        Assert.All(symptoms, x => Assert.True(TidyWindow.Next.Desktop.FixIconPaths.All.ContainsKey(x.Icon), x.Icon));
-        var first = symptoms.Select(x => x.Key + ": " + SmartSearch.Rank(FixCatalog.Load(), x.Query, i => [new(i.Name, 4), new(string.Join(' ', i.Keywords), 3), new(i.Id.Replace('-', ' '), 2), new(i.Summary, 2), new(i.Effect, 1)]).First().Id);
-        Assert.Equal(
-        [
-            "no_internet: diagnose-network", "slow_internet: diagnose-slow-internet", "no_sound: restart-audio", "bluetooth: restart-bluetooth",
-            "printer: diagnose-printer", "usb: find-missing-drives", "updates: reset-windows-update", "apps: repair-builtin-apps",
-            "explorer: fix-slow-explorer", "start: repair-start-menu", "sleep: fix-sleep", "crashes: repair-windows-files"
-        ], first);
     }
 }

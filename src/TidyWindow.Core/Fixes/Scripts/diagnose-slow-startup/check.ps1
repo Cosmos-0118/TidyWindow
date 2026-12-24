@@ -31,11 +31,13 @@ $culprits = @{}
 foreach ($entry in @(recent $log 'Microsoft-Windows-Diagnostics-Performance' @(101, 102, 103, 109) 90 300)) {
   $name = "$(eventValue $entry 'Name')"
   if (-not $name) { continue }
-  if (-not $culprits[$name]) { $culprits[$name] = [pscustomobject]@{ Name = $name; Shown = "$(eventValue $entry 'FriendlyName')"; Kind = $entry.Id; Count = 0; Extra = [long]0 } }
+  if (-not $culprits[$name]) { $culprits[$name] = [pscustomobject]@{ Name = $name; Shown = "$(eventValue $entry 'FriendlyName')"; Kind = $entry.Id; Path = "$(eventValue $entry 'Path')"; Count = 0; Extra = [long]0 } }
   $culprits[$name].Count++
   $culprits[$name].Extra += [long]"0$(eventValue $entry 'DegradationTime')"
 }
 $worst = @($culprits.Values | Microsoft.PowerShell.Utility\Sort-Object Extra -Descending | Microsoft.PowerShell.Utility\Select-Object -First 5)
+# One piece of advice for each kind of cause, naming everything it is about, not the same sentence once for each.
+$apps = @(); $drivers = @(); $services = @(); $devices = @()
 foreach ($item in $worst) {
   $label = $item.Shown; if (-not $label) { $label = $item.Name }
   $what = @{ 101 = 'program'; 102 = 'driver'; 103 = 'service'; 109 = 'device' }[[int]$item.Kind]
@@ -44,12 +46,18 @@ foreach ($item in $worst) {
   if ($seconds -lt 2) { continue }
   $text = 'The ' + $what + ' ' + $label + ' delayed ' + $item.Count + ' start(s), by about ' + $seconds + ' s each.'
   if ($slow -and $item.Count -ge 2) { problem $text } else { maybe $text }
+  # Parts of Windows, its antivirus and the web view other apps draw with are not startup apps a person can turn off.
+  $own = $item.Path -like '*\Windows\*' -or $item.Path -like '*\Windows Defender\*' -or $item.Path -like '*\EdgeWebView\*'
   switch ([int]$item.Kind) {
-    101 { next ('If you do not need ' + $label + ' right after start, turn it off in Task Manager > Startup apps.') }
-    102 { next ('Update the driver of ' + $label + ' from the PC or device maker.') }
-    103 { next ('Update ' + $label + ', or remove the program that installed it if you no longer use it.') }
-    109 { next ('Update the driver of ' + $label + ', or unplug the device if it is one you do not need at start.') }
+    101 { if (-not $own) { $apps += $label } }
+    102 { $drivers += $label }
+    103 { if (-not $own) { $services += $label } }
+    109 { $devices += $label }
   }
 }
+if ($apps.Count -gt 0) { next ('In Task Manager > Startup apps, turn off any of these you do not need right after start: ' + ($apps -join ', ') + '.') }
+if ($drivers.Count -gt 0) { next ('Get newer drivers from the PC or device maker for: ' + ($drivers -join ', ') + '.') }
+if ($services.Count -gt 0) { next ('Update these, or remove the program that installed them if you no longer use it: ' + ($services -join ', ') + '.') }
+if ($devices.Count -gt 0) { next ('Update the driver, or unplug the device if you do not need it at start: ' + ($devices -join ', ') + '.') }
 if ($worst.Count -eq 0 -and $boots.Count -gt 0) { say 'Windows recorded no driver, service or program as slowing the start.' }
 finish

@@ -335,12 +335,6 @@ public sealed class FixRunStore(string folder)
 
     public FixRunNote? Get(string id) { lock (gate) return Load().FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)); }
 
-    /// <summary>
-    /// When a fix last put things right; null when it never did. A run that ended with something still wrong does not count, and neither does a
-    /// diagnosis, which repairs nothing: what they found is still so.
-    /// </summary>
-    public DateTimeOffset? LastRepaired(FixItem item) => !item.IsDiagnosis && Get(item.Id) is { Outcome: nameof(ActionOutcome.Completed) or nameof(ActionOutcome.RestartRequired) } note ? note.When : null;
-
     public void Set(FixRunNote note)
     {
         lock (gate)

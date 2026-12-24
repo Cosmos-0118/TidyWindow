@@ -3,7 +3,6 @@
     {
       "id": "reset-store",
       "name": "Fix Microsoft Store",
-      "area": "Microsoft Store",
       "group": "apps",
       "scope": "machine",
       "icon": "E719",
@@ -21,7 +20,6 @@
       ],
       "duration": "A minute",
       "keywords": ["microsoft store", "wsreset", "0x80131500", "0x80072efd", "0x80073cf9", "0x80073d02", "0x80070422", "store not opening", "store stuck downloading", "store error", "clipsvc", "appx", "removewindowsstore"],
-      "then": ["clear-proxy", "reset-dns", "sync-clock", "fix-account-sign-in"],
       "sources": [
         "Microsoft Support: Reset the Microsoft Store cache (WSReset) and fix Store connection errors (0x80131500)",
         "Microsoft Learn: Add-AppxPackage (-RegisterByFamilyName) and AppX deployment error codes (0x80073CF9, 0x80073D02, 0x80073CFB, 0x80073CF3)",
@@ -33,7 +31,7 @@
         { "id": "reregister", "label": "Also re-register the Store app even if it looks healthy", "detail": "Re-registers the Microsoft Store and Store Purchase apps for your account." }
       ],
       "steps": [
-        { "id": "check", "title": "Check Microsoft Store health, services, policy and network", "script": "reset-store/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check Microsoft Store health, services, policy and network", "script": "reset-store/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "check-packages", "title": "Check whether Store packages need re-registration", "script": "reset-store/check-packages", "phase": "check", "if": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "start-install-service", "title": "Start the Microsoft Store Install Service", "kind": "startService", "service": "InstallService", "if": "check|@reset|@reregister", "minutes": 3, "ok": [0, 4], "warn": [3], "optional": true },
         { "id": "start-clipsvc", "title": "Start the Client License Service", "kind": "startService", "service": "ClipSVC", "if": "check|@reset|@reregister", "minutes": 3, "ok": [0, 4], "warn": [3], "optional": true },
@@ -47,7 +45,6 @@
     {
       "id": "repair-start-menu",
       "name": "Fix Start menu and taskbar",
-      "area": "Start menu and taskbar",
       "group": "apps",
       "scope": "user",
       "icon": "E80F",
@@ -64,7 +61,6 @@
       ],
       "duration": "1 to 3 minutes",
       "keywords": ["start menu", "taskbar", "search box", "settings app", "startmenuexperiencehost", "shellexperiencehost", "searchhost", "explorerpatcher", "startallback", "start11", "staterepository", "taskbar frozen"],
-      "then": ["fix-slow-explorer", "rebuild-icon-cache", "repair-windows-files"],
       "sources": [
         "Microsoft Q&A: Start menu not working (re-register the shell packages, including Windows 11 CBS components)",
         "Microsoft Learn: Add-AppxPackage (-Register)"
@@ -74,7 +70,7 @@
         { "id": "reregister", "label": "Also re-register the shell apps even if they look healthy", "detail": "Re-registers the Start menu, taskbar, search and Settings apps for your account." }
       ],
       "steps": [
-        { "id": "check", "title": "Check Start menu, shell apps, crashes, third-party tweak tools and services", "script": "repair-start-menu/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check Start menu, shell apps, crashes, third-party tweak tools and services", "script": "repair-start-menu/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "check-packages", "title": "Check whether shell app packages are missing or damaged", "script": "repair-start-menu/check-packages", "phase": "check", "if": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "restart-shell-hosts", "title": "Restart the Start menu, taskbar and search hosts", "script": "repair-start-menu/restart-shell-hosts", "if": "check|@restart", "minutes": 2, "optional": true },
         { "id": "restart-file-explorer", "title": "Restart File Explorer", "kind": "restartExplorer", "if": "check|@restart" },
@@ -103,7 +99,6 @@
       ],
       "duration": "Under a minute",
       "keywords": ["blank icons", "white icons", "wrong icon", "broken thumbnails", "iconcache", "thumbcache", "desktop icons", "taskbar icons"],
-      "then": ["fix-slow-explorer", "fix-file-associations", "repair-start-menu"],
       "sources": ["Microsoft Q&A: Rebuild the icon cache"],
       "options": [
         { "id": "thumbnails", "label": "Also delete the picture and video thumbnails", "detail": "Folder previews of photos, videos and documents are drawn again the first time you open a folder. Turn this off to keep them and only fix the icons.", "default": true }
@@ -121,7 +116,6 @@
     {
       "id": "reset-onedrive",
       "name": "Fix OneDrive",
-      "area": "OneDrive",
       "group": "apps",
       "scope": "user",
       "icon": "E753",
@@ -138,7 +132,6 @@
       ],
       "duration": "A minute, then OneDrive syncs again",
       "keywords": ["onedrive", "sync stuck", "onedrive not starting", "files on demand", "0xc0000005", "onedrive reset", "cloud sync", "processing changes", "disablefilesyncngsc"],
-      "then": ["fix-account-sign-in", "clear-proxy", "reset-dns"],
       "sources": [
         "Microsoft Support: Fix OneDrive",
         "Microsoft Learn: Use OneDrive policies to control sync settings (DisableFileSyncNGSC)"
@@ -148,7 +141,7 @@
         { "id": "full-reset", "label": "Run a full OneDrive reset", "detail": "Resets OneDrive's local sync records. OneDrive will check all your files again, which can take a while on a large OneDrive. No files are deleted." }
       ],
       "steps": [
-        { "id": "check", "title": "Check OneDrive status, accounts, disk space, policy and crashes", "script": "reset-onedrive/check", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check OneDrive status, accounts, disk space, policy and crashes", "script": "reset-onedrive/check", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "close-onedrive", "title": "Close OneDrive", "file": "onedrive", "args": ["/shutdown"], "if": "check|@restart|@full-reset", "minutes": 2, "optional": true },
         { "id": "wait-for-onedrive-to-close", "title": "Wait for OneDrive to close", "script": "reset-onedrive/wait-for-onedrive-to-close", "if": "check|@restart|@full-reset", "minutes": 1, "optional": true },
         { "id": "start-onedrive", "title": "Start OneDrive again", "script": "reset-onedrive/start-onedrive", "if": "check|@restart", "when": "!full-reset", "minutes": 2, "always": true, "optional": true },
@@ -162,7 +155,6 @@
       "id": "repair-windows-security",
       "name": "Fix a blank Windows Security window",
       "short": "Fix Windows Security",
-      "area": "Windows Security app",
       "group": "apps",
       "scope": "user",
       "icon": "E72E",
@@ -179,7 +171,6 @@
       ],
       "duration": "A few seconds",
       "keywords": ["windows security", "blank", "defender", "sechealthui", "windowsdefender", "need a new app to open", "security center", "wscsvc", "securityhealthservice", "virus and threat protection"],
-      "then": ["defender-quick-scan", "repair-windows-files"],
       "sources": [
         "Microsoft Q&A: Windows Security app blank or not opening (re-register Microsoft.SecHealthUI, Reset-AppxPackage)",
         "Microsoft Learn: Configure Windows Security app UI lockdown policies"
@@ -189,7 +180,7 @@
         { "id": "reset-data", "label": "Also reset the Windows Security app data", "detail": "Clears only Windows Security's saved screen data (its UI cache). Microsoft Defender virus protection settings and exclusions are kept." }
       ],
       "steps": [
-        { "id": "check", "title": "Check Windows Security app, services, policies and crashes", "script": "repair-windows-security/check", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check Windows Security app, services, policies and crashes", "script": "repair-windows-security/check", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "register-windows-security", "title": "Register the Windows Security app again", "script": "repair-windows-security/register-windows-security", "if": "check|@reregister", "minutes": 5 },
         { "id": "verify-register", "title": "Verify Windows Security after re-registration", "script": "repair-windows-security/check", "phase": "verify", "if": "check|@reregister", "minutes": 2, "warn": [1], "optional": true },
         { "id": "reset-windows-security-data", "title": "Reset the Windows Security app data", "script": "repair-windows-security/reset-windows-security-data", "if": "verify-register|@reset-data", "minutes": 5, "optional": true },
@@ -199,7 +190,6 @@
     {
       "id": "repair-winget",
       "name": "Repair WinGet and App Installer",
-      "area": "WinGet",
       "group": "apps",
       "scope": "user",
       "icon": "E896",
@@ -217,7 +207,6 @@
       "note": "If a source stays broken, it tells you the command to reset it.",
       "duration": "Under a minute",
       "keywords": ["winget", "app installer", "0x8a15000f", "0x80072ee7", "0x801901a0", "data required by the source is missing", "source update", "source reset", "app execution alias", "winget not recognized"],
-      "then": ["reset-store", "reset-dns", "clear-proxy"],
       "sources": [
         "Microsoft Learn: winget source (list and update)",
         "Microsoft Q&A: Re-register App Installer (Microsoft.DesktopAppInstaller)",
@@ -229,7 +218,7 @@
         { "id": "reregister", "label": "Also re-register App Installer even if it looks healthy", "detail": "Sets up App Installer for your account again." }
       ],
       "steps": [
-        { "id": "check", "title": "Check App Installer, the winget command, its version and sources", "script": "repair-winget/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check App Installer, the winget command, its version and sources", "script": "repair-winget/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "check-package", "title": "Check whether App Installer needs re-registration", "script": "repair-winget/check-package", "phase": "check", "if": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "register-app-installer", "title": "Register App Installer again", "script": "repair-winget/register-app-installer", "if": "check-package|@reregister", "minutes": 5 },
         { "id": "refresh-sources", "title": "Refresh winget's app lists", "script": "repair-winget/refresh-sources", "if": "check|@update-sources", "minutes": 5, "warn": [1], "optional": true },
@@ -240,7 +229,6 @@
       "id": "repair-builtin-apps",
       "name": "Fix Windows apps that will not open",
       "short": "Fix built-in Windows apps",
-      "area": "Windows apps",
       "group": "apps",
       "scope": "user",
       "icon": "E71D",
@@ -259,7 +247,6 @@
       ],
       "duration": "A few seconds",
       "keywords": ["snipping tool", "photos", "calculator", "notepad", "paint", "terminal", "camera", "this app can't open", "built-in apps", "windows apps", "vclibs", "windowsappruntime", "0x80073d02"],
-      "then": ["reset-store", "repair-start-menu", "repair-windows-files"],
       "sources": [
         "Microsoft Learn: Add-AppxPackage (-Register)",
         "Microsoft Learn: AppX deployment error codes (0x80073D02)"
@@ -274,7 +261,7 @@
         { "id": "camera", "label": "Also repair Camera" }
       ],
       "steps": [
-        { "id": "check", "title": "Check built-in Windows apps, recent crashes and support packages", "script": "repair-builtin-apps/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check built-in Windows apps, recent crashes and support packages", "script": "repair-builtin-apps/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "repair-damaged", "title": "Repair built-in apps found damaged or crashing", "script": "repair-builtin-apps/repair-damaged", "if": "check", "minutes": 5, "optional": true, "warn": [1] },
         { "id": "register-snipping-tool", "title": "Register Snipping Tool again", "script": "repair-builtin-apps/register-snipping-tool", "minutes": 2, "optional": true, "ok": [0, 4], "when": "snipping-tool" },
         { "id": "register-photos", "title": "Register Photos again", "script": "repair-builtin-apps/register-photos", "minutes": 2, "optional": true, "ok": [0, 4], "when": "photos" },
@@ -290,7 +277,6 @@
       "id": "repair-gaming-services",
       "name": "Repair Xbox app and Gaming Services",
       "short": "Repair Xbox and Gaming Services",
-      "area": "Xbox and Gaming Services",
       "group": "apps",
       "scope": "machine",
       "icon": "E768",
@@ -307,7 +293,6 @@
       ],
       "duration": "A few seconds",
       "keywords": ["gaming services", "xbox app", "game pass", "0x80073d26", "0x80070424", "0x87e00017", "0x80070490", "xvdd", "gameflt", "game will not install", "game will not launch", "xblauthmanager"],
-      "then": ["reset-store", "fix-account-sign-in", "repair-windows-files"],
       "sources": [
         "Microsoft Support: Troubleshoot game install and launch errors on Windows (Gaming Services, 0x80073D26, 0x87E00017)",
         "Microsoft Learn: System Error Codes (0x80070424, 0x80070490)"
@@ -318,7 +303,7 @@
         { "id": "reregister", "label": "Also re-register installed Xbox and Gaming apps", "detail": "Re-registers Gaming Services and Xbox apps that are already installed for your account." }
       ],
       "steps": [
-        { "id": "check", "title": "Check Gaming Services, Xbox apps, services and drivers", "script": "repair-gaming-services/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check Gaming Services, Xbox apps, services and drivers", "script": "repair-gaming-services/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "enable-xbl-auth", "title": "Turn on Xbox Live Auth Manager if disabled", "kind": "enableService", "service": "XblAuthManager", "when": "enable", "if": "check|@enable|@force", "minutes": 2, "ok": [0, 4] },
         { "id": "enable-xbl-save", "title": "Turn on Xbox Live Game Save if disabled", "kind": "enableService", "service": "XblGameSave", "when": "enable", "if": "check|@enable|@force", "minutes": 2, "ok": [0, 4] },
         { "id": "enable-xbox-net", "title": "Turn on Xbox Live Networking if disabled", "kind": "enableService", "service": "XboxNetApiSvc", "when": "enable", "if": "check|@enable|@force", "minutes": 2, "ok": [0, 4] },
@@ -336,7 +321,6 @@
       "id": "fix-slow-explorer",
       "name": "Fix File Explorer that is slow, freezes or crashes",
       "short": "Fix File Explorer",
-      "area": "File Explorer",
       "group": "apps",
       "scope": "user",
       "icon": "E8B7",
@@ -353,7 +337,6 @@
       ],
       "duration": "Under a minute",
       "keywords": ["file explorer", "slow explorer", "explorer freeze", "explorer crash", "not responding", "right click slow", "context menu", "shell extension", "quick access", "jump list", "icon overlay", "working on it"],
-      "then": ["clear-network-shares", "rebuild-icon-cache", "repair-start-menu"],
       "sources": [
         "Microsoft Learn: Creating Shell Extension Handlers (Context Menu and Icon Overlay 15-slot limit)",
         "Microsoft Support: Troubleshoot File Explorer crashes and Quick Access"
@@ -363,7 +346,7 @@
         { "id": "clear-recent", "label": "Clear Quick Access and Jump Lists (your pinned Quick Access folders will be removed)", "detail": "Clears Quick Access and Jump Lists (the recent-items lists in right-click menus) while File Explorer is closed. Pinned Quick Access folders have to be pinned again. Your actual files are never touched." }
       ],
       "steps": [
-        { "id": "check", "title": "Check Explorer crashes, right-click extensions, network drives and Quick Access", "script": "fix-slow-explorer/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check Explorer crashes, right-click extensions, network drives and Quick Access", "script": "fix-slow-explorer/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "restart-explorer", "title": "Restart File Explorer", "kind": "restartExplorer", "if": "check|@restart", "when": "!clear-recent" },
         { "id": "stop-explorer-for-recent", "title": "Close File Explorer before clearing Quick Access", "kind": "stopExplorer", "when": "clear-recent" },
         { "id": "clear-automatic-destinations", "title": "Clear Quick Access and Jump Lists", "kind": "deleteFiles", "path": "%APPDATA%\\Microsoft\\Windows\\Recent\\AutomaticDestinations", "patterns": ["*.automaticDestinations-ms"], "warn": [1], "optional": true, "when": "clear-recent" },
@@ -375,7 +358,6 @@
       "id": "fix-account-sign-in",
       "name": "Fix Microsoft account and work account sign-in in apps",
       "short": "Fix Microsoft account sign-in",
-      "area": "Account sign-in",
       "group": "apps",
       "scope": "machine",
       "icon": "E77B",
@@ -392,7 +374,6 @@
       ],
       "duration": "Under a minute",
       "keywords": ["sign in", "microsoft account", "work account", "school account", "0x80190001", "0x800704cf", "0x80070426", "1001", "something went wrong", "caa50021", "caa2000b", "tokenbroker", "wlidsvc", "aad broker", "office sign in", "teams sign in"],
-      "then": ["sync-clock", "clear-proxy", "reset-dns", "reset-store"],
       "sources": [
         "Microsoft Learn: Fix authentication issues in Microsoft 365 apps (WAM, AAD.BrokerPlugin, error 1001, CAA50021, CAA2000B)",
         "Microsoft Learn: System Error Codes (0x800704CF, 0x80070426) and HTTP status HRESULTs (0x80190001)",
@@ -404,7 +385,7 @@
         { "id": "reregister", "label": "Also re-register the sign-in apps even if they look healthy", "detail": "Sets up the Microsoft account and work account sign-in apps again without deleting saved passwords or sign-in keys." }
       ],
       "steps": [
-        { "id": "check", "title": "Check sign-in services, sign-in helper apps, TLS (secure connections), clock and Microsoft server access", "script": "fix-account-sign-in/check", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check sign-in services, sign-in helper apps, TLS (secure connections), clock and Microsoft server access", "script": "fix-account-sign-in/check", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "check-packages", "title": "Check whether sign-in helper apps need re-registration", "script": "fix-account-sign-in/check-packages", "phase": "check", "if": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "enable-tokenbroker", "title": "Turn on Web Account Manager if disabled", "kind": "enableService", "service": "TokenBroker", "when": "enable", "if": "check|@enable|@restart", "minutes": 2, "ok": [0, 4] },
         { "id": "enable-wlidsvc", "title": "Turn on Microsoft Account Sign-in Assistant if disabled", "kind": "enableService", "service": "wlidsvc", "when": "enable", "if": "check|@enable|@restart", "minutes": 2, "ok": [0, 4] },
@@ -421,7 +402,6 @@
       "id": "repair-webview2",
       "name": "Fix blank Teams, Outlook, Widgets and other web-based windows",
       "short": "Fix blank Teams and Outlook",
-      "area": "WebView2",
       "group": "apps",
       "scope": "user",
       "icon": "E774",
@@ -438,7 +418,6 @@
       "note": "If the part these windows share (WebView2) is missing or damaged, it tells you which installer to get from Microsoft.",
       "duration": "A few seconds",
       "keywords": ["webview2", "blank window", "blank teams", "blank outlook", "widgets blank", "msedgewebview2", "edge webview2", "white screen", "black window", "new outlook", "teams blank"],
-      "then": ["repair-winget", "repair-builtin-apps", "find-problem-devices"],
       "sources": [
         "Microsoft Learn: Distribute your app and the WebView2 Runtime (EdgeUpdate client {F3017226-FE2A-4295-8BDF-00C3A9A7E4C5})"
       ],
@@ -446,7 +425,7 @@
         { "id": "restart", "label": "Restart running WebView2 windows", "detail": "Closes hung WebView2 windows whenever you run this fix so Teams, Outlook and Widgets reload fresh. Untick this to only check WebView2 unless a problem is found.", "default": true }
       ],
       "steps": [
-        { "id": "check", "title": "Check WebView2 Runtime installation, version, crashes and GPU state", "script": "repair-webview2/check", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check", "title": "Check WebView2 Runtime installation, version, crashes and GPU state", "script": "repair-webview2/check", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "restart-webview2", "title": "Restart hung WebView2 host processes", "script": "repair-webview2/restart-webview2", "if": "check|@restart", "minutes": 2, "optional": true, "warn": [1] },
         { "id": "verify", "title": "Verify WebView2 Runtime health after repair", "script": "repair-webview2/check", "phase": "verify", "if": "check|@restart", "minutes": 2, "warn": [1], "optional": true }
       ]
@@ -456,7 +435,6 @@
       "name": "Fix files or links that open in the wrong app or not at all",
       "short": "Files open in the wrong app",
       "does": "Finds file types and links that point to a missing app.",
-      "area": "Default apps",
       "group": "apps",
       "scope": "user",
       "icon": "E8A5",
@@ -467,13 +445,12 @@
       "note": "Windows protects these choices, so it shows you where to correct them: Settings > Apps > Default apps.",
       "duration": "A few seconds",
       "keywords": ["file associations", "default apps", "open with", "wrong app", "links not opening", "exe broken", "lnk broken", "pdf not opening", "userchoice", "progid"],
-      "then": ["repair-builtin-apps", "rebuild-icon-cache", "fix-slow-explorer"],
       "sources": [
         "Microsoft Support: Change default programs in Windows (Settings > Apps > Default apps)",
         "Microsoft Learn: File Types and File Associations (UserChoice)"
       ],
       "steps": [
-        { "id": "check", "title": "Check .exe, .lnk, web links and common file associations", "script": "fix-file-associations/check", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true }
+        { "id": "check", "title": "Check .exe, .lnk, web links and common file associations", "script": "fix-file-associations/check", "phase": "check", "minutes": 2, "warn": [1], "optional": true }
       ]
     }
   ]

@@ -78,8 +78,6 @@ public sealed class FixStep
     /// the step run anyway.
     /// </summary>
     public string If { get; init; } = "";
-    /// <summary>A quick check, needing no administrator rights, that the page may run by itself to find out whether this fix is needed.</summary>
-    public bool Scan { get; init; }
     /// <summary>DeleteFiles and RenameFolder: the folder. Environment variables are expanded.</summary>
     public string Path { get; init; } = "";
     /// <summary>DeleteFiles: the file name patterns inside the folder.</summary>
@@ -116,8 +114,6 @@ public sealed class FixItem
     public string Icon { get; init; } = "";
     /// <summary>What problem this is for, in a sentence.</summary>
     public required string Summary { get; init; }
-    /// <summary>What the page's own check looks at, as a thing ("Clock", not "Fix the clock"), for the list of what is fine. Needed by every fix that check covers.</summary>
-    public string Area { get; init; } = "";
     /// <summary>What problem this is for in one short line, for the top of the fix's popup. It does not repeat the name.</summary>
     public string Lead { get; init; } = "";
     /// <summary>What it changes, and what you give up or need to know.</summary>
@@ -146,8 +142,6 @@ public sealed class FixItem
     public required FixStep[] Steps { get; init; }
     /// <summary>Words and error codes people search for ("0x80070002", "ERR_NAME_NOT_RESOLVED"). They are searched, not shown.</summary>
     public string[] Keywords { get; init; } = [];
-    /// <summary>The ids of fixes to try when this one did not help, best first.</summary>
-    public string[] Then { get; init; } = [];
     /// <summary>One that only finds out what is wrong and says what to do: nothing it does changes anything.</summary>
     [JsonIgnore]
     public bool IsDiagnosis => Steps.All(x => x.Phase != FixPhase.Repair);
@@ -456,12 +450,9 @@ public static partial class FixGuard
             if (!Slug().IsMatch(item.Id)) problems.Add($"{who} needs a lowercase id with dashes.");
             if (!ids.Add(item.Id)) problems.Add($"{who} is listed twice.");
             if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Summary) || string.IsNullOrWhiteSpace(item.Effect)) problems.Add($"{who} needs a name, a summary and an effect.");
-            if (item.Steps.Any(x => x.Scan) != (item.Area.Length > 0)) problems.Add($"{who} needs an area exactly when it has a scan step.");
             if (item.Steps.Length == 0) problems.Add($"{who} does nothing.");
             var options = item.Options.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (options.Count != item.Options.Length || item.Options.Any(x => !Slug().IsMatch(x.Id))) problems.Add($"{who} has options with missing, repeated or badly written ids.");
-            foreach (var next in item.Then)
-                if (next.Equals(item.Id, StringComparison.OrdinalIgnoreCase) || !items.Any(x => x.Id.Equals(next, StringComparison.OrdinalIgnoreCase))) problems.Add($"{who} suggests “{next}” next, which is not another fix.");
             var checks = new HashSet<string>(StringComparer.Ordinal);
             foreach (var step in item.Steps)
             {
@@ -478,7 +469,6 @@ public static partial class FixGuard
                     if (!OnlyReads(step))
                         problems.Add($"{at} is a {step.Phase.ToString().ToLowerInvariant()}, which may only read" + (step.File.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) && step.Args.Length > 0 ? $", but uses {string.Join(", ", ChangingCmdlets(step.Args[^1]))}." : "."));
                 }
-                if (step.Scan && (step.Phase != FixPhase.Check || step.When.Length > 0 || step.If.Length > 0)) problems.Add($"{at} can only be part of the scan when it is a check that waits for nothing.");
                 // What is stopped must be started again whenever it was stopped, so the start waits for nothing the stop did not wait for.
                 if (step.Kind == FixStepKind.StopService && step.If.Length > 0 && !item.Steps.Any(x => x.Kind == FixStepKind.StartService && x.Always && x.Service.Equals(step.Service, StringComparison.OrdinalIgnoreCase) && (x.If.Length == 0 || x.If == step.If)))
                     problems.Add($"{at} stops {step.Service} under a condition, but no step always starts it again under the same one.");

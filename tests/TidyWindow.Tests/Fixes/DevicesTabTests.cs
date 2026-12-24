@@ -284,13 +284,6 @@ public sealed class DevicesTabTests
     }
 
     [Fact]
-    public void TheScanCoversTheFixesWithAnHonestCheck()
-    {
-        var scanned = FixCatalog.Load().Where(x => x.Group == FixGroup.Devices && x.Steps.Any(s => s.Scan)).Select(x => x.Id).Order().ToArray();
-        Assert.Equal(["diagnose-display", "find-problem-devices", "fix-printing", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"], scanned);
-    }
-
-    [Fact]
     public void AMissingDriveOnlyEverGetsALetterAndNeverOnAnInternalDisk()
     {
         var item = Fix("find-missing-drives");

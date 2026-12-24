@@ -3,7 +3,6 @@
     {
       "id": "repair-windows-files",
       "name": "Repair Windows system files",
-      "area": "System files",
       "group": "windows",
       "scope": "machine",
       "icon": "E90F",
@@ -22,14 +21,13 @@
       "restartFirst": true,
       "duration": "20 to 60 minutes",
       "keywords": ["sfc", "scannow", "dism", "restorehealth", "component store", "winsxs", "corrupt", "missing dll", "bad image", "0xc000012f", "0x800f081f", "0x800f0906", "0x800f0950", "0x80073712", "0x800f0831", "crash", "random crashes", "freezes", "blue screen", "system files"],
-      "then": ["check-disk", "diagnose-windows-update", "repair-wmi"],
       "sources": ["Microsoft Support: System File Checker (DISM first, then SFC; the [SR] lines of CBS.log)", "Microsoft Learn: Fix Windows Update corruptions (the DISM summary in CBS.log and its error codes)", "Microsoft Learn: Repair a Windows image; Configure a Windows repair source"],
       "options": [
         { "id": "restore-point", "label": "Create a restore point first", "detail": "Windows allows one restore point every 24 hours, and System Protection must be on for the system drive (the Create a restore point fix can turn it on). If it fails, the repair still goes on and the output says why." },
         { "id": "cleanup", "label": "Also clean up old update files afterwards", "detail": "Frees some space. Old updates can no longer be uninstalled." }
       ],
       "steps": [
-        { "id": "look-for-damage", "title": "Look for signs of damaged files", "script": "repair-windows-files/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "look-for-damage", "title": "Look for signs of damaged files", "script": "repair-windows-files/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "create-a-restore-point", "title": "Create a restore point", "script": "repair-windows-files/create-a-restore-point", "minutes": 5, "optional": true, "when": "restore-point" },
         { "id": "repair-the-windows-component-store-dism", "title": "Repair the Windows component store (DISM)", "file": "dism.exe", "args": ["/Online", "/Cleanup-Image", "/RestoreHealth"], "minutes": 90, "uninterruptible": true, "optional": true, "restart": [3010] },
         { "id": "check-and-repair-system-files-sfc", "title": "Check and repair system files (SFC)", "file": "sfc.exe", "args": ["/scannow"], "encoding": "utf16", "minutes": 90, "uninterruptible": true, "optional": true, "warn": [1] },
@@ -43,7 +41,6 @@
     {
       "id": "reset-windows-update",
       "name": "Fix Windows Update",
-      "area": "Windows Update",
       "group": "windows",
       "scope": "machine",
       "icon": "E895",
@@ -63,14 +60,13 @@
       "restartFirst": true,
       "duration": "A few minutes",
       "keywords": ["windows update", "update stuck", "downloading stuck", "updates failed", "0x80248007", "0x80070002", "0x80070003", "0x800b0109", "0x80096004", "0x80070422", "0x80240034", "0x80240fff", "0x8024200d", "0x8007000d", "softwaredistribution", "catroot2"],
-      "then": ["diagnose-windows-update", "repair-windows-files", "sync-clock"],
       "sources": ["Microsoft Learn: Fix Windows Update components manually", "Microsoft Learn: Windows Update error reference and common errors", "Microsoft Learn: Windows Update Agent API (IUpdateSearcher)"],
       "options": [
         { "id": "force", "label": "Reset even if no problem is found", "detail": "Use when updates sit at the same percentage or never finish checking, which leaves no error behind." },
         { "id": "enable", "label": "Turn the update services on if something switched them off", "detail": "Sets a turned-off Cryptographic Services and Update Orchestrator to Automatic and Background Intelligent Transfer and Windows Update to Manual, which is how Windows ships them. Leave this off if you turned them off on purpose to stop updates." }
       ],
       "steps": [
-        { "id": "find-why-updates-fail", "title": "Find why updates are failing", "script": "reset-windows-update/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "find-why-updates-fail", "title": "Find why updates are failing", "script": "reset-windows-update/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "look-at-the-error-codes", "title": "Look at which part the errors point to", "script": "reset-windows-update/look-at-codes", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "turn-on-cryptographic-services-if-it-is-turned-off", "title": "Turn on Cryptographic Services if it is turned off", "kind": "enableService", "service": "cryptsvc", "minutes": 2, "ok": [0, 4], "when": "enable" },
         { "id": "turn-on-background-intelligent-transfer-if-it-is-turned-off", "title": "Turn on Background Intelligent Transfer if it is turned off", "kind": "enableService", "service": "bits", "minutes": 2, "ok": [0, 4], "when": "enable" },
@@ -106,7 +102,6 @@
       "name": "Find out why updates fail",
       "short": "Updates keep failing",
       "does": "Explains each failed update in plain words.",
-      "area": "Update history",
       "group": "windows",
       "scope": "user",
       "icon": "E946",
@@ -117,10 +112,9 @@
       "note": "It reads the System log and the Windows Update settings.",
       "duration": "A few seconds",
       "keywords": ["update failed", "why update fails", "update error", "0x80070643", "0x800f0922", "0x80073712", "0x800f0831", "0x800f081f", "0x80070070", "0x80240fff", "0x8024401c", "0x8024402c", "0x80072ee2", "0x80070005", "KB", "recovery partition", "winre"],
-      "then": ["reset-windows-update", "repair-windows-files", "sync-clock"],
       "sources": ["Microsoft Learn: Windows Update error reference and common errors", "Microsoft Support: KB5028997 (recovery partition too small for a WinRE update)", "Microsoft Support: Get help with Windows upgrade and installation errors (0x800F0922)", "Microsoft Learn: Appx packaging errors (0x80073D02)"],
       "steps": [
-        { "id": "read-the-failed-updates", "title": "Read the failed updates", "script": "diagnose-windows-update/check", "phase": "check", "scan": true, "warn": [1], "minutes": 3 }
+        { "id": "read-the-failed-updates", "title": "Read the failed updates", "script": "diagnose-windows-update/check", "phase": "check", "warn": [1], "minutes": 3 }
       ]
     },
     {
@@ -128,7 +122,6 @@
       "name": "Check the drive for errors",
       "short": "Slow or failing drive",
       "does": "Reads the health of each drive and checks it for errors.",
-      "area": "Drive health",
       "group": "windows",
       "scope": "machine",
       "icon": "E8B7",
@@ -139,10 +132,9 @@
       "note": "If the drive needs a repair, it tells you which command to run.",
       "duration": "A few minutes",
       "keywords": ["chkdsk", "disk", "drive", "ssd", "hard disk", "bad sector", "bad block", "smart", "freeze", "slow", "corrupted file", "event 7", "event 153", "event 129", "ntfs", "0x80070570"],
-      "then": ["repair-windows-files"],
       "sources": ["Microsoft Learn: Repair-Volume -Scan (an online scan that changes nothing); Get-PhysicalDisk; Get-StorageReliabilityCounter"],
       "steps": [
-        { "id": "look-at-drive-health-and-errors", "title": "Look at drive health and recorded errors", "script": "check-disk/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "look-at-drive-health-and-errors", "title": "Look at drive health and recorded errors", "script": "check-disk/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "read-wear-and-error-counts", "title": "Read wear, temperature and error counts", "script": "check-disk/read-wear-and-errors", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "scan-the-system-drive", "title": "Scan the system drive", "script": "check-disk/scan-the-system-drive", "phase": "check", "warn": [1], "minutes": 90 }
       ]
@@ -150,7 +142,6 @@
     {
       "id": "create-restore-point",
       "name": "Create a restore point",
-      "area": "Restore points",
       "group": "windows",
       "scope": "machine",
       "icon": "E777",
@@ -169,13 +160,12 @@
       "work": "Create the restore point",
       "duration": "About a minute",
       "keywords": ["restore point", "system restore", "system protection", "undo", "checkpoint", "vss", "backup before change"],
-      "then": ["repair-windows-files"],
       "sources": ["Microsoft Learn: Checkpoint-Computer, Enable-ComputerRestore, Get-ComputerRestorePoint"],
       "options": [
         { "id": "protect", "label": "Turn on System Protection for the system drive if it is off", "detail": "Without it Windows cannot make restore points. Nothing changes if it is already on.", "default": true }
       ],
       "steps": [
-        { "id": "check-that-restore-points-can-be-made", "title": "Check that restore points can be made", "script": "create-restore-point/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "check-that-restore-points-can-be-made", "title": "Check that restore points can be made", "script": "create-restore-point/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "turn-on-system-protection", "title": "Turn on System Protection", "script": "create-restore-point/turn-on-system-protection", "minutes": 3, "optional": true, "when": "protect", "if": "check-that-restore-points-can-be-made" },
         { "id": "create-the-restore-point", "title": "Create the restore point", "script": "create-restore-point/create-the-restore-point", "minutes": 10, "warn": [1], "optional": true },
         { "id": "confirm-the-restore-point", "title": "Confirm the restore point is there", "script": "create-restore-point/check", "phase": "verify", "warn": [1], "optional": true, "minutes": 3 }
@@ -184,7 +174,6 @@
     {
       "id": "sync-clock",
       "name": "Fix the clock",
-      "area": "Clock",
       "group": "windows",
       "scope": "machine",
       "icon": "E823",
@@ -203,13 +192,12 @@
       ],
       "duration": "A few seconds",
       "keywords": ["clock", "time", "wrong time", "certificate error", "NET::ERR_CERT_DATE_INVALID", "your clock is behind", "time zone", "ntp", "w32time", "no time data was available", "time sync failed", "dual boot", "0x80072f8f"],
-      "then": ["diagnose-network", "reset-windows-update"],
       "sources": ["Microsoft Learn: Windows Time service tools and settings (w32tm /resync, /unregister, /register)", "Microsoft Learn: Restore the Windows Time service to the default settings"],
       "options": [
         { "id": "enable", "label": "Turn the Windows Time service on if something switched it off", "detail": "Sets it to Manual, which is how Windows ships it. Leave this off if you turned it off on purpose." }
       ],
       "steps": [
-        { "id": "compare-the-clock", "title": "Compare the clock with a time server", "script": "sync-clock/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "compare-the-clock", "title": "Compare the clock with a time server", "script": "sync-clock/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "turn-on-windows-time-if-it-is-turned-off", "title": "Turn on Windows Time if it is turned off", "kind": "enableService", "service": "w32time", "minutes": 2, "ok": [0, 4], "when": "enable" },
         { "id": "start-the-windows-time-service", "title": "Start the Windows Time service", "kind": "startService", "service": "w32time", "minutes": 2, "optional": true },
         { "id": "re-read-the-time-settings", "title": "Re-read the time settings", "file": "w32tm.exe", "args": ["/config", "/update"], "minutes": 2, "optional": true },
@@ -231,7 +219,6 @@
     {
       "id": "rebuild-search-index",
       "name": "Fix Windows search",
-      "area": "Windows search",
       "group": "windows",
       "scope": "machine",
       "icon": "E721",
@@ -250,14 +237,13 @@
       "risk": "careful",
       "duration": "A minute, then Windows indexes in the background",
       "keywords": ["search", "search not working", "windows search", "index", "searchindexer", "search high disk", "start menu search", "outlook search", "0x80040d06", "0x80070002 search"],
-      "then": ["repair-start-menu", "repair-windows-files"],
       "sources": ["Microsoft Q&A: Windows Search troubleshooting (delete the search database; SetupCompletedSuccessfully)", "Windows event provider Microsoft-Windows-Search (events 4138, 7010, 7040 damaged index; 1005 new index built)"],
       "options": [
         { "id": "rebuild", "label": "Rebuild the index even if nothing looks wrong", "detail": "Use when search misses files you know are there and a restart does not help." },
         { "id": "locations", "label": "Also put the indexed folders back to Windows' defaults", "detail": "Folders you added to the index, and folders you excluded from it, go back to Windows' defaults; set them again in Indexing Options. This also rebuilds the index." }
       ],
       "steps": [
-        { "id": "check-windows-search", "title": "Check Windows Search and its index", "script": "rebuild-search-index/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "check-windows-search", "title": "Check Windows Search and its index", "script": "rebuild-search-index/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "look-for-a-damaged-database", "title": "Look for a damaged search database", "script": "rebuild-search-index/look-at-database", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "stop-windows-search", "title": "Stop Windows Search", "kind": "stopService", "service": "WSearch", "minutes": 3, "ok": [0, 4] },
         { "id": "start-windows-search", "title": "Start Windows Search", "kind": "startService", "service": "WSearch", "minutes": 3, "ok": [0, 3, 4], "always": true },
@@ -273,7 +259,6 @@
       "id": "defender-quick-scan",
       "name": "Update Defender and run a quick scan",
       "short": "Run a Defender quick scan",
-      "area": "Virus protection",
       "group": "windows",
       "scope": "machine",
       "icon": "E83D",
@@ -292,13 +277,12 @@
       "work": "Update Defender and scan",
       "duration": "5 to 20 minutes",
       "keywords": ["virus", "malware", "defender", "antivirus", "scan", "trojan", "threat", "infected", "real-time protection", "definitions", "security intelligence", "offline scan"],
-      "then": ["repair-windows-security", "diagnose-windows-update"],
       "sources": ["Microsoft Learn: Get-MpComputerStatus, Update-MpSignature, Start-MpScan, Get-MpThreat, Get-MpThreatDetection"],
       "options": [
         { "id": "full", "label": "Run a full scan instead of a quick one", "detail": "Reads every file. Can take an hour or more, and the PC may feel slower meanwhile." }
       ],
       "steps": [
-        { "id": "check-defender-health", "title": "Check that Defender is healthy", "script": "defender-quick-scan/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "check-defender-health", "title": "Check that Defender is healthy", "script": "defender-quick-scan/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "update-the-virus-definitions", "title": "Update the virus definitions", "script": "defender-quick-scan/update-the-virus-definitions", "minutes": 15, "optional": true },
         { "id": "run-a-quick-scan", "title": "Run a quick scan", "script": "defender-quick-scan/run-a-quick-scan", "minutes": 60, "when": "!full", "optional": true },
         { "id": "run-a-full-scan", "title": "Run a full scan", "script": "defender-quick-scan/run-a-full-scan", "minutes": 180, "when": "full", "optional": true },
@@ -308,7 +292,6 @@
     {
       "id": "rebuild-font-cache",
       "name": "Rebuild the font cache",
-      "area": "Fonts",
       "group": "windows",
       "scope": "machine",
       "icon": "E8D2",
@@ -327,10 +310,9 @@
       "restart": "maybe",
       "duration": "A few seconds",
       "keywords": ["font", "boxes", "squares", "garbled text", "missing letters", "fontcache", "symbols", "icons as squares", "text not showing"],
-      "then": ["repair-windows-files"],
       "sources": ["Microsoft Q&A: Fonts display as boxes or are missing (stop Windows Font Cache Service, delete the cache files, start it again)"],
       "steps": [
-        { "id": "check-the-fonts", "title": "Check the font files and service", "script": "rebuild-font-cache/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "check-the-fonts", "title": "Check the font files and service", "script": "rebuild-font-cache/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "stop-the-font-cache-service", "title": "Stop the font cache service", "kind": "stopService", "service": "FontCache", "minutes": 3 },
         { "id": "stop-the-wpf-font-cache-service", "title": "Stop the WPF font cache service", "kind": "stopService", "service": "FontCache3.0.0.0", "minutes": 3, "ok": [0, 4] },
         { "id": "delete-the-saved-font-database", "title": "Delete the saved font database", "kind": "deleteFiles", "path": "%SystemRoot%\\ServiceProfiles\\LocalService\\AppData\\Local\\FontCache", "patterns": ["*.dat", "*.log"], "warn": [1], "optional": true },
@@ -343,7 +325,6 @@
     {
       "id": "repair-wmi",
       "name": "Check and repair WMI",
-      "area": "WMI",
       "group": "windows",
       "scope": "machine",
       "icon": "E713",
@@ -362,13 +343,12 @@
       "risk": "careful",
       "duration": "A minute",
       "keywords": ["wmi", "0x80041002", "0x80041010", "0x80041003", "invalid namespace", "invalid class", "winmgmt", "provider failure", "system information empty"],
-      "then": ["repair-windows-files", "rebuild-performance-counters"],
       "sources": ["Microsoft Learn: WMI troubleshooting (winmgmt /verifyrepository, then /salvagerepository, verify again, then test a query)"],
       "options": [
         { "id": "enable", "label": "Turn the WMI service on if something switched it off", "detail": "Sets Windows Management Instrumentation to Automatic, which is how Windows ships it." }
       ],
       "steps": [
-        { "id": "ask-wmi-questions", "title": "Ask WMI some questions", "script": "repair-wmi/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "ask-wmi-questions", "title": "Ask WMI some questions", "script": "repair-wmi/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "check-the-wmi-repository", "title": "Check the WMI repository", "script": "repair-wmi/check-repository", "phase": "check", "warn": [1], "optional": true, "minutes": 5 },
         { "id": "turn-on-wmi-if-it-is-turned-off", "title": "Turn on WMI if it is turned off", "kind": "enableService", "service": "Winmgmt", "minutes": 2, "ok": [0, 4], "when": "enable" },
         { "id": "start-the-wmi-service", "title": "Start the WMI service", "kind": "startService", "service": "Winmgmt", "minutes": 3, "optional": true },
@@ -381,7 +361,6 @@
       "id": "rebuild-performance-counters",
       "name": "Fix blank Task Manager graphs and counters",
       "short": "Fix blank Task Manager graphs",
-      "area": "Performance counters",
       "group": "windows",
       "scope": "machine",
       "icon": "E9D9",
@@ -398,10 +377,9 @@
       "restart": "maybe",
       "duration": "A few seconds",
       "keywords": ["task manager", "blank graph", "cpu 0%", "disk 0%", "performance monitor", "unable to add these counters", "perfmon", "lodctr", "counters", "resource monitor"],
-      "then": ["repair-wmi", "repair-windows-files"],
       "sources": ["Microsoft Learn: lodctr /R (rebuild counter settings from the system backup store); lodctr /E (enable a counter provider); winmgmt /resyncperf"],
       "steps": [
-        { "id": "read-the-counters", "title": "Read the counters Task Manager uses", "script": "rebuild-performance-counters/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "read-the-counters", "title": "Read the counters Task Manager uses", "script": "rebuild-performance-counters/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "switch-on-the-system-counters", "title": "Switch on the processor and memory counters", "file": "lodctr.exe", "args": ["/E:PerfOS"], "minutes": 2, "optional": true, "if": "read-the-counters" },
         { "id": "switch-on-the-disk-counters", "title": "Switch on the disk counters", "file": "lodctr.exe", "args": ["/E:PerfDisk"], "minutes": 2, "optional": true, "if": "read-the-counters" },
         { "id": "switch-on-the-process-counters", "title": "Switch on the process counters", "file": "lodctr.exe", "args": ["/E:PerfProc"], "minutes": 2, "optional": true, "if": "read-the-counters" },
@@ -418,7 +396,6 @@
       "name": "Find out why the PC will not sleep",
       "short": "PC will not sleep",
       "does": "Names what keeps it awake or wakes it up.",
-      "area": "Sleep",
       "group": "windows",
       "scope": "machine",
       "icon": "E708",
@@ -435,7 +412,6 @@
       "risk": "careful",
       "duration": "A few seconds",
       "keywords": ["sleep", "wont sleep", "wakes up by itself", "wakes at night", "wake on lan", "mouse wakes computer", "hibernate", "fast startup", "powercfg", "modern standby", "black screen after sleep", "resume"],
-      "then": ["rescan-devices", "repair-windows-files"],
       "sources": ["Microsoft Learn: powercfg command-line options (/requests, /waketimers, /devicequery, /devicedisablewake, /hibernate, -restoredefaultschemes)"],
       "options": [
         { "id": "network", "label": "Stop network adapters from waking the PC", "detail": "Wake on LAN will no longer work. Use when the PC wakes by itself and a network adapter is listed." },
@@ -444,7 +420,7 @@
         { "id": "plans", "label": "Put the power plans back to Windows' defaults", "detail": "Deletes custom power plans, including ones set up by the PC maker or by you." }
       ],
       "steps": [
-        { "id": "find-what-keeps-it-awake", "title": "Find what keeps the PC awake or wakes it", "script": "fix-sleep/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "find-what-keeps-it-awake", "title": "Find what keeps the PC awake or wakes it", "script": "fix-sleep/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "stop-network-adapters-waking-the-pc", "title": "Stop network adapters waking the PC", "script": "fix-sleep/stop-network-wake", "minutes": 3, "when": "network" },
         { "id": "stop-mice-waking-the-pc", "title": "Stop mice waking the PC", "script": "fix-sleep/stop-mouse-wake", "minutes": 3, "when": "mouse" },
         { "id": "rebuild-the-hibernation-file", "title": "Rebuild the hibernation file", "script": "fix-sleep/rebuild-the-hibernation-file", "minutes": 3, "when": "hibernate" },
@@ -467,7 +443,6 @@
       "note": "It reads the startup times Windows keeps, which needs administrator rights.",
       "duration": "A few seconds",
       "keywords": ["slow boot", "slow startup", "takes long to start", "boot time", "startup apps", "slow after restart", "event 100", "event 101", "last bios time"],
-      "then": ["check-disk", "repair-windows-files"],
       "sources": ["Windows event provider Microsoft-Windows-Diagnostics-Performance (events 100 to 109)"],
       "steps": [
         { "id": "read-the-startup-measurements", "title": "Read the startup measurements", "script": "diagnose-slow-startup/check", "phase": "check", "warn": [1], "minutes": 3 }
@@ -477,7 +452,6 @@
       "id": "repair-windows-installer",
       "name": "Fix programs that will not install or uninstall",
       "short": "Fix program installs",
-      "area": "Windows Installer",
       "group": "windows",
       "scope": "machine",
       "icon": "E7B8",
@@ -497,14 +471,13 @@
       "restart": "maybe",
       "duration": "A few seconds",
       "keywords": ["install", "uninstall", "msi", "windows installer", "1601", "1603", "1612", "1618", "1625", "1632", "1638", "1719", "installer service could not be accessed", "fatal error during installation", "cannot remove program", "msiexec"],
-      "then": ["repair-windows-files", "repair-wmi"],
       "sources": ["Microsoft Learn: Windows Installer error codes", "Microsoft Support KB319624 (msiexec /unregister and /regserver)", "Microsoft Support: Program Install and Uninstall troubleshooter"],
       "options": [
         { "id": "enable", "label": "Turn Windows Installer on if something switched it off", "detail": "Sets the service to Manual, which is how Windows ships it." },
         { "id": "register", "label": "Register Windows Installer again even if it looks fine", "detail": "Use for error 1719 or 1601 when the check finds nothing." }
       ],
       "steps": [
-        { "id": "check-windows-installer", "title": "Check what stops installs", "script": "repair-windows-installer/check", "phase": "check", "scan": true, "warn": [1], "optional": true, "minutes": 3 },
+        { "id": "check-windows-installer", "title": "Check what stops installs", "script": "repair-windows-installer/check", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "check-the-installer-service", "title": "Check how the installer service is registered", "script": "repair-windows-installer/look-at-service", "phase": "check", "warn": [1], "optional": true, "minutes": 3 },
         { "id": "turn-on-windows-installer-if-it-is-turned-off", "title": "Turn on Windows Installer if it is turned off", "kind": "enableService", "service": "msiserver", "minutes": 2, "ok": [0, 4], "when": "enable" },
         { "id": "create-missing-folders", "title": "Create folders that are missing", "script": "repair-windows-installer/make-folders", "minutes": 3, "optional": true, "if": "check-windows-installer" },

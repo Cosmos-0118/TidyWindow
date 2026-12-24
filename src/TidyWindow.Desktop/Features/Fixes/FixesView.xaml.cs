@@ -12,47 +12,12 @@ public sealed partial class FixesView : UserControl
     public FixesView()
     {
         InitializeComponent();
-        // The first look starts when the page is opened, not at launch: it only reads, but it is still work nobody asked for before then.
-        Loaded += (_, _) => _ = Model?.Checkup.EnsureScannedAsync();
-        Checkup.SearchRequested += query => { SearchBox.Text = query; SearchBox.Focus(FocusState.Programmatic); SearchBox.Select(query.Length, 0); };
-        Checkup.DetailsRequested += row => { if (!row.Fix.Busy) FixCheckupViewModel.Prepare(row); Open(row.Fix, row.Fix.Busy ? FixPage.Run : FixPage.Home); };
-        Checkup.RunRequested += async row => { FixCheckupViewModel.Prepare(row); await ConfirmAndRunAsync(row.Fix); };
-    }
-
-    /// <summary>Runs every fix the check asks for, one after another, after one confirmation that lists them and what each one gives up.</summary>
-    private async void FixAll()
-    {
-        if (Model is not { } model) return;
-        var rows = model.Checkup.Runnable;
-        if (rows.Count == 0) return;
-        var list = new StackPanel { Spacing = 12, MaxWidth = 460 };
-        foreach (var row in rows)
-        {
-            var item = new StackPanel { Spacing = 2 };
-            item.Children.Add(new TextBlock { Text = row.Fix.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            item.Children.Add(new TextBlock { Text = FixesViewModel.Warning(row.Fix) ?? row.Title, FontSize = 12.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-            list.Children.Add(item);
-        }
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = L.Format("fixes.checkup_run_all_title", ("count", rows.Count)),
-            Content = new ScrollViewer { Content = list, MaxHeight = 420 },
-            PrimaryButtonText = L.Get("fixes.checkup_run_all"),
-            CloseButtonText = L.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = ActualTheme
-        };
-        if (await dialog.ShowGatedAsync() != ContentDialogResult.Primary) return;
-        foreach (var row in rows.Where(x => x.CanRun)) { FixCheckupViewModel.Prepare(row); model.Run(row.Fix); }
     }
 
     private FixesViewModel? Model => DataContext as FixesViewModel;
 
     private static FixRow? Row(object sender) => (sender as FrameworkElement)?.DataContext as FixRow;
 
-    private void ScanClick(object sender, RoutedEventArgs e) => _ = Model?.Checkup.ScanAsync();
-    private void FixAllClick(object sender, RoutedEventArgs e) => FixAll();
     private void QueueClick(object sender, RoutedEventArgs e) => Model?.OpenQueue();
     private void QueryChanged(object sender, TextChangedEventArgs e)
     {

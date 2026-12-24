@@ -120,16 +120,14 @@ public sealed class WindowsTabTests
     }
 
     [Fact]
-    public void TheDriveCheckReadsWearErrorsAndVolumeHealthBeforeTheScan()
+    public void TheDriveCheckReadsWearErrorsAndVolumeHealthBeforeTheRepairCheck()
     {
         var steps = Fix("check-disk").Steps;
         Assert.Contains(steps, x => x.Args.LastOrDefault()?.Contains("Storage\\Get-StorageReliabilityCounter") == true);
         Assert.Contains(steps, x => x.Args.LastOrDefault()?.Contains("Storage\\Get-Volume") == true);
         Assert.Contains("Repair-Volume", steps[^1].Args[^1]);
-        // Nothing here changes a drive: every step is a check, and only the first runs in the quick scan.
+        // Nothing here changes a drive: every step is a check.
         Assert.All(steps, x => Assert.Equal(FixPhase.Check, x.Phase));
-        Assert.True(steps[0].Scan);
-        Assert.Single(steps, x => x.Scan);
         // Wear and errors are information: a drive that does not report them must not stop the scan.
         Assert.All(steps.Take(steps.Length - 1), x => Assert.True(x.Optional, x.Title));
         // The verdict says what to do; chkdsk is only ever suggested, never run.
@@ -240,13 +238,11 @@ public sealed class WindowsTabTests
     }
 
     [Fact]
-    public void TheDiagnosesOnlyReadAndOnlyTheUpdateOneIsInTheScan()
+    public void TheDiagnosesOnlyRead()
     {
         foreach (var id in new[] { "diagnose-windows-update", "diagnose-slow-startup", "check-disk" })
             Assert.All(Fix(id).Steps, x => Assert.True(x.Phase == FixPhase.Check && FixGuard.OnlyReads(x), id));
         Assert.Equal(FixScope.User, Fix("diagnose-windows-update").Scope);
-        // Windows keeps its startup measurements from anyone but an administrator, so there is nothing a quick scan could say.
-        Assert.DoesNotContain(Fix("diagnose-slow-startup").Steps, x => x.Scan);
         // Every code explained names the fix or the step that deals with it, and Defender's daily definitions are not reported.
         var updates = Fix("diagnose-windows-update").Steps[0].Args[^1];
         foreach (var code in new[] { "0x80070643", "0x800F0922", "0x80073712", "0x800F0831", "0x80070070", "0x80240FFF", "0x8024401C", "KB5028997", "KB2267602" })

@@ -413,7 +413,6 @@ public sealed class DeepFixesTests
         // First step is the scan check; both verifications reuse the exact same check script.
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         Assert.Equal("reset-dns/check-names", check.Script);
         var verifications = item.Steps.Where(x => x.Phase == FixPhase.Verify).ToArray();
         Assert.Equal(2, verifications.Length);
@@ -466,7 +465,6 @@ public sealed class DeepFixesTests
         // Check first (scan) and both verifications use the same check script.
         var first = item.Steps[0];
         Assert.Equal(FixPhase.Check, first.Phase);
-        Assert.True(first.Scan);
         var verifications = item.Steps.Where(x => x.Phase == FixPhase.Verify).ToArray();
         Assert.Equal(2, verifications.Length);
         Assert.All(verifications, x => { Assert.Equal(first.Script, x.Script); Assert.Contains(1, x.Warn); Assert.True(x.Optional); });
@@ -509,7 +507,6 @@ public sealed class DeepFixesTests
         Assert.DoesNotContain(plain, x => x.File == "powercfg.exe" || x.Kind == FixStepKind.EnableService);
         var check = plain[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         Assert.Contains("NoActiveProbe", Script(check));
         Assert.Contains("WLAN-AutoConfig/Operational", Script(check));
         Assert.Contains("SystemRadioState", Script(check));
@@ -561,7 +558,6 @@ public sealed class DeepFixesTests
         var item = Fix("clear-proxy");
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         var script = Script(check);
         foreach (var part in new[] { "HKLM", "HKCU", "SOFTWARE\\Policies\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "forces proxy settings", "WinHttpSettings", "WinHTTP", "testProxyPort", "AutoConfigURL", "GetSystemWebProxy" })
             Assert.Contains(part, script);

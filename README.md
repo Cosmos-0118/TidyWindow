@@ -124,7 +124,7 @@ Every setting explains itself and shows its current state. Popular "registry boo
 Unstick restarts the things that get stuck, in seconds, and shows live whether each process or service is running. Fixes shows the commands before they run and streams live output.
 
 - **Unstick**: restart File Explorer, Start, search, the clipboard or notifications, flush DNS, restart WSL and more. A separate section restarts sound, Bluetooth, the camera or the print queue and asks for administrator permission once.
-- **Fixes**: **For you** checks this PC without changing anything and suggests the right fix. Behind it are 52 fixes for system files, Windows Update, networking, audio, apps and more, each of which checks first, repairs what is wrong and checks again.
+- **Fixes**: 52 fixes for system files, Windows Update, networking, audio, apps and more, each of which checks first, repairs what is wrong and checks again.
 - **Repair**: recover installs and uninstalls blocked by a cancelled or crashed installer, with backups of removed data. The **Leftovers** tab finds what an uninstaller left behind (folders in AppData and ProgramData, registry keys, startup entries and dead shortcuts), and after an uninstall from Installed a notice offers to review them. Folders go to Quarantine for 30 days and registry changes can be undone.
 - **Crashes**: see which apps crash or freeze most and what failed, with typo-forgiving search such as `app:chrome since:7d`.
 - **Lab**: compare a 15-second performance check with the previous one, switch power plans or change one app's priority for a while.

@@ -2,7 +2,6 @@
   "items": {
     "repair-windows-files": {
       "name": "Repair Windows system files",
-      "area": "System files",
       "summary": "For crashes, errors about missing or damaged files, or Windows features that stopped working. Repairs Windows' own files, checks the result, and tries a second time if something is still damaged.",
       "lead": "For crashes, or errors about missing or damaged Windows files.",
       "effect": "Only damaged Windows files are replaced. It can take a long time and may ask for a restart. It ends by saying which files were repaired or could not be repaired, and how to repair from a Windows ISO (a disk image of Windows) if that is what is left.",
@@ -62,7 +61,6 @@
     },
     "reset-windows-update": {
       "name": "Fix Windows Update",
-      "area": "Windows Update",
       "summary": "For updates that fail, get stuck downloading, or never finish checking. Reads why they fail, restarts the update services, clears the downloaded files only when that can help, and checks it with a real search for updates.",
       "lead": "For updates that fail, get stuck or never finish checking.",
       "effect": "The update services are restarted and a real search for updates is made. Downloaded update files are renamed to .bak (kept, not deleted), and the Delivery Optimization cache is emptied only when the errors call for it or the option below is ticked. The update database and signature store are reset only if the error codes point at them or the first try failed. Past updates then show as an empty list in Settings. Installed updates are not removed.",
@@ -193,7 +191,6 @@
       "name": "Find out why updates fail",
       "short": "Updates keep failing",
       "does": "Explains each failed update in plain words.",
-      "area": "Update history",
       "summary": "Reads updates that failed in the last 30 days, explains each error in plain words, and names the next step.",
       "lead": "Explains each failed update from the last 30 days in plain words.",
       "effect": "Nothing is changed. It reads the System log and the Windows Update settings.",
@@ -210,7 +207,6 @@
       "name": "Check the drive for errors",
       "short": "Slow or failing drive",
       "does": "Reads the health of each drive and checks it for errors.",
-      "area": "Drive health",
       "summary": "For slow or freezing PCs, files that will not open, or strange crashes. Reads each drive's health, wear and recorded errors, checks the file system (how files are stored on the drive), and says what to do.",
       "lead": "For a slow or freezing PC, or files that will not open.",
       "effect": "Nothing is changed; this only reads and reports. If the file system needs repair, it tells you the command to run.",
@@ -231,7 +227,6 @@
     },
     "create-restore-point": {
       "name": "Create a restore point",
-      "area": "Restore points",
       "summary": "A save point to go back to if something goes wrong after a change. Good to do before repairs or installing drivers.",
       "lead": "A save point to go back to if a change goes wrong.",
       "effect": "Uses a little disk space. Windows allows one restore point every 24 hours; if one is already there, this says when it was made. If System Protection (the setting that allows restore points) is off for your system drive, the option below turns it on (it is off by default on many new PCs). It ends by checking that a restore point from today really exists.",
@@ -277,7 +272,6 @@
     },
     "sync-clock": {
       "name": "Fix the clock",
-      "area": "Clock",
       "summary": "For a clock that is a few minutes off, which also causes website certificate errors and sign-in problems. Updates it from a time server, checks it again, and goes further only as far as needed.",
       "lead": "For a clock that is off, or sign-in and certificate errors it causes.",
       "effect": "Windows is asked to update the clock from a time server. If the clock is still wrong after that, the list of time servers is reset to time.windows.com and pool.ntp.org. If a server answers but the clock still stays wrong, the Windows Time service settings are rebuilt. The time zone is never changed. A PC joined to a work domain keeps its domain settings.",
@@ -367,7 +361,6 @@
     },
     "rebuild-search-index": {
       "name": "Fix Windows search",
-      "area": "Windows search",
       "summary": "For Windows search that finds nothing, shows old files, or keeps crashing. Checks the search service and index, restarts it first, and rebuilds the index only if that did not help or the database is damaged.",
       "lead": "For Windows search that finds nothing, shows old files or crashes.",
       "effect": "A rebuild deletes the search database (Windows.edb, or Windows.db and its journal files on Windows 11) and Windows builds a new one. Search results are incomplete meanwhile, from a few minutes to over an hour. A healthy index is kept; only the search service is restarted.",
@@ -436,7 +429,6 @@
     "defender-quick-scan": {
       "name": "Update Defender and run a quick scan",
       "short": "Run a Defender quick scan",
-      "area": "Virus protection",
       "summary": "Checks that Defender is working, gets the latest virus definitions, and scans the places malware usually hides.",
       "lead": "Gets the latest virus definitions and scans where malware hides.",
       "effect": "Nothing is removed unless Defender decides to remove it. If another antivirus has turned Microsoft Defender off, it says so and scans nothing. It ends by saying \"No threats were found.\" or listing the threats and how to deal with them.",
@@ -485,7 +477,6 @@
     },
     "rebuild-font-cache": {
       "name": "Rebuild the font cache",
-      "area": "Fonts",
       "summary": "For text that shows empty boxes or garbled letters, or fonts that are missing from apps. Checks the font files and service, then builds a fresh font database.",
       "lead": "For empty boxes, garbled letters or fonts missing from apps.",
       "effect": "Apps may be slow for a moment the first time they load fonts afterwards. Installed fonts are not removed. Restart open apps (or Windows) for the new cache to be used everywhere. Windows keeps the old font cache file FNTCACHE.DAT open while you are signed in. If so, it is left alone and the result says so.",
@@ -532,7 +523,6 @@
     },
     "repair-wmi": {
       "name": "Check and repair WMI",
-      "area": "WMI",
       "summary": "For system information tools, hardware readouts, some installers and games that fail or time out. Checks WMI (the Windows system information service) and repairs it only when something is wrong.",
       "lead": "For system tools, installers or games that fail or time out.",
       "effect": "A healthy WMI is left as it is. The repair keeps everything it can still read and drops only what is damaged; programs that registered their own WMI parts may need to be repaired or reinstalled if they stop working. The repository (WMI's database) is never wiped.",
@@ -587,7 +577,6 @@
     "rebuild-performance-counters": {
       "name": "Fix blank Task Manager graphs and counters",
       "short": "Fix blank Task Manager graphs",
-      "area": "Performance counters",
       "summary": "For blank or zero graphs in Task Manager or Resource Monitor, or monitoring tools with no CPU or disk figures. Reads the counters themselves and rebuilds them only if they do not respond.",
       "lead": "For blank or zero graphs in Task Manager and monitoring tools.",
       "effect": "Windows is asked to read its counter list again. Only if counters still do not respond are turned-off counters switched on and the list rebuilt from Windows' own backup. Counters that a program added after that backup come back when the program is repaired. A restart may be needed.",
@@ -640,7 +629,6 @@
       "name": "Find out why the PC will not sleep",
       "short": "PC will not sleep",
       "does": "Names what keeps it awake or wakes it up.",
-      "area": "Sleep",
       "summary": "For a PC that will not go to sleep, wakes up by itself, or fails to resume. Names what keeps it awake, what woke it and which devices may wake it, and can stop mice or network adapters from waking it.",
       "lead": "For a PC that will not sleep, or wakes up by itself.",
       "effect": "The check changes nothing. An option stops a kind of device from waking the PC (turn it back on in Device Manager, on the device's Power Management tab). Rebuilding the hibernation file only happens if hibernation is on. Resetting the power plans to Windows' defaults deletes custom plans, including the ones from the PC maker.",
@@ -719,7 +707,6 @@
     "repair-windows-installer": {
       "name": "Fix programs that will not install or uninstall",
       "short": "Fix program installs",
-      "area": "Windows Installer",
       "summary": "For programs that will not install or uninstall, or setups that fail partway through. Checks the Windows Installer service, unfinished installs, missing folders and recent failures, and repairs what is broken.",
       "lead": "For programs that will not install or uninstall.",
       "effect": "The Windows Installer service (the part that installs programs) is started. A missing folder is created and, only if the service is badly registered, the Windows Installer is registered again. Installed programs are not touched.",
@@ -782,7 +769,6 @@
     },
     "refresh-network": {
       "name": "Refresh the network connection",
-      "area": "Network connection",
       "summary": "For websites that will not load, a connection that says no internet, or problems after switching networks. Checks the connection first, clears saved lookups, and asks the router for a fresh address. Restarts network adapters only if still needed.",
       "lead": "For no internet, or trouble after switching networks.",
       "effect": "Checks the connection first, then clears saved name lookups and address caches and asks the router for a new IP address. Your connection may drop briefly. A fixed IP address is kept, and VPN and virtual adapters are never touched. If it still fails, or you tick the adapter option, Wi-Fi and Ethernet adapters are restarted, renewed and checked again.",
@@ -931,7 +917,6 @@
     "reset-dns": {
       "name": "Fix DNS and websites not loading",
       "short": "Fix websites not loading",
-      "area": "DNS",
       "summary": "For websites that will not load while the internet still works. Often happens after a VPN was removed or a DNS server stopped answering. Finds the DNS servers that do not answer and removes only those.",
       "lead": "For websites that will not load while the internet still works.",
       "effect": "Tests each DNS server (the service that turns names into addresses). Servers you set by hand that do not answer are removed, so Windows uses your router's. Working ones, such as a Pi-hole, are kept. If the router's servers fail too, Cloudflare (1.1.1.1) and Google (8.8.8.8) are used until you change it. Leftover VPN rules sending sites to a missing server are removed. The connection does not drop.",
@@ -1171,7 +1156,6 @@
     },
     "clear-proxy": {
       "name": "Turn off a stuck proxy",
-      "area": "Proxy",
       "summary": "For apps and browsers that will not connect, such as Discord, Steam or the Microsoft Store. Often left behind after a VPN, a debugging tool such as Fiddler, or adware clean-up, which leaves a proxy (a middleman for internet traffic) that no longer answers.",
       "lead": "For apps and browsers that will not connect, often after a VPN.",
       "effect": "Tests first whether the proxy answers and whether the setup script (PAC) can be reached. Only a dead proxy or unreachable script is turned off automatically. A working proxy, such as one at work or school, is reported and left alone unless you tick the option. Group policy and the proxy used by Windows services are reported but never changed here. Ends with a connection test.",
@@ -1226,7 +1210,6 @@
     "restart-wifi-services": {
       "name": "Fix Wi-Fi list and \"no internet\" icon",
       "short": "Fix Wi-Fi",
-      "area": "Wi-Fi services",
       "summary": "For Wi-Fi that keeps dropping, an empty Wi-Fi list, or a \"no internet\" icon while websites open. Checks the Wi-Fi hardware, services and recent connection events first, then repairs the lightest fix first.",
       "lead": "For Wi-Fi that keeps dropping, or an empty Wi-Fi list.",
       "effect": "Checks that Wi-Fi hardware is present, Airplane Mode, the Wi-Fi services (WlanSvc, Wcmsvc, NlaSvc), adapter errors, driver age, recent Wi-Fi disconnect events (8002, 8003, 11001) and the policy behind the \"no internet\" icon (NCSI NoActiveProbe). Restarts the Wi-Fi services and Network Location Awareness, then checks again. The Wi-Fi adapter is turned off and on only if that still fails or you tick the option. Ethernet is not touched.",
@@ -1356,7 +1339,6 @@
     },
     "repair-tcp-settings": {
       "name": "Restore normal download speed",
-      "area": "Download speed settings",
       "summary": "For slow downloads on a fast connection after a \"network booster\" or gaming tweak changed Windows settings. Compares them with Windows defaults and changes only the ones that are wrong.",
       "lead": "For slow downloads after a network booster or gaming tweak.",
       "effect": "Reads the receive auto-tuning, window scaling (heuristics) and Receive-Side Scaling (RSS) settings. Leftover optimizer tweaks, such as NetworkThrottlingIndex, TcpAckFrequency and TCPNoDelay, are reported, not silently changed. Only settings that differ from Windows defaults are restored, and they are checked afterward. No restart is needed.",
@@ -1407,7 +1389,6 @@
     },
     "repair-vpn": {
       "name": "Fix a VPN that will not connect",
-      "area": "VPN",
       "summary": "For a built-in Windows VPN (L2TP, IKEv2, SSTP or PPTP) that will not connect. Checks the VPN services and adapters, the NAT setting and the VPN connection logs before repairing.",
       "lead": "For a built-in Windows VPN that will not connect.",
       "effect": "Checks the VPN services (RasMan, IKEEXT, PolicyAgent, SstpSvc and BFE), the VPN network adapters (WAN Miniport) in Device Manager, your VPN profiles, the L2TP behind NAT setting (shown only, never changed), and recent VPN error codes, explained in plain words. Restarts the VPN services in order, repairs any broken VPN adapters, then checks again.",
@@ -1489,7 +1470,6 @@
     },
     "fix-printing": {
       "name": "Clear stuck print jobs",
-      "area": "Print queue",
       "summary": "For a printer stuck on “printing”, documents that cannot be cancelled, or a print service that stopped. Says which printer has a problem, restarts the print service, empties the queue and checks again.",
       "lead": "For a printer stuck on printing, or jobs that cannot be cancelled.",
       "effect": "The print service is restarted. If documents are waiting, or the service is not working properly, the queue is emptied and all waiting print jobs are cancelled. Printers and drivers are not touched. A stuck service is ended, and Windows starts it again by itself. The enable option sets a Print Spooler that something turned off back to Automatic, which is how Windows ships it.",
@@ -1557,7 +1537,6 @@
     },
     "restart-audio": {
       "name": "Restart sound services",
-      "area": "Sound",
       "summary": "For no sound, crackling, or a speaker or headset that Windows does not see. Checks what is wrong, restarts the services that run audio, and restarts the sound hardware if there is still nothing to play sound through.",
       "lead": "For no sound, crackling, or a speaker Windows does not see.",
       "effect": "Sound stops for a few seconds, and apps playing audio may need restarting. Audio helper services stopped with Windows Audio are started again. If no speaker or headphones are ready afterwards, or a sound driver reports an error, each sound chip, USB headset or HDMI device is turned off and on. Virtual sound drivers are never touched. The options can change how a turned-off sound service starts.",
@@ -1720,7 +1699,6 @@
     },
     "restart-bluetooth": {
       "name": "Restart Bluetooth",
-      "area": "Bluetooth",
       "summary": "For Bluetooth headphones, a mouse or a keyboard that shows as connected but does nothing, or will not pair. Checks the switch, the adapter and the services, restarts Bluetooth, and restarts the adapter if something is still wrong.",
       "lead": "For Bluetooth devices that do nothing or will not pair.",
       "effect": "Bluetooth devices disconnect for a moment and reconnect by themselves. Nothing is unpaired. The Bluetooth adapter is turned off and on only if an error is still there after the services restart, or if you tick the option. The option also turns on an adapter that is turned off in Device Manager. With the enable option a Bluetooth service that something turned off is set back to Manual, which is how Windows ships it.",
@@ -1836,7 +1814,6 @@
     },
     "restart-camera": {
       "name": "Restart the camera service",
-      "area": "Camera",
       "summary": "For a webcam that says “in use by another app” or “no camera found”, often after a video call ended badly. Checks the camera, restarts the services that share it between apps, and restarts the camera itself if it still reports an error.",
       "lead": "For a webcam that is “in use by another app” or not found.",
       "effect": "Any app using the camera loses it and may need to be reopened. The camera is turned off and on only if it still reports an error after the services restart, or if you tick the option. The option also turns on a camera that is turned off in Device Manager. With the enable option a camera service that something turned off is set back to Manual, which is how Windows ships it.",
@@ -1930,7 +1907,6 @@
       "name": "Find devices with problems",
       "short": "Devices with problems",
       "does": "Lists each device with an error, and what to do.",
-      "area": "Devices and drivers",
       "summary": "For a device that Device Manager marks with a yellow warning, or that stopped working after sleep. Lists every device that reports an error, what the code means, its driver and what to do next.",
       "lead": "Lists devices with an error, what it means and what to do.",
       "effect": "Nothing is changed; this only reads and reports. Devices you turned off are mentioned but not counted as a problem.",
@@ -2092,7 +2068,6 @@
     },
     "restart-scanner": {
       "name": "Restart scanner and photo import",
-      "area": "Scanner",
       "summary": "For a scanner that Windows says it cannot find, or a phone or camera whose photos will not import. Checks whether Windows sees it, restarts Windows Image Acquisition and the service that notices new hardware, then checks again.",
       "lead": "For a scanner Windows cannot find, or photos that will not import.",
       "effect": "Scanning and import apps lose their connection and may need to be reopened. AutoPlay notices pause for a moment. With the enable option a service that something turned off is set back to the startup type Windows ships it with.",
@@ -2148,7 +2123,6 @@
     },
     "restart-controllers": {
       "name": "Restart game controller services",
-      "area": "Game controllers",
       "summary": "For an Xbox, PlayStation or USB controller that lights up but is not found by games. Says whether Windows sees a controller at all and whether Microsoft GameInput keeps crashing, restarts the input services and checks again.",
       "lead": "For a controller that lights up but is not found by games.",
       "effect": "Controllers and keyboard media keys pause for a second or two. Mouse and keyboard keep working. Games may need to be restarted to see the controller. With the enable option a service that something turned off is set back to Manual, which is how Windows ships it.",
@@ -2209,7 +2183,6 @@
       "name": "Find out why the screen flickers or goes black",
       "short": "Screen flickers or goes black",
       "does": "Checks the graphics driver and how screens are connected.",
-      "area": "Graphics driver",
       "summary": "For a screen that flickers, goes black for a moment or stays black. Reads the graphics driver resets Windows recorded, the graphics driver, and how the screens are connected.",
       "lead": "For a screen that flickers or goes black.",
       "effect": "Nothing is changed and the graphics driver is not restarted.",
@@ -2224,7 +2197,6 @@
     },
     "reset-store": {
       "name": "Fix Microsoft Store",
-      "area": "Microsoft Store",
       "summary": "For a Store that will not open, loads forever, or fails to download or update apps.",
       "lead": "For a Store that will not open, or fails to download apps.",
       "effect": "Starts the Store's background services and clears its cache. You stay signed in and keep all your apps. The Store is only re-registered (set up again for your account) if its files are missing or damaged, or if a check afterwards still finds a problem. Windows asks for administrator permission.",
@@ -2289,7 +2261,6 @@
     },
     "repair-start-menu": {
       "name": "Fix Start menu and taskbar",
-      "area": "Start menu and taskbar",
       "summary": "For a Start menu or search box that will not open, a frozen taskbar, or a Settings app that closes at once.",
       "lead": "For a Start menu, search box or taskbar that is stuck.",
       "effect": "Restarts the Start menu, search and File Explorer. The taskbar disappears for a few seconds. Windows' built-in shell apps for these are set up again only if any are missing, damaged or still broken afterwards. Your pinned items and settings are kept.",
@@ -2401,7 +2372,6 @@
     },
     "reset-onedrive": {
       "name": "Fix OneDrive",
-      "area": "OneDrive",
       "summary": "For OneDrive that is stuck syncing, shows the wrong status, crashes or will not start. Restarts OneDrive first and only resets it if needed, without deleting your files.",
       "lead": "For OneDrive that is stuck syncing, crashes or will not start.",
       "effect": "Closes and restarts OneDrive without re-checking all your files. Only runs a full OneDrive reset if restarting does not bring it back or you tick the full reset option. Your files are never deleted.",
@@ -2462,7 +2432,6 @@
     "repair-windows-security": {
       "name": "Fix a blank Windows Security window",
       "short": "Fix Windows Security",
-      "area": "Windows Security app",
       "summary": "For Windows Security that opens blank, closes at once, or says it needs a new app to open.",
       "lead": "For a Windows Security window that is blank or closes at once.",
       "effect": "Sets up the Windows Security app again for your account, and resets its saved screen data only if it is still broken or you ask for that. Your virus protection settings and exclusions are kept.",
@@ -2512,7 +2481,6 @@
     },
     "repair-winget": {
       "name": "Repair WinGet and App Installer",
-      "area": "WinGet",
       "summary": "For the winget command that stopped working after an update, or that Windows does not recognize.",
       "lead": "For the winget command that stopped working or is not found.",
       "effect": "Checks winget and refreshes its app lists. App Installer (the package that provides winget) is set up again only if it is missing or damaged. Nothing you installed is touched. If a source stays broken, it tells you the administrator command to reset it.",
@@ -2564,7 +2532,6 @@
     "repair-builtin-apps": {
       "name": "Fix Windows apps that will not open",
       "short": "Fix built-in Windows apps",
-      "area": "Windows apps",
       "summary": "For Snipping Tool, Photos, Calculator, Notepad, Paint, Terminal or Camera that will not open.",
       "lead": "Covers Photos, Notepad, Calculator and four other built-in apps.",
       "effect": "Sets up again any built-in app found damaged or crashing, plus any app you tick below. Your files and app settings are kept. Apps you removed are not brought back, and open apps are reported rather than closed.",
@@ -2648,7 +2615,6 @@
     "repair-gaming-services": {
       "name": "Repair Xbox app and Gaming Services",
       "short": "Repair Xbox and Gaming Services",
-      "area": "Xbox and Gaming Services",
       "summary": "For Xbox app or Game Pass games that will not install or start, or that open a Store page.",
       "lead": "For Xbox or Game Pass games that will not install or start.",
       "effect": "Starts the Gaming Services and Xbox background services and checks the game drivers. Re-registers installed Xbox and Gaming apps only if something is still broken afterwards. Nothing is installed or removed.",
@@ -2725,7 +2691,6 @@
     "fix-slow-explorer": {
       "name": "Fix File Explorer that is slow, freezes or crashes",
       "short": "Fix File Explorer",
-      "area": "File Explorer",
       "summary": "For File Explorer that hangs, is slow to open right-click menus, freezes on Quick Access, or crashes.",
       "lead": "For File Explorer that hangs, is slow or crashes.",
       "effect": "Checks Explorer crashes, third-party right-click extensions, icon overlays (the small badges on icons), network drives and Quick Access, then restarts File Explorer. Never disables any extension by itself. Quick Access is only cleared if you tick that option, which removes your pinned Quick Access folders.",
@@ -2780,7 +2745,6 @@
     "fix-account-sign-in": {
       "name": "Fix Microsoft account and work account sign-in in apps",
       "short": "Fix Microsoft account sign-in",
-      "area": "Account sign-in",
       "summary": "For sign-in errors in Microsoft 365, Teams, OneDrive, the Store or Xbox. Restarts the Windows sign-in services first, and fixes the sign-in apps only if they are broken.",
       "lead": "For sign-in errors in Microsoft 365, Teams, the Store or Xbox.",
       "effect": "Restarts the Windows sign-in services and checks the sign-in apps, the secure connection setting (TLS 1.2), the Windows time service and access to Microsoft servers. Sign-in apps are set up again only if they are missing, damaged or still failing. Saved passwords and sign-in keys (tokens) are never deleted.",
@@ -2854,7 +2818,6 @@
     "repair-webview2": {
       "name": "Fix blank Teams, Outlook, Widgets and other web-based windows",
       "short": "Fix blank Teams and Outlook",
-      "area": "WebView2",
       "summary": "For Teams, new Outlook, Widgets or other web-based windows that open blank, white or black, or crash on startup.",
       "lead": "For Teams, Outlook or Widgets windows that open blank or crash.",
       "effect": "Checks WebView2 (the built-in component these windows use), crashes and graphics state, then restarts running WebView2 windows so Teams, Outlook and Widgets reload cleanly. Nothing is downloaded; if WebView2 is missing or damaged, it tells you which installer to get from Microsoft.",
@@ -2895,7 +2858,6 @@
       "name": "Fix files or links that open in the wrong app or not at all",
       "short": "Files open in the wrong app",
       "does": "Finds file types and links that point to a missing app.",
-      "area": "Default apps",
       "summary": "For files or web links that open in the wrong program or do not open at all.",
       "lead": "Finds files and links that open in the wrong app, or not at all.",
       "effect": "Checks .exe, .lnk, web links and common file types to find defaults pointing to uninstalled apps. Nothing is changed because Windows protects default app choices; when any are broken, it lists them and points you to Settings > Apps > Default apps.",

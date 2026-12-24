@@ -3,7 +3,6 @@
     {
       "id": "refresh-network",
       "name": "Refresh the network connection",
-      "area": "Network connection",
       "group": "network",
       "scope": "machine",
       "icon": "E839",
@@ -22,7 +21,6 @@
       ],
       "duration": "Under a minute",
       "keywords": ["no internet", "connected no internet", "unidentified network", "169.254", "apipa", "ipconfig", "renew", "flushdns", "arp", "dhcp", "refresh network", "internet dropped", "ethernet not working", "wifi connected no internet"],
-      "then": ["reset-dns", "clear-proxy", "diagnose-network", "reset-network"],
       "sources": ["Microsoft Support: Fix network connection issues", "Microsoft Learn: netsh interface ipv6 delete neighbors; nbtstat -R; ipconfig /release /renew /registerdns", "Microsoft Learn: Resolve-DnsName; Enable-NetAdapter; Restart-NetAdapter; Get-NetAdapter -Physical"],
       "options": [
         { "id": "renew", "label": "Ask the router for a new IP address", "detail": "Usually fixes a connection that shows no internet. Fixed IP addresses are kept.", "default": true },
@@ -31,7 +29,7 @@
         { "id": "enable-services", "label": "Turn core network services on if something switched them off", "detail": "If DHCP Client, Windows Connection Manager, WLAN AutoConfig or Network Location Awareness was turned off, it is set back to how Windows ships it and started." }
       ],
       "steps": [
-        { "id": "check-connection", "title": "Check adapters, address, router, internet and DNS", "script": "refresh-network/check-connection", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check-connection", "title": "Check adapters, address, router, internet and DNS", "script": "refresh-network/check-connection", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "turn-on-dhcp-client-if-it-is-turned-off", "title": "Turn on DHCP Client if it is turned off", "kind": "enableService", "service": "Dhcp", "minutes": 2, "ok": [0, 4], "when": "enable-services", "if": "check-connection|@enable-services" },
         { "id": "turn-on-windows-connection-manager-if-it-is-turned-off", "title": "Turn on Windows Connection Manager if it is turned off", "kind": "enableService", "service": "Wcmsvc", "minutes": 2, "ok": [0, 4], "when": "enable-services", "if": "check-connection|@enable-services" },
         { "id": "turn-on-wlan-autoconfig-if-it-is-turned-off", "title": "Turn on WLAN AutoConfig if it is turned off", "kind": "enableService", "service": "WlanSvc", "minutes": 2, "ok": [0, 4], "when": "enable-services", "if": "check-connection|@enable-services" },
@@ -70,7 +68,6 @@
       "note": "It reads your network settings and tests the router, the internet and DNS.",
       "duration": "About 15 seconds",
       "keywords": ["no internet", "network diagnostics", "troubleshoot network", "captive portal", "hotel wifi", "ERR_CERT_DATE_INVALID", "TLS", "ipv6 only", "packet loss", "vpn kill switch", "mtu", "weak wifi", "cant connect", "internet not working"],
-      "then": ["refresh-network", "reset-dns", "clear-proxy", "restart-wifi-services", "reset-network"],
       "sources": ["Microsoft Learn: Get-NetAdapter; Get-NetIPConfiguration; Get-NetRoute; Get-NetIPInterface; Resolve-DnsName", "Microsoft Learn: Network Connectivity Status Indicator (msftconnecttest.com)", "Microsoft Support: Fix network connection issues"],
       "steps": [
         { "id": "check-the-network-layer-by-layer", "title": "Check each part of the network in order", "script": "diagnose-network/check-the-network-layer-by-layer", "phase": "check", "minutes": 3, "warn": [1] }
@@ -91,7 +88,6 @@
       "note": "No speed test runs and no test file is downloaded.",
       "duration": "About 15 seconds",
       "keywords": ["slow internet", "slow download", "high ping", "lag", "jitter", "packet loss", "buffering", "100 mbps", "gigabit", "2.4 ghz", "slow wifi", "throttled", "slow browsing", "bandwidth", "delivery optimization", "bits"],
-      "then": ["repair-tcp-settings", "restart-wifi-services", "reset-dns", "clear-proxy", "refresh-network"],
       "sources": ["Microsoft Learn: Get-NetAdapter; Get-NetTCPSetting; Get-NetOffloadGlobalSetting; Get-DeliveryOptimizationStatus; Get-BitsTransfer", "Microsoft Learn: Windows.Networking.Connectivity.NetworkInformation"],
       "steps": [
         { "id": "check-what-is-slow", "title": "Check every part of the connection for what is slowing it down", "script": "diagnose-slow-internet/check-what-is-slow", "phase": "check", "minutes": 3, "warn": [1] }
@@ -101,7 +97,6 @@
       "id": "reset-dns",
       "name": "Fix DNS and websites not loading",
       "short": "Fix websites not loading",
-      "area": "DNS",
       "group": "network",
       "scope": "machine",
       "icon": "E774",
@@ -121,7 +116,6 @@
       "note": "To go back to automatic DNS later, run this again with the last option ticked.",
       "duration": "Under a minute",
       "keywords": ["DNS_PROBE_FINISHED_NXDOMAIN", "DNS_PROBE_FINISHED_NO_INTERNET", "ERR_NAME_NOT_RESOLVED", "ERR_NAME_RESOLUTION_FAILED", "0x80072ee7", "server not found", "site can't be reached", "dns server not responding", "pihole", "1.1.1.1", "8.8.8.8"],
-      "then": ["clear-proxy", "refresh-network", "diagnose-network"],
       "sources": ["Microsoft Learn: Set-DnsClientServerAddress (-ResetServerAddresses, -ServerAddresses); Resolve-DnsName; Get-DnsClientNrptRule; ipconfig /flushdns", "Cloudflare and Google public DNS: 1.1.1.1 and 8.8.8.8"],
       "options": [
         { "id": "fallback", "label": "Use Cloudflare and Google DNS if nothing else works", "detail": "Only used if websites still cannot be found after the repair. Leave this off on a work or school network.", "default": true },
@@ -129,7 +123,7 @@
         { "id": "automatic", "label": "Put DNS back to automatic even if the servers set by hand work", "detail": "Removes every DNS server set by hand on Wi-Fi and Ethernet adapters." }
       ],
       "steps": [
-        { "id": "check-names", "title": "Ask every DNS server whether it answers", "script": "reset-dns/check-names", "phase": "check", "scan": true, "minutes": 3, "warn": [1], "optional": true },
+        { "id": "check-names", "title": "Ask every DNS server whether it answers", "script": "reset-dns/check-names", "phase": "check", "minutes": 3, "warn": [1], "optional": true },
         { "id": "remove-leftover-rules", "title": "Remove DNS rules a removed VPN left behind", "script": "reset-dns/remove-leftover-rules", "if": "check-names", "minutes": 2, "optional": true },
         { "id": "remove-dead-servers", "title": "Remove DNS servers that do not answer", "script": "reset-dns/remove-dead-servers", "if": "check-names", "when": "!public+!automatic", "minutes": 3, "warn": [1] },
         { "id": "put-back-to-automatic", "title": "Put the DNS servers back to automatic", "script": "reset-dns/put-back-to-automatic", "when": "automatic+!public", "minutes": 2, "warn": [1] },
@@ -160,7 +154,6 @@
       "restart": "always",
       "duration": "A minute, then restart",
       "keywords": ["winsock", "lsp", "netsh winsock reset", "netsh int ip reset", "tcp ip reset", "network stack", "filter driver", "removed vpn", "removed antivirus", "no internet any app", "ERR_CONNECTION_RESET", "socket error", "10022", "10106"],
-      "then": ["diagnose-network", "refresh-network", "reset-dns"],
       "sources": ["Microsoft Support: Fix network connection issues (Winsock and TCP/IP reset)", "Microsoft Learn: WinSock2 Catalog registry; NDIS Lightweight Filter Drivers"],
       "options": [
         { "id": "proxy", "label": "Also clear the system proxy", "detail": "For the proxy that Windows services and Windows Update use. Browsers and apps use a different one, which the stuck proxy fix turns off." },
@@ -202,7 +195,6 @@
       ],
       "duration": "A few seconds",
       "keywords": ["network discovery", "nas", "shared folder", "file sharing", "smb", "24h2", "guest logon", "smb signing", "31017", "31010", "0x80070035", "network path not found", "other pcs not showing", "fdphost", "fdrespub", "ssdp", "upnp"],
-      "then": ["clear-network-shares", "refresh-network", "diagnose-network"],
       "sources": ["Microsoft Support: Network discovery (Function Discovery, SSDP Discovery and UPnP Device Host)", "Microsoft Learn: SMB security hardening in Windows 11 24H2 (guest fallback and SMB signing, events 31010 and 31017)", "Microsoft Learn: Set-NetConnectionProfile; Get-SmbClientConfiguration; nbtstat -R"],
       "options": [
         { "id": "devices", "label": "Also restart the services that find TVs, NAS boxes and media players", "detail": "These are the SSDP Discovery and UPnP Device Host services. If you turned them off on the Quiet page, this is reported as a warning.", "default": true },
@@ -231,7 +223,6 @@
     {
       "id": "clear-proxy",
       "name": "Turn off a stuck proxy",
-      "area": "Proxy",
       "group": "network",
       "scope": "user",
       "icon": "E7BA",
@@ -249,13 +240,12 @@
       "note": "It ends with a connection test.",
       "duration": "A few seconds",
       "keywords": ["proxy", "ERR_PROXY_CONNECTION_FAILED", "ERR_TUNNEL_CONNECTION_FAILED", "0x80072efd", "pac", "autoconfigurl", "fiddler", "charles", "stuck proxy", "winhttp", "discord not connecting", "steam not connecting"],
-      "then": ["reset-dns", "reset-network", "diagnose-network"],
       "sources": ["Microsoft Support: Use a proxy server in Windows (Settings > Network & internet > Proxy)", "Microsoft Learn: Internet Settings registry values (ProxyEnable, ProxyServer, AutoConfigURL)", "Microsoft Learn: Internet Settings policies (HKLM and HKCU Policies\\Microsoft\\Windows\\CurrentVersion\\Internet Settings); WinHTTP proxy configuration"],
       "options": [
         { "id": "force", "label": "Turn off the proxy even if it answers right now", "detail": "Use this if a working proxy is breaking apps or you want Windows apps to connect directly." }
       ],
       "steps": [
-        { "id": "check-proxy", "title": "Check proxy settings and test whether the proxy answers", "script": "clear-proxy/check-proxy", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check-proxy", "title": "Check proxy settings and test whether the proxy answers", "script": "clear-proxy/check-proxy", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "check-manual-proxy", "title": "Check whether the proxy address is the problem", "script": "clear-proxy/check-manual-proxy", "phase": "check", "if": "check-proxy", "minutes": 2, "warn": [1], "optional": true },
         { "id": "check-setup-script", "title": "Check whether the setup script is the problem", "script": "clear-proxy/check-setup-script", "phase": "check", "if": "check-proxy", "minutes": 2, "warn": [1], "optional": true },
         { "id": "turn-off-use-a-proxy-server", "title": "Turn off Use a proxy server", "kind": "setRegistry", "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "name": "ProxyEnable", "data": 0, "if": "check-manual-proxy|@force", "minutes": 1 },
@@ -268,7 +258,6 @@
       "id": "restart-wifi-services",
       "name": "Fix Wi-Fi list and \"no internet\" icon",
       "short": "Fix Wi-Fi",
-      "area": "Wi-Fi services",
       "group": "network",
       "scope": "machine",
       "icon": "E701",
@@ -287,7 +276,6 @@
       ],
       "duration": "About half a minute",
       "keywords": ["wifi", "wi-fi", "no wifi", "wifi list empty", "wifi missing after sleep", "no internet icon", "globe icon", "ncsi", "NoActiveProbe", "wlansvc", "nlasvc", "wifi keeps disconnecting", "8002", "8003", "11001", "airplane mode"],
-      "then": ["refresh-network", "diagnose-network", "diagnose-slow-internet"],
       "sources": ["Microsoft Support: Fix Wi-Fi connection issues in Windows (WLAN AutoConfig)", "Microsoft Learn: Network Connectivity Status Indicator (NoActiveProbe, EnableActiveProbing, Network Location Awareness)", "Microsoft Learn: WLAN-AutoConfig Operational events (8002, 8003, 11001); powercfg; Restart-NetAdapter"],
       "options": [
         { "id": "enable", "label": "Turn Wi-Fi services on if something switched them off", "detail": "If they were turned off, WLAN AutoConfig and Windows Connection Manager are set back to Automatic, and Network Location Awareness to Manual, which is how Windows ships them." },
@@ -295,7 +283,7 @@
         { "id": "power", "label": "Turn off Wi-Fi power saving", "detail": "Sets the Windows setting Wireless Adapter Power Saving Mode to Maximum Performance, plugged in and on battery, in the power plan you use. A common cause of Wi-Fi that drops after sleep or on battery." }
       ],
       "steps": [
-        { "id": "check-wifi", "title": "Check Wi-Fi hardware, services, disconnect events and the no-internet icon status", "script": "restart-wifi-services/check-wifi", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check-wifi", "title": "Check Wi-Fi hardware, services, disconnect events and the no-internet icon status", "script": "restart-wifi-services/check-wifi", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "turn-on-wlan-autoconfig-if-it-is-turned-off", "title": "Turn on WLAN AutoConfig if it is turned off", "kind": "enableService", "service": "WlanSvc", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-wifi|@enable" },
         { "id": "turn-on-windows-connection-manager-if-it-is-turned-off", "title": "Turn on Windows Connection Manager if it is turned off", "kind": "enableService", "service": "Wcmsvc", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-wifi|@enable" },
         { "id": "turn-on-network-location-awareness-if-it-is-turned-off", "title": "Turn on Network Location Awareness if it is turned off", "kind": "enableService", "service": "NlaSvc", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-wifi|@enable" },
@@ -332,7 +320,6 @@
       ],
       "duration": "A few seconds",
       "keywords": ["1219", "error 1219", "multiple connections", "network drive", "mapped drive", "shared folder", "smb", "nas", "unc", "explorer freeze", "stuck share"],
-      "then": ["fix-network-discovery", "refresh-network"],
       "sources": ["Microsoft Learn: Get-SmbMapping; Remove-SmbMapping (without -UpdateProfile the saved mapping is kept)", "Microsoft Support: System error 1219 (multiple connections to a server)"],
       "steps": [
         { "id": "check-shares", "title": "Check open network folders and mapped drives", "script": "clear-network-shares/check-shares", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
@@ -343,7 +330,6 @@
     {
       "id": "repair-tcp-settings",
       "name": "Restore normal download speed",
-      "area": "Download speed settings",
       "group": "network",
       "scope": "machine",
       "icon": "E945",
@@ -361,10 +347,9 @@
       "note": "No restart is needed.",
       "duration": "A few seconds",
       "keywords": ["slow download", "autotuning", "autotuninglevel", "rss", "receive side scaling", "heuristics", "tcp optimizer", "network booster", "gaming tweak", "NetworkThrottlingIndex", "TcpAckFrequency", "TCPNoDelay", "throttled download"],
-      "then": ["diagnose-slow-internet", "refresh-network", "reset-network"],
       "sources": ["Microsoft Learn: Get-NetTCPSetting; Get-NetOffloadGlobalSetting", "Microsoft Learn: netsh interface tcp set global (autotuninglevel, rss); netsh interface tcp set heuristics"],
       "steps": [
-        { "id": "check-tcp", "title": "Check network settings and throttling leftovers against Windows defaults", "script": "repair-tcp-settings/check-tcp", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check-tcp", "title": "Check network settings and throttling leftovers against Windows defaults", "script": "repair-tcp-settings/check-tcp", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "check-autotuning", "title": "Check Receive Window Auto-Tuning", "script": "repair-tcp-settings/check-autotuning", "phase": "check", "if": "check-tcp", "minutes": 2, "warn": [1], "optional": true },
         { "id": "turn-receive-window-auto-tuning-back-to-normal", "title": "Turn Receive Window Auto-Tuning back to normal", "file": "netsh.exe", "args": ["int", "tcp", "set", "global", "autotuninglevel=normal"], "if": "check-autotuning", "minutes": 2 },
         { "id": "check-heuristics", "title": "Check TCP window scaling heuristics", "script": "repair-tcp-settings/check-heuristics", "phase": "check", "if": "check-tcp", "minutes": 2, "warn": [1], "optional": true },
@@ -377,7 +362,6 @@
     {
       "id": "repair-vpn",
       "name": "Fix a VPN that will not connect",
-      "area": "VPN",
       "group": "network",
       "scope": "machine",
       "icon": "E705",
@@ -395,13 +379,12 @@
       ],
       "duration": "Under a minute",
       "keywords": ["vpn", "rasman", "ikeext", "policyagent", "sstpsvc", "l2tp", "ikev2", "sstp", "pptp", "wan miniport", "error 809", "error 789", "error 800", "error 868", "error 691", "error 720", "error 619", "error 812", "error 13801", "809", "789", "800", "868", "691", "720", "rasclient", "vpn wont connect", "AssumeUDPEncapsulationContextOnSendRule"],
-      "then": ["reset-dns", "refresh-network", "diagnose-network", "reset-network"],
       "sources": ["Microsoft Learn: Troubleshoot Windows VPN connection errors (RasClient event 20227; errors 809, 789, 800, 868, 691, 720)", "Microsoft Learn: Configure L2TP/IPsec server behind NAT-T device (AssumeUDPEncapsulationContextOnSendRule)", "Microsoft Learn: Get-VpnConnection; Get-PnpDevice"],
       "options": [
         { "id": "enable", "label": "Turn VPN services on if something switched them off", "detail": "Sets IKEEXT back to Automatic, and RasMan, PolicyAgent and SstpSvc back to Manual, which is how Windows ships them, if they were turned off." }
       ],
       "steps": [
-        { "id": "check-vpn", "title": "Check VPN services, VPN network adapters, the NAT setting and VPN connection logs", "script": "repair-vpn/check-vpn", "phase": "check", "scan": true, "minutes": 2, "warn": [1], "optional": true },
+        { "id": "check-vpn", "title": "Check VPN services, VPN network adapters, the NAT setting and VPN connection logs", "script": "repair-vpn/check-vpn", "phase": "check", "minutes": 2, "warn": [1], "optional": true },
         { "id": "turn-on-ikeext-if-it-is-turned-off", "title": "Turn on IKE and AuthIP IPsec Keying Modules if it is turned off", "kind": "enableService", "service": "IKEEXT", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-vpn|@enable" },
         { "id": "turn-on-policyagent-if-it-is-turned-off", "title": "Turn on IPsec Policy Agent if it is turned off", "kind": "enableService", "service": "PolicyAgent", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-vpn|@enable" },
         { "id": "turn-on-sstpsvc-if-it-is-turned-off", "title": "Turn on SSTP Service if it is turned off", "kind": "enableService", "service": "SstpSvc", "minutes": 2, "ok": [0, 4], "when": "enable", "if": "check-vpn|@enable" },

@@ -27,7 +27,7 @@ A person who runs a fix has a reason: they see the symptom, even when no check c
 | Shared helpers | `Fixes/Scripts/lib/*.ps1`, pulled in with `#use say, net` in the script's opening comment |
 | What a fix may run | `FixGuard` in `Fixes/FixModel.cs` |
 
-`reset-dns` is the example to follow: one check script used for the scan, the first look and both verifications; repairs that touch only what the check found dead; a fallback that runs only when the first repair did not help.
+`reset-dns` is the example to follow: one check script used for the first look and both verifications; repairs that touch only what the check found dead; a fallback that runs only when the first repair did not help.
 
 ## Fields of a step
 
@@ -36,7 +36,6 @@ A person who runs a fix has a reason: they see the symptom, even when no check c
 - `optional: true` on checks and verifications, unless there is no point in going on when it fails.
 - `if`: the ids of earlier checks or verifications, joined with `|`. The step runs only when one of them found a problem or could not tell. `@id` names an option that makes it run anyway: `"if": "check-services|@always"`.
 - `when`: option conditions, as before (`enable`, `!public`, `enable+bluetooth`).
-- `scan: true`: the page runs this check by itself to find out whether the fix is needed. It must be a check with no `when` or `if`, work **without administrator rights**, and end within about 10 seconds on a slow PC.
 - `always: true`: puts something back, and runs whatever happened. Every stopped service needs one, with the same `if` as the stop or none.
 - `uninterruptible: true`: ending it half way does harm (a device that is off, DISM).
 

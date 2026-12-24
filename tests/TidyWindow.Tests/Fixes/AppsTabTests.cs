@@ -27,26 +27,23 @@ public sealed class AppsTabTests
     }
 
     [Fact]
-    public void EveryAppsFixChecksFirstUsesTheCheckScriptToVerifyAndOnlyScansWhenHonest()
+    public void EveryAppsFixChecksFirstUsesTheCheckScriptToVerify()
     {
         foreach (var item in Apps())
         {
             Assert.Equal(FixPhase.Check, item.Steps[0].Phase);
             Assert.NotEmpty(item.Keywords);
-            Assert.NotEmpty(item.Then);
             if (item.Id == "rebuild-icon-cache")
             {
-                // Visual icon corruption cannot be scanned reliably without false alarms.
-                Assert.DoesNotContain(item.Steps, x => x.Scan);
                 var verify = Assert.Single(item.Steps, x => x.Phase == FixPhase.Verify);
                 Assert.Equal("rebuild-icon-cache/verify", verify.Script);
             }
             else
             {
-                var scan = Assert.Single(item.Steps, x => x.Scan);
+                var check = item.Steps[0];
                 // Every verification uses the exact same script as the check so no problem vanishes unsolved.
                 foreach (var verify in item.Steps.Where(x => x.Phase == FixPhase.Verify))
-                    Assert.Equal(scan.Script, verify.Script);
+                    Assert.Equal(check.Script, verify.Script);
             }
             if (item.Steps.Any(x => x.Phase == FixPhase.Repair))
                 Assert.Contains(item.Steps, x => x.Phase == FixPhase.Verify);
@@ -129,7 +126,6 @@ public sealed class AppsTabTests
         var option = Assert.Single(item.Options);
         Assert.Equal("thumbnails", option.Id);
         Assert.True(option.Default);
-        Assert.DoesNotContain(item.Steps, x => x.Scan);
         Assert.Contains("does not record wrong or blank icons", Script(Step("rebuild-icon-cache", "check")));
 
         var with = FixPlan.Build(item, FixPlan.DefaultOptions(item));
@@ -364,7 +360,6 @@ public sealed class AppsTabTests
         Assert.Equal(FixScope.User, item.Scope);
         var step = Assert.Single(item.Steps);
         Assert.Equal(FixPhase.Check, step.Phase);
-        Assert.True(step.Scan);
         var script = Script(step);
         foreach (var part in new[] { "UserChoiceLatest", "UserChoice", "exefile", "lnkfile", "Settings > Apps > Default apps", "friendlyApp", "joinList" })
             Assert.Contains(part, script);

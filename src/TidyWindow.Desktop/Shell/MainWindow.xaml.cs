@@ -146,8 +146,7 @@ public sealed partial class MainWindow : Window
         // A run that ended because the app is closing is still unfinished work, and the note about it stays; one that finished properly in the meantime is not.
         packageQueue.Finished += entry => { if ((!finishingForClose && !closeConfirmed) || entry.Result is { Outcome: not ActionOutcome.Failed }) interrupted.End(); };
         operationQueue = new(packageQueue, log, Post);
-        fixes = new(fixCatalog, operationQueue, fixStore, toasts, () => ShowPage(Page.Queue), new FixScanner(fixCatalog, new FixStepExecutor(), lastRun: fixStore.LastRepaired),
-            new FixIgnoreStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "Fixes")));
+        fixes = new(fixCatalog, operationQueue, fixStore, toasts, () => ShowPage(Page.Queue));
         model = new(packages, log, operationQueue, runner);
         // The terminal look is optional and only touches files in the person's own profile; installing its apps goes through the same queue as everything else.
         var terminalSetup = new TerminalSetup(TerminalPaths.ForCurrentUser());

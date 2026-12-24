@@ -370,12 +370,10 @@ The fixes ran their steps in a row and ended with "done", whether or not anythin
 
 - **Phases.** Check, light repair, check again, stronger repair only when the light one was not enough, check once more, verdict. The check afterwards is the same script as the one before, so it cannot be easier to pass. The end of a run says in sentences what was wrong, what was repaired, what is still wrong and what to do next.
 - **Catalog and scripts apart.** `fix-catalog.json` became one file for each tab in `Catalog/`, and the PowerShell moved from strings into files in `Scripts/`, built into the app. The guard reads those files too: a check may only read.
-- **For you.** The page opens on a check of this PC: every read-only check that needs no administrator, side by side, about 10 seconds. It lists what needs fixing and what is worth a look, with the matching fix and its options ticked. A finding can be ignored. Twelve shortcuts lead from what a person notices to the fix.
 - **13 new fixes** (39 to 52) for problems people often report: updates that fail, slow startup, programs that will not install or uninstall, slow internet, VPN, printer, camera and microphone, a missing USB drive, a flickering or black screen, a slow File Explorer, account sign-in in apps, blank WebView2 windows, and wrong default apps.
 - **Renamed**, because they no longer only reset: Fix Windows Update, Fix Windows search, Fix Microsoft Store, Fix OneDrive. The ids are the same.
 
 ### What was and was not run
 
-- Run on this PC: all 38 checks behind For you, as a normal user. None failed. One real problem (.pdf, .mp4 and .mp3 set to apps that are not installed) and two things worth a look (`NetworkThrottlingIndex` changed, one graphics driver reset).
 - **No repair step of the rebuilt fixes was run for real.** This is a PC in daily use. Their order, conditions and verdicts are tested with a scripted executor, and their commands are checked by the guard and the PowerShell parser.
 - Not run: checks that only work as administrator, and anything for hardware or apps this PC does not have (printer, scanner, camera, game controller, USB drive, OneDrive, Gaming Services).

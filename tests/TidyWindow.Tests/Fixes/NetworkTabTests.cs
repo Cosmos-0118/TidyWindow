@@ -73,7 +73,6 @@ public sealed class NetworkTabTests
         var item = Fix("refresh-network");
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         var verifications = item.Steps.Where(x => x.Phase == FixPhase.Verify).ToArray();
         Assert.Equal(2, verifications.Length);
         Assert.All(verifications, x => Assert.Equal(check.Script, x.Script));
@@ -155,7 +154,6 @@ public sealed class NetworkTabTests
         var steps = Fix("clear-proxy").Steps;
         var check = steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         var script = Script(check);
         Assert.Contains("ProxyServer", script);
         Assert.Contains("AutoConfigURL", script);
@@ -176,7 +174,6 @@ public sealed class NetworkTabTests
         Assert.Contains("stuck proxy", option.Detail);
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.False(check.Scan, "heavy reset should not run in routine scans");
         Assert.Contains("Protocol_Catalog9", Script(check));
         Assert.Contains("NameSpace_Catalog5", Script(check));
         Assert.Contains("4d36e974-e325-11ce-bfc1-08002be10318", Script(check));
@@ -204,7 +201,6 @@ public sealed class NetworkTabTests
 
         var check = steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.False(check.Scan, "Public networks and stopped discovery services are normal on PCs that do not share files");
         Assert.Equal(check.Script, steps[^1].Script);
         Assert.Equal(FixPhase.Verify, steps[^1].Phase);
         var script = Script(check);
@@ -307,7 +303,6 @@ public sealed class NetworkTabTests
 
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         Assert.Equal(check.Script, item.Steps[^1].Script);
         Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
         var checkScript = Script(check);
@@ -351,7 +346,6 @@ public sealed class NetworkTabTests
         Assert.Equal(FixRisk.Safe, item.Risk);
         var check = item.Steps[0];
         Assert.Equal(FixPhase.Check, check.Phase);
-        Assert.True(check.Scan);
         Assert.Equal(check.Script, item.Steps[^1].Script);
         Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
         Assert.Contains("since", Script(check));
