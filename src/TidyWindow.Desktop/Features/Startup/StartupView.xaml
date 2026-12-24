@@ -107,16 +107,16 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton x:Name="AppsTab" GroupName="StartupTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="startup.apps" local:Loc.ToolTip="startup.programs_that_open_when_you_sign_in_to">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.apps" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton x:Name="BackgroundTab" GroupName="StartupTabs" Tag="Background" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="startup.background" local:Loc.ToolTip="startup.scheduled_tasks_and_services_from_other">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.background" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding BackgroundCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.background" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding BackgroundCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton x:Name="ProtectedTab" GroupName="StartupTabs" Tag="Protected" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="startup.protected" local:Loc.ToolTip="startup.windows_and_security_software_shown_so">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.protected" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ProtectedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.protected" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ProtectedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton x:Name="ChangesTab" GroupName="StartupTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="startup.turned_off" local:Loc.ToolTip="startup.everything_tidywindow_has_turned_off">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.turned_off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="startup.turned_off" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

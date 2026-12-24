@@ -75,16 +75,16 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="BackgroundTabs" Tag="Telemetry" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.telemetry" local:Loc.ToolTip="quiet.diagnostic_data_and_usage_reports_sent_to">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.telemetry" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TelemetryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.telemetry" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TelemetryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="BackgroundTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.windows_ai" local:Loc.ToolTip="quiet.features_that_look_at_your_screen_or_run">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.windows_ai" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.windows_ai" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="BackgroundTabs" Tag="Optional" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.optional" local:Loc.ToolTip="quiet.features_many_people_never_use">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.optional" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding OptionalCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.optional" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding OptionalCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="BackgroundTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="quiet.turned_off" local:Loc.ToolTip="quiet.everything_tidywindow_has_turned_off">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.turned_off" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="quiet.turned_off" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

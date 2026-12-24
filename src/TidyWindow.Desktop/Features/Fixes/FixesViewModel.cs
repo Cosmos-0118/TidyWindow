@@ -5,7 +5,7 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
-public enum FixesTab { Windows, Network, Devices, Apps }
+public enum FixesTab { ForYou, Windows, Network, Devices, Apps }
 
 public sealed class FixOptionRow(FixItem item, FixOption option, Action changed) : ObservableState
 {
@@ -17,6 +17,20 @@ public sealed class FixOptionRow(FixItem item, FixOption option, Action changed)
     public Visibility DetailVisibility => option.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool IsOn { get => on; set { if (Set(ref on, value)) changed(); } }
 }
+
+/// <summary>One finding of a finished fix, with the sign that says what kind it is.</summary>
+public sealed class FixFindingRow(FixFinding finding, int number = 0)
+{
+    /// <summary>Its place in the list of things to try.</summary>
+    public string NumberText => number.ToString("N0", L.Culture);
+    public string Text => finding.Text;
+    public Visibility ProblemVisibility => Is(FixFindingKind.Problem);
+    public Visibility NextVisibility => Is(FixFindingKind.Next);
+    public Visibility FixedVisibility => Is(FixFindingKind.Fixed);
+    public Visibility OtherVisibility => finding.Kind is FixFindingKind.Maybe or FixFindingKind.Good ? Visibility.Visible : Visibility.Collapsed;
+    private Visibility Is(FixFindingKind kind) => finding.Kind == kind ? Visibility.Visible : Visibility.Collapsed;
+}
+
 public sealed class FixRow : ObservableState
 {
     private QueueEntry? entry;
@@ -43,8 +57,9 @@ public sealed class FixRow : ObservableState
     /// <summary>What a search looks in, heaviest first: the name, then what it is for, then what it does and the commands it runs.</summary>
     public IReadOnlyList<SearchField> SearchFields => searchFields ??=
     [
-        new(Name, 4), new(Item.Id.Replace('-', ' '), 2), new(Summary, 2), new(Effect, 1), new(GroupText, 0.8),
-        new(string.Join(' ', Item.Steps.Select(x => x.DisplayTitle(Item))), 1), new(string.Join(' ', Item.Steps.Select(FixPlan.Describe)), 0.6)
+        new(Name, 4), new(string.Join(' ', Item.Keywords), 3), new(Item.Id.Replace('-', ' '), 2), new(Summary, 2), new(Effect, 1), new(GroupText, 0.8),
+        new(string.Join(' ', Item.Steps.Select(x => x.DisplayTitle(Item))), 1), // Programs only: a script holds so many ordinary words that every search would find every fix.
+        new(string.Join(' ', Item.Steps.Where(x => x.Script.Length == 0).Select(FixPlan.Describe)), 0.6)
     ];
 
     protected override void Relocalize()
@@ -106,6 +121,17 @@ public sealed class FixRow : ObservableState
     public string StepsHeading => L.Format("fixes.steps_2", ("activeStepCount", ActiveStepCount));
     public string CommandsHint => FixText.StepCount(ActiveStepCount);
     public string AllCommandsText => FixText.CopyAll(Name, ActiveSteps);
+    /// <summary>Ticks exactly these options.</summary>
+    public void UseOptions(IReadOnlyList<string> on) { foreach (var option in Options) option.IsOn = on.Contains(option.Id, StringComparer.OrdinalIgnoreCase); }
+
+    // ---- What the check at the start of the page found ----
+
+    private string advice = "";
+    /// <summary>The problem the check found that this fix is for; empty when there is none.</summary>
+    public string Advice => advice;
+    public Visibility AdviceVisibility => advice.Length > 0 && !Busy ? Visibility.Visible : Visibility.Collapsed;
+    public void SetAdvice(string text) { if (advice == text) return; advice = text; Changed(nameof(Advice)); Changed(nameof(AdviceVisibility)); }
+
     private void OptionsChanged()
     {
         steps = null;
@@ -124,8 +150,8 @@ public sealed class FixRow : ObservableState
     public bool Running => entry?.State == QueueItemState.Running;
     public bool Busy => Queued || Running;
     public bool CanRun => !Busy;
-    public string ButtonText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : L.Get("common.run");
-    public string DialogRunText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : L.Get("fixes.run_fix");
+    public string ButtonText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : Item.IsDiagnosis ? L.Get("fixes.check") : L.Get("common.run");
+    public string DialogRunText => Running ? L.Get("fixes.running") : Queued ? L.Get("fixes.queued") : Item.IsDiagnosis ? L.Get("fixes.run_check") : L.Get("fixes.run_fix");
     public string BusyStatusText => Queued ? L.Get("fixes.queued_waiting") : Progress is { } p ? L.Format("fixes.working", ("text", p.Text)) : L.Get("fixes.working_2");
     public string AutomationName => L.Format("fixes.run_2", ("name", Name));
     public string DetailsName => L.Format("fixes.details_for", ("name", Name));
@@ -245,6 +271,18 @@ public sealed class FixRow : ObservableState
     /// <summary>A quieter dot when there is output or a recorded run to look at.</summary>
     public Visibility OutputDotVisibility => !Busy && (entry is not null || note is not null) ? Visibility.Visible : Visibility.Collapsed;
 
+    // ---- What the last run found, repaired and left to do ----
+
+    private IReadOnlyList<FixFinding> Said => (entry is null ? note?.Findings : entry is { State: QueueItemState.Finished } ? entry.Result?.Findings : null) ?? [];
+    /// <summary>What matters of the findings. What was checked and fine is in the output, and only shown here when there is nothing else to say.</summary>
+    public IReadOnlyList<FixFindingRow> Findings => (Said.Any(x => x.Kind != FixFindingKind.Good) ? Said.Where(x => x.Kind != FixFindingKind.Good) : Said).Select(x => new FixFindingRow(x)).ToList();
+    public Visibility FindingsVisibility => Said.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The popup keeps what was found apart from what the person can do about it.</summary>
+    public IReadOnlyList<FixFindingRow> Found => Findings.Where(x => x.NextVisibility == Visibility.Collapsed).ToList();
+    public IReadOnlyList<FixFindingRow> ToTry => Said.Where(x => x.Kind == FixFindingKind.Next).Select((x, i) => new FixFindingRow(x, i + 1)).ToList();
+    public Visibility FoundVisibility => Found.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ToTryVisibility => ToTry.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     private static string LastLine(string output)
     {
         // Only the newest line is shown, so only the tail of what can be 64 KB of output is looked at.
@@ -260,7 +298,8 @@ public sealed class FixRow : ObservableState
         nameof(HasLiveSessionEntry), nameof(SessionOutputVisibility), nameof(NoteOutputVisibility), nameof(NoOutputVisibility), nameof(OutputDocument), nameof(OutputText), nameof(HasOutput),
         nameof(CopyOutputVisibility), nameof(ProgressValue), nameof(ProgressVisibility), nameof(StatusLabel), nameof(StatusMessage), nameof(StatusMessageVisibility),
         nameof(StatusGoodVisibility), nameof(StatusWarnVisibility), nameof(StatusIdleVisibility), nameof(CanStop), nameof(CanStopWaiting), nameof(CanCancelQueued),
-        nameof(StopVisibility), nameof(StopWaitingVisibility), nameof(CancelQueuedVisibility), nameof(OutputLiveDotVisibility), nameof(OutputDotVisibility)
+        nameof(StopVisibility), nameof(StopWaitingVisibility), nameof(CancelQueuedVisibility), nameof(OutputLiveDotVisibility), nameof(OutputDotVisibility),
+        nameof(Findings), nameof(FindingsVisibility), nameof(Found), nameof(FoundVisibility), nameof(ToTry), nameof(ToTryVisibility), nameof(AdviceVisibility)
     ];
     private static readonly string[] NoteProperties =
     [
@@ -288,21 +327,30 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     private readonly FixRunStore store;
     private readonly ToastCenter toasts;
     private readonly Action openQueue;
-    private FixesTab tab = FixesTab.Windows;
+    private FixesTab tab = FixesTab.ForYou;
     private FixFilter filter = FixFilter.All;
     private FixLayoutMode layout = FixLayoutMode.Cards;
     private string query = "";
     private long seenCompletions = -1;
     private IReadOnlyList<FixRunNote> notes = [];
 
-    public FixesViewModel(IReadOnlyList<FixItem> catalog, OperationQueueViewModel queue, FixRunStore store, ToastCenter toasts, Action openQueue)
+    public FixesViewModel(IReadOnlyList<FixItem> catalog, OperationQueueViewModel queue, FixRunStore store, ToastCenter toasts, Action openQueue, FixScanner scanner, FixIgnoreStore ignored)
     {
         all = catalog.Select(x => new FixRow(x)).ToList();
+        Checkup = new(all, scanner, ignored);
         this.queue = queue; this.store = store; this.toasts = toasts; this.openQueue = openQueue;
         queue.Refreshed += Refresh;
         Refresh();
         ApplyFilter();
     }
+
+    /// <summary>The first tab: what the page found by itself.</summary>
+    public FixCheckupViewModel Checkup { get; }
+    /// <summary>The first tab gives way to the results as soon as something is typed: a search looks through every fix, whatever tab is open.</summary>
+    private bool ShowsCheckup => tab == FixesTab.ForYou && !Searching;
+    public Visibility CheckupVisibility => ShowsCheckup ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LibraryVisibility => ShowsCheckup ? Visibility.Collapsed : Visibility.Visible;
+    public FixRow? Find(string id) => all.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
     public BulkObservableCollection<FixRow> Rows { get; } = new();
 
@@ -329,10 +377,11 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     public Visibility SearchSummaryVisibility => SearchSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The name of the open tab, for the heading in the page's (i) note.</summary>
-    public string TabTitle => tab switch { FixesTab.Windows => L.Get("fixes.windows"), FixesTab.Network => L.Get("fixes.network"), FixesTab.Devices => L.Get("fixes.devices"), _ => L.Get("fixes.apps") };
+    public string TabTitle => tab switch { FixesTab.ForYou => L.Get("fixes.for_you"), FixesTab.Windows => L.Get("fixes.windows"), FixesTab.Network => L.Get("fixes.network"), FixesTab.Devices => L.Get("fixes.devices"), _ => L.Get("fixes.apps") };
 
     public string TabNote => tab switch
     {
+        FixesTab.ForYou => L.Get("fixes.for_you_note"),
         FixesTab.Windows => L.Get("fixes.system_files_updates_drives_clock_search"),
         FixesTab.Network => L.Get("fixes.internet_dns_wi_fi_proxy_and_network"),
         FixesTab.Devices => L.Get("fixes.printers_sound_bluetooth_cameras_usb_and"),
@@ -349,7 +398,7 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         }
     }
 
-    public Visibility EmptyVisibility => Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyVisibility => Rows.Count == 0 && !ShowsCheckup ? Visibility.Visible : Visibility.Collapsed;
     public EmptyScene Scene => Searching ? EmptyScene.Search : EmptyScene.Wrench;
     public string EmptyTitle => Searching ? L.Get("fixes.no_matches") : filter == FixFilter.Careful ? L.Get("fixes.no_careful_fixes_here") : L.Get("fixes.no_fixes_here");
     public string EmptyText => Searching
@@ -374,9 +423,9 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         var searching = Searching;
         // While searching, every tab is searched and the best matches come first, so a word finds its fix whatever tab is open.
         matches = searching ? SmartSearch.Rank(all, query, x => x.SearchFields) : [];
-        Rows.Reset(searching ? Pool.ToList() : Pool.Where(x => x.Item.Group == group).ToList());
+        Rows.Reset(searching ? Pool.ToList() : ShowsCheckup ? [] : Pool.Where(x => x.Item.Group == group).ToList());
         foreach (var row in all) row.ShowGroup(searching);
-        foreach (var name in new[] { nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
+        foreach (var name in new[] { nameof(CheckupVisibility), nameof(LibraryVisibility), nameof(TabNote), nameof(TabTitle), nameof(SearchSummary), nameof(SearchSummaryVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(WindowsCount), nameof(NetworkCount), nameof(DevicesCount), nameof(AppsCount) }) Changed(name);
     }
 
     /// <summary>Brings every row up to date with the queue: what is waiting, what is running and its latest line of output.</summary>
@@ -384,8 +433,10 @@ public sealed class FixesViewModel : ObservableState, IDisposable
     {
         var completions = queue.Snapshot.Completions;
         if (completions != seenCompletions) { seenCompletions = completions; try { notes = store.All(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { notes = []; } }
+        var working = all.Where(x => x.Busy).ToList();
         foreach (var row in all) row.Update(queue.FindFix(row.Id), notes.FirstOrDefault(x => string.Equals(x.Id, row.Id, StringComparison.OrdinalIgnoreCase)));
         Changed(nameof(RunningText));
+        if (working.Count > 0 || all.Any(x => x.Busy)) Checkup.FixesMoved(working.Where(x => !x.Busy).ToList());
     }
 
     /// <summary>What to confirm before a fix runs: a restart Windows is still waiting for, and the fix's own trade-off. Null when no confirmation is needed.</summary>
@@ -454,5 +505,5 @@ public sealed class FixesViewModel : ObservableState, IDisposable
         Process.Start(info)?.Dispose();
     }
 
-    public void Dispose() => queue.Refreshed -= Refresh;
+    public void Dispose() { queue.Refreshed -= Refresh; Checkup.Dispose(); }
 }

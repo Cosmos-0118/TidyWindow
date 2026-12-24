@@ -50,6 +50,8 @@ public sealed partial class StorageViewModel
     public bool CanQuarantine => selectedCount > 0 && !holding && !finding;
 
     public string UndoTabTitle => heldRows.Count > 0 ? L.Format("storage.undo", ("count", heldRows.Count.ToString("N0", L.Culture))) : L.Get("common.undo");
+    public string UndoTabCount => heldRows.Count.ToString("N0", L.Culture);
+    public Visibility UndoTabCountVisibility => heldRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string UndoSummary => heldFiles == 0 ? "" : L.Plural("storage.files_held_for_14_days", heldFiles, ("count", heldFiles.ToString("N0", L.Culture)), ("size", StorageText.Size(heldBytes)));
     public Visibility UndoEmptyVisibility => heldFiles == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool CanEmptyHeld => heldFiles > 0 && !Busy && !finding;
@@ -278,7 +280,7 @@ public sealed partial class StorageViewModel
         SetStatus(StorageTab.Undo, CleanupTone.Info, heldFiles == 0 ? L.Get("storage.nothing_held") : L.Get("storage.held_for_14_days"),
             heldFiles == 0 ? L.Get("storage.files_you_move_from_duplicates_or_the") : L.Format("storage.undo_puts_a_batch_back_empty_now_deletes", ("undoSummary", UndoSummary)),
             heldFiles == 0 ? null : L.Get("storage.undo_puts_a_batch_back_empty_now_deletes_2"));
-        foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoSummary), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
+        foreach (var name in new[] { nameof(UndoTabTitle), nameof(UndoTabCount), nameof(UndoTabCountVisibility), nameof(UndoSummary), nameof(UndoEmptyVisibility), nameof(CanEmptyHeld) }) Changed(name);
     }
 
     private IEnumerable<StatItem> UndoStats()

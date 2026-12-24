@@ -32,6 +32,7 @@ public static class CatalogLocalization
     public static string DisplayEffect(this TuneItem item) => Text(Tune, $"items.{item.Id}.effect", item.Effect);
 
     public static string DisplayName(this FixItem item) => Text(Fixes, $"items.{item.Id}.name", item.Name);
+    public static string DisplayArea(this FixItem item) => Text(Fixes, $"items.{item.Id}.area", item.Area);
     public static string DisplaySummary(this FixItem item) => Text(Fixes, $"items.{item.Id}.summary", item.Summary);
     public static string DisplayEffect(this FixItem item) => Text(Fixes, $"items.{item.Id}.effect", item.Effect);
     public static string DisplayDuration(this FixItem item) => Text(Fixes, $"items.{item.Id}.duration", item.Duration);

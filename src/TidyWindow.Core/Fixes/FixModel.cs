@@ -22,7 +22,7 @@ public sealed class FixOption
     public bool Default { get; init; }
 }
 
-/// <summary>One thing a fix does. Steps are data (fix-catalog.json); nothing outside the catalog can be run.</summary>
+/// <summary>One thing a fix does. Steps are data (the Catalog folder); nothing outside the catalog can be run.</summary>
 public sealed class FixStep
 {
     public required string Title { get; init; }
@@ -54,6 +54,32 @@ public sealed class FixStep
     /// </summary>
     public bool Uninterruptible { get; init; }
     public FixEncoding Encoding { get; init; } = FixEncoding.Oem;
+    /// <summary>Run: a PowerShell script from the Scripts folder instead of a program, named by its path without the extension ("reset-dns/show-the-dns-servers-now").</summary>
+    public string Script
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value.Length == 0) return;
+            File = "powershell.exe";
+            Encoding = FixEncoding.Utf8;
+            Args = ["-NoProfile", "-NonInteractive", "-Command", FixScripts.Load(value)];
+        }
+    } = "";
+    /// <summary>
+    /// Whether the step finds out what is wrong (check), repairs (the default), or proves the repair worked (verify). Checks and verifications only
+    /// read, which the guard enforces. One that ends with a code from <see cref="Warn"/> found a problem.
+    /// </summary>
+    public FixPhase Phase { get; init; }
+    /// <summary>
+    /// The ids of earlier checks or verifications this step waits for: it runs only when one of them found a problem, so a repair that is not needed
+    /// is not done, and a stronger one only follows when a lighter one did not help. Several are joined with "|"; "@id" names an option that makes
+    /// the step run anyway.
+    /// </summary>
+    public string If { get; init; } = "";
+    /// <summary>A quick check, needing no administrator rights, that the page may run by itself to find out whether this fix is needed.</summary>
+    public bool Scan { get; init; }
     /// <summary>DeleteFiles and RenameFolder: the folder. Environment variables are expanded.</summary>
     public string Path { get; init; } = "";
     /// <summary>DeleteFiles: the file name patterns inside the folder.</summary>
@@ -66,7 +92,7 @@ public sealed class FixStep
     public int Data { get; init; }
 }
 
-/// <summary>One repair, described for a person. Items are data (fix-catalog.json).</summary>
+/// <summary>One repair, described for a person. Items are data (the Catalog folder).</summary>
 public sealed class FixItem
 {
     public required string Id { get; init; }
@@ -76,6 +102,8 @@ public sealed class FixItem
     public string Icon { get; init; } = "";
     /// <summary>What problem this is for, in a sentence.</summary>
     public required string Summary { get; init; }
+    /// <summary>What the page's own check looks at, as a thing ("Clock", not "Fix the clock"), for the list of what is fine. Needed by every fix that check covers.</summary>
+    public string Area { get; init; } = "";
     /// <summary>What it changes, and what you give up or need to know.</summary>
     public required string Effect { get; init; }
     public FixRisk Risk { get; init; } = FixRisk.Safe;
@@ -90,6 +118,13 @@ public sealed class FixItem
     public string[] Sources { get; init; } = [];
     public FixOption[] Options { get; init; } = [];
     public required FixStep[] Steps { get; init; }
+    /// <summary>Words and error codes people search for ("0x80070002", "ERR_NAME_NOT_RESOLVED"). They are searched, not shown.</summary>
+    public string[] Keywords { get; init; } = [];
+    /// <summary>The ids of fixes to try when this one did not help, best first.</summary>
+    public string[] Then { get; init; } = [];
+    /// <summary>One that only finds out what is wrong and says what to do: nothing it does changes anything.</summary>
+    [JsonIgnore]
+    public bool IsDiagnosis => Steps.All(x => x.Phase != FixPhase.Repair);
 }
 
 /// <summary>A fix a person asked to run, with the options they switched on.</summary>
@@ -104,12 +139,19 @@ public static class FixCatalog
 
     private static IReadOnlyList<FixItem> Read()
     {
-        using var stream = typeof(FixCatalog).Assembly.GetManifestResourceStream("fix-catalog.json") ?? throw new InvalidOperationException("The fix catalog is missing from the app.");
-        var file = JsonSerializer.Deserialize<CatalogFile>(stream, Options) ?? throw new InvalidOperationException("The fix catalog is empty.");
+        // One file for each tab, in the order the tabs are shown.
+        var items = new List<FixItem>();
+        foreach (var group in Enum.GetValues<FixGroup>())
+        {
+            using var stream = typeof(FixCatalog).Assembly.GetManifestResourceStream($"fixes/catalog/{group.ToString().ToLowerInvariant()}.json") ?? throw new InvalidOperationException($"The {group} fixes are missing from the app.");
+            var file = JsonSerializer.Deserialize<CatalogFile>(stream, Options) ?? throw new InvalidOperationException($"The list of {group} fixes is empty.");
+            if (file.Items.FirstOrDefault(x => x.Group != group) is { } stray) throw new InvalidOperationException($"The fix “{stray.Id}” is listed under {group} but belongs to {stray.Group}.");
+            items.AddRange(file.Items);
+        }
         // A catalog that breaks the rules is a bug in the app, so it is refused before anything can run.
-        var problems = FixGuard.Validate(file.Items);
+        var problems = FixGuard.Validate(items);
         if (problems.Count > 0) throw new InvalidOperationException("The fix catalog is not valid: " + string.Join(" ", problems));
-        return file.Items;
+        return items;
     }
 
     private sealed class CatalogFile { public List<FixItem> Items { get; init; } = []; }
@@ -124,7 +166,9 @@ public static partial class FixGuard
 {
     private static readonly HashSet<string> System32Programs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dism.exe", "sfc.exe", "netsh.exe", "ipconfig.exe", "net.exe", "w32tm.exe", "pnputil.exe", "wsreset.exe", "lodctr.exe", "powercfg.exe", "nbtstat.exe"
+        "dism.exe", "sfc.exe", "netsh.exe", "ipconfig.exe", "net.exe", "w32tm.exe", "pnputil.exe", "wsreset.exe", "lodctr.exe", "powercfg.exe", "nbtstat.exe",
+        // Only /unregister and /regserver, to register the Windows Installer service again (repair-windows-installer).
+        "msiexec.exe"
     };
 
     // Programs that live in System32\wbem rather than System32 itself.
@@ -133,21 +177,30 @@ public static partial class FixGuard
     // The 32-bit counterpart of lodctr, which keeps the counters of 32-bit programs. It lives in SysWOW64; it has its own name here so the two cannot be mixed up.
     private const string Lodctr32 = "lodctr32.exe";
 
+    // Rebuilding the counters from the system backup, and switching on again the counters of the four providers behind Task Manager's graphs.
+    private static readonly string[][] AllowedLodctr = [["/R"], ["/E:PerfOS"], ["/E:PerfDisk"], ["/E:PerfProc"], ["/E:PerfNet"]];
+
     // Services a fix may stop and start. The service steps only restart; the one fix that can change a startup type (a PowerShell step of its own) is checked by a test.
     private static readonly HashSet<string> Services = new(StringComparer.OrdinalIgnoreCase)
     {
         "spooler", "audiosrv", "AudioEndpointBuilder", "bthserv", "w32time", "WSearch", "bits", "wuauserv", "cryptsvc", "UsoSvc",
         "FontCache", "FontCache3.0.0.0", "FrameServer", "fdPHost", "FDResPub", "SSDPSRV", "upnphost", "WlanSvc", "NlaSvc",
         "BTAGService", "BthAvctpSvc", "FrameServerMonitor", "stisvc", "ShellHWDetection", "GameInputSvc", "hidserv",
-        // What the Microsoft Store needs, and the Xbox and Gaming services. These are only ever started: a service that is turned off is reported, never turned on.
+        // What the Microsoft Store needs, and the Xbox and Gaming services.
         "InstallService", "ClipSVC", "AppXSvc", "GamingServices", "GamingServicesNet", "XblAuthManager", "XblGameSave", "XboxNetApiSvc",
+        // Microsoft account and work account sign-in services (Web Account Manager and Microsoft Account Sign-in Assistant).
+        "TokenBroker", "wlidsvc",
+        // VPN services for repair-vpn (Remote Access, IPsec IKE/PolicyAgent, SSTP).
+        "RasMan", "IKEEXT", "PolicyAgent", "SstpSvc",
         // The network and sound services the others depend on. These are only ever started or turned on (see NeverStopped).
-        "Dhcp", "Wcmsvc", "MMCSS"
+        "Dhcp", "Wcmsvc", "MMCSS",
+        // Windows Installer (repair-windows-installer) and WMI (repair-wmi): only ever started or turned on.
+        "msiserver", "Winmgmt"
     };
 
     // Services that are started or turned on but never stopped: DHCP Client is needed by Tailscale, WLAN AutoConfig and others, Windows Connection
     // Manager by WLAN AutoConfig, and the Multimedia Class Scheduler by every audio app.
-    private static readonly HashSet<string> NeverStopped = new(StringComparer.OrdinalIgnoreCase) { "Dhcp", "Wcmsvc", "MMCSS" };
+    private static readonly HashSet<string> NeverStopped = new(StringComparer.OrdinalIgnoreCase) { "Dhcp", "Wcmsvc", "MMCSS", "msiserver", "Winmgmt" };
 
     // The services a fix may turn back on when something set them to Disabled, and the startup type Windows ships each one with.
     private static readonly Dictionary<string, string> TurnOn = new(StringComparer.OrdinalIgnoreCase)
@@ -155,7 +208,13 @@ public static partial class FixGuard
         ["audiosrv"] = "Automatic", ["AudioEndpointBuilder"] = "Automatic", ["MMCSS"] = "Automatic", ["spooler"] = "Automatic", ["WlanSvc"] = "Automatic", ["Dhcp"] = "Automatic", ["Wcmsvc"] = "Automatic",
         ["cryptsvc"] = "Automatic", ["ShellHWDetection"] = "Automatic", ["UsoSvc"] = "Automatic",
         ["bthserv"] = "Manual", ["BthAvctpSvc"] = "Manual", ["BTAGService"] = "Manual", ["fdPHost"] = "Manual", ["FDResPub"] = "Manual", ["SSDPSRV"] = "Manual", ["upnphost"] = "Manual",
-        ["NlaSvc"] = "Manual", ["FrameServer"] = "Manual", ["FrameServerMonitor"] = "Manual", ["wuauserv"] = "Manual", ["bits"] = "Manual", ["stisvc"] = "Manual", ["GameInputSvc"] = "Manual", ["hidserv"] = "Manual"
+        ["NlaSvc"] = "Manual", ["FrameServer"] = "Manual", ["FrameServerMonitor"] = "Manual", ["wuauserv"] = "Manual", ["bits"] = "Manual", ["stisvc"] = "Manual", ["GameInputSvc"] = "Manual", ["hidserv"] = "Manual",
+        // Microsoft account sign-in and Xbox Live services; verified Windows 10/11 default startup type is Manual.
+        ["TokenBroker"] = "Manual", ["wlidsvc"] = "Manual", ["XblAuthManager"] = "Manual", ["XblGameSave"] = "Manual", ["XboxNetApiSvc"] = "Manual",
+        // VPN services for repair-vpn; verified on Windows 11 (IKEEXT Start=2 Automatic Trigger Start; RasMan, PolicyAgent, SstpSvc Start=3 Manual).
+        ["IKEEXT"] = "Automatic", ["RasMan"] = "Manual", ["PolicyAgent"] = "Manual", ["SstpSvc"] = "Manual",
+        // Windows Time, Windows Installer and WMI, as Windows ships them.
+        ["w32time"] = "Manual", ["msiserver"] = "Manual", ["Winmgmt"] = "Automatic"
     };
 
     private static readonly string[][] AllowedNetsh =
@@ -177,7 +236,8 @@ public static partial class FixGuard
     // Only the checks and the repair that keeps what can be read. /resetrepository, which wipes the repository, is never allowed.
     private static readonly string[][] AllowedWinmgmt = [["/verifyrepository"], ["/salvagerepository"], ["/resyncperf"]];
 
-    // The read-only reports, and putting the power plans back to Windows' own. Nothing that changes how the PC sleeps or what may wake it.
+    // The read-only reports, and putting the power plans back to Windows' own. Nothing that changes how the PC sleeps or what may wake it: the one
+    // exception is in fix-sleep's two scripts, which stop mice or network adapters from waking it (/devicedisablewake) when the person ticks that.
     private static readonly string[][] AllowedPowercfg =
     [
         ["/requests"], ["/lastwake"], ["/availablesleepstates"], ["/devicequery", "wake_armed"], ["-restoredefaultschemes"],
@@ -200,7 +260,9 @@ public static partial class FixGuard
 
     private static readonly HashSet<string> AllowedOneDrive = new(StringComparer.OrdinalIgnoreCase) { "/reset", "/shutdown" };
 
-    private static readonly string[][] AllowedW32tm = [["/resync", "/rediscover"], ["/config", "/update"], ["/query", "/status"]];
+    private static readonly string[][] AllowedW32tm = [["/resync", "/rediscover"], ["/config", "/update"], ["/query", "/status"],
+        // Registering the Windows Time service again with its default settings (Microsoft's restore procedure), the last rung of sync-clock.
+        ["/unregister"], ["/register"]];
 
     // Folders a fix may clear or rename, with what it may remove from them.
     private static readonly (FixScope Scope, string Path, string[] Patterns)[] Deletable =
@@ -211,7 +273,9 @@ public static partial class FixGuard
         (FixScope.Machine, @"%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\FontCache", ["*.dat", "*.log"]),
         (FixScope.Machine, @"%SystemRoot%\System32", ["FNTCACHE.DAT"]),
         (FixScope.User, @"%LOCALAPPDATA%", ["IconCache.db"]),
-        (FixScope.User, @"%LOCALAPPDATA%\Microsoft\Windows\Explorer", ["iconcache_*.db", "thumbcache_*.db"])
+        (FixScope.User, @"%LOCALAPPDATA%\Microsoft\Windows\Explorer", ["iconcache_*.db", "thumbcache_*.db"]),
+        // Quick Access and Jump List store, cleared only behind an opt-in option in fix-slow-explorer that warns pinned folders are lost.
+        (FixScope.User, @"%APPDATA%\Microsoft\Windows\Recent\AutomaticDestinations", ["*.automaticDestinations-ms"])
     ];
 
     private static readonly (FixScope Scope, string Path)[] Renamable =
@@ -240,7 +304,9 @@ public static partial class FixGuard
     private static readonly string[] Forbidden =
     [
         "Invoke-Expression", "iex ", "iex(", "DownloadString", "DownloadFile", "Invoke-WebRequest", "Invoke-RestMethod", "Start-BitsTransfer", "-EncodedCommand", "WebClient",
-        "Set-ExecutionPolicy", "Enable-PSRemoting", "Clear-Tpm", "Remove-Item", "Format-Volume", "Set-ItemProperty", "reg ", "bootrec", "bcdedit", "slmgr", "manage-bde",
+        "AddScript", "ScriptBlock]::Create", "InvokeCommand", "Invoke-Command", "Set-ExecutionPolicy", "Enable-PSRemoting", "Clear-Tpm", "Remove-Item", "Format-Volume", "Set-ItemProperty", "reg ", "bootrec", "bcdedit", "slmgr", "manage-bde",
+        // A fix may give a volume a drive letter, but never wipe, set up, repartition or change a disk.
+        "Clear-Disk", "Initialize-Disk", "Set-Disk", "New-Partition", "Remove-Partition", "Resize-Partition",
         // Reading the firewall is fine; changing it never is.
         "Set-NetFirewall", "New-NetFirewall", "Remove-NetFirewall", "Enable-NetFirewall", "Disable-NetFirewall", "Rename-NetFirewall", "Copy-NetFirewall"
     ];
@@ -255,7 +321,9 @@ public static partial class FixGuard
     {
         "Microsoft.PowerShell.Core", "Microsoft.PowerShell.Management", "Microsoft.PowerShell.Utility",
         "Microsoft.PowerShell.Diagnostics", "Appx", "Storage", "Defender", "DeliveryOptimization", "NetAdapter", "PnpDevice", "CimCmdlets",
-        "NetTCPIP", "NetConnection", "NetSecurity", "SmbShare", "DnsClient"
+        "NetTCPIP", "NetConnection", "NetSecurity", "SmbShare", "DnsClient",
+        // Read-only VPN profile inspection (repair-vpn) and active BITS transfer inspection (diagnose-slow-internet).
+        "VpnClient", "BitsTransfer"
     };
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
@@ -265,9 +333,43 @@ public static partial class FixGuard
     [GeneratedRegex(@"(?<![\w\\.\-])(?:(?<module>[A-Za-z][\w.]*)\\)?(?<cmdlet>[A-Za-z]+-[A-Za-z]+)(?![\w\-])")]
     private static partial Regex Cmdlet();
 
-    // Text in single quotes is literal in PowerShell, so a dash in a sentence there is never a command.
-    [GeneratedRegex(@"'[^']*'")]
-    private static partial Regex Literal();
+    // What a check or verification may do: read. Repair-Volume is the one exception, and only with -Scan, which changes nothing.
+    private static readonly HashSet<string> ReadingVerbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Get", "Test", "Resolve", "Find", "Measure", "Compare", "Where", "ForEach", "Select", "Sort", "Group", "Format", "Out", "Write", "Join", "Split", "ConvertTo", "ConvertFrom", "Convert"
+    };
+    private static readonly HashSet<string> ReadingCmdlets = new(StringComparer.OrdinalIgnoreCase) { "Start-Sleep", "New-Object", "New-TimeSpan" };
+
+    /// <summary>Whether a step only reads: a report of a Windows tool, or a script none of whose cmdlets can change anything.</summary>
+    public static bool OnlyReads(FixStep step) => step.Kind switch
+    {
+        FixStepKind.InspectAudio => true,
+        FixStepKind.Run when step.File.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) => step.Args.Length > 0 && ChangingCmdlets(step.Args[^1]).Count == 0,
+        FixStepKind.Run => (step.File.ToLowerInvariant(), step.Args) switch
+        {
+            ("netsh.exe", [_, "show", ..] or [_, _, "show", ..]) => true,
+            ("powercfg.exe", ["/query" or "/requests" or "/lastwake" or "/availablesleepstates" or "/devicequery", ..]) => true,
+            ("w32tm.exe", ["/query", ..]) or ("winmgmt.exe", ["/verifyrepository"]) => true,
+            _ => false
+        },
+        _ => false
+    };
+
+    // A cmdlet can also be named in quotes and handed to something that runs it, as in AddCommand('Module\Get-Something'). It is held to the same rules.
+    [GeneratedRegex(@"['""](?<module>[A-Za-z][\w.]*)\\(?<cmdlet>[A-Za-z]+-[A-Za-z]+)['""]")]
+    private static partial Regex QuotedCmdlet();
+
+    [GeneratedRegex(@"AddCommand\((?!'[A-Za-z][\w.]*\\[A-Za-z]+-[A-Za-z]+'\))", RegexOptions.IgnoreCase)]
+    private static partial Regex UnnamedCommand();
+
+    private static List<string> ChangingCmdlets(string script)
+    {
+        var lines = FixScripts.Code(script).Split('\n');
+        return lines.SelectMany(line => Cmdlet().Matches(line).Select(x => (Line: line, Name: x.Groups["cmdlet"].Value)))
+            .Concat(QuotedCmdlet().Matches(script).Select(x => (Line: "", Name: x.Groups["cmdlet"].Value)))
+            .Where(x => !ReadingVerbs.Contains(x.Name[..x.Name.IndexOf('-')]) && !ReadingCmdlets.Contains(x.Name) && !(x.Name.Equals("Repair-Volume", StringComparison.OrdinalIgnoreCase) && x.Line.Contains(" -Scan", StringComparison.OrdinalIgnoreCase)))
+            .Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>The full path of an allowed program, or null when it is not one.</summary>
     public static string? Resolve(string file)
@@ -305,6 +407,9 @@ public static partial class FixGuard
     /// <summary>The option conditions of a step's When, each an option id or "!id". The step runs only when every one holds.</summary>
     public static string[] Conditions(string when) => when.Length == 0 ? [] : when.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>What a step's If names: each an earlier check or verification, or "@id" for an option.</summary>
+    public static string[] Needs(FixStep step) => step.If.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     public static bool AllowsRegistry(FixScope scope, string key, string name, int data) =>
         Settable.Any(x => x.Scope == scope && x.Data == data && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -325,9 +430,13 @@ public static partial class FixGuard
             if (!Slug().IsMatch(item.Id)) problems.Add($"{who} needs a lowercase id with dashes.");
             if (!ids.Add(item.Id)) problems.Add($"{who} is listed twice.");
             if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Summary) || string.IsNullOrWhiteSpace(item.Effect)) problems.Add($"{who} needs a name, a summary and an effect.");
+            if (item.Steps.Any(x => x.Scan) != (item.Area.Length > 0)) problems.Add($"{who} needs an area exactly when it has a scan step.");
             if (item.Steps.Length == 0) problems.Add($"{who} does nothing.");
             var options = item.Options.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (options.Count != item.Options.Length || item.Options.Any(x => !Slug().IsMatch(x.Id))) problems.Add($"{who} has options with missing, repeated or badly written ids.");
+            foreach (var next in item.Then)
+                if (next.Equals(item.Id, StringComparison.OrdinalIgnoreCase) || !items.Any(x => x.Id.Equals(next, StringComparison.OrdinalIgnoreCase))) problems.Add($"{who} suggests “{next}” next, which is not another fix.");
+            var checks = new HashSet<string>(StringComparer.Ordinal);
             foreach (var step in item.Steps)
             {
                 var at = $"{who}, “{step.Title}”";
@@ -335,6 +444,18 @@ public static partial class FixGuard
                 if (step.Minutes is < 1 or > 180) problems.Add($"{at} must time out between 1 and 180 minutes.");
                 if (step.Ok.Length == 0) problems.Add($"{at} needs at least one exit code that counts as success.");
                 if (step.When.Length > 0 && (Conditions(step.When).Length == 0 || Conditions(step.When).Any(x => !options.Contains(x.TrimStart('!'))))) problems.Add($"{at} depends on an option that does not exist.");
+                foreach (var need in Needs(step))
+                    if (need[0] == '@' ? !options.Contains(need[1..]) : !checks.Contains(need)) problems.Add($"{at} waits for “{need}”, which is not an earlier check or verification of this fix (or, with @, one of its options).");
+                if (step.Phase != FixPhase.Repair)
+                {
+                    checks.Add(step.Key);
+                    if (!OnlyReads(step))
+                        problems.Add($"{at} is a {step.Phase.ToString().ToLowerInvariant()}, which may only read" + (step.File.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) && step.Args.Length > 0 ? $", but uses {string.Join(", ", ChangingCmdlets(step.Args[^1]))}." : "."));
+                }
+                if (step.Scan && (step.Phase != FixPhase.Check || step.When.Length > 0 || step.If.Length > 0)) problems.Add($"{at} can only be part of the scan when it is a check that waits for nothing.");
+                // What is stopped must be started again whenever it was stopped, so the start waits for nothing the stop did not wait for.
+                if (step.Kind == FixStepKind.StopService && step.If.Length > 0 && !item.Steps.Any(x => x.Kind == FixStepKind.StartService && x.Always && x.Service.Equals(step.Service, StringComparison.OrdinalIgnoreCase) && (x.If.Length == 0 || x.If == step.If)))
+                    problems.Add($"{at} stops {step.Service} under a condition, but no step always starts it again under the same one.");
                 switch (step.Kind)
                 {
                     case FixStepKind.Run: ValidateRun(item, step, at, problems); break;
@@ -405,16 +526,18 @@ public static partial class FixGuard
             case "pnputil.exe": if (step.Args.Length != 1 || step.Args[0] != "/scan-devices") problems.Add($"{at}: pnputil may only rescan devices."); break;
             case "wsreset.exe": if (step.Args.Length != 0) problems.Add($"{at}: wsreset takes no arguments."); break;
             case "winmgmt.exe": if (!Is(AllowedWinmgmt)) problems.Add($"{at}: that winmgmt command is not allowed."); break;
-            case "lodctr.exe":
-            case Lodctr32: if (step.Args.Length != 1 || step.Args[0] != "/R") problems.Add($"{at}: lodctr may only rebuild the counters from the system backup (/R)."); break;
+            case "lodctr.exe": if (!Is(AllowedLodctr)) problems.Add($"{at}: lodctr may only rebuild the counters (/R) or switch on a counter provider on the list (/E)."); break;
+            case Lodctr32: if (step.Args.Length != 1 || step.Args[0] != "/R") problems.Add($"{at}: lodctr for 32-bit programs may only rebuild the counters from the system backup (/R)."); break;
+            case "msiexec.exe": if (step.Args.Length != 1 || step.Args[0] is not ("/unregister" or "/regserver")) problems.Add($"{at}: msiexec may only register the Windows Installer again (/unregister, /regserver)."); break;
             case "wmiadap.exe": if (step.Args.Length != 1 || step.Args[0] != "/f") problems.Add($"{at}: wmiadap may only refresh the performance classes (/f)."); break;
             case "powercfg.exe": if (!Is(AllowedPowercfg)) problems.Add($"{at}: that powercfg command is not allowed."); break;
             case "onedrive": if (step.Args.Length != 1 || !AllowedOneDrive.Contains(step.Args[0])) problems.Add($"{at}: OneDrive may only be shut down or reset."); break;
             case "powershell.exe":
                 if (step.Args.Length != 4 || step.Args[0] != "-NoProfile" || step.Args[1] != "-NonInteractive" || step.Args[2] != "-Command") { problems.Add($"{at}: PowerShell must run one fixed -Command."); break; }
+                if (UnnamedCommand().IsMatch(step.Args[3])) problems.Add($"{at}: AddCommand must be given one fixed cmdlet with its module, in quotes.");
                 foreach (var bad in Forbidden)
                     if (step.Args[3].Contains(bad, StringComparison.OrdinalIgnoreCase)) problems.Add($"{at}: the PowerShell command uses {bad.Trim()}, which fixes must not.");
-                foreach (Match match in Cmdlet().Matches(Literal().Replace(step.Args[3], "''")))
+                foreach (var match in Cmdlet().Matches(FixScripts.Code(step.Args[3])).Concat(QuotedCmdlet().Matches(step.Args[3])))
                 {
                     if (!match.Groups["module"].Success) problems.Add($"{at}: the PowerShell command runs {match.Groups["cmdlet"].Value} without naming its module; write it as Module\\{match.Groups["cmdlet"].Value}.");
                     else if (!Modules.Contains(match.Groups["module"].Value)) problems.Add($"{at}: the PowerShell command uses the {match.Groups["module"].Value} module, which fixes may not load.");

@@ -95,6 +95,14 @@
       </Grid>
      </Border>
 
+     <Border Visibility="{Binding AdviceVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
+      <Grid ColumnSpacing="10">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+       <Grid Background="Transparent" VerticalAlignment="Top" Margin="0,2,0,0" local:Loc.ToolTip="fixes.found_on_this_pc" local:Loc.AutomationName="fixes.found_on_this_pc"><Viewbox Width="14" Height="14"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
+       <TextBlock Grid.Column="1" Text="{Binding Advice}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" IsTextSelectionEnabled="True" />
+      </Grid>
+     </Border>
+
      <TextBlock Text="{Binding ShortSummary}" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" ToolTipService.ToolTip="{Binding Summary}" IsTextSelectionEnabled="True" />
 
      <Border Visibility="{Binding CarefulVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="12,9">
@@ -135,6 +143,7 @@
            <TextBlock FontSize="12.5" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular"><Run Text="{Binding NumberText}" />.</TextBlock>
            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" />
            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <TextBlock local:Loc.Text="fixes.if_needed" Visibility="{Binding IfNeededVisibility}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.if_needed_tip" />
             <Grid Visibility="{Binding OptionalVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.optional_may_fail_without_stopping_the" local:Loc.AutomationName="fixes.optional_step">
              <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
             </Grid>
@@ -196,6 +205,7 @@
            </Border>
            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <TextBlock local:Loc.Text="fixes.if_needed" Visibility="{Binding IfNeededVisibility}" FontSize="11.5" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" local:Loc.ToolTip="fixes.if_needed_tip" />
             <Grid Visibility="{Binding OptionalVisibility}" Background="Transparent" local:Loc.ToolTip="fixes.optional_may_fail_without_stopping_the" local:Loc.AutomationName="fixes.optional_step">
              <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
             </Grid>
@@ -224,7 +234,7 @@
 
    <!-- Output: live command output inside the popup -->
    <Grid x:Name="OutputPanel" Visibility="Collapsed" Height="420" RowSpacing="10">
-    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <Grid ColumnSpacing="12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -269,13 +279,60 @@
      </Grid>
     </Border>
 
-    <Border Grid.Row="2" Visibility="{Binding SessionOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
+    <!-- The verdict first, grouped. The raw output is one click away, never beside it. -->
+    <ScrollViewer x:Name="SummaryScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" local:Loc.AutomationName="fixes.result">
+     <StackPanel Spacing="16" Padding="0,2,6,2">
+      <StackPanel Spacing="6" Visibility="{Binding FoundVisibility}">
+       <TextBlock local:Loc.Text="fixes.what_was_found" Style="{StaticResource GroupLabel}" AutomationProperties.HeadingLevel="Level2" />
+       <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,6">
+        <ItemsControl ItemsSource="{Binding Found}" IsTabStop="False" local:Loc.AutomationName="fixes.what_was_found">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <Grid ColumnSpacing="12" Padding="0,6">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,0,0">
+             <Viewbox Visibility="{Binding ProblemVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
+             <Viewbox Visibility="{Binding FixedVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+             <Viewbox Visibility="{Binding OtherVisibility}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Info" /></Viewbox>
+            </Grid>
+            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12.5" LineHeight="19" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+           </Grid>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </Border>
+      </StackPanel>
+
+      <StackPanel Spacing="6" Visibility="{Binding ToTryVisibility}">
+       <TextBlock local:Loc.Text="fixes.what_to_try" Style="{StaticResource GroupLabel}" AutomationProperties.HeadingLevel="Level2" />
+       <Border Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,6">
+        <ItemsControl ItemsSource="{Binding ToTry}" IsTabStop="False" local:Loc.AutomationName="fixes.what_to_try">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <Grid ColumnSpacing="12" Padding="0,6">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Border Width="22" Height="22" CornerRadius="11" Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" VerticalAlignment="Top">
+             <TextBlock Text="{Binding NumberText}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12.5" LineHeight="19" Margin="0,2,0,0" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+           </Grid>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </Border>
+      </StackPanel>
+
+     </StackPanel>
+    </ScrollViewer>
+
+    <Grid x:Name="LogHost" Grid.Row="2">
+    <Border Visibility="{Binding SessionOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
      <ScrollViewer x:Name="OutputScroll" Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OutputViewChanged" local:Loc.AutomationName="fixes.command_output">
       <local:CommandOutputView Document="{Binding OutputDocument}" FontFamily="{StaticResource MonoFont}" FontSize="12" SizeChanged="OutputSizeChanged" />
      </ScrollViewer>
     </Border>
 
-    <Border Grid.Row="2" Visibility="{Binding NoteOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
+    <Border Visibility="{Binding NoteOutputVisibility}" Background="{ThemeResource CanvasBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" VerticalAlignment="Stretch">
      <ScrollViewer Padding="16,14,18,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" local:Loc.AutomationName="fixes.output_of_the_last_run">
       <StackPanel Spacing="12">
        <Grid ColumnSpacing="8" Padding="0,0,0,10" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
@@ -288,12 +345,20 @@
      </ScrollViewer>
     </Border>
 
-    <StackPanel Grid.Row="2" Visibility="{Binding NoOutputVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+    <StackPanel Visibility="{Binding NoOutputVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
      <Border Width="40" Height="40" CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource PanelBrush}" HorizontalAlignment="Center">
       <FontIcon Glyph="&#xE756;" FontSize="16" Foreground="{ThemeResource MutedBrush}" />
      </Border>
      <TextBlock local:Loc.Text="fixes.no_output_yet_run_this_fix_to_watch_live" Style="{StaticResource Muted}" FontSize="12.5" TextAlignment="Center" MaxWidth="320" />
     </StackPanel>
+    </Grid>
+
+    <Button x:Name="LogToggle" Grid.Row="3" Click="ToggleLogClick" Background="Transparent" BorderThickness="0" Padding="0,2" HorizontalAlignment="Left">
+     <StackPanel Orientation="Horizontal" Spacing="6">
+      <FontIcon x:Name="LogChevron" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+      <TextBlock x:Name="LogLabel" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
+     </StackPanel>
+    </Button>
    </Grid>
   </Grid>
 

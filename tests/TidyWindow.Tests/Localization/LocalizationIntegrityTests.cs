@@ -233,6 +233,7 @@ public sealed partial class LocalizationIntegrityTests
         {
             Item("fixes", fix.Id, "", fix.Name, fix.Summary, fix.Effect);
             Entry(expected["fixes"], $"items.{fix.Id}.duration", fix.Duration);
+            if (fix.Area.Length > 0) Entry(expected["fixes"], $"items.{fix.Id}.area", fix.Area);
             foreach (var option in fix.Options)
             {
                 Entry(expected["fixes"], $"items.{fix.Id}.options.{option.Id}.label", option.Label);

@@ -441,10 +441,12 @@
   <local:PageHeader local:Loc.Title="storage.storage_lens" local:Loc.InfoSummary="storage.see_where_the_space_went_shrink_wsl_and" local:Loc.InfoNote="storage.scans_only_read_anything_cleared_goes_to">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.space_map" local:Loc.ToolTip="storage.where_the_space_on_a_drive_or_in_a_folder"><TextBlock local:Loc.Text="storage.space_map" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.virtual_disks" local:Loc.ToolTip="storage.wsl_and_docker_disks_which_only_ever_grow"><TextBlock local:Loc.Text="storage.virtual_disks" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.duplicates" local:Loc.ToolTip="storage.files_that_are_exact_copies_of_each_other"><TextBlock local:Loc.Text="storage.duplicates" VerticalAlignment="Center" /></RadioButton>
-     <RadioButton GroupName="StorageTabs" Tag="Undo" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" local:Loc.ToolTip="storage.files_moved_to_the_undo_folder_they_can" />
+     <RadioButton GroupName="StorageTabs" Tag="SpaceMap" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.space_map" local:Loc.ToolTip="storage.where_the_space_on_a_drive_or_in_a_folder"><TextBlock local:Loc.Text="storage.space_map" Style="{StaticResource HeaderTabText}" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="VirtualDisks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.virtual_disks" local:Loc.ToolTip="storage.wsl_and_docker_disks_which_only_ever_grow"><TextBlock local:Loc.Text="storage.virtual_disks" Style="{StaticResource HeaderTabText}" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Duplicates" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="storage.duplicates" local:Loc.ToolTip="storage.files_that_are_exact_copies_of_each_other"><TextBlock local:Loc.Text="storage.duplicates" Style="{StaticResource HeaderTabText}" /></RadioButton>
+     <RadioButton GroupName="StorageTabs" Tag="Undo" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="{Binding UndoTabTitle}" local:Loc.ToolTip="storage.files_moved_to_the_undo_folder_they_can">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="common.undo" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding UndoTabCountVisibility}"><TextBlock Text="{Binding UndoTabCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>

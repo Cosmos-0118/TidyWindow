@@ -11,7 +11,9 @@ using System.Text.RegularExpressions;
 namespace TidyWindow.Next.Core;
 
 /// <summary>One step of a fix, ready to run. The helper never receives a command: it receives the fix id, the options and the step's position, and rebuilds the step from the catalog itself.</summary>
-public sealed record FixStepContext(FixItem Item, IReadOnlyList<string> Options, int Index, FixStep Step);
+/// <param name="Since">For a check or verification: log entries from before this moment no longer count. A verification looks at what happened since the fix
+/// started, and the scan at what happened since the fix last ran; without this, a crash from last week would be reported for a week after it was repaired.</param>
+public sealed record FixStepContext(FixItem Item, IReadOnlyList<string> Options, int Index, FixStep Step, DateTimeOffset? Since = null);
 
 public interface IFixStepExecutor
 {
@@ -35,6 +37,10 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
         var plan = FixPlan.Build(item, options);
         var summary = new List<string>();
         var restart = false; var warnings = 0; var stopped = false; string? failure = null;
+        // What the checks and verifications found, by step, for the steps that wait for them; and every finding, to end with.
+        var found = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var readings = new List<FixReport.Reading>();
+        var begun = DateTimeOffset.Now;
         var started = Stopwatch.StartNew();
         progress.Report(new($"{item.Name}: {plan.Count} {(plan.Count == 1 ? "step" : "steps")}.\n", CommandOutputKind.Information));
         try
@@ -53,11 +59,17 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
                 }
                 if (stopped && !step.Always) { if (!announced) summary.Add($"NOT RUN  {step.Title} (stopped)\n         would have run: {Command(step)}"); continue; }
                 progress.Report(new($"Step {i + 1} of {plan.Count}: {step.Title}\n", CommandOutputKind.Progress));
+                if (!IsNeeded(step, options, found))
+                {
+                    summary.Add($"NOT NEEDED  {step.Title}\n         the check before it found nothing wrong, so it was left alone");
+                    progress.Report(new("Not needed: the check found nothing wrong here, so this was left alone.\n", CommandOutputKind.Information));
+                    continue;
+                }
                 progress.Report(new($"Running: {Command(step)}\n", CommandOutputKind.Command));
                 var clock = Stopwatch.StartNew();
                 // The Logs page keeps the summary, not the live output, so a step that goes wrong also records the last thing it said.
                 var tail = new LastLine(progress);
-                var context = new FixStepContext(item, options, Array.IndexOf(item.Steps, step), step);
+                var context = new FixStepContext(item, options, Array.IndexOf(item.Steps, step), step, step.Phase == FixPhase.Verify ? begun : null);
                 watching?.Invoke(context);
                 int code;
                 // A step that puts things back is never cut short: a service left stopped is worse than a few seconds more.
@@ -79,7 +91,16 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
                     tail.Report(new($"{ex.Message}\n", CommandOutputKind.Error));
                 }
                 var took = clock.Elapsed;
-                if (step.Restart.Contains(code)) { restart = true; summary.Add(Block($"OK       {step.Title} (restart needed to finish)", step, code, took, tail)); progress.Report(new($"Done in {Seconds(took)}. Windows needs a restart to finish this.\n", CommandOutputKind.Success)); }
+                var wrong = step.Phase != FixPhase.Repair && step.Warn.Contains(code);
+                readings.Add(new(i, step.Phase, wrong, wrong || step.Ok.Contains(code), tail.Findings));
+                // A check that could not tell counts as "something may be wrong" for the steps that wait for it: a repair too many is better than one that never came.
+                if (step.Phase != FixPhase.Repair) found[step.Key] = !step.Ok.Contains(code);
+                if (wrong)
+                {
+                    summary.Add(Block($"FOUND    {step.Title}", step, code, took, tail));
+                    progress.Report(new($"Checked in {Seconds(took)}. {(step.Phase == FixPhase.Check ? "Something needs attention." : "Something is still wrong.")}\n", CommandOutputKind.Warning));
+                }
+                else if (step.Restart.Contains(code)) { restart = true; summary.Add(Block($"OK       {step.Title} (restart needed to finish)", step, code, took, tail)); progress.Report(new($"Done in {Seconds(took)}. Windows needs a restart to finish this.\n", CommandOutputKind.Success)); }
                 else if (step.Ok.Contains(code)) { summary.Add(Block($"OK       {step.Title}", step, code, took, tail)); progress.Report(new($"Done in {Seconds(took)}.\n", CommandOutputKind.Success)); }
                 else if (step.Warn.Contains(code)) { warnings++; summary.Add(Block($"WARNING  {step.Title} (exit code {code})", step, code, took, tail)); progress.Report(new($"Finished with exit code {code}. This is reported as a warning, not a failure.\n", CommandOutputKind.Warning)); }
                 else if (step.Optional) { warnings++; summary.Add(Block($"SKIPPED  {step.Title} (exit code {Describe(code)})", step, code, took, tail)); progress.Report(new($"This step did not work (exit code {Describe(code)}). It is optional, so the fix goes on.\n", CommandOutputKind.Warning)); }
@@ -88,14 +109,36 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
             }
         }
         finally { watching?.Invoke(null); }
-        var detail = string.Join('\n', summary) + $"\nTook {Seconds(started.Elapsed)}.";
-        if (failure is not null) return new(ActionOutcome.Failed, $"Couldn’t finish {item.Name}", $"Stopped at “{failure}”.\n{detail}");
+        var (final, wrongNow) = FixReport.Final(readings);
+        var verified = readings.Any(x => x.Phase == FixPhase.Verify && x.Told);
+        var repaired = readings.Any(x => x.Phase == FixPhase.Repair);
+        var report = FixReport.Text(final, verified);
+        var detail = (report.Length > 0 ? report + "\n" : "") + string.Join('\n', summary) + $"\nTook {Seconds(started.Elapsed)}.";
+        PackageActionResult End(ActionOutcome outcome, string message, string text) => new(outcome, message, text, Findings: final.Count > 0 ? final : null);
+        if (failure is not null) return End(ActionOutcome.Failed, $"Couldn’t finish {item.Name}", $"Stopped at “{failure}”.\n{detail}");
         if (stopped)
         {
             progress.Report(new($"{item.Name} was stopped before it finished.\n", CommandOutputKind.Warning));
-            return new(ActionOutcome.Failed, $"Stopped {item.Name}", $"It was stopped before it finished.\n{detail}");
+            return End(ActionOutcome.Failed, $"Stopped {item.Name}", $"It was stopped before it finished.\n{detail}");
         }
         restart |= item.Restart == FixRestart.Always;
+        // A verification that ran decides: what is wrong now, not what a check found before the repair or an optional step that did not work.
+        if (wrongNow > 0)
+        {
+            var things = wrongNow == 1 ? "one thing" : $"{wrongNow} things";
+            var message = !repaired ? $"{item.Name} found {things} to look at" : $"{item.Name} finished, but {things} still {(wrongNow == 1 ? "needs" : "need")} attention";
+            if (restart) message += "; restart Windows, then check again";
+            progress.Report(new(message + ".\n", CommandOutputKind.Warning));
+            return End(restart ? ActionOutcome.RestartRequired : ActionOutcome.Unverified, message, detail);
+        }
+        if (verified || !repaired && warnings == 0 && found.Count > 0)
+        {
+            var mended = final.Count(x => x.Kind == FixFindingKind.Fixed);
+            var message = mended > 0 ? $"{item.Name} fixed {(mended == 1 ? "one thing" : $"{mended} things")}" : verified ? $"{item.Name} finished, and the check at the end found nothing wrong" : $"{item.Name} found nothing wrong";
+            if (restart) message += "; restart required";
+            progress.Report(new(message + ".\n", restart ? CommandOutputKind.Warning : CommandOutputKind.Success));
+            return End(restart ? ActionOutcome.RestartRequired : ActionOutcome.Completed, message, detail);
+        }
         if (warnings > 0)
         {
             var gave = warnings == 1 ? "one step" : $"{warnings} steps";
@@ -103,18 +146,25 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
             if (restart)
             {
                 progress.Report(new($"{item.Name} finished, but {gave} gave a warning. Restart Windows to finish.\n", CommandOutputKind.Warning));
-                return new(ActionOutcome.RestartRequired, $"{item.Name} finished with warnings; restart required", detail);
+                return End(ActionOutcome.RestartRequired, $"{item.Name} finished with warnings; restart required", detail);
             }
             progress.Report(new($"{item.Name} finished, but {gave} gave a warning.\n", CommandOutputKind.Warning));
-            return new(ActionOutcome.Unverified, $"{item.Name} finished with warnings", detail);
+            return End(ActionOutcome.Unverified, $"{item.Name} finished with warnings", detail);
         }
         if (restart)
         {
             progress.Report(new($"{item.Name} finished. Restart Windows to finish.\n", CommandOutputKind.Warning));
-            return new(ActionOutcome.RestartRequired, $"{item.Name} finished; restart required", detail);
+            return End(ActionOutcome.RestartRequired, $"{item.Name} finished; restart required", detail);
         }
         progress.Report(new($"{item.Name} finished.\n", CommandOutputKind.Success));
-        return new(ActionOutcome.Completed, $"{item.Name} finished", detail);
+        return End(ActionOutcome.Completed, $"{item.Name} finished", detail);
+    }
+
+    /// <summary>Whether what a step waits for holds: one of its checks found a problem, or one of its options is on. A step that waits for nothing always runs.</summary>
+    private static bool IsNeeded(FixStep step, IReadOnlyList<string> options, Dictionary<string, bool> found)
+    {
+        var needs = FixGuard.Needs(step);
+        return needs.Length == 0 || needs.Any(x => x[0] == '@' ? options.Contains(x[1..], StringComparer.OrdinalIgnoreCase) : found.GetValueOrDefault(x));
     }
 
     /// <summary>What a step runs, as a person would type it. Long PowerShell is cut short; the Fixes page shows it whole.</summary>
@@ -149,6 +199,10 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
         private const int Keep = 4;
         private readonly Queue<string> recent = new();
         private readonly object gate = new();
+        private readonly List<FixFinding> findings = [];
+
+        /// <summary>What the step said in lines a person can act on.</summary>
+        public IReadOnlyList<FixFinding> Findings { get { lock (gate) return findings.ToArray(); } }
 
         public string? Text { get { lock (gate) return recent.Count == 0 ? null : recent.Last(); } }
 
@@ -157,8 +211,14 @@ public sealed class FixRunner(IFixStepExecutor executor, Action<FixStepContext?>
 
         public void Report(CommandOutput value)
         {
+            if (FixReport.Parse(value.Text) is { } said) { lock (gate) findings.Add(said); value = FixReport.Show(said); inner.Report(value); Remember(value); return; }
             inner.Report(value);
             if (value.Kind is not (CommandOutputKind.Output or CommandOutputKind.Error or CommandOutputKind.Warning)) return;
+            Remember(value);
+        }
+
+        private void Remember(CommandOutput value)
+        {
             lock (gate)
                 foreach (var line in value.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
@@ -255,14 +315,14 @@ public sealed class FixService(IReadOnlyList<FixItem> catalog, IFixStepExecutor 
 
     private PackageActionResult Record(FixItem item, PackageActionResult result)
     {
-        try { history?.Set(new(item.Id, now(), result.Outcome.ToString(), result.Message, result.Detail)); }
+        try { history?.Set(new(item.Id, now(), result.Outcome.ToString(), result.Message, result.Detail, result.Findings)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* A note about the last run is never worth failing a fix for. */ }
         return result;
     }
 }
 
 /// <summary>How the last run of a fix went. Detail is the step-by-step summary, so the reason for a failure is still there after the app restarts.</summary>
-public sealed record FixRunNote(string Id, DateTimeOffset When, string Outcome, string Message, string Detail = "");
+public sealed record FixRunNote(string Id, DateTimeOffset When, string Outcome, string Message, string Detail = "", IReadOnlyList<FixFinding>? Findings = null);
 
 /// <summary>The outcome of the last run of each fix, kept on disk so the page can say when it was last used.</summary>
 public sealed class FixRunStore(string folder)
@@ -274,6 +334,12 @@ public sealed class FixRunStore(string folder)
     public IReadOnlyList<FixRunNote> All() { lock (gate) return Load(); }
 
     public FixRunNote? Get(string id) { lock (gate) return Load().FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)); }
+
+    /// <summary>
+    /// When a fix last put things right; null when it never did. A run that ended with something still wrong does not count, and neither does a
+    /// diagnosis, which repairs nothing: what they found is still so.
+    /// </summary>
+    public DateTimeOffset? LastRepaired(FixItem item) => !item.IsDiagnosis && Get(item.Id) is { Outcome: nameof(ActionOutcome.Completed) or nameof(ActionOutcome.RestartRequired) } note ? note.When : null;
 
     public void Set(FixRunNote note)
     {
@@ -646,7 +712,13 @@ public sealed class FixStepExecutor(TimeSpan? pipeGrace = null) : IFixStepExecut
             // Windows PowerShell writes to a pipe in the console's code page unless told otherwise.
             start.ArgumentList.Add(powershell && step.Encoding == FixEncoding.Utf8 && argument == step.Args[^1] ? "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + text : text);
         }
-        if (powershell) start.Environment["PSModulePath"] = ModulePath();
+        if (powershell)
+        {
+            start.Environment["PSModulePath"] = ModulePath();
+            // What a check reads with "since" and "verifying" (Scripts/lib/say.ps1): a moment and a word, never part of a command.
+            start.Environment["TIDYWINDOW_SINCE"] = context.Since?.UtcDateTime.ToString("o", CultureInfo.InvariantCulture) ?? "";
+            start.Environment["TIDYWINDOW_PHASE"] = step.Phase.ToString().ToLowerInvariant();
+        }
         start.Environment["NO_COLOR"] = "1";
         using var lease = ChildProcesses.Begin();
         using var process = new Process { StartInfo = start };
@@ -785,7 +857,8 @@ public sealed class FixStepExecutor(TimeSpan? pipeGrace = null) : IFixStepExecut
     }
 }
 
-public sealed record FixMessage(string Op, string? Id = null, string[]? Options = null, int Index = 0);
+/// <param name="Since">The moment before which log entries do not count, for a verification (see <see cref="FixStepContext"/>).</param>
+public sealed record FixMessage(string Op, string? Id = null, string[]? Options = null, int Index = 0, DateTimeOffset? Since = null);
 /// <summary>What the helper sends back: "ok" for the greeting, "out" for a line of output, "done" with the exit code, "timeout", "cancelled" or "fail".</summary>
 public sealed record FixEvent(string Type, string Text = "", CommandOutputKind Kind = CommandOutputKind.Output, int Code = 0, string Error = "");
 
@@ -859,7 +932,7 @@ public static class FixHost
                         _ = pending.ContinueWith(_ => { try { cancel.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
                         try
                         {
-                            var code = await executor.ExecuteAsync(new(item, message.Options ?? [], message.Index, item.Steps[message.Index]), new Reporter(output => Send(new("out", output.Text, output.Kind))), cancel.Token).ConfigureAwait(false);
+                            var code = await executor.ExecuteAsync(new(item, message.Options ?? [], message.Index, item.Steps[message.Index], message.Since), new Reporter(output => Send(new("out", output.Text, output.Kind))), cancel.Token).ConfigureAwait(false);
                             Send(new("done", Code: code));
                         }
                         catch (TimeoutException) { Send(new("timeout")); }
@@ -965,7 +1038,7 @@ public sealed class FixSession(Func<string, Task> launch, TimeSpan? replyTimeout
             }
             try
             {
-                lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new FixMessage("step", context.Item.Id, context.Options.ToArray(), context.Index), Json), WriteLimit);
+                lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new FixMessage("step", context.Item.Id, context.Options.ToArray(), context.Index, context.Since), Json), WriteLimit);
                 using var register = cancellationToken.Register(() => { try { lock (gate) HelperChannel.WriteLine(output, JsonSerializer.Serialize(new FixMessage("cancel"), Json), WriteLimit); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } });
                 while (true)
                 {

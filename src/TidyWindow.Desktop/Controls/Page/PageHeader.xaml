@@ -5,13 +5,17 @@
  IsTabStop="False" HorizontalContentAlignment="Stretch">
  <!-- Title, tabs and actions on one row. When they do not fit, the tabs drop onto a second row under the title. The data context is the page's own, so bindings
       inside Tabs, Actions and the Info properties keep reading from the page's view model. -->
+ <UserControl.Resources>
+  <Style x:Key="TabSeparator" TargetType="Border"><Setter Property="Background" Value="{ThemeResource LineStrongBrush}" /></Style>
+ </UserControl.Resources>
  <Grid x:Name="Root" SizeChanged="RootResized" MinHeight="40" ColumnSpacing="0">
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
 
   <StackPanel x:Name="TitleHost" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-   <TextBlock x:Name="TitleBlock" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
-   <local:PageInfoButton x:Name="Info" Margin="0,2,0,0" />
+   <!-- Trimmed to its capitals like the tabs, so title, tabs and actions share one middle line. -->
+   <TextBlock x:Name="TitleBlock" Style="{StaticResource PageTitle}" TextLineBounds="Tight" VerticalAlignment="Center" />
+   <local:PageInfoButton x:Name="Info" VerticalAlignment="Center" />
   </StackPanel>
 
   <Border x:Name="TabsDivider" Grid.Column="1" Width="1" Height="18" CornerRadius="1" Margin="14,0,14,0" Background="{ThemeResource LineStrongBrush}" Opacity="0.6" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
@@ -19,10 +23,10 @@
   <ScrollViewer x:Name="TabsScroll" Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" IsTabStop="False" Visibility="Collapsed">
    <Border x:Name="TabsTrack" Background="{ThemeResource SegmentTrackBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="3" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True" VerticalAlignment="Center">
     <Grid x:Name="TabsInner">
+     <!-- A hairline in each gap between two tabs. The ones that touch the open tab fade out, because its pill already has an edge there. -->
+     <Canvas x:Name="Separators" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
      <!-- The sliding pill under the open tab. Driven by UIElement facade animation on Translation, so it stays smooth without pinning raw Composition visuals. -->
-     <Border x:Name="TabIndicator" CornerRadius="7" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource SegmentSelectedBorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True" HorizontalAlignment="Left" VerticalAlignment="Stretch" IsHitTestVisible="False" Opacity="0">
-      <Border Width="16" Height="2" CornerRadius="1" Background="{ThemeResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" IsHitTestVisible="False" UseLayoutRounding="True" />
-     </Border>
+     <Border x:Name="TabIndicator" CornerRadius="6" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource SegmentSelectedBorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" UseLayoutRounding="True" HorizontalAlignment="Left" VerticalAlignment="Stretch" IsHitTestVisible="False" Opacity="0" />
      <ContentPresenter x:Name="TabsHost" />
     </Grid>
    </Border>

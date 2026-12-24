@@ -29,7 +29,9 @@ public sealed class FixStepView : ObservableState
         this.step = step;
         this.item = item;
         Command = FixPlan.Describe(step);
-        Optional = step.Optional;
+        // Every check may fail without stopping the fix, so marking them says nothing; on a repair it does.
+        Optional = step.Optional && step.Phase == FixPhase.Repair;
+        IfNeeded = step.If.Length > 0;
         Always = step.Always;
         Uninterruptible = step.Uninterruptible;
     }
@@ -40,6 +42,9 @@ public sealed class FixStepView : ObservableState
     public string Command { get; }
     public bool Optional { get; }
     public bool Always { get; }
+    /// <summary>A step that only runs when a check before it found something wrong.</summary>
+    public bool IfNeeded { get; }
+    public Visibility IfNeededVisibility => IfNeeded ? Visibility.Visible : Visibility.Collapsed;
     public bool Uninterruptible { get; }
     public Visibility OptionalVisibility => Optional ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AlwaysVisibility => Always ? Visibility.Visible : Visibility.Collapsed;

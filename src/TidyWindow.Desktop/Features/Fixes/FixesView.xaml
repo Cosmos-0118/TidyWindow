@@ -65,6 +65,10 @@
       <!-- Body: one crisp sentence; while running, show the calm pixel activity animation instead of raw commands -->
       <StackPanel Grid.Row="1" Spacing="8">
        <TextBlock Text="{Binding ShortSummary}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" ToolTipService.ToolTip="{Binding Summary}" />
+       <StackPanel Orientation="Horizontal" Spacing="7" Visibility="{Binding AdviceVisibility}" Background="Transparent" ToolTipService.ToolTip="{Binding Advice}">
+        <Ellipse Style="{StaticResource StateDot}" Fill="{ThemeResource WarnBrush}" />
+        <TextBlock local:Loc.Text="fixes.checkup_recommended" FontSize="12" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" />
+       </StackPanel>
        <Button Visibility="{Binding BusyVisibility}" Click="WatchClick" Padding="0,2" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding WatchName}" local:Loc.ToolTip="fixes.click_to_watch_live_output">
         <StackPanel Orientation="Horizontal" Spacing="10">
          <local:PixelRunBar IsActive="{Binding Busy}" IsQueued="{Binding Queued}" />
@@ -184,17 +188,20 @@
   <local:PageHeader local:Loc.Title="fixes.fixes" local:Loc.InfoSummary="fixes.repairs_for_common_windows_problems_pick" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" InfoNote="{Binding FooterNote}">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="FixTabs" Tag="Windows" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.windows" local:Loc.ToolTip="fixes.system_files_updates_the_drive_the_clock">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     <RadioButton GroupName="FixTabs" Tag="ForYou" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.for_you" local:Loc.ToolTip="fixes.for_you_note">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.for_you" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding Checkup.OpenCountVisibility}"><TextBlock Text="{Binding Checkup.OpenCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="FixTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.windows" local:Loc.ToolTip="fixes.system_files_updates_the_drive_the_clock">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.windows" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="FixTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.network" local:Loc.ToolTip="fixes.internet_and_network_connection_problems">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.network" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.network" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="FixTabs" Tag="Devices" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.devices" local:Loc.ToolTip="fixes.printers_sound_cameras_and_hardware">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.devices" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DevicesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.devices" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DevicesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="FixTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="fixes.apps" local:Loc.ToolTip="fixes.store_start_menu_icons_onedrive_windows">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="fixes.apps" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
@@ -212,14 +219,24 @@
   <Grid Grid.Row="1" ColumnSpacing="10">
    <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" local:Loc.Placeholder="fixes.search_every_tab_printer_wifi_no_sound" TextChanged="QueryChanged" local:Loc.AutomationName="fixes.search_fixes_in_all_tabs" VerticalAlignment="Center" />
-   <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
+   <!-- On "For you": when it last looked, look again, and repair everything it found -->
+   <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{Binding CheckupVisibility}">
+    <TextBlock Text="{Binding Checkup.ToolbarText}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,4,0" />
+    <Button Click="ScanClick" IsEnabled="{Binding Checkup.CanScan}" Padding="12,7" AutomationProperties.Name="{Binding Checkup.ScanText}" local:Loc.ToolTip="fixes.for_you_note">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding Checkup.ScanText}" FontSize="12" /></StackPanel>
+    </Button>
+    <Button Click="FixAllClick" Visibility="{Binding Checkup.FixAllVisibility}" Style="{StaticResource PrimaryButton}" Padding="13,7" AutomationProperties.Name="{Binding Checkup.FixAllText}">
+     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE90F;" FontSize="12" /><TextBlock Text="{Binding Checkup.FixAllText}" FontSize="12" /></StackPanel>
+    </Button>
+   </StackPanel>
+   <Border Grid.Column="2" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center" Visibility="{Binding LibraryVisibility}">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="FixRisk" Tag="All" IsChecked="True" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource SegmentStyle}" Padding="12,5" local:Loc.AutomationName="fixes.show_all_fixes" />
      <RadioButton GroupName="FixRisk" Tag="Safe" Checked="FilterChecked" local:Loc.Content="common.safe" Style="{StaticResource SegmentStyle}" Padding="12,5" local:Loc.AutomationName="fixes.show_only_safe_fixes" local:Loc.ToolTip="fixes.only_fixes_without_a_trade_off" />
      <RadioButton GroupName="FixRisk" Tag="Careful" Checked="FilterChecked" local:Loc.Content="common.careful" Style="{StaticResource SegmentStyle}" Padding="12,5" local:Loc.AutomationName="fixes.show_only_careful_fixes" local:Loc.ToolTip="fixes.only_fixes_with_a_trade_off_which_ask" />
     </StackPanel>
    </Border>
-   <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
+   <Border Grid.Column="3" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center" Visibility="{Binding LibraryVisibility}">
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="FixLayout" Tag="Cards" IsChecked="True" Checked="LayoutChecked" Style="{StaticResource SegmentStyle}" Padding="9,6" local:Loc.AutomationName="fixes.compact_cards" local:Loc.ToolTip="fixes.cards">
       <Viewbox Width="14" Height="14"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Cards" /></Viewbox>
@@ -233,6 +250,8 @@
 
   <ScrollViewer x:Name="TabBody" Grid.Row="2" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <StackPanel Spacing="10" Margin="0,0,0,12">
+    <local:FixCheckupView x:Name="Checkup" DataContext="{Binding Checkup}" Visibility="{Binding DataContext.CheckupVisibility, ElementName=TabBody}" />
+
     <TextBlock Text="{Binding SearchSummary}" Visibility="{Binding SearchSummaryVisibility}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
 
     <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource FixCardTemplate}" Visibility="{Binding CardsVisibility}" local:Loc.AutomationName="fixes.fixes">

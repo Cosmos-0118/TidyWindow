@@ -3,7 +3,7 @@ using Xunit;
 
 namespace TidyWindow.Next.Tests;
 
-/// <summary>The Devices tab of Fixes: a stuck print service, the Bluetooth and camera services, and the rules that keep device restarts to a short list.</summary>
+/// <summary>The Devices tab of Fixes: what each one checks, which repairs wait for a check, and the rules that keep device restarts to a short list.</summary>
 public sealed class DevicesTabTests
 {
     private static FixItem Item(FixScope scope, params FixStep[] steps) => new() { Id = "item", Name = "Item", Group = FixGroup.Devices, Scope = scope, Summary = "s", Effect = "e", Steps = steps };
@@ -13,11 +13,11 @@ public sealed class DevicesTabTests
     private static string[] Services(FixItem item, FixStepKind kind) => item.Steps.Where(x => x.Kind == kind).Select(x => x.Service).ToArray();
 
     [Fact]
-    public void TheDevicesTabHasElevenFixesAndNoneUsesNetExe()
+    public void TheDevicesTabHasFifteenFixesAndNoneUsesNetExe()
     {
         var devices = FixCatalog.Load().Where(x => x.Group == FixGroup.Devices).ToList();
         Assert.Equal(
-            ["diagnose-audio", "find-problem-devices", "fix-printing", "fix-usb-dropouts", "rescan-devices", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"],
+            ["diagnose-audio", "diagnose-camera-and-microphone", "diagnose-display", "diagnose-printer", "find-missing-drives", "find-problem-devices", "fix-printing", "fix-usb-dropouts", "rescan-devices", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"],
             devices.Select(x => x.Id).Order().ToArray());
         // net.exe ends with 2 both for "already in that state" and for "could not be controlled", which hid a service that never stopped.
         Assert.All(devices, x => Assert.DoesNotContain(x.Steps, s => s.File.Equals("net.exe", StringComparison.OrdinalIgnoreCase)));
@@ -27,10 +27,15 @@ public sealed class DevicesTabTests
     public void AStuckPrintServiceIsEndedBeforeTheQueueIsEmptied()
     {
         var steps = Fix("fix-printing").Steps;
-        var stop = Array.FindIndex(steps, x => x.File == "powershell.exe");
+        var stop = Array.FindIndex(steps, x => x.File == "powershell.exe" && x.Phase == FixPhase.Repair);
         var delete = Array.FindIndex(steps, x => x.Kind == FixStepKind.DeleteFiles);
         var start = Array.FindIndex(steps, x => x.Kind == FixStepKind.StartService);
-        Assert.True(stop == 0 && stop < delete && delete < start);
+        Assert.True(stop >= 0 && stop < delete && delete < start);
+        // The queue is only emptied when something is waiting in it or the print service is in trouble.
+        Assert.Equal("check-the-printers-and-the-queue|check-for-waiting-documents", steps[delete].If);
+        // The printers are looked at before and after, so the fix can say which one is in trouble.
+        Assert.Equal(FixPhase.Check, steps[0].Phase);
+        Assert.Equal(FixPhase.Verify, steps[^1].Phase);
         var script = Script(steps[stop]);
         // The service is asked to stop first and given 15 seconds; only then is its process ended, so the queue files are never emptied under a running spoolsv.exe.
         Assert.Contains("Stop-Service -Name spooler -Force", script);
@@ -74,14 +79,16 @@ public sealed class DevicesTabTests
     }
 
     [Fact]
-    public void TheRescanEndsByReportingTheDevicesThatFailed()
+    public void TheRescanLooksBeforeAndAfterAndEndsByReportingTheDevicesThatFailed()
     {
         var steps = Fix("rescan-devices").Steps;
-        Assert.Equal("pnputil.exe", steps[0].File);
-        Assert.Contains("Get-PnpDevice -PresentOnly", Script(steps[1]));
-        Assert.True(steps[1].Optional);
-        Assert.Contains(1, steps[1].Warn);
-        Assert.Contains("Start-Sleep", Script(steps[1]));
+        Assert.Equal([FixPhase.Check, FixPhase.Repair, FixPhase.Verify], steps.Select(x => x.Phase).ToArray());
+        Assert.Equal("pnputil.exe", steps[1].File);
+        Assert.Equal(steps[0].Script, steps[2].Script);
+        Assert.Contains("brokenDevices", Script(steps[2]));
+        Assert.True(steps[2].Optional);
+        Assert.Contains(1, steps[2].Warn);
+        Assert.Contains("Start-Sleep", Script(steps[2]));
     }
 
     [Fact]
@@ -97,8 +104,8 @@ public sealed class DevicesTabTests
         Assert.Contains("$codes = 10, 31, 37, 39, 41, 43, 47", script);
         // A device that was switched off on purpose is left as it is unless the option is ticked.
         Assert.Contains("$code -eq 22", script);
-        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Args.LastOrDefault()?.Contains("Enable-PnpDevice") == true && x.Title.StartsWith("Switch on", StringComparison.Ordinal));
-        Assert.Contains(FixPlan.Build(item, ["disabled"]), x => x.Title.StartsWith("Switch on", StringComparison.Ordinal));
+        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Args.LastOrDefault()?.Contains("Enable-PnpDevice") == true && x.Title.StartsWith("Turn on", StringComparison.Ordinal));
+        Assert.Contains(FixPlan.Build(item, ["disabled"]), x => x.Title.StartsWith("Turn on", StringComparison.Ordinal));
         Assert.DoesNotContain("disabled", FixPlan.DefaultOptions(item));
     }
 
@@ -119,7 +126,7 @@ public sealed class DevicesTabTests
     [Fact]
     public void OnlyTheDeviceRestartingFixesMayDisableADevice()
     {
-        var users = FixCatalog.Load().Where(x => x.Steps.Any(s => s.File == "powershell.exe" && Script(s).Contains("Disable-PnpDevice"))).Select(x => x.Id).Order().ToArray();
+        var users = FixCatalog.Load().Where(x => (x.Group == FixGroup.Devices || x.Id == "refresh-network") && x.Steps.Any(s => s.File == "powershell.exe" && Script(s).Contains("Disable-PnpDevice"))).Select(x => x.Id).Order().ToArray();
         Assert.Equal(["fix-usb-dropouts", "refresh-network", "reset-problem-devices", "restart-audio", "restart-bluetooth", "restart-camera"], users);
         // And none of them can do it as the current user.
         Assert.All(users, id => Assert.Equal(FixScope.Machine, Fix(id).Scope));
@@ -139,20 +146,26 @@ public sealed class DevicesTabTests
     }
 
     [Fact]
-    public void TheBluetoothAdapterIsTurnedOffAndOnOnlyWhenAskedAndNeverAPairedDevice()
+    public void TheBluetoothAdapterIsRestartedOnlyWhenSomethingIsStillWrongOrAskedAndNeverAPairedDevice()
     {
         var item = Fix("restart-bluetooth");
         Assert.Empty(FixPlan.DefaultOptions(item));
-        // Without the option nothing is switched off: the only PowerShell that runs is the read-only check at the end.
-        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice"));
-        var script = Script(FixPlan.Build(item, ["adapter"]).Single(x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice")));
+        var restart = item.Steps.Single(x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice"));
+        // It waits for the check made after the services were restarted, or for the person to ask.
+        Assert.Equal("check-bluetooth-again|@adapter", restart.If);
+        Assert.Empty(restart.When);
+        var script = Script(restart);
         // BTH* instances are the paired devices (BTHENUM, BTHLE); only the radio itself is restarted.
         Assert.Contains("-notlike 'BTH*'", script);
         Assert.Contains("$_.Class -eq 'Bluetooth'", script);
-        // A radio that is switched off (code 22) is switched on instead of failing on a device that is already off.
+        // A radio that is switched off (code 22) is left alone here, and only switched on by the step behind the option.
         Assert.Contains("-eq 22", script);
-        var steps = FixPlan.Build(item, ["adapter"]).ToArray();
-        Assert.True(Array.FindIndex(steps, x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice")) < Array.FindIndex(steps, x => x.Kind == FixStepKind.StartService));
+        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Title == "Turn on the Bluetooth adapter");
+        Assert.Contains(FixPlan.Build(item, ["adapter"]), x => x.Title == "Turn on the Bluetooth adapter");
+        var steps = item.Steps.ToArray();
+        Assert.True(Array.FindIndex(steps, x => x.Kind == FixStepKind.StartService) < Array.IndexOf(steps, restart));
+        Assert.Equal(FixPhase.Verify, steps[^1].Phase);
+        Assert.Equal(restart.If, steps[^1].If);
     }
 
     [Fact]
@@ -180,10 +193,13 @@ public sealed class DevicesTabTests
         var item = Fix("restart-camera");
         Assert.Equal(["FrameServerMonitor", "FrameServer"], Services(item, FixStepKind.StopService));
         Assert.Equal(["FrameServer", "FrameServerMonitor"], Services(item, FixStepKind.StartService));
-        var script = Script(FixPlan.Build(item, ["device"]).Single(x => x.File == "powershell.exe"));
-        Assert.Contains("$_.Class -eq 'Camera' -or $_.Class -eq 'Image'", script);
+        var restart = item.Steps.Single(x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice"));
+        Assert.Equal("check-the-camera-again|@device", restart.If);
+        Assert.Contains("$_.Class -eq 'Camera' -or $_.Class -eq 'Image'", Script(restart));
         Assert.Empty(FixPlan.DefaultOptions(item));
-        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.File == "powershell.exe");
+        // A camera switched off on purpose is only switched on when asked.
+        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Title == "Turn on the camera");
+        Assert.Contains(FixPlan.Build(item, ["device"]), x => x.Title == "Turn on the camera");
     }
 
     [Fact]
@@ -206,7 +222,9 @@ public sealed class DevicesTabTests
         var item = Fix("fix-usb-dropouts");
         Assert.Equal(["suspend", "controllers"], FixPlan.DefaultOptions(item));
         var steps = FixPlan.Build(item, ["suspend"]);
-        Assert.Equal(["/query", "/setacvalueindex", "/setdcvalueindex", "/setactive"], steps.Where(x => x.File == "powercfg.exe").Select(x => x.Args[0]).ToArray());
+        Assert.Equal(["/setacvalueindex", "/setdcvalueindex", "/setactive"], steps.Where(x => x.File == "powercfg.exe").Select(x => x.Args[0]).ToArray());
+        // The setting is only changed when the check found it on.
+        Assert.All(steps.Where(x => x.File == "powercfg.exe"), x => Assert.Equal("show-the-usb-power-saving-setting-now", x.If));
         Assert.DoesNotContain(steps, x => x.File == "powershell.exe" && Script(x).Contains("Disable-PnpDevice"));
         var script = Script(FixPlan.Build(item, ["controllers"]).Single(x => x.Title.StartsWith("Restart USB", StringComparison.Ordinal)));
         Assert.Contains("$classes = 'USB'", script);
@@ -226,7 +244,8 @@ public sealed class DevicesTabTests
         foreach (var item in new[] { scanner, controllers })
         {
             Assert.All(item.Steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
-            Assert.Equal("pnputil.exe", item.Steps[^1].File);
+            Assert.Contains(item.Steps, x => x.File == "pnputil.exe");
+            Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
             // This PC may not have the service (Game Input is not on every build): that is fine, but a turned-off one is only a warning for the optional one.
             Assert.All(item.Steps.Where(x => x.Kind is FixStepKind.StartService or FixStepKind.StopService), x => Assert.Contains(FixSupport.ServiceMissing, x.Ok));
         }
@@ -253,4 +272,62 @@ public sealed class DevicesTabTests
         Assert.True(script.IndexOf("DependentServices", StringComparison.Ordinal) > script.IndexOf("is already running", StringComparison.Ordinal));
         Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", script] }));
     }
+
+    [Fact]
+    public void RestartingSoundHardwareAndDevicesWaitsForAFailedCheck()
+    {
+        var audio = Fix("restart-audio").Steps.Single(x => x.Title == "Restart the sound hardware");
+        Assert.Equal("check-which-sound-devices-windows-sees|@devices", audio.If);
+        Assert.Equal(FixPhase.Verify, Fix("restart-audio").Steps[^1].Phase);
+        Assert.Equal("check-the-devices", Fix("reset-problem-devices").Steps.Single(x => x.Title.StartsWith("Restart devices", StringComparison.Ordinal)).If);
+        Assert.Equal("check-the-usb-devices", Fix("fix-usb-dropouts").Steps.Single(x => x.Title.StartsWith("Restart USB", StringComparison.Ordinal)).If);
+    }
+
+    [Fact]
+    public void TheScanCoversTheFixesWithAnHonestCheck()
+    {
+        var scanned = FixCatalog.Load().Where(x => x.Group == FixGroup.Devices && x.Steps.Any(s => s.Scan)).Select(x => x.Id).Order().ToArray();
+        Assert.Equal(["diagnose-display", "find-problem-devices", "fix-printing", "restart-audio", "restart-bluetooth", "restart-camera", "restart-controllers", "restart-scanner"], scanned);
+    }
+
+    [Fact]
+    public void AMissingDriveOnlyEverGetsALetterAndNeverOnAnInternalDisk()
+    {
+        var item = Fix("find-missing-drives");
+        var give = item.Steps.Single(x => x.Title == "Give healthy drives a letter");
+        Assert.Equal("look-at-every-drive", give.If);
+        var script = Script(give);
+        Assert.Contains("-AssignDriveLetter", script);
+        Assert.Contains("'USB', 'SD', 'MMC', '1394'", script);
+        Assert.Contains("$part.NoDefaultDriveLetter", script);
+        Assert.Contains("-not $_.IsOffline", script);
+        foreach (var bad in new[] { "Initialize-Disk", "Clear-Disk", "Set-Disk", "New-Partition", "Remove-Partition", "Resize-Partition", "Format-Volume" })
+        {
+            Assert.All(item.Steps.Where(x => x.Script.Length > 0), x => Assert.DoesNotContain(bad, Script(x)));
+            Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", "Storage\\" + bad + " -Number 1"] }));
+        }
+    }
+
+    [Fact]
+    public void ThePrinterQuestionsGiveUpOnAPrintServiceThatDoesNotAnswer()
+    {
+        foreach (var id in new[] { "fix-printing", "diagnose-printer" })
+        {
+            var script = Script(Fix(id).Steps[0]);
+            Assert.Contains("WaitOne(7000)", script);
+            Assert.Contains("Win32_Printer", script);
+        }
+    }
+
+
+    [Fact]
+    public void WhatHappenedBeforeNeverFailsAVerification()
+    {
+        // Event log entries are still there after a repair, so a script that also proves the repair only mentions them.
+        foreach (var item in FixCatalog.Load().Where(x => x.Group == FixGroup.Devices))
+            foreach (var step in item.Steps.Where(x => x.Phase == FixPhase.Verify && x.Script.Length > 0))
+                foreach (var line in Script(step).Split('\n').Where(x => x.Contains("$crashes") || x.Contains("$stops") || x.Contains("$errors")))
+                    Assert.DoesNotContain("problem (", line);
+    }
+
 }

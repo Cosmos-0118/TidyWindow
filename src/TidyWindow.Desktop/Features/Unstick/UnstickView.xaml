@@ -68,16 +68,16 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="UnstickTabs" Tag="Desktop" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="unstick.desktop" local:Loc.ToolTip="unstick.the_taskbar_start_search_and_the_screen">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.desktop" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DesktopCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.desktop" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DesktopCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="UnstickTabs" Tag="Input" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="unstick.typing" local:Loc.ToolTip="unstick.keys_clipboard_screenshots_notifications">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.typing" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding InputCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.typing" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding InputCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="UnstickTabs" Tag="Network" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="unstick.network" local:Loc.ToolTip="unstick.dns_and_the_linux_subsystem">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.network" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.network" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding NetworkCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="UnstickTabs" Tag="Hardware" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="unstick.hardware" local:Loc.ToolTip="unstick.sound_bluetooth_camera_printing_and">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.hardware" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HardwareCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="unstick.hardware" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HardwareCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

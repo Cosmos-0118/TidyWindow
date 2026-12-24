@@ -18,6 +18,7 @@ public sealed partial class FixDetailsDialog : ContentDialog
     private readonly FixesViewModel model;
     private Confirming confirming;
     private bool moreOpen;
+    private bool logOpen;
     private XamlRoot? watchedRoot;
     // Following the newest output, as the Queue does: on until the person scrolls up, back on when they scroll to the bottom.
     private bool follow = true;
@@ -44,6 +45,7 @@ public sealed partial class FixDetailsDialog : ContentDialog
         // Listening starts when it is actually shown: the window's dialog gate can turn it away, and then Closed never comes.
         Opened += DialogOpened;
         Closed += DialogClosed;
+        ShowLog();
         Show(tab);
     }
 
@@ -103,8 +105,28 @@ public sealed partial class FixDetailsDialog : ContentDialog
         MoreLabel.Text = moreOpen ? L.Get("fixes.hide_details") : L.Get("fixes.more_details");
     }
 
+    private void ToggleLogClick(object sender, RoutedEventArgs e)
+    {
+        logOpen = !logOpen;
+        ShowLog();
+        if (logOpen) ScrollToEnd();
+    }
+
+    // While it runs, or with nothing to sum up, the log is all there is to show and there is nothing to switch to.
+    private void ShowLog()
+    {
+        var only = row.Busy || row.FindingsVisibility == Visibility.Collapsed;
+        var log = only || logOpen;
+        LogHost.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
+        SummaryScroll.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
+        LogToggle.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        LogChevron.Glyph = logOpen ? "\uE76B" : "\uE76C";
+        LogLabel.Text = L.Get(logOpen ? "fixes.back_to_summary" : "fixes.show_log");
+    }
+
     private void RowChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(FixRow.BusyVisibility) or nameof(FixRow.FindingsVisibility)) ShowLog();
         // A confirmation for something that no longer applies (the fix ended meanwhile) is put away.
         if (confirming == Confirming.Stop && !row.CanStop || confirming == Confirming.StopWaiting && !row.CanStopWaiting) HideConfirm();
     }

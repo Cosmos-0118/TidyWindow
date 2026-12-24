@@ -259,7 +259,7 @@ public static class LocaleLoader
                 var prefix = $"items.{item.Name}.{field.Name}";
                 switch (field.Name)
                 {
-                    case "name" or "detail" or "summary" or "effect" or "duration" or "button" or "when" or "does" or "notice" or "speed":
+                    case "name" or "area" or "detail" or "summary" or "effect" or "duration" or "button" or "when" or "does" or "notice" or "speed":
                         Take(prefix, field.Value);
                         break;
                     case "options":
