@@ -107,6 +107,10 @@ public sealed class FixItem
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
+    /// <summary>The name on its card, when the full one is long. A fix that only looks is called by the problem ("No sound"), which is what a person comes with.</summary>
+    public string Short { get; init; } = "";
+    /// <summary>The line under the name on its card: what it looks at. Empty when <see cref="Lead"/> says it.</summary>
+    public string Does { get; init; } = "";
     public required FixGroup Group { get; init; }
     public required FixScope Scope { get; init; }
     public string Icon { get; init; } = "";
@@ -607,6 +611,9 @@ public static class FixPlan
         var on = options.Where(x => item.Options.Any(o => o.Id.Equals(x, StringComparison.OrdinalIgnoreCase))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return item.Steps.Where(step => FixGuard.Conditions(step.When).All(x => x[0] == '!' ? !on.Contains(x[1..]) : on.Contains(x))).ToList();
     }
+
+    /// <summary>Whether a fix changes nothing as it comes, with only the options that start ticked.</summary>
+    public static bool OnlyLooks(FixItem item) => Build(item, DefaultOptions(item)).All(x => x.Phase != FixPhase.Repair);
 
     /// <summary>What a step runs, written the way a person would read it, so the page can show the exact commands before anything starts.</summary>
     public static string Describe(FixStep step) => step.Kind switch

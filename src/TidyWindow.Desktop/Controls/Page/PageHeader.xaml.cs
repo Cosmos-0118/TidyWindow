@@ -132,16 +132,19 @@ public sealed partial class PageHeader : UserControl
 
     private void HookTabs(Panel? panel)
     {
-        foreach (var old in hookedTabs) { old.Checked -= TabChecked; old.SizeChanged -= TabSized; }
+        foreach (var old in hookedTabs) { old.Checked -= TabChecked; old.Unchecked -= TabUnchecked; old.SizeChanged -= TabSized; }
         hookedTabs.Clear();
         pillTab = null;
         if (panel is not null)
-            foreach (var tab in panel.Children.OfType<RadioButton>()) { tab.Checked += TabChecked; tab.SizeChanged += TabSized; hookedTabs.Add(tab); }
+            foreach (var tab in panel.Children.OfType<RadioButton>()) { tab.Checked += TabChecked; tab.Unchecked += TabUnchecked; tab.SizeChanged += TabSized; hookedTabs.Add(tab); }
         ApplyPillLook();
         UpdatePill(animate: false);
     }
 
     private void TabChecked(object sender, RoutedEventArgs e) { UpdatePill(animate: true); UpdateSeparators(); }
+
+    // Choosing another tab also lets go of the old one, which is no reason to move the pill. Only when no tab is open any more is it put away.
+    private void TabUnchecked(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { if (hookedTabs.All(x => x.IsChecked != true)) { UpdatePill(animate: false); UpdateSeparators(); } });
     // A tab that grows (its count changed) moves the pill to the new bounds at once; sliding there would look like the selection changed.
     private void TabSized(object sender, SizeChangedEventArgs e) { if (sender is RadioButton { IsChecked: true }) UpdatePill(animate: false); UpdateSeparators(); }
     private void ThemeChanged(AppTheme theme) => ApplyPillLook();

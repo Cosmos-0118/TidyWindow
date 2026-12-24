@@ -54,12 +54,27 @@ public sealed partial class FixesView : UserControl
     private void ScanClick(object sender, RoutedEventArgs e) => _ = Model?.Checkup.ScanAsync();
     private void FixAllClick(object sender, RoutedEventArgs e) => FixAll();
     private void QueueClick(object sender, RoutedEventArgs e) => Model?.OpenQueue();
-    private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
+    private void QueryChanged(object sender, TextChangedEventArgs e)
+    {
+        if (Model is not { } model) return;
+        model.Query = ((TextBox)sender).Text;
+        // The answers come from every tab, so none of them is shown as open meanwhile.
+        if (model.Searching && resting is null)
+        {
+            resting = Tabs.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true);
+            if (resting is not null) resting.IsChecked = false;
+        }
+        else if (!model.Searching && resting is { } back) { resting = null; back.IsChecked = true; }
+    }
+
+    // The tab that was open before a search, and is again after it.
+    private RadioButton? resting;
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {
         if (Model is { } model && sender is RadioButton { Tag: string tag } radio && Enum.TryParse<FixesTab>(tag, out var next))
         {
+            resting = null;
             model.Tab = next;
             Motion.RevealTab(TabBody, radio);
             // Picking a tab means "show me that one", so a search, which looks at every tab, is put away.
@@ -72,28 +87,30 @@ public sealed partial class FixesView : UserControl
         if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<FixFilter>(tag, out var next)) model.Filter = next;
     }
 
-    private void LayoutChecked(object sender, RoutedEventArgs e)
+    // ---- Cards ----
+
+    private const double CardWidth = 520;
+    private readonly List<UniformGridLayout> layouts = [];
+
+    private void CardsLoaded(object sender, RoutedEventArgs e)
     {
-        if (Model is { } model && sender is RadioButton { Tag: string tag } && Enum.TryParse<FixLayoutMode>(tag, out var next)) model.Layout = next;
+        if (sender is not ItemsRepeater { Layout: UniformGridLayout layout } || layouts.Contains(layout)) return;
+        layouts.Add(layout);
+        FitCards();
     }
 
-    // Hover feedback: the card's first child is a backdrop painted with RowHoverBrush, so every theme (including high contrast) follows for free.
-    private static void SetHover(object sender, double opacity) { if (sender is Grid { Children.Count: > 0 } card && card.Children[0] is Border backdrop) backdrop.Opacity = opacity; }
-    private void RowPointerEntered(object sender, PointerRoutedEventArgs e) => SetHover(sender, 1);
-    private void RowPointerExited(object sender, PointerRoutedEventArgs e) => SetHover(sender, 0);
+    private void BodyResized(object sender, SizeChangedEventArgs e) => FitCards();
 
-    // Clicking anywhere on a card opens its details, except on the buttons that do their own thing. A busy fix opens on its output.
-    private void CardTapped(object sender, TappedRoutedEventArgs e)
+    // A card is never wider than the page, however narrow the window is.
+    private void FitCards()
     {
-        if (sender is not FrameworkElement { DataContext: FixRow row } card) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, card); node = VisualTreeHelper.GetParent(node))
-            if (node is ButtonBase) return;
-        Open(row, row.Busy ? FixPage.Run : FixPage.Home);
+        if (Body.ActualWidth <= 0) return;
+        var width = Math.Min(CardWidth, Math.Floor(Body.ActualWidth));
+        foreach (var layout in layouts) if (Math.Abs(layout.MinItemWidth - width) > 0.5) layout.MinItemWidth = width;
     }
 
-    private void DetailsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Home); }
-    private void OptionsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Home); }
-    private void CommandsClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Commands); }
+    /// <summary>A card opens the fix, or its run while it is on one.</summary>
+    private void CardClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, row.Busy ? FixPage.Run : FixPage.Home); }
     private void WatchClick(object sender, RoutedEventArgs e) { if (Row(sender) is { } row) Open(row, FixPage.Run); }
 
     private async void Open(FixRow row, FixPage page)

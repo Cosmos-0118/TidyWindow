@@ -232,6 +232,8 @@ public sealed partial class LocalizationIntegrityTests
         foreach (var fix in FixCatalog.Load())
         {
             Item("fixes", fix.Id, "", fix.Name, fix.Summary, fix.Effect);
+            Entry(expected["fixes"], $"items.{fix.Id}.short", fix.Short);
+            Entry(expected["fixes"], $"items.{fix.Id}.does", fix.Does);
             Entry(expected["fixes"], $"items.{fix.Id}.lead", fix.Lead);
             Entry(expected["fixes"], $"items.{fix.Id}.brief", fix.Brief);
             Entry(expected["fixes"], $"items.{fix.Id}.work", fix.Work);

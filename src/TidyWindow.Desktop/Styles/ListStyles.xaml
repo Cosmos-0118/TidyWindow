@@ -144,23 +144,18 @@
       <ControlTemplate TargetType="Button">
        <Grid x:Name="Root" Background="Transparent">
         <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
-        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-        </Border>
-        <Border x:Name="PressWash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.08" /></Border.OpacityTransition>
-        </Border>
+        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <Border x:Name="PressWash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw" />
         <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
-        <Border x:Name="Edge" BorderBrush="{ThemeResource LineStrongBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-        </Border>
+        <Border x:Name="Edge" BorderBrush="{ThemeResource LineStrongBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" />
-          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="0.75" /></VisualState.Setters></VisualState>
-          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="PressWash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <!-- The fades are storyboards on purpose: an implicit OpacityTransition is not undone by a state's setter once it has finished, so the highlight would stay on after the pointer left. -->
+          <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="0.75" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /></Storyboard></VisualState>
           <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>

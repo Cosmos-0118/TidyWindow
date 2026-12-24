@@ -161,6 +161,7 @@
     {
       "id": "repair-windows-security",
       "name": "Fix a blank Windows Security window",
+      "short": "Fix Windows Security",
       "area": "Windows Security app",
       "group": "apps",
       "scope": "user",
@@ -238,6 +239,7 @@
     {
       "id": "repair-builtin-apps",
       "name": "Fix Windows apps that will not open",
+      "short": "Fix built-in Windows apps",
       "area": "Windows apps",
       "group": "apps",
       "scope": "user",
@@ -287,6 +289,7 @@
     {
       "id": "repair-gaming-services",
       "name": "Repair Xbox app and Gaming Services",
+      "short": "Repair Xbox and Gaming Services",
       "area": "Xbox and Gaming Services",
       "group": "apps",
       "scope": "machine",
@@ -332,6 +335,7 @@
     {
       "id": "fix-slow-explorer",
       "name": "Fix File Explorer that is slow, freezes or crashes",
+      "short": "Fix File Explorer",
       "area": "File Explorer",
       "group": "apps",
       "scope": "user",
@@ -370,6 +374,7 @@
     {
       "id": "fix-account-sign-in",
       "name": "Fix Microsoft account and work account sign-in in apps",
+      "short": "Fix Microsoft account sign-in",
       "area": "Account sign-in",
       "group": "apps",
       "scope": "machine",
@@ -415,6 +420,7 @@
     {
       "id": "repair-webview2",
       "name": "Fix blank Teams, Outlook, Widgets and other web-based windows",
+      "short": "Fix blank Teams and Outlook",
       "area": "WebView2",
       "group": "apps",
       "scope": "user",
@@ -448,6 +454,8 @@
     {
       "id": "fix-file-associations",
       "name": "Fix files or links that open in the wrong app or not at all",
+      "short": "Files open in the wrong app",
+      "does": "Finds file types and links that point to a missing app.",
       "area": "Default apps",
       "group": "apps",
       "scope": "user",

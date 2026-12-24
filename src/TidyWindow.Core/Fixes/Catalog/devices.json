@@ -38,6 +38,8 @@
     {
       "id": "diagnose-printer",
       "name": "Find out why the printer does not print",
+      "short": "Printer does not print",
+      "does": "Checks the queue, the print service and each printer.",
       "group": "devices",
       "scope": "user",
       "icon": "E749",
@@ -114,6 +116,8 @@
     {
       "id": "diagnose-audio",
       "name": "Diagnose sound and wired headphones",
+      "short": "No sound",
+      "does": "Checks your speakers, headphones and sound settings.",
       "group": "devices",
       "scope": "user",
       "icon": "E7F6",
@@ -257,6 +261,8 @@
     {
       "id": "diagnose-camera-and-microphone",
       "name": "Find out why the camera or microphone does not work",
+      "short": "Camera or mic not working",
+      "does": "Checks the privacy switches and which app is using it.",
       "group": "devices",
       "scope": "user",
       "icon": "E720",
@@ -277,6 +283,8 @@
     {
       "id": "find-problem-devices",
       "name": "Find devices with problems",
+      "short": "Devices with problems",
+      "does": "Lists each device with an error, and what to do.",
       "area": "Devices and drivers",
       "group": "devices",
       "scope": "user",
@@ -332,6 +340,7 @@
     {
       "id": "find-missing-drives",
       "name": "Find a USB stick or drive that does not show up",
+      "short": "Find a missing USB drive",
       "group": "devices",
       "scope": "machine",
       "icon": "EDA2",
@@ -471,6 +480,8 @@
     {
       "id": "diagnose-display",
       "name": "Find out why the screen flickers or goes black",
+      "short": "Screen flickers or goes black",
+      "does": "Checks the graphics driver and how screens are connected.",
       "area": "Graphics driver",
       "group": "devices",
       "scope": "user",

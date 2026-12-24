@@ -191,6 +191,8 @@
     },
     "diagnose-windows-update": {
       "name": "Find out why updates fail",
+      "short": "Updates keep failing",
+      "does": "Explains each failed update in plain words.",
       "area": "Update history",
       "summary": "Reads updates that failed in the last 30 days, explains each error in plain words, and names the next step.",
       "lead": "Explains each failed update from the last 30 days in plain words.",
@@ -206,6 +208,8 @@
     },
     "check-disk": {
       "name": "Check the drive for errors",
+      "short": "Slow or failing drive",
+      "does": "Reads the health of each drive and checks it for errors.",
       "area": "Drive health",
       "summary": "For slow or freezing PCs, files that will not open, or strange crashes. Reads each drive's health, wear and recorded errors, checks the file system (how files are stored on the drive), and says what to do.",
       "lead": "For a slow or freezing PC, or files that will not open.",
@@ -431,6 +435,7 @@
     },
     "defender-quick-scan": {
       "name": "Update Defender and run a quick scan",
+      "short": "Run a Defender quick scan",
       "area": "Virus protection",
       "summary": "Checks that Defender is working, gets the latest virus definitions, and scans the places malware usually hides.",
       "lead": "Gets the latest virus definitions and scans where malware hides.",
@@ -581,6 +586,7 @@
     },
     "rebuild-performance-counters": {
       "name": "Fix blank Task Manager graphs and counters",
+      "short": "Fix blank Task Manager graphs",
       "area": "Performance counters",
       "summary": "For blank or zero graphs in Task Manager or Resource Monitor, or monitoring tools with no CPU or disk figures. Reads the counters themselves and rebuilds them only if they do not respond.",
       "lead": "For blank or zero graphs in Task Manager and monitoring tools.",
@@ -632,6 +638,8 @@
     },
     "fix-sleep": {
       "name": "Find out why the PC will not sleep",
+      "short": "PC will not sleep",
+      "does": "Names what keeps it awake or wakes it up.",
       "area": "Sleep",
       "summary": "For a PC that will not go to sleep, wakes up by itself, or fails to resume. Names what keeps it awake, what woke it and which devices may wake it, and can stop mice or network adapters from waking it.",
       "lead": "For a PC that will not sleep, or wakes up by itself.",
@@ -694,6 +702,8 @@
     },
     "diagnose-slow-startup": {
       "name": "Find out why Windows starts slowly",
+      "short": "Windows starts slowly",
+      "does": "Shows how long recent starts took, and why.",
       "summary": "Reads how long recent starts took and names what Windows recorded as slowing them down.",
       "lead": "Shows how long recent starts took and what slowed them down.",
       "effect": "Nothing is changed. It reads Windows' own startup measurements, which need administrator rights.",
@@ -708,6 +718,7 @@
     },
     "repair-windows-installer": {
       "name": "Fix programs that will not install or uninstall",
+      "short": "Fix program installs",
       "area": "Windows Installer",
       "summary": "For programs that will not install or uninstall, or setups that fail partway through. Checks the Windows Installer service, unfinished installs, missing folders and recent failures, and repairs what is broken.",
       "lead": "For programs that will not install or uninstall.",
@@ -887,6 +898,8 @@
     },
     "diagnose-network": {
       "name": "Diagnose internet and network problems",
+      "short": "No internet",
+      "does": "Tests the adapter, the router and DNS.",
       "summary": "For no internet, a network icon with a warning, or websites that will not load. Also covers hotel and airport sign-in pages and secure-site errors caused by a wrong clock.",
       "lead": "For no internet, or websites that will not load.",
       "effect": "Changes nothing and restarts nothing. It only reads and tests: adapters, Wi-Fi signal, Airplane Mode, core services, IP addresses, packet size (MTU), conflicting adapters, leftover VPN kill switch rules, proxy, hosts file, packet loss to the router, internet access, sign-in pages, clock errors and DNS. Ends with a verdict and the next steps.",
@@ -901,6 +914,8 @@
     },
     "diagnose-slow-internet": {
       "name": "Find out why the internet is slow",
+      "short": "Slow internet",
+      "does": "Finds the slow part, from your Wi-Fi to your provider.",
       "summary": "For slow downloads, lag spikes, buffering or pages that take long to start. Finds the slow part: the cable or Wi-Fi link, the router, your internet provider, DNS, Windows network settings, background Windows downloads, or a VPN or proxy.",
       "lead": "For slow downloads, lag or buffering. Finds the slow part.",
       "effect": "Changes nothing, and no speed test or test file is downloaded. Reads the connection speed (it catches 100 Mbps on a gigabit cable), the Wi-Fi band and signal, delay and packet loss to the router compared with the internet, DNS answer times, Windows network tuning (TCP auto-tuning and RSS), and any background Windows downloads running now. Reports any VPN or proxy in the path.",
@@ -915,6 +930,7 @@
     },
     "reset-dns": {
       "name": "Fix DNS and websites not loading",
+      "short": "Fix websites not loading",
       "area": "DNS",
       "summary": "For websites that will not load while the internet still works. Often happens after a VPN was removed or a DNS server stopped answering. Finds the DNS servers that do not answer and removes only those.",
       "lead": "For websites that will not load while the internet still works.",
@@ -1063,6 +1079,7 @@
     },
     "fix-network-discovery": {
       "name": "Fix other PCs not showing in Network",
+      "short": "Find other PCs and NAS boxes",
       "summary": "For other PCs, a NAS (network storage box) or shared folders that do not show under Network in File Explorer. Also covers Windows 11 (version 24H2) blocking a NAS. Checks the network type, discovery services, firewall and file sharing logs before repairing.",
       "lead": "For PCs, a NAS or shared folders missing under Network.",
       "effect": "Checks if the network is Public, if discovery services are turned off, if the firewall allows discovery on Private networks (read only), if other devices are visible, and if Windows 11 file sharing security rules blocked a NAS (see the logs). Firewall and file sharing security rules are never weakened silently.",
@@ -1208,6 +1225,7 @@
     },
     "restart-wifi-services": {
       "name": "Fix Wi-Fi list and \"no internet\" icon",
+      "short": "Fix Wi-Fi",
       "area": "Wi-Fi services",
       "summary": "For Wi-Fi that keeps dropping, an empty Wi-Fi list, or a \"no internet\" icon while websites open. Checks the Wi-Fi hardware, services and recent connection events first, then repairs the lightest fix first.",
       "lead": "For Wi-Fi that keeps dropping, or an empty Wi-Fi list.",
@@ -1523,6 +1541,8 @@
     },
     "diagnose-printer": {
       "name": "Find out why the printer does not print",
+      "short": "Printer does not print",
+      "does": "Checks the queue, the print service and each printer.",
       "summary": "For a printer that is offline, paused or silent. Checks the print service, the queue, each printer’s state, its network address and its driver errors, and says which printer has which problem.",
       "lead": "For a printer that is offline, paused or silent.",
       "effect": "Nothing is changed and no print job is cancelled. It may connect to a network printer’s port to see whether it responds.",
@@ -1658,6 +1678,8 @@
     },
     "diagnose-audio": {
       "name": "Diagnose sound and wired headphones",
+      "short": "No sound",
+      "does": "Checks your speakers, headphones and sound settings.",
       "summary": "For no sound, headphones or a USB headset that Windows does not notice, or sound from the wrong speaker. Reads the sound devices, services, drivers, crashes and settings behind it and says what is wrong and which fix to run.",
       "lead": "For no sound, or sound from the wrong speaker.",
       "effect": "Nothing is changed unless you tick the option, and nothing is restarted. It names the default speakers and microphone, says when sound goes to a screen or a virtual cable, whether it is muted or at 0%, which devices are turned off, and checks the services, the drivers, audio enhancements, sound crashes, microphone privacy and Fast Startup.",
@@ -1887,6 +1909,8 @@
     },
     "diagnose-camera-and-microphone": {
       "name": "Find out why the camera or microphone does not work",
+      "short": "Camera or mic not working",
+      "does": "Checks the privacy switches and which app is using it.",
       "summary": "For a camera or microphone that an app cannot use. Reads the privacy switches, which app holds the camera or microphone now or used it last, whether Windows sees them and whether they are muted.",
       "lead": "For a camera or microphone that an app cannot use.",
       "effect": "Nothing is changed and no app is closed.",
@@ -1904,6 +1928,8 @@
     },
     "find-problem-devices": {
       "name": "Find devices with problems",
+      "short": "Devices with problems",
+      "does": "Lists each device with an error, and what to do.",
       "area": "Devices and drivers",
       "summary": "For a device that Device Manager marks with a yellow warning, or that stopped working after sleep. Lists every device that reports an error, what the code means, its driver and what to do next.",
       "lead": "Lists devices with an error, what it means and what to do.",
@@ -1968,6 +1994,7 @@
     },
     "find-missing-drives": {
       "name": "Find a USB stick or drive that does not show up",
+      "short": "Find a missing USB drive",
       "summary": "For a USB stick, external disk or memory card that is missing from File Explorer. Says whether it is offline, has no drive letter, is not set up, unreadable, read-only, hidden by a policy or not seen at all, and gives a drive letter to a healthy one that has none.",
       "lead": "For a USB stick, disk or memory card missing from File Explorer.",
       "effect": "The only change is a drive letter for a healthy volume (a partition Windows can label) on a USB drive or memory card that has none. Nothing is formatted, initialised or deleted, and nothing on a drive is changed.",
@@ -2180,6 +2207,8 @@
     },
     "diagnose-display": {
       "name": "Find out why the screen flickers or goes black",
+      "short": "Screen flickers or goes black",
+      "does": "Checks the graphics driver and how screens are connected.",
       "area": "Graphics driver",
       "summary": "For a screen that flickers, goes black for a moment or stays black. Reads the graphics driver resets Windows recorded, the graphics driver, and how the screens are connected.",
       "lead": "For a screen that flickers or goes black.",
@@ -2432,6 +2461,7 @@
     },
     "repair-windows-security": {
       "name": "Fix a blank Windows Security window",
+      "short": "Fix Windows Security",
       "area": "Windows Security app",
       "summary": "For Windows Security that opens blank, closes at once, or says it needs a new app to open.",
       "lead": "For a Windows Security window that is blank or closes at once.",
@@ -2533,6 +2563,7 @@
     },
     "repair-builtin-apps": {
       "name": "Fix Windows apps that will not open",
+      "short": "Fix built-in Windows apps",
       "area": "Windows apps",
       "summary": "For Snipping Tool, Photos, Calculator, Notepad, Paint, Terminal or Camera that will not open.",
       "lead": "Covers Photos, Notepad, Calculator and four other built-in apps.",
@@ -2616,6 +2647,7 @@
     },
     "repair-gaming-services": {
       "name": "Repair Xbox app and Gaming Services",
+      "short": "Repair Xbox and Gaming Services",
       "area": "Xbox and Gaming Services",
       "summary": "For Xbox app or Game Pass games that will not install or start, or that open a Store page.",
       "lead": "For Xbox or Game Pass games that will not install or start.",
@@ -2692,6 +2724,7 @@
     },
     "fix-slow-explorer": {
       "name": "Fix File Explorer that is slow, freezes or crashes",
+      "short": "Fix File Explorer",
       "area": "File Explorer",
       "summary": "For File Explorer that hangs, is slow to open right-click menus, freezes on Quick Access, or crashes.",
       "lead": "For File Explorer that hangs, is slow or crashes.",
@@ -2746,6 +2779,7 @@
     },
     "fix-account-sign-in": {
       "name": "Fix Microsoft account and work account sign-in in apps",
+      "short": "Fix Microsoft account sign-in",
       "area": "Account sign-in",
       "summary": "For sign-in errors in Microsoft 365, Teams, OneDrive, the Store or Xbox. Restarts the Windows sign-in services first, and fixes the sign-in apps only if they are broken.",
       "lead": "For sign-in errors in Microsoft 365, Teams, the Store or Xbox.",
@@ -2819,6 +2853,7 @@
     },
     "repair-webview2": {
       "name": "Fix blank Teams, Outlook, Widgets and other web-based windows",
+      "short": "Fix blank Teams and Outlook",
       "area": "WebView2",
       "summary": "For Teams, new Outlook, Widgets or other web-based windows that open blank, white or black, or crash on startup.",
       "lead": "For Teams, Outlook or Widgets windows that open blank or crash.",
@@ -2858,6 +2893,8 @@
     },
     "fix-file-associations": {
       "name": "Fix files or links that open in the wrong app or not at all",
+      "short": "Files open in the wrong app",
+      "does": "Finds file types and links that point to a missing app.",
       "area": "Default apps",
       "summary": "For files or web links that open in the wrong program or do not open at all.",
       "lead": "Finds files and links that open in the wrong app, or not at all.",

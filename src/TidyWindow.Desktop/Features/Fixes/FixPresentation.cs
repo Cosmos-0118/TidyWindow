@@ -8,7 +8,6 @@ namespace TidyWindow.Next.Desktop;
 
 /// <summary>Which fixes the page lists: all of them, only the ones without a trade-off, or only the ones that ask first.</summary>
 public enum FixFilter { All, Safe, Careful }
-public enum FixLayoutMode { Cards, List }
 /// <summary>The pages of a fix's popup. Home is where it opens; the others are one click away and come back to it.</summary>
 public enum FixPage { Home, How, Changes, Commands, Run }
 
@@ -26,12 +25,6 @@ public sealed class FixStepView(int number, FixStep step, FixItem? item = null)
 /// <summary>The short words and responsive metrics the Fixes page uses, worked out without a window so tests can verify them.</summary>
 public static partial class FixText
 {
-    [GeneratedRegex(@"^(\d+)\s+to\s+(\d+)\s+minutes?$", RegexOptions.IgnoreCase)]
-    private static partial Regex MinuteRange();
-    [GeneratedRegex(@"^(?:about\s+)?(\d+)\s+seconds?$", RegexOptions.IgnoreCase)]
-    private static partial Regex Seconds();
-    [GeneratedRegex(@"^(?:about\s+)?(\d+)\s+minutes?$", RegexOptions.IgnoreCase)]
-    private static partial Regex Minutes();
     // Matches a sentence break (". " followed by an uppercase letter or opening quote); IPs like 1.1.1.1 and extensions like .bak have no space after the dot.
     [GeneratedRegex(@"\.\s+(?=[\p{Lu}“""])|[。！？]")]
     private static partial Regex SentenceBreak();
@@ -91,38 +84,7 @@ public static partial class FixText
         var bodyH = Math.Max(220, maxH - 210);
         return new FixDialogSize(maxW, contentW, maxH, bodyH);
     }
-    /// <summary>A card-sized take on the catalog's duration, such as "Seconds", "~1 min" or "20–60 min". Empty when it has no short form.</summary>
-    public static string ShortDuration(string duration, string? display = null)
-    {
-        // "A minute, then OneDrive syncs again": the time is the part before the comma; the rest stays in the tooltip.
-        var head = duration.Split(',', 2)[0].Trim().TrimEnd('.');
-        if (head.Length == 0) return "";
-        if (MinuteRange().Match(head) is { Success: true } range) return L.Format("fixes.min", ("groups", range.Groups[1].Value), ("groups2", range.Groups[2].Value));
-        if (Seconds().Match(head) is { Success: true } seconds) return L.Format("fixes.sec", ("groups", seconds.Groups[1].Value));
-        if (Minutes().Match(head) is { Success: true } minutes) return L.Format("fixes.min_2", ("groups", minutes.Groups[1].Value));
-        return head.ToLowerInvariant() switch
-        {
-            "a few seconds" or "seconds" => L.Get("fixes.seconds"),
-            "about half a minute" or "half a minute" => L.Get("fixes.30_sec"),
-            "under a minute" or "less than a minute" => L.Get("fixes.1_min"),
-            "a minute" or "about a minute" => L.Get("fixes.1_min_2"),
-            "a few minutes" => L.Get("fixes.few_min"),
-            // No short form: the words as written, in the language on screen. The time is still worked out from the English.
-            _ => head.Length <= 14 ? (display ?? duration).Split(',', 2)[0].Trim().TrimEnd('.') : ""
-        };
-    }
-
     public static string StepCount(int count) => L.Plural("fixes.steps", count, ("count", count.ToString("N0", L.Culture)));
-
-    /// <summary>"2 options", or "1/2 options" once the ticks differ from what the fix starts with, so a customised fix shows at a glance.</summary>
-    public static string OptionsBadge(IReadOnlyList<FixOption> options, IReadOnlyCollection<string> selected)
-    {
-        if (options.Count == 0) return "";
-        var on = options.Count(x => selected.Contains(x.Id, StringComparer.OrdinalIgnoreCase));
-        var customised = options.Any(x => x.Default != selected.Contains(x.Id, StringComparer.OrdinalIgnoreCase));
-        var total = options.Count;
-        return customised ? L.Plural("fixes.options_changed", total, ("on", on)) : L.Plural("fixes.options", total);
-    }
 
     /// <summary>How a run ended, in the words the page uses.</summary>
     public static string OutcomeWords(string outcome) => outcome switch
@@ -171,6 +133,29 @@ public static partial class FixText
         foreach (var step in steps) text.AppendLine().Append(step.Number).Append(". ").AppendLine(step.Title).Append("   ").AppendLine(step.Command);
         return text.ToString().TrimEnd() + Environment.NewLine;
     }
+
+    // Words that say something is wrong, which every fix is about: "internet problems" means "internet".
+    private static readonly HashSet<string> SaysNothing = new(StringComparer.OrdinalIgnoreCase) { "problem", "problems", "issue", "issues", "trouble", "troubles", "help", "please", "my", "is", "are", "the", "a", "an", "not", "isn't", "isn’t", "doesn't", "doesn’t", "won't", "won’t", "does", "will", "working", "work", "works", "with", "fix" };
+
+    /// <summary>The words of a search that tell one fix from another. A search made only of the other kind is kept as it is.</summary>
+    public static string Meaning(string query)
+    {
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var telling = words.Where(x => !SaysNothing.Contains(x.Trim(',', '.', '?', '!'))).ToList();
+        return telling.Count == 0 ? query : string.Join(' ', telling);
+    }
+
+    /// <summary>
+    /// The items a search is about, best first. One that only brushes the words, far behind the best answer, is left out: a page of fixes that have
+    /// nothing to do with the problem hides the one that does.
+    /// </summary>
+    public static IReadOnlyList<T> Search<T>(IEnumerable<T> items, string query, Func<T, IReadOnlyList<SearchField>> fields)
+    {
+        var meaning = Meaning(query);
+        var scored = items.Select(x => (Item: x, Score: SmartSearch.Score(meaning, fields(x)))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).ToList();
+        return scored.Count == 0 ? [] : scored.Where(x => x.Score >= scored[0].Score * Close).Select(x => x.Item).ToList();
+    }
+    private const double Close = 0.55;
 
     public static bool Matches(FixItem item, FixFilter filter) => filter switch
     {

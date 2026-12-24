@@ -104,6 +104,8 @@
     {
       "id": "diagnose-windows-update",
       "name": "Find out why updates fail",
+      "short": "Updates keep failing",
+      "does": "Explains each failed update in plain words.",
       "area": "Update history",
       "group": "windows",
       "scope": "user",
@@ -124,6 +126,8 @@
     {
       "id": "check-disk",
       "name": "Check the drive for errors",
+      "short": "Slow or failing drive",
+      "does": "Reads the health of each drive and checks it for errors.",
       "area": "Drive health",
       "group": "windows",
       "scope": "machine",
@@ -268,6 +272,7 @@
     {
       "id": "defender-quick-scan",
       "name": "Update Defender and run a quick scan",
+      "short": "Run a Defender quick scan",
       "area": "Virus protection",
       "group": "windows",
       "scope": "machine",
@@ -375,6 +380,7 @@
     {
       "id": "rebuild-performance-counters",
       "name": "Fix blank Task Manager graphs and counters",
+      "short": "Fix blank Task Manager graphs",
       "area": "Performance counters",
       "group": "windows",
       "scope": "machine",
@@ -410,6 +416,8 @@
     {
       "id": "fix-sleep",
       "name": "Find out why the PC will not sleep",
+      "short": "PC will not sleep",
+      "does": "Names what keeps it awake or wakes it up.",
       "area": "Sleep",
       "group": "windows",
       "scope": "machine",
@@ -447,6 +455,8 @@
     {
       "id": "diagnose-slow-startup",
       "name": "Find out why Windows starts slowly",
+      "short": "Windows starts slowly",
+      "does": "Shows how long recent starts took, and why.",
       "group": "windows",
       "scope": "machine",
       "icon": "EC4A",
@@ -466,6 +476,7 @@
     {
       "id": "repair-windows-installer",
       "name": "Fix programs that will not install or uninstall",
+      "short": "Fix program installs",
       "area": "Windows Installer",
       "group": "windows",
       "scope": "machine",

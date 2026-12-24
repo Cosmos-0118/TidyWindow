@@ -10,36 +10,6 @@ public sealed class FixPresentationTests
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-GB");
 
-    [Theory]
-    [InlineData("A few seconds", "Seconds")]
-    [InlineData("A few seconds, or a minute if the print service is stuck", "Seconds")]
-    [InlineData("About 15 seconds", "~15 sec")]
-    [InlineData("About half a minute", "~30 sec")]
-    [InlineData("Under a minute", "< 1 min")]
-    [InlineData("A minute", "~1 min")]
-    [InlineData("A minute, then restart", "~1 min")]
-    [InlineData("About a minute", "~1 min")]
-    [InlineData("A few minutes", "Few min")]
-    [InlineData("1 to 3 minutes", "1–3 min")]
-    [InlineData("20 to 60 minutes", "20–60 min")]
-    [InlineData("", "")]
-    public void DurationsShortenForACard(string duration, string expected) => Assert.Equal(expected, FixText.ShortDuration(duration));
-
-    [Fact]
-    public void EveryCatalogDurationHasAShortForm() =>
-        Assert.All(FixCatalog.Load().Where(x => x.Duration.Length > 0), x => Assert.NotEqual("", FixText.ShortDuration(x.Duration)));
-
-    [Fact]
-    public void OptionsBadgeCountsAndShowsWhenCustomised()
-    {
-        FixOption[] options = [new() { Id = "a", Label = "A", Default = true }, new() { Id = "b", Label = "B" }];
-        Assert.Equal("2 options", FixText.OptionsBadge(options, ["a"]));
-        Assert.Equal("2/2 options", FixText.OptionsBadge(options, ["a", "B"]));
-        Assert.Equal("0/2 options", FixText.OptionsBadge(options, []));
-        Assert.Equal("1 option", FixText.OptionsBadge([options[1]], []));
-        Assert.Equal("", FixText.OptionsBadge([], []));
-    }
-
     [Fact]
     public void ShortLastNamesTheOutcomeAndTheDay()
     {

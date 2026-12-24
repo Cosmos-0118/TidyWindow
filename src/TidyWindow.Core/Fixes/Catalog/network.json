@@ -58,6 +58,8 @@
     {
       "id": "diagnose-network",
       "name": "Diagnose internet and network problems",
+      "short": "No internet",
+      "does": "Tests the adapter, the router and DNS.",
       "group": "network",
       "scope": "user",
       "icon": "E9D9",
@@ -77,6 +79,8 @@
     {
       "id": "diagnose-slow-internet",
       "name": "Find out why the internet is slow",
+      "short": "Slow internet",
+      "does": "Finds the slow part, from your Wi-Fi to your provider.",
       "group": "network",
       "scope": "user",
       "icon": "E945",
@@ -96,6 +100,7 @@
     {
       "id": "reset-dns",
       "name": "Fix DNS and websites not loading",
+      "short": "Fix websites not loading",
       "area": "DNS",
       "group": "network",
       "scope": "machine",
@@ -179,6 +184,7 @@
     {
       "id": "fix-network-discovery",
       "name": "Fix other PCs not showing in Network",
+      "short": "Find other PCs and NAS boxes",
       "group": "network",
       "scope": "machine",
       "icon": "E968",
@@ -261,6 +267,7 @@
     {
       "id": "restart-wifi-services",
       "name": "Fix Wi-Fi list and \"no internet\" icon",
+      "short": "Fix Wi-Fi",
       "area": "Wi-Fi services",
       "group": "network",
       "scope": "machine",

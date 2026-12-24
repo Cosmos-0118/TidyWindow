@@ -41,15 +41,14 @@
      <Setter.Value>
       <ControlTemplate TargetType="Button">
        <Grid Background="Transparent">
-        <Border x:Name="Wash" Margin="3" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-        </Border>
+        <Border x:Name="Wash" Margin="3" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" />
-          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
-          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+          <!-- The fades are storyboards on purpose: an implicit OpacityTransition is not undone by a state's setter once it has finished, so the highlight would stay on after the pointer left. -->
+          <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0.5" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0.85" Duration="0:0:0.12" /></Storyboard></VisualState>
           <VisualState x:Name="Disabled" />
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
