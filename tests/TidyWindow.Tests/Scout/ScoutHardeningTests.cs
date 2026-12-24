@@ -164,16 +164,14 @@ public sealed class ScoutHardeningTests : IDisposable
     [Fact]
     public async Task CancellingWhileTypingThrowsForTheCallerAndLeavesTheHelperUsable()
     {
-        using var worker = new PersistentScoutWorker(Stub(Echo));
+        // The first start of a .cmd stub can take longer than the normal status limit on a loaded CI runner, and a helper that times out is
+        // replaced, so retrying starts cold again. This test is about cancelling, not speed: give the helper plenty of time.
+        using var worker = new PersistentScoutWorker(Stub(Echo), statusLimit: TimeSpan.FromSeconds(60));
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.QueryAsync(new ScoutRequest("x", null), false, cancel.Token));
-        // The first real start of a fresh .cmd stub can exceed the 3 s status limit on a loaded CI runner (cold cmd.exe, antivirus scan).
-        // A timed-out helper is replaced on the next request, which is what this test is about, so allow a few tries.
-        var ready = false;
-        for (var attempt = 0; attempt < 3 && !ready; attempt++)
-            ready = (await worker.QueryAsync(null, false, CancellationToken.None)).Ready;
-        Assert.True(ready);
+        var reply = await worker.QueryAsync(null, false, CancellationToken.None);
+        Assert.True(reply.Ready, reply.Error);
     }
 
     [Fact]
