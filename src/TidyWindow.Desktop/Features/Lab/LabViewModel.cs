@@ -97,16 +97,21 @@ public sealed class MetricRow : ObservableState
     }
 }
 
-/// <summary>One of the four tests, shown under the running screen; the one running now is lit.</summary>
+/// <summary>One of the four tests, shown under the dial of a running check with its results as they land.</summary>
 public sealed class ProbeChip(ProbeKind kind) : ObservableState
 {
     private bool active;
+    private IReadOnlyList<double> samples = [];
 
     public string Name => kind.Name;
+    public string Unit => kind.Unit;
     public string Glyph => ProbeGlyphs.Of(kind.Id);
-    public bool Active { get => active; set { if (Set(ref active, value)) { Changed(nameof(ActiveVisibility)); Changed(nameof(Fade)); } } }
-    public Visibility ActiveVisibility => active ? Visibility.Visible : Visibility.Collapsed;
-    public double Fade => active ? 1 : 0.5;
+    public bool Active { get => active; set => Set(ref active, value); }
+    /// <summary>The result of each round so far.</summary>
+    public IReadOnlyList<double> Samples { get => samples; private set => Set(ref samples, value); }
+
+    public void Add(double value) => Samples = [.. samples, value];
+    public void Clear() => Samples = [];
 }
 
 /// <summary>One earlier check, and whether it can serve as the one to compare with.</summary>
@@ -189,7 +194,6 @@ public sealed class LabViewModel : ObservableState, IDisposable
     private IReadOnlyList<ProbeRun> runs = [];
     private DateTimeOffset? pinned;
     private bool running, powerBusy, loaded, details;
-    private LabPrefs prefs = new();
     private LabTab tab = LabTab.Check;
     private double progress;
     private int activeTest = -1;
@@ -258,7 +262,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         _ = RefreshAppsAsync();
     }
 
-    /// <summary>While a check runs, the Check tab is nothing but the pixel screen.</summary>
+    /// <summary>While a check runs, the Check tab is nothing but the stage.</summary>
     public Visibility RunningScreenVisibility => tab == LabTab.Check && running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckScrollVisibility => tab == LabTab.Check && !running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TweaksTabVisibility => tab == LabTab.Tweaks ? Visibility.Visible : Visibility.Collapsed;
@@ -290,7 +294,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     /// <summary>The test running now, or what the check is doing before the tests start.</summary>
     public string CurrentTest => activeTest >= 0 ? ProbeKinds.All[activeTest].Name : progressTitle;
-    public PixelSceneKind Scene => activeTest switch { 0 => PixelSceneKind.Wake, 1 => PixelSceneKind.Work, 2 => PixelSceneKind.Copy, 3 => PixelSceneKind.Random, _ => PixelSceneKind.Ready };
+    public string ActiveGlyph => activeTest >= 0 ? Chips[activeTest].Glyph : "\uE9D9";
 
     /// <summary>The newest check, as when it ran and the settings in force; memory integrity is named only where it differs from Before.</summary>
     public string ContextNow { get => contextNow; private set => Set(ref contextNow, value); }
@@ -314,25 +318,6 @@ public sealed class LabViewModel : ObservableState, IDisposable
     public string Nudge { get => nudge; private set { if (Set(ref nudge, value)) { Changed(nameof(NudgeVisibility)); AlertsChanged(); } } }
     private void AlertsChanged() { Changed(nameof(AlertsCount)); Changed(nameof(AlertsLabel)); Changed(nameof(AlertsVisibility)); }
     public Visibility NudgeVisibility => nudge.Length > 0 && !running && Metrics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-    // ---- Flashing ----
-
-    /// <summary>Asked once, before the first check: the running screen flashes.</summary>
-    public bool NeedsFlashWarning => !prefs.FlashWarned;
-    public bool Calm => prefs.Calm;
-    public string CalmGlyph => prefs.Calm ? "" : "";
-    public string CalmLabel => prefs.Calm ? L.Get("lab.show_animation") : L.Get("lab.stop_flashing");
-
-    public void ChooseCalm(bool calm)
-    {
-        prefs = new LabPrefs(FlashWarned: true, Calm: calm);
-        Changed(nameof(Calm)); Changed(nameof(CalmGlyph)); Changed(nameof(CalmLabel));
-        // Best effort: if the choice cannot be saved, the page still follows it now and asks again next time.
-        try { store.SetPrefs(prefs); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write(ActivityLevel.Warning, ActivityArea.App, "Lab could not save the animation choice", ex.Message); }
-    }
-
-    public void ToggleCalm() => ChooseCalm(!prefs.Calm);
 
     // ---- Details (the eye) ----
 
@@ -396,8 +381,8 @@ public sealed class LabViewModel : ObservableState, IDisposable
     {
         try
         {
-            var read = await Task.Run(() => (State: power.Read(), Memory: MemoryIntegrityNow(), Runs: store.Runs(), Apps: boost.List(), Prefs: store.GetPrefs()));
-            state = read.State; memoryIntegrity = read.Memory; prefs = read.Prefs;
+            var read = await Task.Run(() => (State: power.Read(), Memory: MemoryIntegrityNow(), Runs: store.Runs(), Apps: boost.List()));
+            state = read.State; memoryIntegrity = read.Memory;
             ShowRuns(read.Runs);
             ShowApps(read.Apps);
             loaded = true;
@@ -409,7 +394,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
             toasts.Show("lab-read", ToastKind.Warning, L.Get("lab.the_lab_could_not_read_this_pc"), ToastCenter.Flat(LocalizableText.Describe(ex)));
             log.Write(ActivityLevel.Warning, ActivityArea.App, "Lab could not read this PC", ex.ToString());
         }
-        foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(MemoryUnknownVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState), nameof(Calm), nameof(CalmGlyph), nameof(CalmLabel) }) Changed(name);
+        foreach (var name in new[] { nameof(PowerName), nameof(PowerFastVisibility), nameof(PowerNormalVisibility), nameof(MemoryOnVisibility), nameof(MemoryOffVisibility), nameof(MemoryUnknownVisibility), nameof(PowerSub), nameof(PowerText), nameof(PowerButton), nameof(PowerCanClick), nameof(PowerGoesBack), nameof(MemorySub), nameof(MemoryIntegrityText), nameof(MemoryIntegrityState) }) Changed(name);
         AppsChanged();
         UpdateNudge();
     }
@@ -423,24 +408,12 @@ public sealed class LabViewModel : ObservableState, IDisposable
 
     // ---- Running a check ----
 
-    /// <summary>Lent by the view, which alone can show a dialog: warns that the running screen flashes. Null to cancel, true for a still screen, false to animate.</summary>
-    public Func<Task<bool?>>? AskFlash { get; set; }
-    private bool asking;
-
     public async Task RunCheckAsync()
     {
-        if (running || asking || disposed) return;
-        if (NeedsFlashWarning && AskFlash is { } ask)
-        {
-            asking = true;
-            bool? calm;
-            try { calm = await ask(); }
-            finally { asking = false; }
-            if (calm is null || disposed) return;
-            ChooseCalm(calm.Value);
-        }
+        if (running || disposed) return;
         Tab = LabTab.Check;
         SetActiveTest(-1);
+        foreach (var chip in Chips) chip.Clear();
         Running = true; Progress = 0; ProgressTitle = L.Get("lab.getting_ready"); ProgressLeft = L.Format("lab.about_seconds", ("expectedSeconds", ExpectedSeconds));
         // Scoped to this check: disposed when it ends, and Dispose() only cancels it, so the two cannot dispose it twice or read a disposed token.
         using var cts = new CancellationTokenSource();
@@ -490,11 +463,11 @@ public sealed class LabViewModel : ObservableState, IDisposable
     {
         Progress = step.Fraction * 100;
         if (step.Line.StartsWith("Round", StringComparison.Ordinal)) SetActiveTest(0);
-        else if (step.Line.StartsWith("  ", StringComparison.Ordinal))
+        else if (step.Test is { } test && ProbeKinds.All.ToList().FindIndex(x => x.Id == test) is var done and >= 0)
         {
+            Chips[done].Add(step.Value);
             // A test reports when it finishes, so the one running now is the next in line.
-            var done = ProbeKinds.All.ToList().FindIndex(x => step.Line.TrimStart().StartsWith(x.Name + ":", StringComparison.Ordinal));
-            if (done >= 0) SetActiveTest((done + 1) % ProbeKinds.All.Count);
+            SetActiveTest((done + 1) % ProbeKinds.All.Count);
         }
         else if (step.Line.StartsWith("Warm", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = L.Get("lab.warming_up"); }
         else if (step.Line.StartsWith("Getting", StringComparison.Ordinal)) { SetActiveTest(-1); ProgressTitle = L.Get("lab.getting_ready"); }
@@ -510,7 +483,7 @@ public sealed class LabViewModel : ObservableState, IDisposable
         if (activeTest == index) return;
         activeTest = index;
         for (var i = 0; i < Chips.Count; i++) Chips[i].Active = i == index;
-        Changed(nameof(CurrentTest)); Changed(nameof(Scene));
+        Changed(nameof(CurrentTest)); Changed(nameof(ActiveGlyph));
     }
 
     public void StopCheck() => checking?.Cancel();

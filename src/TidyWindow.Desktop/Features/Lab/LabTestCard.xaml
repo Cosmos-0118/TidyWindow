@@ -1,0 +1,35 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.LabTestCard"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ IsTabStop="False">
+ <Grid x:Name="Root">
+  <Border Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="12" />
+  <Border x:Name="Lit" Opacity="0" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1.5" CornerRadius="12">
+   <Border.OpacityTransition><ScalarTransition Duration="0:0:0.25" /></Border.OpacityTransition>
+  </Border>
+  <StackPanel Padding="16,14" Spacing="12">
+   <StackPanel Orientation="Horizontal" Spacing="8">
+    <FontIcon x:Name="Icon" FontSize="14" Foreground="{ThemeResource AccentBrush}" />
+    <TextBlock x:Name="Title" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" Spacing="6">
+    <TextBlock x:Name="Value" Text="–" FontFamily="{StaticResource MonoFont}" FontSize="28" FontWeight="SemiBold" CharacterSpacing="-30" />
+    <TextBlock x:Name="Unit" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+   </StackPanel>
+   <!-- One bar for each round, growing as its result lands. -->
+   <Grid x:Name="Bars" Height="34" ColumnSpacing="5">
+    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+    <Rectangle Height="4" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentBrush}" Opacity="0.18" />
+    <Rectangle Grid.Column="1" Height="4" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentBrush}" Opacity="0.18" />
+    <Rectangle Grid.Column="2" Height="4" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentBrush}" Opacity="0.18" />
+    <Rectangle Grid.Column="3" Height="4" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentBrush}" Opacity="0.18" />
+    <Rectangle Grid.Column="4" Height="4" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentBrush}" Opacity="0.18" />
+    <Rectangle x:Name="Round1" Visibility="Collapsed" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentBrush}" />
+    <Rectangle x:Name="Round2" Grid.Column="1" Visibility="Collapsed" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentBrush}" />
+    <Rectangle x:Name="Round3" Grid.Column="2" Visibility="Collapsed" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentBrush}" />
+    <Rectangle x:Name="Round4" Grid.Column="3" Visibility="Collapsed" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentBrush}" />
+    <Rectangle x:Name="Round5" Grid.Column="4" Visibility="Collapsed" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentBrush}" />
+   </Grid>
+  </StackPanel>
+ </Grid>
+</UserControl>

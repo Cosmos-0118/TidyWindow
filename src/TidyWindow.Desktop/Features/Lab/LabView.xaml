@@ -75,17 +75,6 @@
     </Border>
    </DataTemplate>
 
-   <!-- A test under the running screen; the one running now is lit. -->
-   <DataTemplate x:Key="ChipTemplate">
-    <Grid>
-     <Border Visibility="{Binding ActiveVisibility}" Background="{ThemeResource SegmentSelectedBrush}" BorderBrush="{ThemeResource SegmentSelectedBorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" CornerRadius="7" UseLayoutRounding="True" />
-     <StackPanel Orientation="Horizontal" Spacing="7" Padding="12,6" Opacity="{Binding Fade}">
-      <FontIcon Glyph="{Binding Glyph}" FontSize="13" VerticalAlignment="Center" />
-      <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />
-     </StackPanel>
-    </Grid>
-   </DataTemplate>
-
    <DataTemplate x:Key="NoticeTemplate">
     <Grid ColumnSpacing="8" Margin="0,0,0,8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -207,7 +196,7 @@
 
     <!-- Nothing yet -->
     <StackPanel Visibility="{Binding NoResultVisibility}" HorizontalAlignment="Center" Spacing="20" Margin="0,40,0,0">
-     <local:PixelStage Width="380" Rows="7" ShowProgress="False" IsActive="False" HorizontalAlignment="Center" />
+     <local:LabGauge Width="190" Height="190" ShowNumber="False" Glyph="&#xE9D9;" HorizontalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
      <TextBlock local:Loc.Text="lab.how_fast_is_this_pc" FontSize="22" FontWeight="SemiBold" CharacterSpacing="-10" HorizontalAlignment="Center" />
      <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center">
       <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE9D9;" FontSize="13" Foreground="{ThemeResource MutedBrush}" /><TextBlock local:Loc.Text="lab.4_tests" Style="{StaticResource Muted}" /></StackPanel>
@@ -259,26 +248,20 @@
    </Grid>
   </ScrollViewer>
 
-  <!-- While it runs: the whole page is the pixel screen -->
-  <Grid Grid.Row="1" Visibility="{Binding RunningScreenVisibility}" RowSpacing="18" Margin="0,0,0,12">
-   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-   <Grid ColumnSpacing="16">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-    <StackPanel Spacing="4" VerticalAlignment="Bottom">
-     <TextBlock Text="{Binding CurrentTest}" FontSize="28" FontWeight="SemiBold" CharacterSpacing="-10" />
-     <TextBlock Text="{Binding ProgressLeft}" Style="{StaticResource Muted}" />
-    </StackPanel>
-    <TextBlock Grid.Column="1" Text="{Binding Percent}" FontFamily="{StaticResource MonoFont}" FontSize="48" FontWeight="SemiBold" CharacterSpacing="-40" VerticalAlignment="Bottom" />
-   </Grid>
-   <local:PixelStage Grid.Row="1" IsActive="{Binding Running}" Calm="{Binding Calm}" Scene="{Binding Scene}" Progress="{Binding Progress}" VerticalAlignment="Stretch" local:Loc.AutomationName="lab.check_in_progress" />
-   <Grid Grid.Row="2" ColumnSpacing="12">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-    <ItemsControl Grid.Column="1" ItemsSource="{Binding Chips}" ItemTemplate="{StaticResource ChipTemplate}" IsTabStop="False">
-     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-    </ItemsControl>
-    <Button Grid.Column="2" Click="CalmClick" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" Padding="10,5" AutomationProperties.Name="{Binding CalmLabel}">
-     <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="{Binding CalmGlyph}" FontSize="13" /><TextBlock Text="{Binding CalmLabel}" FontSize="12" /></StackPanel>
-    </Button>
+  <!-- While it runs: a dial for the whole check, and each test's results as they land -->
+  <Grid Grid.Row="1" Visibility="{Binding RunningScreenVisibility}" RowSpacing="14" Margin="0,0,0,8">
+   <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+   <local:LabGauge Progress="{Binding Progress}" Glyph="{Binding ActiveGlyph}" MaxWidth="360" MaxHeight="360" HorizontalAlignment="Center" VerticalAlignment="Center" local:Loc.AutomationName="lab.check_in_progress" />
+   <StackPanel Grid.Row="1" Spacing="2" HorizontalAlignment="Center">
+    <TextBlock Text="{Binding CurrentTest}" FontSize="24" FontWeight="SemiBold" CharacterSpacing="-10" HorizontalAlignment="Center" />
+    <TextBlock Text="{Binding ProgressLeft}" Style="{StaticResource Muted}" HorizontalAlignment="Center" />
+   </StackPanel>
+   <Grid Grid.Row="2" ColumnSpacing="12" MaxWidth="900" Margin="0,10,0,0">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+    <local:LabTestCard DataContext="{Binding Chips[0]}" />
+    <local:LabTestCard Grid.Column="1" DataContext="{Binding Chips[1]}" />
+    <local:LabTestCard Grid.Column="2" DataContext="{Binding Chips[2]}" />
+    <local:LabTestCard Grid.Column="3" DataContext="{Binding Chips[3]}" />
    </Grid>
   </Grid>
 
