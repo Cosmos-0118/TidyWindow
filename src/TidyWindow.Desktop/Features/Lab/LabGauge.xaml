@@ -1,0 +1,14 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.LabGauge"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ IsTabStop="False">
+ <Viewbox FlowDirection="LeftToRight">
+  <Grid Width="320" Height="320">
+   <Grid x:Name="Art" />
+   <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+    <FontIcon x:Name="Icon" FontSize="24" Foreground="{ThemeResource AccentBrush}" />
+    <TextBlock x:Name="Number" FontFamily="{StaticResource MonoFont}" FontSize="64" FontWeight="SemiBold" CharacterSpacing="-50" HorizontalAlignment="Center" />
+   </StackPanel>
+  </Grid>
+ </Viewbox>
+</UserControl>

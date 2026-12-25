@@ -50,7 +50,7 @@ public static class ProbeMath
 }
 
 /// <summary>Where a check is: how many of its steps are done, what it just said, and which round it is in.</summary>
-public sealed record ProbeStep(int Done, int Total, string Line, int Round = 0, int Rounds = 0)
+public sealed record ProbeStep(int Done, int Total, string Line, int Round = 0, int Rounds = 0, string? Test = null, double Value = 0)
 {
     public double Fraction => Total <= 0 ? 0 : Math.Clamp((double)Done / Total, 0, 1);
 }
@@ -111,7 +111,7 @@ public sealed class ProbeRunner(ProbeProfile profile)
     {
         var total = 1 + (profile.WarmUp ? 1 : 0) + profile.Rounds * ProbeKinds.All.Count;
         var done = 0; var round = 0;
-        void Say(string line, bool counts) { if (counts) done++; report(new(done, total, line, round, profile.Rounds)); }
+        void Say(string line, bool counts, string? test = null, double value = 0) { if (counts) done++; report(new(done, total, line, round, profile.Rounds, test, value)); }
 
         // A little above normal, so a background app's burst takes less from a test. It is put back before the thread goes back to the pool.
         var priority = Thread.CurrentThread.Priority;
@@ -138,7 +138,7 @@ public sealed class ProbeRunner(ProbeProfile profile)
             {
                 var value = test();
                 results[kind.Id].Add(value);
-                Say($"  {kind.Name}: {Format(value)} {kind.Unit}", true);
+                Say($"  {kind.Name}: {Format(value)} {kind.Unit}", true, kind.Id, value);
             }
 
             for (round = 1; round <= profile.Rounds; round++)

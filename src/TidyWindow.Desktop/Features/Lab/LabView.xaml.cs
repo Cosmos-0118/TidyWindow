@@ -23,7 +23,6 @@ public sealed partial class LabView : UserControl
         watched = Model;
         if (watched is null) return;
         watched.PropertyChanged += ModelChanged;
-        watched.AskFlash = AskFlashAsync;
         // A flyout sits outside the page's tree, so its content is handed the model directly.
         AlertsPanel.DataContext = watched;
         ShowTab(watched.Tab);
@@ -34,24 +33,6 @@ public sealed partial class LabView : UserControl
         if (e.PropertyName == nameof(LabViewModel.Tab) && watched is not null) ShowTab(watched.Tab);
         // The picker's choice is set from here, after its list has settled; binding it left the picker blank.
         if (e.PropertyName == nameof(LabViewModel.SelectedBaseline) && watched is not null) DispatcherQueue.TryEnqueue(() => { if (BaselinePicker.SelectedItem != watched?.SelectedBaseline) BaselinePicker.SelectedItem = watched?.SelectedBaseline; });
-    }
-
-    /// <summary>Asked once, before the first check: the screen that follows flashes, so a still one is offered.</summary>
-    private async Task<bool?> AskFlashAsync()
-    {
-        if (XamlRoot is null) return true; // cannot ask: the safe choice, which can be switched while it runs
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = L.Get("lab.flashing_animation"),
-            Content = new TextBlock { Text = L.Get("lab.while_the_check_runs_the_page_shows_a"), TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = L.Get("lab.run_with_animation"),
-            SecondaryButtonText = L.Get("lab.run_with_a_still_screen"),
-            CloseButtonText = L.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Secondary,
-            RequestedTheme = ActualTheme
-        };
-        return await dialog.ShowGatedAsync() switch { ContentDialogResult.Primary => false, ContentDialogResult.Secondary => true, _ => null };
     }
 
     private void ShowTab(LabTab tab)
@@ -77,7 +58,6 @@ public sealed partial class LabView : UserControl
     private async void RunClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.RunCheckAsync(); }
     private void StopClick(object sender, RoutedEventArgs e) => Model?.StopCheck();
     private void DetailsClick(object sender, RoutedEventArgs e) => Model?.ToggleDetails();
-    private void CalmClick(object sender, RoutedEventArgs e) => Model?.ToggleCalm();
     private async void ClearHistoryClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.ClearHistoryAsync(); }
     private async void PowerClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.SwitchPowerAsync(); }
     private void TuneClick(object sender, RoutedEventArgs e) => Model?.OpenTune();
