@@ -27,7 +27,9 @@ else {
 }
 $links = @{ 0 = 'VGA'; 4 = 'DVI'; 5 = 'HDMI'; 6 = 'the built-in panel'; 10 = 'DisplayPort'; 11 = 'the built-in panel'; 15 = 'a wireless display' }
 foreach ($monitor in @(CimCmdlets\Get-CimInstance -Namespace 'root/wmi' -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue)) {
-  $link = $links[[int64]$monitor.VideoOutputTechnology -as [int]]
+  if ($null -eq $monitor.VideoOutputTechnology) { continue }
+  $tech = [int64]$monitor.VideoOutputTechnology -as [int]
+  $link = if ($null -ne $tech) { $links[$tech] }
   if ($link) { say "A screen is connected by $link." }
 }
 next 'If one screen flickers or stays black: push both ends of its cable in, try another cable or port, and try a lower refresh rate (Settings > System > Display > Advanced display). Win+Ctrl+Shift+B restarts the graphics driver.'

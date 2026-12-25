@@ -5,7 +5,12 @@ namespace TidyWindow.Next.Tests;
 
 public sealed partial class HoverStateTests
 {
-    private static string Root([System.Runtime.CompilerServices.CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", ".."));
+    private static string Root()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (File.Exists(Path.Combine(folder.FullName, "TidyWindow.slnx"))) return folder.FullName;
+        throw new InvalidOperationException("The repository root was not found above the tests.");
+    }
 
     /// <summary>
     /// An element that fades through an implicit transition must not get its value from a visual state's setter: once the fade has finished, WinUI does
