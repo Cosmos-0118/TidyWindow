@@ -83,7 +83,9 @@
      <RadioButton x:Name="ProgramsItem" GroupName="PathTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.programs" local:Loc.AutomationName="paths.programs" />
      <RadioButton x:Name="FoldersItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.your_folders" local:Loc.AutomationName="paths.your_folders" />
      <RadioButton x:Name="MachineItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="paths.windows_wide" local:Loc.AutomationName="paths.windows_wide" />
-     <RadioButton x:Name="ToolsItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding ToolsTabTitle}" AutomationProperties.Name="{Binding ToolsTabTitle}" />
+     <RadioButton x:Name="ToolsItem" GroupName="PathTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="{Binding ToolsTabTitle}">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="paths.add_tools_2" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding ToolsTabCountVisibility}"><TextBlock Text="{Binding ToolsTabCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>

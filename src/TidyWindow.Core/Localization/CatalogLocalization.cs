@@ -32,8 +32,17 @@ public static class CatalogLocalization
     public static string DisplayEffect(this TuneItem item) => Text(Tune, $"items.{item.Id}.effect", item.Effect);
 
     public static string DisplayName(this FixItem item) => Text(Fixes, $"items.{item.Id}.name", item.Name);
+    public static string DisplayShort(this FixItem item) => item.Short.Length > 0 ? Text(Fixes, $"items.{item.Id}.short", item.Short) : item.DisplayName();
+    public static string DisplayDoes(this FixItem item) => item.Does.Length > 0 ? Text(Fixes, $"items.{item.Id}.does", item.Does) : item.DisplayLead();
     public static string DisplaySummary(this FixItem item) => Text(Fixes, $"items.{item.Id}.summary", item.Summary);
     public static string DisplayEffect(this FixItem item) => Text(Fixes, $"items.{item.Id}.effect", item.Effect);
+    public static string DisplayLead(this FixItem item) => Text(Fixes, $"items.{item.Id}.lead", item.Lead);
+    public static string DisplayBrief(this FixItem item) => Text(Fixes, $"items.{item.Id}.brief", item.Brief);
+    public static string DisplayNote(this FixItem item) => Text(Fixes, $"items.{item.Id}.note", item.Note);
+    /// <param name="list">"changes" or "keeps".</param>
+    public static string DisplayText(this FixPoint point, FixItem item, string list) => Text(Fixes, $"items.{item.Id}.{list}.{point.Key}.text", point.Text);
+    public static string DisplayDetail(this FixPoint point, FixItem item, string list) => Text(Fixes, $"items.{item.Id}.{list}.{point.Key}.detail", point.Detail);
+    public static string DisplayWork(this FixItem item) => Text(Fixes, $"items.{item.Id}.work", item.Work);
     public static string DisplayDuration(this FixItem item) => Text(Fixes, $"items.{item.Id}.duration", item.Duration);
     public static string DisplayLabel(this FixOption option, FixItem item) => Text(Fixes, $"items.{item.Id}.options.{option.Id}.label", option.Label);
     public static string DisplayDetail(this FixOption option, FixItem item) => Text(Fixes, $"items.{item.Id}.options.{option.Id}.detail", option.Detail);

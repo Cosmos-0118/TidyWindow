@@ -56,22 +56,22 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="DebloatTabs" Tag="Microsoft" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.microsoft_apps" local:Loc.ToolTip="debloat.apps_microsoft_installs_for_you">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.microsoft" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding MicrosoftCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.microsoft" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding MicrosoftCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Promoted" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.promoted_apps" local:Loc.ToolTip="debloat.games_and_apps_installed_as_advertising">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.promoted" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding PromotedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.promoted" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding PromotedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Ai" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.copilot_and_recall" local:Loc.ToolTip="debloat.copilot_and_recall">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.copilot_recall" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.copilot_recall" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AiCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Manufacturer" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.pc_maker_apps" local:Loc.ToolTip="debloat.extras_added_by_hp_dell_lenovo_asus_and">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.pc_maker" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.pc_maker" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ManufacturerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Components" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.windows_components" local:Loc.ToolTip="debloat.onedrive_edge_windows_capabilities_and">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.components" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.components" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComponentsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="DebloatTabs" Tag="Removed" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="debloat.removed" local:Loc.ToolTip="debloat.everything_tidywindow_has_removed_ready">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.removed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding RemovedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="debloat.removed" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding RemovedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

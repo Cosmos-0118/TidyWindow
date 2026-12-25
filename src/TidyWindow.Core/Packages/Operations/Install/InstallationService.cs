@@ -96,7 +96,8 @@ public sealed record InstalledCopy(string Name, string Version);
 /// <param name="LocalOnly">Only what this PC itself reports, told before WinGet's own list has been read: a list that is still missing WinGet-only packages and whose update versions are not yet checked.</param>
 public sealed record ManagedInventory(ManagerKind Manager, IReadOnlyList<ManagedPackage> Packages, string? Error = null, string? UpdateError = null, bool LocalOnly = false);
 /// <param name="UpdatedPackage">After a verified update: the app as it is listed now, so a page can show the new version without waiting for a full refresh.</param>
-public sealed record PackageActionResult(ActionOutcome Outcome, string Message, string Detail, ManagedPackage? UpdatedPackage = null);
+/// <param name="Findings">What a fix found, repaired and left to do, the most important first. Null for everything else.</param>
+public sealed record PackageActionResult(ActionOutcome Outcome, string Message, string Detail, ManagedPackage? UpdatedPackage = null, IReadOnlyList<FixFinding>? Findings = null);
 
 /// <summary>Manages exact installed identities. Shares the install/setup operation gate.</summary>
 /// <param name="store">Asked about newer Microsoft Store versions after WinGet has answered. Without it only the package managers' own answers are shown.</param>

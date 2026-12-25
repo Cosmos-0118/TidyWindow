@@ -184,7 +184,11 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     public string ScanLabel => scanning ? L.Get("repair.scanning") : scanned ? L.Get("repair.scan_again") : L.Get("common.scan");
     public string FixLabel => fixing ? L.Get("repair.fixing") : selectedCount > 0 ? L.Plural("repair.fix_issues_2", selectedCount) : L.Get("repair.fix");
     public string QuarantineTabTitle => allQuarantine.Count > 0 ? L.Format("repair.quarantine_2", ("count", allQuarantine.Count.ToString("N0", L.Culture))) : L.Get("repair.quarantine");
+    public string QuarantineTabCount => allQuarantine.Count.ToString("N0", L.Culture);
+    public Visibility QuarantineTabCountVisibility => allQuarantine.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string UndoTabTitle => allHistory.Count > 0 ? L.Format("repair.undo_2", ("count", allHistory.Count.ToString("N0", L.Culture))) : L.Get("common.undo");
+    public string UndoTabCount => allHistory.Count.ToString("N0", L.Culture);
+    public Visibility UndoTabCountVisibility => allHistory.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The scan animation covers a tab only while that tab has nothing to show. A list that is already there stays on screen, greyed out, until the new scan replaces it.</summary>
     public bool ProblemsScanOverlay => scanning && Results.Count == 0 && (Groups.Count == 0 || OnlyWaitingOnWindows);
@@ -578,7 +582,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         var shown = allHistory.Where(x => undoState.Matches(x.Entry)).ToList();
         UndoList.Sync(ArchiveList.Build(shown, undoState.Sort, DateTimeOffset.Now, x => x.Batch.Created, x => x.Weight, x => x.Title, _ => ""), RowKey);
         undoState.Report(allHistory.Count, shown.Count, "");
-        Changed(nameof(UndoTabTitle));
+        Changed(nameof(UndoTabTitle)); Changed(nameof(UndoTabCount)); Changed(nameof(UndoTabCountVisibility));
     }
 
     private void ApplyQuarantine()
@@ -590,7 +594,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             group => group.Sum(x => Math.Max(x.Bytes, 0)) is var total and > 0 ? QuarantineRow.Format(total) : ""), RowKey);
         var size = shown.Sum(x => Math.Max(x.Bytes, 0));
         quarantineState.Report(allQuarantine.Count, shown.Count, size > 0 ? QuarantineRow.Format(size) + L.Get("repair.on_disk") : "");
-        Changed(nameof(QuarantineTabTitle)); SelectionChanged();
+        Changed(nameof(QuarantineTabTitle)); Changed(nameof(QuarantineTabCount)); Changed(nameof(QuarantineTabCountVisibility)); SelectionChanged();
     }
 
     private static object RowKey(object row) => row is ArchiveHeader header ? "header:" + header.Label : row;

@@ -150,13 +150,13 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.by_app" local:Loc.ToolTip="crashes.which_programs_crash_or_freeze_the_most">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.by_app" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.by_app" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.windows" local:Loc.ToolTip="crashes.blue_screens_unexpected_shutdowns_failing">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.windows" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.windows" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.timeline" local:Loc.ToolTip="crashes.everything_newest_first">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.timeline" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.timeline" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

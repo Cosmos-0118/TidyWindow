@@ -63,16 +63,16 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton GroupName="TuneTabs" Tag="Speed" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.speed" local:Loc.ToolTip="tune.things_you_wait_for">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.speed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding SpeedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.speed" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding SpeedCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="TuneTabs" Tag="Cleaner" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.cleaner" local:Loc.ToolTip="tune.stop_windows_suggesting_and_recording">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.cleaner" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding CleanerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.cleaner" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding CleanerCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="TuneTabs" Tag="Comfort" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.comfort" local:Loc.ToolTip="tune.small_annoyances_fixed">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.comfort" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComfortCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.comfort" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ComfortCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="TuneTabs" Tag="Changes" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="tune.changed" local:Loc.ToolTip="tune.everything_tidywindow_has_changed_ready">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.changed" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="tune.changed" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding ChangesCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

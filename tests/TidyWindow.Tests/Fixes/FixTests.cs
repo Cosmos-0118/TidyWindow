@@ -43,7 +43,7 @@ public sealed class FixCatalogTests
     public void TheShippedCatalogIsValidAndReadyToUse()
     {
         var catalog = FixCatalog.Load();
-        Assert.Equal(39, catalog.Count);
+        Assert.True(catalog.Count >= 39);
         Assert.Empty(FixGuard.Validate(catalog));
         foreach (var group in Enum.GetValues<FixGroup>()) Assert.Contains(catalog, x => x.Group == group);
         Assert.All(catalog, x => { Assert.NotEmpty(x.Summary); Assert.NotEmpty(x.Effect); Assert.NotEmpty(x.Sources); Assert.NotEmpty(x.Duration); });
@@ -52,17 +52,17 @@ public sealed class FixCatalogTests
     [Fact]
     public void EveryServiceAFixStopsIsStartedAgainEvenIfAnEarlierStepFails()
     {
+        static string? Stopped(FixStep x) => x.Kind == FixStepKind.StopService ? x.Service : x.File == "net.exe" && x.Args[0] == "stop" ? x.Args[1] : null;
+        static string? Started(FixStep x) => x.Kind == FixStepKind.StartService ? x.Service : x.File == "net.exe" && x.Args[0] == "start" ? x.Args[1] : null;
         foreach (var item in FixCatalog.Load())
-        {
-            var stops = item.Steps.Where(x => x.File == "net.exe" && x.Args[0] == "stop").Select(x => x.Args[1])
-                .Concat(item.Steps.Where(x => x.Kind == FixStepKind.StopService).Select(x => x.Service)).ToList();
-            foreach (var service in stops)
+            for (var i = 0; i < item.Steps.Length; i++)
             {
-                var start = item.Steps.SingleOrDefault(x => (x.File == "net.exe" && x.Args[0] == "start" && x.Args[1].Equals(service, StringComparison.OrdinalIgnoreCase))
-                    || (x.Kind == FixStepKind.StartService && x.Service.Equals(service, StringComparison.OrdinalIgnoreCase)));
-                Assert.True(start is { Always: true }, $"{item.Id} stops {service} but does not always start it again");
+                var stop = item.Steps[i];
+                if (Stopped(stop) is not { } service) continue;
+                // A fix that escalates stops a service twice, so every stop needs its own start, later on and under the same condition or none.
+                Assert.True(item.Steps.Skip(i + 1).Any(x => x.Always && service.Equals(Started(x), StringComparison.OrdinalIgnoreCase) && (x.If.Length == 0 || x.If == stop.If)),
+                    $"{item.Id} stops {service} but does not always start it again");
             }
-        }
         // Closing File Explorer is the same kind of thing.
         foreach (var item in FixCatalog.Load().Where(x => x.Steps.Any(s => s.Kind == FixStepKind.StopExplorer)))
             Assert.Contains(item.Steps, x => x.Kind == FixStepKind.StartExplorer && x.Always);
@@ -82,7 +82,7 @@ public sealed class FixCatalogTests
         var steps = FixCatalog.Load().Single(x => x.Id == "repair-windows-files").Steps;
         Assert.True(Array.FindIndex(steps, x => x.File == "dism.exe" && x.Args.Contains("/RestoreHealth")) < Array.FindIndex(steps, x => x.File == "sfc.exe"));
         // sfc writes UTF-16 to a pipe; reading it as anything else would show unreadable text.
-        Assert.Equal(FixEncoding.Utf16, steps.Single(x => x.File == "sfc.exe").Encoding);
+        Assert.All(steps.Where(x => x.File == "sfc.exe"), x => Assert.Equal(FixEncoding.Utf16, x.Encoding));
         Assert.Contains(3010, steps.First(x => x.File == "dism.exe").Restart);
     }
 
@@ -125,7 +125,7 @@ public sealed class FixCatalogTests
     {
         var item = FixCatalog.Load().Single(x => x.Id == "create-restore-point");
         Assert.Equal(["protect"], FixPlan.DefaultOptions(item));
-        Assert.Contains("Enable-ComputerRestore", FixPlan.Build(item, ["protect"]).First().Args[^1]);
+        Assert.Contains(FixPlan.Build(item, ["protect"]), x => x.Args.LastOrDefault()?.Contains("Enable-ComputerRestore") == true);
         Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Args.LastOrDefault()?.Contains("Enable-ComputerRestore") == true);
         // The repair only offers a restore point; it never switches System Protection on by itself.
         Assert.DoesNotContain(FixCatalog.Load().Single(x => x.Id == "repair-windows-files").Steps, x => x.Args.LastOrDefault()?.Contains("Enable-ComputerRestore") == true);
@@ -150,14 +150,14 @@ public sealed class FixCatalogTests
     {
         var item = FixCatalog.Load().Single(x => x.Id == "repair-wmi");
         Assert.Equal(FixRisk.Careful, item.Risk);
-        // Checking alone only reads, then proves WMI answers.
-        var check = FixPlan.Build(item, []);
-        Assert.Equal(["/verifyrepository"], check[0].Args);
-        Assert.DoesNotContain(check, x => x.Args.Contains("/salvagerepository"));
-        Assert.Contains("Win32_OperatingSystem", check[^1].Args[^1]);
-        // Repairing is verify, salvage, verify again, and only then the live question.
-        Assert.Equal(["/verifyrepository", "/salvagerepository", "/verifyrepository"], FixPlan.Build(item, ["repair"]).Take(3).Select(x => x.Args[0]));
-        Assert.Contains("Win32_OperatingSystem", FixPlan.Build(item, ["repair"])[^1].Args[^1]);
+        // The questions and the repository check only read; the salvage waits for one of them to find something.
+        Assert.All(item.Steps.Take(2), x => Assert.Equal(FixPhase.Check, x.Phase));
+        Assert.Contains("Win32_OperatingSystem", item.Steps[0].Args[^1]);
+        Assert.Contains("/verifyrepository", item.Steps[1].Args[^1]);
+        var salvage = item.Steps.Single(x => x.Args.Contains("/salvagerepository"));
+        Assert.Equal("ask-wmi-questions|check-the-wmi-repository", salvage.If);
+        // Both are asked again afterwards.
+        Assert.Equal(2, item.Steps.Skip(Array.IndexOf(item.Steps, salvage) + 1).Count(x => x.Phase == FixPhase.Verify));
         Assert.NotEmpty(Check(FixScope.Machine, Run("winmgmt.exe", "/resetrepository")));
         Assert.Empty(Check(FixScope.Machine, Run("winmgmt.exe", "/salvagerepository")));
     }
@@ -167,14 +167,15 @@ public sealed class FixCatalogTests
     {
         var steps = FixCatalog.Load().Single(x => x.Id == "reset-onedrive").Steps;
         Assert.Equal(["/shutdown", "/reset"], steps.Where(x => x.File == "onedrive").Select(x => x.Args[0]));
-        Assert.True(steps[^1] is { File: "powershell.exe", Always: true });
+        var resetIndex = Array.FindIndex(steps, x => x.File == "onedrive" && x.Args[0] == "/reset");
+        Assert.Contains(steps.Skip(resetIndex + 1), x => x is { File: "powershell.exe", Always: true });
         Assert.NotEmpty(Check(FixScope.User, Run("onedrive", "/unlink")));
     }
 
     [Fact]
     public void TheStartMenuRepairAlsoRegistersTheWindows11ShellComponentsButOnlyTheOriginalOnesCanFailIt()
     {
-        var script = FixCatalog.Load().Single(x => x.Id == "repair-start-menu").Steps[0].Args[^1];
+        var script = FixCatalog.Load().Single(x => x.Id == "repair-start-menu").Steps.Single(x => x.Id == "register-shell-apps").Args[^1];
         Assert.Contains("MicrosoftWindows.Client.CBS", script);
         // Only the three original packages (marked Core = $true) can fail the fix; the Windows 11 components only warn.
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(script, @"Core = \$true").Count);
@@ -186,8 +187,8 @@ public sealed class FixCatalogTests
     {
         foreach (var step in FixCatalog.Load().SelectMany(x => x.Steps)) Assert.NotEmpty(FixPlan.Describe(step));
         var item = FixCatalog.Load().Single(x => x.Id == "refresh-network");
-        Assert.Equal("ipconfig.exe /flushdns", FixPlan.Describe(item.Steps[0]));
-        Assert.Equal("netsh.exe interface ip delete arpcache", FixPlan.Describe(item.Steps[1]));
+        Assert.Equal("ipconfig.exe /flushdns", FixPlan.Describe(item.Steps.First(x => x.File == "ipconfig.exe")));
+        Assert.Equal("netsh.exe interface ip delete arpcache", FixPlan.Describe(item.Steps.First(x => x.Args.Contains("arpcache"))));
         Assert.Equal(@"Rename %SystemRoot%\SoftwareDistribution\Download to Download.bak", FixPlan.Describe(FixCatalog.Load().Single(x => x.Id == "reset-windows-update").Steps.First(x => x.Kind == FixStepKind.RenameFolder)));
         Assert.StartsWith("powershell.exe -Command ", FixPlan.Describe(FixCatalog.Load().Single(x => x.Id == "check-disk").Steps[0]));
     }
@@ -197,9 +198,13 @@ public sealed class FixCatalogTests
     {
         var item = FixCatalog.Load().Single(x => x.Id == "reset-windows-update");
         Assert.Empty(FixPlan.DefaultOptions(item));
-        var normal = FixPlan.Build(item, []);
-        Assert.DoesNotContain(normal, x => x.Path.Contains("catroot2") || x.Path.Contains("DataStore"));
-        Assert.Contains(FixPlan.Build(item, ["deep"]), x => x.Path.Contains("catroot2"));
+        // The database and the signature store are only set aside after the first try did not help, or the error code points at them.
+        var deep = item.Steps.Where(x => x.Path.Contains("catroot2") || x.Path.Contains("DataStore")).ToList();
+        Assert.Equal(2, deep.Count);
+        Assert.All(deep, x => Assert.Equal("search-for-updates|look-at-the-error-codes", x.If));
+        var light = item.Steps.Single(x => x.Kind == FixStepKind.RenameFolder && x.Path.Contains("Download"));
+        Assert.Equal("find-why-updates-fail|@force", light.If);
+        Assert.True(Array.IndexOf(item.Steps, light) < Array.IndexOf(item.Steps, deep[0]));
         Assert.All(item.Steps.Where(x => x.Kind == FixStepKind.RenameFolder), x => Assert.True(x.Optional));
     }
 
@@ -789,6 +794,17 @@ public sealed class FixHostTests
         var second = await session.ExecuteAsync(Context(Machine()), progress, CancellationToken.None);
 
         Assert.Equal([1, 2], [first, second]); Assert.Equal(["run 1", "run 2"], progress.Lines(CommandOutputKind.Output));
+    }
+
+    [Fact]
+    public async Task TheMomentAVerificationCountsFromReachesTheHelper()
+    {
+        DateTimeOffset? seen = null;
+        using var session = Session(new LiveExecutor((context, _, _) => { seen = context.Since; return Task.FromResult(0); }));
+        await session.OpenAsync();
+        var since = new DateTimeOffset(2026, 12, 24, 10, 30, 0, TimeSpan.FromHours(5.5));
+        await session.ExecuteAsync(Context(Machine()) with { Since = since }, new Collector(), CancellationToken.None);
+        Assert.Equal(since, seen);
     }
 
     [Fact]

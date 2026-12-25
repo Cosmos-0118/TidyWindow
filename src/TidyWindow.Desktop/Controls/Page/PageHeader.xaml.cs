@@ -44,9 +44,9 @@ public sealed partial class PageHeader : UserControl
         TabsTrack.SizeChanged += (_, _) => Relayout();
         TitleHost.SizeChanged += (_, _) => Relayout();
         ActionsHost.SizeChanged += (_, _) => Relayout();
-        TabsInner.SizeChanged += (_, _) => UpdatePill(animate: false);
+        TabsInner.SizeChanged += (_, _) => { UpdatePill(animate: false); UpdateSeparators(); };
         // The theme is a static event, so it is followed only while this header is on screen and let go of when it leaves.
-        Loaded += (_, _) => { ThemeEngine.Changed -= ThemeChanged; ThemeEngine.Changed += ThemeChanged; ActualThemeChanged -= ThemeKindChanged; ActualThemeChanged += ThemeKindChanged; ApplyPillLook(); UpdatePill(animate: false); };
+        Loaded += (_, _) => { ThemeEngine.Changed -= ThemeChanged; ThemeEngine.Changed += ThemeChanged; ActualThemeChanged -= ThemeKindChanged; ActualThemeChanged += ThemeKindChanged; ApplyPillLook(); UpdatePill(animate: false); UpdateSeparators(); };
         Unloaded += (_, _) => { ThemeEngine.Changed -= ThemeChanged; ActualThemeChanged -= ThemeKindChanged; Motion.StopSlide(TabIndicator, new Vector3(pillX, 0, 0)); };
     }
 
@@ -80,12 +80,16 @@ public sealed partial class PageHeader : UserControl
         Relayout();
     }
 
+    /// <summary>Room for a hairline with three pixels on each side.</summary>
+    private const double TabGap = 7;
+    private const double SeparatorHeight = 14;
+
     /// <summary>Gives the tabs one even gap so the track reads as a single evenly spaced segmented control.</summary>
     private void DecorateTabs(Panel? panel)
     {
         if (ReferenceEquals(decoratedTabs, panel)) return;
         decoratedTabs = panel;
-        if (panel is StackPanel stack) { stack.Spacing = 2; stack.VerticalAlignment = VerticalAlignment.Center; }
+        if (panel is StackPanel stack) { stack.Spacing = TabGap; stack.VerticalAlignment = VerticalAlignment.Center; }
     }
 
     /// <summary>Decides between one row and two. The parts are measured with no width limit, so the answer does not depend on where the tabs sit now.</summary>
@@ -128,18 +132,21 @@ public sealed partial class PageHeader : UserControl
 
     private void HookTabs(Panel? panel)
     {
-        foreach (var old in hookedTabs) { old.Checked -= TabChecked; old.SizeChanged -= TabSized; }
+        foreach (var old in hookedTabs) { old.Checked -= TabChecked; old.Unchecked -= TabUnchecked; old.SizeChanged -= TabSized; }
         hookedTabs.Clear();
         pillTab = null;
         if (panel is not null)
-            foreach (var tab in panel.Children.OfType<RadioButton>()) { tab.Checked += TabChecked; tab.SizeChanged += TabSized; hookedTabs.Add(tab); }
+            foreach (var tab in panel.Children.OfType<RadioButton>()) { tab.Checked += TabChecked; tab.Unchecked += TabUnchecked; tab.SizeChanged += TabSized; hookedTabs.Add(tab); }
         ApplyPillLook();
         UpdatePill(animate: false);
     }
 
-    private void TabChecked(object sender, RoutedEventArgs e) => UpdatePill(animate: true);
+    private void TabChecked(object sender, RoutedEventArgs e) { UpdatePill(animate: true); UpdateSeparators(); }
+
+    // Choosing another tab also lets go of the old one, which is no reason to move the pill. Only when no tab is open any more is it put away.
+    private void TabUnchecked(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { if (hookedTabs.All(x => x.IsChecked != true)) { UpdatePill(animate: false); UpdateSeparators(); } });
     // A tab that grows (its count changed) moves the pill to the new bounds at once; sliding there would look like the selection changed.
-    private void TabSized(object sender, SizeChangedEventArgs e) { if (sender is RadioButton { IsChecked: true }) UpdatePill(animate: false); }
+    private void TabSized(object sender, SizeChangedEventArgs e) { if (sender is RadioButton { IsChecked: true }) UpdatePill(animate: false); UpdateSeparators(); }
     private void ThemeChanged(AppTheme theme) => ApplyPillLook();
     private void ThemeKindChanged(FrameworkElement sender, object args) => ApplyPillLook();
 
@@ -156,6 +163,30 @@ public sealed partial class PageHeader : UserControl
             if (highContrast) { tab.ClearValue(Control.BackgroundProperty); tab.ClearValue(Control.BorderBrushProperty); }
             else { tab.Background = BrushCache.Transparent; tab.BorderBrush = BrushCache.Transparent; }
         }
+    }
+
+    /// <summary>Puts a hairline in the middle of every gap between two tabs, and hides the ones on either side of the open tab.</summary>
+    private void UpdateSeparators()
+    {
+        if (!IsLoaded || Separators is null || TabsInner is null) return;
+        var shown = hookedTabs.Where(x => x.Visibility == Visibility.Visible && x.ActualWidth > 0).ToList();
+        var needed = Math.Max(0, shown.Count - 1);
+        while (Separators.Children.Count > needed) Separators.Children.RemoveAt(Separators.Children.Count - 1);
+        while (Separators.Children.Count < needed)
+            Separators.Children.Add(new Border { Width = 1, Height = SeparatorHeight, Style = (Style)Resources["TabSeparator"], OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) } });
+        try
+        {
+            for (var i = 0; i < needed; i++)
+            {
+                var line = (Border)Separators.Children[i];
+                var left = shown[i].TransformToVisual(TabsInner).TransformPoint(new Windows.Foundation.Point(shown[i].ActualWidth, 0)).X;
+                var right = shown[i + 1].TransformToVisual(TabsInner).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+                Canvas.SetLeft(line, Math.Round((left + right - line.Width) / 2));
+                Canvas.SetTop(line, Math.Round((TabsInner.ActualHeight - SeparatorHeight) / 2));
+                line.Opacity = shown[i].IsChecked == true || shown[i + 1].IsChecked == true ? 0 : 1;
+            }
+        }
+        catch (ArgumentException) { } // not in the visual tree (yet)
     }
 
     private void UpdatePill(bool animate)

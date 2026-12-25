@@ -42,6 +42,31 @@ public sealed class StartupGuardRuleTests : IDisposable
     }
 
     [Fact]
+    public void OnlyAnItemThatLooksWrongNeedsCheckingNotEveryCarefulOne()
+    {
+        var pc = new FakeStartupPc();
+        pc.Add(@"C:\Users\me\AppData\Roaming\av\defender.exe", "Microsoft Corporation", StartupTrust.Unsigned);
+        pc.Add(@"C:\Windows\Temp\helper.exe", "", StartupTrust.Unsigned);
+        pc.Add(@"C:\Windows\System32\cmd.exe", "Microsoft Corporation");
+        pc.Add(@"C:\Program Files\Realtek\audio.exe", "Realtek Semiconductor");
+        pc.Add(@"C:\Program Files\Acme\service.exe", "Acme");
+        pc.Add(@"C:\Program Files\Acme\app.exe", "Acme");
+        pc.Runs.Add(new(StartupScope.User, false, "Windows Defender", @"C:\Users\me\AppData\Roaming\av\defender.exe"));
+        pc.Runs.Add(new(StartupScope.User, false, "Helper", @"C:\Windows\Temp\helper.exe"));
+        pc.Runs.Add(new(StartupScope.User, false, "Script", @"C:\Windows\System32\cmd.exe /c C:\Users\me\run.bat"));
+        pc.Runs.Add(new(StartupScope.User, false, "Policy", @"C:\Program Files\Acme\app.exe", StartupLocations.PolicyRun));
+        pc.Runs.Add(new(StartupScope.User, false, "Audio", @"C:\Program Files\Realtek\audio.exe"));
+        pc.Runs.Add(new(StartupScope.User, false, "App", @"C:\Program Files\Acme\app.exe"));
+        pc.ServiceList.Add(new("Acme", "Acme", "", "\"C:\\Program Files\\Acme\\service.exe\"", 0x10, 2, false, "LocalSystem", []));
+
+        var entries = StartupScan.Run(pc).Entries.ToDictionary(x => x.Name);
+
+        Assert.All(new[] { "Windows Defender", "Helper", "Script", "Policy" }, x => Assert.True(StartupGuard.NeedsChecking(entries[x]), x));
+        Assert.All(new[] { "Audio", "Acme" }, x => Assert.Equal(StartupRisk.Careful, entries[x].Risk));
+        Assert.All(new[] { "Audio", "Acme", "App" }, x => Assert.False(StartupGuard.NeedsChecking(entries[x]), x));
+    }
+
+    [Fact]
     public void ASignedSecurityProductAndAStoreAppKeepTheirProtection()
     {
         var pc = new FakeStartupPc();

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace TidyWindow.Next.Tests;
 
-/// <summary>The Network tab of Fixes: the order of the refresh, what the new repairs may touch, and the rules that keep them small.</summary>
+/// <summary>The Network tab of Fixes: every fix's check-repair-verify ladder, gating, safety boundaries and guard rules.</summary>
 public sealed class NetworkTabTests
 {
     private static FixItem Item(FixScope scope, params FixStep[] steps) => new() { Id = "item", Name = "Item", Group = FixGroup.Network, Scope = scope, Summary = "s", Effect = "e", Steps = steps };
@@ -13,50 +13,75 @@ public sealed class NetworkTabTests
     private const string InternetSettings = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
     [Fact]
-    public void TheNetworkTabHasNineFixes()
+    public void TheNetworkTabHasElevenFixes()
     {
         Assert.Equal(
-            ["clear-network-shares", "clear-proxy", "diagnose-network", "fix-network-discovery", "refresh-network", "repair-tcp-settings", "reset-dns", "reset-network", "restart-wifi-services"],
+            ["clear-network-shares", "clear-proxy", "diagnose-network", "diagnose-slow-internet", "fix-network-discovery", "refresh-network", "repair-tcp-settings", "repair-vpn", "reset-dns", "reset-network", "restart-wifi-services"],
             FixCatalog.Load().Where(x => x.Group == FixGroup.Network).Select(x => x.Id).Order().ToArray());
     }
 
     [Fact]
-    public void TheAdaptersAreRestartedBeforeTheNewIpAddressIsAskedFor()
+    public async Task RefreshRunsLightStepsFirstAndEscalatesToAdapterRestartOnlyWhenStillNeededOrTicked()
     {
-        // Restarting an adapter drops the link and the lease, so doing it after /renew threw the new address away and returned before Wi-Fi was back.
-        var steps = Fix("refresh-network").Steps;
-        var restart = Array.FindIndex(steps, x => x.When == "adapters");
-        Assert.True(restart >= 0);
-        Assert.True(restart < Array.FindIndex(steps, x => x.Args.SequenceEqual(["/release"])));
-        Assert.True(restart < Array.FindIndex(steps, x => x.Args.SequenceEqual(["/renew"])));
-        Assert.True(steps.Single(x => x.Args.SequenceEqual(["/renew"])).Always, "a stopped fix must not leave the PC without an address");
+        var item = Fix("refresh-network");
+        var steps = item.Steps;
+        var lightRenew = steps.Single(x => x.Id == "get-a-new-ip-address");
+        var restart = steps.Single(x => x.Id == "restart-the-network-adapters");
+        var postRestartRenew = steps.Single(x => x.Id == "renew-after-adapter-restart");
+        Assert.True(lightRenew.Always, "a stopped fix must not leave the PC without an address");
+        Assert.True(postRestartRenew.Always, "a stopped fix after adapter restart must still renew");
+        Assert.Equal("verify-after-refresh|@adapters", restart.If);
+        Assert.True(Array.IndexOf(steps, restart) < Array.IndexOf(steps, postRestartRenew));
+
+        // When verify-after-refresh passes, the adapter is NOT restarted.
+        var okExec = new ScriptedExecutor();
+        await new FixRunner(okExec).RunAsync(item, ["renew"], new Collector(), CancellationToken.None);
+        Assert.DoesNotContain(restart.Title, okExec.Ran);
+        Assert.Contains(lightRenew.Title, okExec.Ran);
+
+        // When verify-after-refresh fails, the adapter restarts and renews again, then verifies once more.
+        var failExec = new ScriptedExecutor { Codes = { [steps.Single(x => x.Id == "verify-after-refresh").Title] = 1 } };
+        await new FixRunner(failExec).RunAsync(item, ["renew"], new Collector(), CancellationToken.None);
+        Assert.Contains(restart.Title, failExec.Ran);
+        Assert.Contains(postRestartRenew.Title, failExec.Ran);
+        Assert.Contains(steps.Single(x => x.Id == "verify-final").Title, failExec.Ran);
+
+        // When the adapters option is ticked, the adapter restarts even if verify-after-refresh passed.
+        var forcedExec = new ScriptedExecutor();
+        await new FixRunner(forcedExec).RunAsync(item, ["renew", "adapters"], new Collector(), CancellationToken.None);
+        Assert.Contains(restart.Title, forcedExec.Ran);
     }
 
     [Fact]
-    public void AnAdapterThatIsStuckDisconnectedIsRestartedToo()
+    public void AnAdapterThatIsStuckDisconnectedIsRestartedTooAndFixedIpsAreNeverCleared()
     {
-        var script = Script(Fix("refresh-network").Steps.Single(x => x.When == "adapters"));
+        var script = Script(Fix("refresh-network").Steps.Single(x => x.Id == "restart-the-network-adapters"));
         Assert.Contains("-Physical", script);
         Assert.Contains("'Disconnected'", script);
-        // A switched-off adapter is not restarted (and not switched on unless the option is ticked), but it is named so nobody wonders why; one that fails does not hide the others.
         Assert.Contains("$_.Status -eq 'Up' -or $_.Status -eq 'Disconnected'", script);
         Assert.Contains("is switched off, so it was not restarted", script);
         Assert.DoesNotContain("Enable-NetAdapter", script);
+        Assert.DoesNotContain("Remove-NetIPAddress", script);
+        Assert.DoesNotContain("Set-NetIPInterface", script);
         Assert.Contains("catch", script);
         Assert.Contains("did not reconnect", script);
     }
 
     [Fact]
-    public void TheRefreshEndsByCheckingThatTheRouterAnsweredAndIgnoresVirtualAdapters()
+    public void TheRefreshChecksPhysicalAdaptersOnlyAndUsesTheSameScriptForCheckAndVerify()
     {
-        var last = Fix("refresh-network").Steps[^1];
-        var script = Script(last);
-        // Tailscale, WSL and an unplugged Ethernet port all hold 169.254 addresses on a healthy PC; only physical adapters that are up count.
+        var item = Fix("refresh-network");
+        var check = item.Steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        var verifications = item.Steps.Where(x => x.Phase == FixPhase.Verify).ToArray();
+        Assert.Equal(2, verifications.Length);
+        Assert.All(verifications, x => Assert.Equal(check.Script, x.Script));
+        var script = Script(check);
         Assert.Contains("-Physical", script);
         Assert.Contains("$_.Status -eq 'Up'", script);
         Assert.Contains("169.254.", script);
-        Assert.Contains(1, last.Warn);
-        Assert.True(last.Optional);
+        Assert.Contains(1, check.Warn);
+        Assert.True(check.Optional);
     }
 
     [Fact]
@@ -71,13 +96,12 @@ public sealed class NetworkTabTests
     public void NbtstatMayOnlyPurgeTheNameCache()
     {
         Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "nbtstat.exe", Args = ["-R"] }));
-        // -RR sends release packets to a WINS server, which is not this fix's business.
         Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "nbtstat.exe", Args = ["-RR"] }));
         Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "nbtstat.exe", Args = ["-c"] }));
     }
 
     [Fact]
-    public void TheProxyFixTurnsOffOnlyTheThreeUserValuesAndIsAFixForTheCurrentUser()
+    public async Task TheProxyFixClearsOnlyDeadProxiesByDefaultAndOnlyTouchesTheThreeUserValues()
     {
         var item = Fix("clear-proxy");
         Assert.Equal(FixScope.User, item.Scope);
@@ -86,8 +110,28 @@ public sealed class NetworkTabTests
         Assert.Equal([("ProxyEnable", FixStepKind.SetRegistry), ("ProxyServer", FixStepKind.DeleteRegistry), ("AutoConfigURL", FixStepKind.DeleteRegistry)], changes.Select(x => (x.Name, x.Kind)).ToArray());
         Assert.All(changes, x => Assert.Equal(InternetSettings, x.Path));
         Assert.Equal(0, changes[0].Data);
-        // A user fix runs inside the app, never in the administrator helper.
         Assert.DoesNotContain(item.Steps, x => x.File is "net.exe" or "netsh.exe");
+
+        // Healthy PC or working proxy (check exits 0): registry steps are skipped unless force is ticked.
+        var healthy = new ScriptedExecutor();
+        await new FixRunner(healthy).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.DoesNotContain(changes[0].Title, healthy.Ran);
+
+        // The proxy address and the setup script are repaired apart: a dead one never takes a working one with it.
+        string Title(string id) => item.Steps.Single(x => x.Id == id).Title;
+        async Task<string[]> Changed(string dead)
+        {
+            var executor = new ScriptedExecutor { Codes = { [item.Steps[0].Title] = 1, [Title(dead)] = 1 } };
+            await new FixRunner(executor).RunAsync(item, [], new Collector(), CancellationToken.None);
+            return changes.Where(x => executor.Ran.Contains(x.Title)).Select(x => x.Name).ToArray();
+        }
+        Assert.Equal(["ProxyEnable", "ProxyServer"], await Changed("check-manual-proxy"));
+        Assert.Equal(["AutoConfigURL"], await Changed("check-setup-script"));
+
+        // Working proxy with force option: all three registry steps run.
+        var forced = new ScriptedExecutor();
+        await new FixRunner(forced).RunAsync(item, ["force"], new Collector(), CancellationToken.None);
+        Assert.All(changes, c => Assert.Contains(c.Title, forced.Ran));
     }
 
     [Fact]
@@ -96,7 +140,6 @@ public sealed class NetworkTabTests
         Assert.Empty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.SetRegistry, Path = InternetSettings, Name = "ProxyEnable", Data = 0 }));
         Assert.Empty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.DeleteRegistry, Path = InternetSettings, Name = "ProxyServer" }));
         Assert.Empty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.DeleteRegistry, Path = InternetSettings, Name = "AutoConfigURL" }));
-        // Turning a proxy ON, removing anything else, another key, or doing it as the whole-PC helper are all refused.
         Assert.NotEmpty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.SetRegistry, Path = InternetSettings, Name = "ProxyEnable", Data = 1 }));
         Assert.NotEmpty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.DeleteRegistry, Path = InternetSettings, Name = "ProxyOverride" }));
         Assert.NotEmpty(Check(FixScope.User, new FixStep { Title = "t", Kind = FixStepKind.DeleteRegistry, Path = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", Name = "ProxyServer" }));
@@ -106,41 +149,67 @@ public sealed class NetworkTabTests
     }
 
     [Fact]
-    public void TheProxyFixShowsWhatItIsAboutToRemoveAndChecksTheResult()
+    public void TheProxyFixChecksPortAndPacReachabilityAndVerifiesThroughSystemProxy()
     {
         var steps = Fix("clear-proxy").Steps;
-        var show = Array.FindIndex(steps, x => x.File == "powershell.exe");
-        Assert.True(show < Array.FindIndex(steps, x => x.Kind == FixStepKind.SetRegistry));
-        Assert.Contains("ProxyServer", Script(steps[show]));
-        Assert.Contains("AutoConfigURL", Script(steps[show]));
-        // Tools such as git and npm read these variables, not the Windows setting. They are named, never changed.
-        Assert.Contains("HTTPS_PROXY", Script(steps[show]));
-        var check = steps[^1];
-        Assert.Contains("GetSystemWebProxy", Script(check));
-        Assert.Contains(1, check.Warn);
+        var check = steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        var script = Script(check);
+        Assert.Contains("ProxyServer", script);
+        Assert.Contains("AutoConfigURL", script);
+        Assert.Contains("HTTPS_PROXY", script);
+        Assert.Contains("testProxyPort", script);
+        Assert.Contains("httpProbe", script);
+        Assert.Contains("GetSystemWebProxy", script);
+        Assert.Equal(check.Script, steps[^1].Script);
+        Assert.Equal(FixPhase.Verify, steps[^1].Phase);
     }
 
     [Fact]
-    public void TheNetworkStackResetPointsToTheOtherProxy()
+    public async Task TheNetworkStackResetSaysWhatWillBeLostAndThenDoesWhatWasConfirmed()
     {
-        var option = Fix("reset-network").Options.Single(x => x.Id == "proxy");
+        var item = Fix("reset-network");
+        var option = item.Options.Single(x => x.Id == "proxy");
         Assert.Contains("Windows Update", option.Detail);
         Assert.Contains("stuck proxy", option.Detail);
+        var check = item.Steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        Assert.Contains("Protocol_Catalog9", Script(check));
+        Assert.Contains("NameSpace_Catalog5", Script(check));
+        Assert.Contains("4d36e974-e325-11ce-bfc1-08002be10318", Script(check));
+        // The person picked a reset and confirmed it, so it is done even when the check finds nothing: what is written down first is what to enter again.
+        Assert.Equal(FixRisk.Careful, item.Risk);
+        var executor = new ScriptedExecutor();
+        await new FixRunner(executor).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.Equal(["check-stack", "reset-the-winsock-catalog", "reset-the-tcp-ip-settings", "clear-the-dns-cache", "verify-stack"], item.Steps.Where(x => executor.Ran.Contains(x.Title)).Select(x => x.Id));
+        Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
     }
 
     [Fact]
-    public void DiscoveryRestartsAllFourServicesAndStartsThemInDependencyOrder()
+    public void DiscoveryRestartsAllFourServicesInDependencyOrderAndChecksSmb24H2WithoutWeakeningSecurity()
     {
-        var steps = Fix("fix-network-discovery").Steps;
+        var item = Fix("fix-network-discovery");
+        var steps = item.Steps;
         string[] Names(FixStepKind kind) => steps.Where(x => x.Kind == kind).Select(x => x.Service).ToArray();
-        // Stopping the provider host stops the publication service that depends on it, so the dependents go first and start last.
         Assert.Equal(["upnphost", "SSDPSRV", "FDResPub", "fdPHost"], Names(FixStepKind.StopService));
         Assert.Equal(["fdPHost", "FDResPub", "SSDPSRV", "upnphost"], Names(FixStepKind.StartService));
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
-        // The two device services are an option, and a Disabled one is a warning, not a failure of the whole fix.
+        Assert.All(steps.Where(x => x.Kind is FixStepKind.StopService or FixStepKind.StartService), x => Assert.Equal("", x.If));
         foreach (var step in steps.Where(x => x.Kind is FixStepKind.StopService or FixStepKind.StartService && x.Service is "SSDPSRV" or "upnphost")) Assert.Equal("devices", step.When);
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService && x.Service is "SSDPSRV" or "upnphost"), x => Assert.Contains(FixSupport.ServiceDisabled, x.Warn));
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService && x.Service is "fdPHost" or "FDResPub"), x => Assert.DoesNotContain(FixSupport.ServiceDisabled, x.Warn));
+
+        var check = steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        Assert.Equal(check.Script, steps[^1].Script);
+        Assert.Equal(FixPhase.Verify, steps[^1].Phase);
+        var script = Script(check);
+        Assert.Contains("since", script);
+        Assert.Contains("Get-SmbClientConfiguration", script);
+        Assert.Contains("31017", script);
+        Assert.Contains("31010", script);
+        Assert.Contains("RequireSecuritySignature", script);
+        Assert.DoesNotContain("Set-SmbClientConfiguration", script);
     }
 
     [Fact]
@@ -152,11 +221,10 @@ public sealed class NetworkTabTests
         Assert.Contains("devices", FixPlan.DefaultOptions(item));
         var withoutOptions = FixPlan.Build(item, FixPlan.DefaultOptions(item));
         Assert.DoesNotContain(withoutOptions, x => x.File == "powershell.exe" && Script(x).Contains("Set-NetConnectionProfile"));
-        var check = withoutOptions.First(x => x.File == "powershell.exe");
+        var check = withoutOptions[0];
         Assert.Contains("Get-NetConnectionProfile", Script(check));
         Assert.Contains("'Public'", Script(check));
         Assert.Contains(1, check.Warn);
-        // The change is the only place a network is made Private, and it only touches networks that are Public.
         var change = FixPlan.Build(item, ["private"]).Single(x => x.File == "powershell.exe" && Script(x).Contains("Set-NetConnectionProfile"));
         Assert.Contains("-NetworkCategory Private", Script(change));
         Assert.Contains("-eq 'Public'", Script(change));
@@ -165,10 +233,8 @@ public sealed class NetworkTabTests
     [Fact]
     public void TheDiscoveryFixTurnsServicesOnOnlyWhenAskedAndOnlyToManual()
     {
-        // No catalog PowerShell changes a startup type any more: the one step kind that does is checked by the guard (see DeepFixesTests).
         Assert.DoesNotContain(FixCatalog.Load().SelectMany(x => x.Steps), x => x.File == "powershell.exe" && Script(x).Contains("Set-Service"));
         var turnOn = Fix("fix-network-discovery").Steps.Where(x => x.Kind == FixStepKind.EnableService).ToList();
-        // Only the four discovery services are named, and Windows ships each of them as Manual.
         Assert.Equal(["fdPHost", "FDResPub", "SSDPSRV", "upnphost"], turnOn.Select(x => x.Service).ToArray());
         Assert.All(turnOn, x => { Assert.Equal("enable", x.When); Assert.Equal("Manual", FixGuard.DefaultStartupType(x.Service)); });
     }
@@ -179,53 +245,148 @@ public sealed class NetworkTabTests
         foreach (var cmdlet in new[] { "Set-NetFirewallRule", "New-NetFirewallRule", "Remove-NetFirewallRule", "Enable-NetFirewallRule", "Disable-NetFirewallRule", "Set-NetFirewallProfile" })
             Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", $"NetSecurity\\{cmdlet} -Name x"] }));
         Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "powershell.exe", Args = ["-NoProfile", "-NonInteractive", "-Command", "NetSecurity\\Get-NetFirewallRule -Group 'x'"] }));
-        // The reset command that wipes every firewall rule is not on the list either.
         Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "netsh.exe", Args = ["advfirewall", "reset"] }));
     }
 
     [Fact]
-    public void TheWifiFixRestartsTheTwoServicesThatNothingElseDependsOn()
+    public async Task TheWifiFixLaddersServicesThenAdapterAndNeverStopsNetprofm()
     {
-        var steps = Fix("restart-wifi-services").Steps;
+        var item = Fix("restart-wifi-services");
+        var steps = item.Steps;
         Assert.Equal(["WlanSvc", "NlaSvc"], steps.Where(x => x.Kind == FixStepKind.StopService).Select(x => x.Service).ToArray());
-        // The Windows Connection Manager is only started, never stopped, and before WLAN AutoConfig, which depends on it.
         Assert.Equal(["NlaSvc", "Wcmsvc", "WlanSvc"], steps.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
         Assert.All(steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
-        // The Network List Service is not restarted: Tailscale and other VPN services depend on it, and stopping it would stop them with nothing to start them again.
         Assert.False(FixGuard.AllowsService("netprofm"));
         Assert.DoesNotContain(steps, x => x.Service == "netprofm");
-        Assert.Contains("Internet", Script(steps.Single(x => x.Title.StartsWith("Wait for the connection", StringComparison.Ordinal))));
+
+        // Light service restart runs whenever the user runs the fix; heavier Wi-Fi adapter bounce stays gated on verify-after-services|@adapter.
+        var healthy = new ScriptedExecutor();
+        await new FixRunner(healthy).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.Contains(steps.Single(x => x.Id == "stop-wlan-autoconfig").Title, healthy.Ran);
+        Assert.DoesNotContain(steps.Single(x => x.Id == "turn-the-wi-fi-adapter-off-and-on").Title, healthy.Ran);
+        // Verification reuses check-wifi and scopes logs via since so historical events before the fix started are never counted.
+        Assert.Equal(steps[0].Script, steps.Single(x => x.Id == "verify-after-services").Script);
+        Assert.Contains("since", Script(steps[0]));
+
+        // Verify after services still fails: escalates to Wi-Fi adapter bounce and final verification.
+        var escalated = new ScriptedExecutor { Codes = { [steps[0].Title] = 1, [steps.Single(x => x.Id == "verify-after-services").Title] = 1 } };
+        await new FixRunner(escalated).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.Contains(steps.Single(x => x.Id == "turn-the-wi-fi-adapter-off-and-on").Title, escalated.Ran);
+        Assert.Contains(steps.Single(x => x.Id == "verify-final").Title, escalated.Ran);
     }
 
     [Fact]
-    public void TheSharesFixDisconnectsWithoutForgettingMappedDrives()
+    public void TheSharesFixChecksDisconnectsWithoutForgettingMappedDrivesAndVerifies()
     {
         var item = Fix("clear-network-shares");
         Assert.Equal(FixScope.User, item.Scope);
-        var script = Script(Assert.Single(item.Steps));
+        Assert.Equal(FixPhase.Check, item.Steps[0].Phase);
+        Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
+        Assert.Equal(item.Steps[0].Script, item.Steps[^1].Script);
+        var disconnect = item.Steps.Single(x => x.Id == "disconnect-the-network-folders");
+        Assert.Equal("", disconnect.If);
+        var script = Script(disconnect);
         Assert.Contains("SmbShare\\Remove-SmbMapping", script);
         Assert.Contains("SmbShare\\Get-SmbMapping", script);
-        // -UpdateProfile would remove the saved mapping, which is what net use /delete does and this must not.
         Assert.DoesNotContain("UpdateProfile", script);
         Assert.DoesNotContain("net use", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("cmdkey", script, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void TheDownloadSpeedFixSetsOnlyTheThreeDefaultsAndShowsThemBeforeAndAfter()
+    public async Task TheDownloadSpeedFixChecksNumericTcpPropertiesAndChangesOnlyWrongValues()
     {
         var item = Fix("repair-tcp-settings");
         Assert.Equal(FixScope.Machine, item.Scope);
         Assert.Equal(FixRisk.Safe, item.Risk);
         Assert.Equal(FixRestart.Never, item.Restart);
+
+        var check = item.Steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        Assert.Equal(check.Script, item.Steps[^1].Script);
+        Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
+        var checkScript = Script(check);
+        Assert.Contains("Get-NetTCPSetting", checkScript);
+        Assert.Contains("AutoTuningLevelLocal", checkScript);
+        Assert.Contains("ScalingHeuristics", checkScript);
+        Assert.Contains("Get-NetOffloadGlobalSetting", checkScript);
+        Assert.Contains("NetworkThrottlingIndex", checkScript);
+        Assert.Contains("TcpAckFrequency", checkScript);
+        Assert.Contains("TCPNoDelay", checkScript);
+        Assert.DoesNotContain("netsh", checkScript);
+
         var sets = item.Steps.Where(x => x.Args.Contains("set")).Select(x => string.Join(' ', x.Args)).ToArray();
         Assert.Equal(["int tcp set global autotuninglevel=normal", "int tcp set heuristics disabled", "int tcp set global rss=enabled"], sets);
-        Assert.Equal(["show", "global"], item.Steps[0].Args[2..]);
-        Assert.Equal(["show", "global"], item.Steps[^1].Args[2..]);
-        // The slow settings are refused, so a typo in the catalog cannot start throttling a connection.
+
+        // If only RSS is wrong, ONLY rss=enabled runs; autotuning and heuristics are skipped.
+        var rssOnly = new ScriptedExecutor
+        {
+            Codes =
+            {
+                [item.Steps.Single(x => x.Id == "check-tcp").Title] = 1,
+                [item.Steps.Single(x => x.Id == "check-rss").Title] = 1
+            }
+        };
+        await new FixRunner(rssOnly).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.DoesNotContain(item.Steps.Single(x => x.Id == "turn-receive-window-auto-tuning-back-to-normal").Title, rssOnly.Ran);
+        Assert.DoesNotContain(item.Steps.Single(x => x.Id == "turn-off-window-scaling-heuristics").Title, rssOnly.Ran);
+        Assert.Contains(item.Steps.Single(x => x.Id == "turn-receive-side-scaling-on").Title, rssOnly.Ran);
+
+        // The slow settings are still refused by the guard.
         foreach (var bad in new[] { "autotuninglevel=disabled", "autotuninglevel=restricted", "rss=disabled", "rsc=disabled", "chimney=enabled" })
             Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "netsh.exe", Args = ["int", "tcp", "set", "global", bad] }));
         Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "netsh.exe", Args = ["int", "tcp", "set", "heuristics", "enabled"] }));
+    }
+
+    [Fact]
+    public async Task TheVpnFixChecksServicesMiniportsNatSettingAndRasClientEventsAndOnlyRepairsWhenNeeded()
+    {
+        var item = Fix("repair-vpn");
+        Assert.Equal(FixScope.Machine, item.Scope);
+        Assert.Equal(FixRisk.Safe, item.Risk);
+        var check = item.Steps[0];
+        Assert.Equal(FixPhase.Check, check.Phase);
+        Assert.Equal(check.Script, item.Steps[^1].Script);
+        Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
+        Assert.Contains("since", Script(check));
+
+        var script = Script(check);
+        foreach (var token in new[] { "RasMan", "IKEEXT", "PolicyAgent", "SstpSvc", "WAN Miniport", "RasClient", "20227", "809", "789", "800", "868", "691", "AssumeUDPEncapsulationContextOnSendRule" })
+            Assert.Contains(token, script);
+        // L2TP behind NAT registry value is reported only, never modified.
+        Assert.DoesNotContain(item.Steps, x => x.Kind is FixStepKind.SetRegistry or FixStepKind.DeleteRegistry);
+
+        // Services stop in dependency order (RasMan before SstpSvc) and start in reverse order with Always=true.
+        Assert.Equal(["RasMan", "SstpSvc", "PolicyAgent", "IKEEXT"], item.Steps.Where(x => x.Kind == FixStepKind.StopService).Select(x => x.Service).ToArray());
+        Assert.Equal(["IKEEXT", "PolicyAgent", "SstpSvc", "RasMan"], item.Steps.Where(x => x.Kind == FixStepKind.StartService).Select(x => x.Service).ToArray());
+        Assert.All(item.Steps.Where(x => x.Kind == FixStepKind.StartService), x => Assert.True(x.Always, x.Title));
+
+        // Light VPN service restart runs whenever invoked; heavier WAN Miniport PnP repair stays gated on check-vpn.
+        var healthy = new ScriptedExecutor();
+        await new FixRunner(healthy).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.Contains(item.Steps.Single(x => x.Id == "stop-rasman").Title, healthy.Ran);
+        Assert.DoesNotContain(item.Steps.Single(x => x.Id == "repair-wan-miniports").Title, healthy.Ran);
+
+        var broken = new ScriptedExecutor { Codes = { [check.Title] = 1 } };
+        await new FixRunner(broken).RunAsync(item, [], new Collector(), CancellationToken.None);
+        Assert.Contains(item.Steps.Single(x => x.Id == "repair-wan-miniports").Title, broken.Ran);
+    }
+
+    [Fact]
+    public void TheSlowInternetDiagnosisIsReadOnlyAndChecksEveryBottleneckWithoutDownloadingFiles()
+    {
+        var item = Fix("diagnose-slow-internet");
+        Assert.Equal(FixScope.User, item.Scope);
+        Assert.Equal(FixRisk.Safe, item.Risk);
+        var step = Assert.Single(item.Steps);
+        Assert.Equal(FixPhase.Check, step.Phase);
+        Assert.Contains(1, step.Warn);
+        var script = Script(step);
+        foreach (var token in new[] { "ReceiveLinkSpeed", "GetSignalBars", "1.1.1.1", "Get-NetTCPSetting", "Get-NetOffloadGlobalSetting", "Get-DeliveryOptimizationStatus", "Get-BitsTransfer", "GetSystemWebProxy", "Verdict" })
+            Assert.Contains(token, script);
+        Assert.DoesNotContain("Start-BitsTransfer", script);
+        Assert.DoesNotContain("Invoke-WebRequest", script);
+        Assert.Empty(FixGuard.Validate(FixCatalog.Load()));
     }
 
     [Fact]
@@ -240,9 +401,9 @@ public sealed class NetworkTabTests
     [Fact]
     public void EveryNetworkFixThatNeedsAdministratorRightsIsAWholePcFix()
     {
-        foreach (var id in new[] { "refresh-network", "reset-network", "reset-dns", "fix-network-discovery", "restart-wifi-services", "repair-tcp-settings" })
+        foreach (var id in new[] { "refresh-network", "reset-network", "reset-dns", "fix-network-discovery", "restart-wifi-services", "repair-tcp-settings", "repair-vpn" })
             Assert.Equal(FixScope.Machine, Fix(id).Scope);
-        foreach (var id in new[] { "clear-proxy", "clear-network-shares", "diagnose-network" })
+        foreach (var id in new[] { "clear-proxy", "clear-network-shares", "diagnose-network", "diagnose-slow-internet" })
             Assert.Equal(FixScope.User, Fix(id).Scope);
     }
 }

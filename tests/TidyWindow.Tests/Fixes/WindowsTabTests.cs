@@ -73,9 +73,9 @@ public sealed class WindowsTabTests
         // Windows restarts the update services by itself within seconds, so the folders are renamed right after they stop, with nothing slow in between.
         var steps = Fix("reset-windows-update").Steps;
         var cache = Array.FindIndex(steps, x => x.Args.LastOrDefault()?.Contains("Delete-DeliveryOptimizationCache") == true);
-        Assert.Equal(0, cache);
-        Assert.True(cache < Array.FindIndex(steps, x => x.Kind == FixStepKind.StopService));
-        Assert.True(Array.FindLastIndex(steps, x => x.Kind == FixStepKind.StopService) < Array.FindIndex(steps, x => x.Kind == FixStepKind.RenameFolder));
+        var stop = Array.FindIndex(steps, x => x.Kind == FixStepKind.StopService);
+        Assert.InRange(cache, 0, stop - 1);
+        Assert.True(Array.FindIndex(steps, stop, x => x.Kind == FixStepKind.RenameFolder) < Array.FindIndex(steps, x => x.Phase == FixPhase.Verify));
     }
 
     [Fact]
@@ -105,38 +105,58 @@ public sealed class WindowsTabTests
     {
         var steps = Fix("repair-windows-files").Steps;
         var sfc = Array.FindIndex(steps, x => x.File == "sfc.exe");
-        var list = steps[sfc + 1];
-        Assert.Contains("CBS.log", list.Args[^1]);
-        Assert.Contains("Cannot repair", list.Args[^1]);
-        Assert.Contains("Repairing corrupted", list.Args[^1]);
+        var result = steps[sfc + 1];
+        Assert.Equal(FixPhase.Verify, result.Phase);
+        Assert.Contains("CBS.log", result.Args[^1]);
+        Assert.Contains("Cannot repair", result.Args[^1]);
         // Opened for reading with the share the servicing stack writes with, so a log that is in use can still be read; it only ever reads.
-        Assert.Contains("'ReadWrite'", list.Args[^1]);
-        Assert.Contains(1, list.Warn);
-        Assert.True(list.Optional);
+        Assert.Contains("'ReadWrite'", result.Args[^1]);
+        Assert.Contains(1, result.Warn);
+        // What could not be repaired the first time gets a second DISM and SFC, and is read again. The way out after that is the Windows ISO.
+        var second = steps.Where(x => x.If == result.Id).ToList();
+        Assert.Equal(["dism.exe", "sfc.exe", "powershell.exe"], second.Select(x => x.File));
+        Assert.Equal(FixPhase.Verify, second[^1].Phase);
+        Assert.Contains("/Source:wim:", result.Args[^1]);
     }
 
     [Fact]
-    public void TheDriveCheckReadsWearErrorsAndVolumeHealthBeforeTheScan()
+    public void TheDriveCheckReadsWearErrorsAndVolumeHealthBeforeTheRepairCheck()
     {
         var steps = Fix("check-disk").Steps;
         Assert.Contains(steps, x => x.Args.LastOrDefault()?.Contains("Storage\\Get-StorageReliabilityCounter") == true);
         Assert.Contains(steps, x => x.Args.LastOrDefault()?.Contains("Storage\\Get-Volume") == true);
         Assert.Contains("Repair-Volume", steps[^1].Args[^1]);
+        // Nothing here changes a drive: every step is a check.
+        Assert.All(steps, x => Assert.Equal(FixPhase.Check, x.Phase));
         // Wear and errors are information: a drive that does not report them must not stop the scan.
         Assert.All(steps.Take(steps.Length - 1), x => Assert.True(x.Optional, x.Title));
+        // The verdict says what to do; chkdsk is only ever suggested, never run.
+        Assert.Contains("chkdsk", steps[0].Args[^1]);
+        Assert.DoesNotContain(steps, x => x.Args.LastOrDefault()?.Contains("-SpotFix") == true);
     }
 
     [Fact]
     public void TheClockCanResetItsServersButOnlyWhenAskedAndNeverOnADomain()
     {
-        var item = Fix("sync-clock");
-        Assert.Empty(FixPlan.DefaultOptions(item));
-        Assert.DoesNotContain(FixPlan.Build(item, []), x => x.Args.LastOrDefault()?.Contains("manualpeerlist") == true);
-        var reset = FixPlan.Build(item, ["servers"]).Single(x => x.Args.LastOrDefault()?.Contains("manualpeerlist") == true);
+        var steps = Fix("sync-clock").Steps;
+        // Each rung waits for the check after the one below it: sync, then new servers, then the service's own settings.
+        var reset = steps.Single(x => x.Args.LastOrDefault()?.Contains("manualpeerlist") == true);
+        Assert.Equal("compare-after-the-sync", reset.If);
         Assert.Contains("PartOfDomain", reset.Args[^1]);
         Assert.Contains("time.windows.com", reset.Args[^1]);
-        Assert.Equal(["/query", "/status"], item.Steps[^1].Args);
+        var unregister = steps.Single(x => x.Args.Contains("/unregister"));
+        var register = steps.Single(x => x.Args.Contains("/register"));
+        Assert.Equal("see-whether-the-service-is-broken", unregister.If);
+        Assert.Equal(unregister.If, register.If);
+        // Whatever happens after the settings are removed, the service is registered and started again.
+        Assert.True(register.Always);
+        Assert.Contains(steps, x => x.Kind == FixStepKind.StartService && x.Always && x.If == unregister.If);
+        // A network that blocks time servers, or a domain, is no reason to rebuild anything.
+        var broken = steps.Single(x => x.Id == "see-whether-the-service-is-broken").Args[^1];
+        Assert.Contains("PartOfDomain", broken);
+        Assert.Contains("No time server answers", broken);
         Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "w32tm.exe", Args = ["/query", "/status"] }));
+        Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "w32tm.exe", Args = ["/register"] }));
         Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "w32tm.exe", Args = ["/config", "/manualpeerlist:evil.example"] }));
     }
 
@@ -162,15 +182,19 @@ public sealed class WindowsTabTests
     public void DefenderSaysSoWhenAnotherAntivirusHasTakenOverAndWhenNothingWasFound()
     {
         var item = Fix("defender-quick-scan");
-        Assert.Contains("Get-MpComputerStatus", item.Steps[0].Args[^1]);
-        Assert.False(item.Steps[0].Optional);
+        var check = item.Steps[0].Args[^1];
+        Assert.Contains("Get-MpComputerStatus", check);
+        Assert.Contains("AntiVirusProduct", check);
         Assert.Contains("No threats were found.", item.Steps[^1].Args[^1]);
         Assert.Contains("Get-MpThreatDetection", item.Steps[^1].Args[^1]);
+        Assert.Equal(FixPhase.Verify, item.Steps[^1].Phase);
+        // The scan and the update do nothing when another antivirus has taken over.
+        Assert.All(item.Steps.Where(x => x.Phase == FixPhase.Repair), x => Assert.Contains("Microsoft Defender is not on", x.Args[^1]));
         // A quick scan unless the person asks for the full one, and never both.
-        Assert.Contains("QuickScan", FixPlan.Build(item, []).Single(x => x.Title.Contains("scan", StringComparison.OrdinalIgnoreCase) && x.Args[^1].Contains("Start-MpScan")).Args[^1]);
-        var full = FixPlan.Build(item, ["full"]);
-        Assert.Single(full, x => x.Args[^1].Contains("Start-MpScan"));
-        Assert.Contains("FullScan", full.Single(x => x.Args[^1].Contains("Start-MpScan")).Args[^1]);
+        var quick = FixPlan.Build(item, []).Single(x => x.Args[^1].Contains("Start-MpScan"));
+        Assert.Contains("QuickScan", quick.Args[^1]);
+        var full = FixPlan.Build(item, ["full"]).Single(x => x.Args[^1].Contains("Start-MpScan"));
+        Assert.Contains("FullScan", full.Args[^1]);
     }
 
     [Fact]
@@ -193,18 +217,87 @@ public sealed class WindowsTabTests
     {
         var counters = Fix("rebuild-performance-counters");
         Assert.Equal(FixGroup.Windows, counters.Group);
-        Assert.Equal(["lodctr.exe", "lodctr32.exe", "winmgmt.exe", "wmiadap.exe", "powershell.exe"], counters.Steps.Select(x => x.File));
+        // Counters that answer are not rebuilt or switched on: that waits for the check to fail.
+        Assert.All(counters.Steps.Where(x => x.File.StartsWith("lodctr", StringComparison.Ordinal)), x => Assert.Equal("read-the-counters", x.If));
+        Assert.Equal(["lodctr.exe", "lodctr32.exe", "winmgmt.exe", "wmiadap.exe"], counters.Steps.Where(x => x.Phase == FixPhase.Repair).Select(x => x.File).Distinct());
 
-        // Nothing that deletes anything runs unless it is switched on.
+        // Nothing changes unless an option is switched on.
         var sleep = Fix("fix-sleep");
         Assert.Empty(FixPlan.DefaultOptions(sleep));
-        Assert.All(FixPlan.Build(sleep, []), x => Assert.DoesNotContain("-restoredefaultschemes", x.Args));
+        Assert.All(FixPlan.Build(sleep, []).Where(x => x.Phase == FixPhase.Repair), x => Assert.Fail(x.Title));
         Assert.Contains(FixPlan.Build(sleep, ["plans"]), x => x.Args.Contains("-restoredefaultschemes"));
         Assert.Equal(FixRisk.Careful, sleep.Risk);
+        // Only the chosen class of device is stopped from waking the PC, from powercfg's own list of those that may.
+        var network = FixPlan.Build(sleep, ["network"]).Single(x => x.Phase == FixPhase.Repair).Args[^1];
+        Assert.Contains("armedOfClass 'Net'", network);
+        Assert.Contains("armedOfClass 'Mouse'", FixPlan.Build(sleep, ["mouse"]).Single(x => x.Phase == FixPhase.Repair).Args[^1]);
         // The hibernation file is only rebuilt where hibernation is on, and is switched back on whatever happens to the first command.
         var hibernate = FixPlan.Build(sleep, ["hibernate"]).Single(x => x.Args.LastOrDefault()?.Contains("/hibernate off") == true).Args[^1];
         Assert.Contains("HibernateEnabled", hibernate);
         Assert.True(hibernate.IndexOf("/hibernate on", StringComparison.Ordinal) > hibernate.IndexOf("/hibernate off", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheDiagnosesOnlyRead()
+    {
+        foreach (var id in new[] { "diagnose-windows-update", "diagnose-slow-startup", "check-disk" })
+            Assert.All(Fix(id).Steps, x => Assert.True(x.Phase == FixPhase.Check && FixGuard.OnlyReads(x), id));
+        Assert.Equal(FixScope.User, Fix("diagnose-windows-update").Scope);
+        // Every code explained names the fix or the step that deals with it, and Defender's daily definitions are not reported.
+        var updates = Fix("diagnose-windows-update").Steps[0].Args[^1];
+        foreach (var code in new[] { "0x80070643", "0x800F0922", "0x80073712", "0x800F0831", "0x80070070", "0x80240FFF", "0x8024401C", "KB5028997", "KB2267602" })
+            Assert.Contains(code, updates);
+    }
+
+    [Theory]
+    [InlineData("reset-windows-update", "stop-windows-update", "start-windows-update", "search-for-updates")]
+    [InlineData("sync-clock", "set-the-time-from-the-internet", "start-the-windows-time-service", "compare-after-the-sync")]
+    [InlineData("rebuild-search-index", "stop-windows-search", "start-windows-search", "test-after-the-restart")]
+    [InlineData("repair-wmi", "start-the-wmi-service", "ask-wmi-again")]
+    [InlineData("rebuild-performance-counters", "tell-wmi-about-the-counters-again", "refresh-the-wmi-performance-classes", "read-the-counters-again")]
+    [InlineData("repair-windows-installer", "start-windows-installer", "check-windows-installer-again")]
+    public void TheLightRepairRunsEvenWhenTheChecksFindNothing(string id, params string[] steps)
+    {
+        // The person sees a symptom a check may not, and these cost seconds and lose nothing.
+        foreach (var step in steps) Assert.Equal("", Fix(id).Steps.Single(x => x.Id == step).If);
+    }
+
+    [Fact]
+    public void EveryVerificationLooksWithTheSameScriptAsACheck()
+    {
+        // What a check found drops out of the verdict once a verification ran, so a verification that looked at less would hide it.
+        foreach (var item in FixCatalog.Load().Where(x => x.Group == FixGroup.Windows))
+            foreach (var verify in item.Steps.Where(x => x.Phase == FixPhase.Verify))
+                Assert.Contains(item.Steps, x => x.Phase == FixPhase.Check && x.Script == verify.Script);
+    }
+
+    [Fact]
+    public void SearchIsRestartedBeforeItIsRebuiltAndRebuiltOnlyWithAReason()
+    {
+        var item = Fix("rebuild-search-index");
+        var delete = item.Steps.Single(x => x.Kind == FixStepKind.DeleteFiles);
+        Assert.Equal("test-after-the-restart|look-for-a-damaged-database|@rebuild|@locations", delete.If);
+        Assert.True(Array.FindIndex(item.Steps, x => x.Phase == FixPhase.Verify) < Array.IndexOf(item.Steps, delete));
+    }
+
+    [Fact]
+    public void TheWindowsInstallerIsOnlyRegisteredAgainWhenItIsBrokenOrAsked()
+    {
+        var item = Fix("repair-windows-installer");
+        var register = item.Steps.Single(x => x.Args.Contains("/regserver"));
+        Assert.Equal("check-the-installer-service|@register", register.If);
+        Assert.True(register.Always);
+        Assert.Empty(FixPlan.DefaultOptions(item));
+        // It is never stopped: that would cut off an installation that is running.
+        Assert.DoesNotContain(item.Steps, x => x.Kind == FixStepKind.StopService);
+        Assert.False(FixGuard.AllowsStop("msiserver"));
+        Assert.False(FixGuard.AllowsStop("Winmgmt"));
+        Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "msiexec.exe", Args = ["/regserver"] }));
+        Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "msiexec.exe", Args = ["/x", "{00000000-0000-0000-0000-000000000000}"] }));
+        Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "msiexec.exe", Args = ["/i", "evil.msi"] }));
+        Assert.Empty(Check(FixScope.Machine, new FixStep { Title = "t", File = "lodctr.exe", Args = ["/E:PerfOS"] }));
+        Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "lodctr.exe", Args = ["/E:Spooler"] }));
+        Assert.NotEmpty(Check(FixScope.Machine, new FixStep { Title = "t", File = "lodctr32.exe", Args = ["/E:PerfOS"] }));
     }
 
     [Fact]

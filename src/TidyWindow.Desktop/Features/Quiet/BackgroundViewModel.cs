@@ -62,7 +62,6 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     public Visibility ToggleVisibility => current.On && current.Lock is not null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility RunningVisibility => current.Running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WakeVisibility => current.WakesPc ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility CarefulVisibility => current.Item.Risk == BackgroundRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PartlyVisibility => current.On && !current.FullyOn ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RevertedVisibility => reverted && current.FullyOn ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => L.Format("quiet.is_allowed_in_the_background", ("name", Name));

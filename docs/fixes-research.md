@@ -361,3 +361,19 @@ Prompted by real logs: Restart Bluetooth failed at "Start Bluetooth Support" bec
 ### Not run on this PC
 
 Only three failure states were not reproduced live: a genuinely `Disabled` service transitioning `Disabled` → `Manual`/`Automatic` in `EnableService` (the harness tried to pass an array to `Set-Service` when planting the disabled state, so `restart-bluetooth [enable]` exercised the already-enabled branch instead), a dual-stack dead DNS where both IPv4 and IPv6 DNS fail at once, and a real hardware Code 10 device such as the Wacom tablet (not present on this PC, so "stays broken, ends with a warning and next steps" is covered by unit and parse tests).
+
+## Check, repair, verify (25 December 2026)
+
+The fixes ran their steps in a row and ended with "done", whether or not anything had been wrong or was better afterwards. Every fix was rebuilt so that it finds out first, repairs what it found and proves the result. How to write one is in [fixes-authoring.md](fixes-authoring.md).
+
+### Built
+
+- **Phases.** Check, light repair, check again, stronger repair only when the light one was not enough, check once more, verdict. The check afterwards is the same script as the one before, so it cannot be easier to pass. The end of a run says in sentences what was wrong, what was repaired, what is still wrong and what to do next.
+- **Catalog and scripts apart.** `fix-catalog.json` became one file for each tab in `Catalog/`, and the PowerShell moved from strings into files in `Scripts/`, built into the app. The guard reads those files too: a check may only read.
+- **13 new fixes** (39 to 52) for problems people often report: updates that fail, slow startup, programs that will not install or uninstall, slow internet, VPN, printer, camera and microphone, a missing USB drive, a flickering or black screen, a slow File Explorer, account sign-in in apps, blank WebView2 windows, and wrong default apps.
+- **Renamed**, because they no longer only reset: Fix Windows Update, Fix Windows search, Fix Microsoft Store, Fix OneDrive. The ids are the same.
+
+### What was and was not run
+
+- **No repair step of the rebuilt fixes was run for real.** This is a PC in daily use. Their order, conditions and verdicts are tested with a scripted executor, and their commands are checked by the guard and the PowerShell parser.
+- Not run: checks that only work as administrator, and anything for hardware or apps this PC does not have (printer, scanner, camera, game controller, USB drive, OneDrive, Gaming Services).

@@ -67,7 +67,7 @@ A message already raised (a toast, the result line of a finished operation) keep
 
 ## Catalog overlays
 
-The six catalogs stay the only source of what a rule, fix or tweak *does*. Overlay files are looked up by id for prose alone (`groups`, `topics`, `name`, `detail`, `summary`, `effect`, `duration`, `button`, `when`, `does`, `notice`, `speed`, option `label`/`detail`, step `title`). Every other field is dropped while loading. Fix steps carry an `id` so reordering them does not shift translations. `locales/en` must match the catalogs exactly; a test enforces it, so **edit both when you change a catalog**.
+The six catalogs stay the only source of what a rule, fix or tweak *does*. Overlay files are looked up by id for prose alone (`groups`, `topics`, `name`, `short`, `area`, `detail`, `summary`, `lead`, `effect`, `brief`, `note`, `work`, `duration`, `button`, `when`, `does`, `notice`, `speed`, option `label`/`detail`, step `title`, and the `text`/`detail` of what a fix `changes` and `keeps`, filed under the English words with dashes). Every other field is dropped while loading. Fix steps carry an `id` so reordering them does not shift translations. `locales/en` must match the catalogs exactly; a test enforces it, so **edit both when you change a catalog**.
 
 ## Pseudo-localization
 

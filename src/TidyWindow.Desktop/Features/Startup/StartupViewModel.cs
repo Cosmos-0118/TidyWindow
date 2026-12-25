@@ -102,16 +102,22 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public string Note => current.Reason;
     // Items with no switch say why (and what to do instead) right on the row too.
     public Visibility NoteVisibility => current.CanToggle ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility CarefulVisibility => current.Risk == StartupRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ProtectedVisibility => current.CanChange ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility MissingVisibility => current.FileMissing ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Something is wrong with this one: its program is gone, or it looks suspicious. The reason is on hover. An item that is merely Careful has no mark, since turning it off asks first.</summary>
+    public Visibility AttentionVisibility => AttentionText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string AttentionText => string.Join("\n", new[]
+    {
+        current.FileMissing ? L.Get("startup.file_missing_the_program_this_points_to") : "",
+        StartupGuard.NeedsChecking(current) ? current.Reason : ""
+    }.Where(x => x.Length > 0));
     public Visibility ToggleVisibility => current.CanToggle ? Visibility.Visible : Visibility.Collapsed;
     // Where there is no switch, taking the item out is the only way to stop it, so the button is on the row itself.
     public Visibility InlineRemoveVisibility => current.CanChange && !current.CanToggle && current.CanRemove ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RemoveVisibility => current.CanRemove ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LockVisibility => ProtectedVisibility;
+    public Visibility LockVisibility => current.CanChange ? Visibility.Collapsed : Visibility.Visible;
     public Visibility RunningVisibility => current.Running ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AdminVisibility => current.CanChange && current.Scope == StartupScope.Machine ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Said on the switch itself, since that is what asks for permission. No tooltip at all when it does not.</summary>
+    public string? ToggleTip => current.CanChange && current.Scope == StartupScope.Machine ? L.Get("startup.admin_changing_this_needs_administrator") : null;
+    public string ToggleHelp => ToggleTip ?? "";
     public Visibility FolderVisibility => RevealPath.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
@@ -180,8 +186,8 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
         foreach (var name in new[]
         {
             nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(NoteVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim), nameof(Facts),
-            nameof(RevealPath), nameof(FolderVisibility), nameof(CarefulVisibility), nameof(MissingVisibility), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
-            nameof(ProtectedVisibility), nameof(LockVisibility), nameof(AdminVisibility), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
+            nameof(RevealPath), nameof(FolderVisibility), nameof(AttentionVisibility), nameof(AttentionText), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
+            nameof(LockVisibility), nameof(ToggleTip), nameof(ToggleHelp), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
         }) Changed(name);
     }
 }

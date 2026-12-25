@@ -10,36 +10,6 @@ public sealed class FixPresentationTests
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-GB");
 
-    [Theory]
-    [InlineData("A few seconds", "Seconds")]
-    [InlineData("A few seconds, or a minute if the print service is stuck", "Seconds")]
-    [InlineData("About 15 seconds", "~15 sec")]
-    [InlineData("About half a minute", "~30 sec")]
-    [InlineData("Under a minute", "< 1 min")]
-    [InlineData("A minute", "~1 min")]
-    [InlineData("A minute, then restart", "~1 min")]
-    [InlineData("About a minute", "~1 min")]
-    [InlineData("A few minutes", "Few min")]
-    [InlineData("1 to 3 minutes", "1–3 min")]
-    [InlineData("20 to 60 minutes", "20–60 min")]
-    [InlineData("", "")]
-    public void DurationsShortenForACard(string duration, string expected) => Assert.Equal(expected, FixText.ShortDuration(duration));
-
-    [Fact]
-    public void EveryCatalogDurationHasAShortForm() =>
-        Assert.All(FixCatalog.Load().Where(x => x.Duration.Length > 0), x => Assert.NotEqual("", FixText.ShortDuration(x.Duration)));
-
-    [Fact]
-    public void OptionsBadgeCountsAndShowsWhenCustomised()
-    {
-        FixOption[] options = [new() { Id = "a", Label = "A", Default = true }, new() { Id = "b", Label = "B" }];
-        Assert.Equal("2 options", FixText.OptionsBadge(options, ["a"]));
-        Assert.Equal("2/2 options", FixText.OptionsBadge(options, ["a", "B"]));
-        Assert.Equal("0/2 options", FixText.OptionsBadge(options, []));
-        Assert.Equal("1 option", FixText.OptionsBadge([options[1]], []));
-        Assert.Equal("", FixText.OptionsBadge([], []));
-    }
-
     [Fact]
     public void ShortLastNamesTheOutcomeAndTheDay()
     {
@@ -96,32 +66,6 @@ public sealed class FixPresentationTests
     }
 
     [Fact]
-    public void LongCommandsFoldUntilShownInFull()
-    {
-        var step = new FixStepView(1, new FixStep { Title = "Long", File = "powershell.exe", Args = ["-Command", new string('x', FixStepView.LongCommand + 10)] });
-        Assert.True(step.IsLong);
-        Assert.Equal(4, step.CommandMaxLines);
-        Assert.Equal(Visibility.Visible, step.ToggleVisibility);
-        step.ToggleCommand();
-        Assert.Equal(0, step.CommandMaxLines);
-        Assert.Equal("Show less", step.ToggleText);
-
-        var shortStep = new FixStepView(2, new FixStep { Title = "Short", File = "ipconfig.exe", Args = ["/flushdns"] });
-        Assert.Equal(0, shortStep.CommandMaxLines);
-        Assert.Equal(Visibility.Collapsed, shortStep.ToggleVisibility);
-        Assert.Equal("ipconfig.exe /flushdns", shortStep.Command);
-    }
-
-    [Fact]
-    public void CopiedStateSwapsTheGlyph()
-    {
-        var step = new FixStepView(1, new FixStep { Title = "Step", File = "ipconfig.exe" });
-        Assert.Equal("", step.CopyGlyph);
-        step.SetCopied(true);
-        Assert.Equal("", step.CopyGlyph);
-    }
-
-    [Fact]
     public void RiskFilterSplitsTheCatalog()
     {
         var catalog = FixCatalog.Load();
@@ -146,6 +90,26 @@ public sealed class FixPresentationTests
             Assert.NotEmpty(s);
             Assert.True(s.Length <= item.Summary.Length);
         });
+    }
+
+    [Fact]
+    public void ATextComesApartIntoItsSentences()
+    {
+        Assert.Equal(["Uses 1.1.1.1 and .bak files.", "Leave this off."], FixText.Sentences("Uses 1.1.1.1 and .bak files. Leave this off."));
+        Assert.Equal(["One"], FixText.Sentences(" One "));
+        Assert.Empty(FixText.Sentences(""));
+    }
+
+    [Fact]
+    public void TheFixPopupKeepsOneCalmWidthAndAlwaysFits()
+    {
+        Assert.Equal(540, FixText.PopupSizeFor(1280, 800).Width);
+        Assert.Equal(540, FixText.PopupSizeFor(3840, 2160).Width);
+        foreach (var (width, height) in new[] { (480.0, 420.0), (640, 480), (1920, 1080) })
+        {
+            var size = FixText.PopupSizeFor(width, height);
+            Assert.True(size.Width <= width && size.Height <= height && size.Body < size.Height);
+        }
     }
 
     [Fact]

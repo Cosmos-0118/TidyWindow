@@ -132,6 +132,8 @@ public sealed class PathDoctorViewModel(PathDoctor doctor, PathDoctor machineDoc
     public Visibility AddAllVisibility => ReadyCount > 1 ? Visibility.Visible : Visibility.Collapsed;
     public string AddAllLabel => L.Format("paths.add_all_to_path", ("readyCount", ReadyCount));
     public string ToolsTabTitle => ReadyCount > 0 ? L.Format("paths.add_tools", ("readyCount", ReadyCount)) : L.Get("paths.add_tools_2");
+    public string ToolsTabCount => ReadyCount.ToString("N0", L.Culture);
+    public Visibility ToolsTabCountVisibility => ReadyCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ToolsIntro => !loaded ? "" : ReadyCount > 0
         ? (L.Plural("paths.installed_tools_are_missing_from_your", ReadyCount))
         : L.Get("paths.every_tool_path_doctor_knows_about_that");
@@ -200,7 +202,7 @@ public sealed class PathDoctorViewModel(PathDoctor doctor, PathDoctor machineDoc
 
             Tools.Clear();
             foreach (var tool in tools) Tools.Add(new ToolRow(tool));
-            foreach (var name in new[] { nameof(ReadyCount), nameof(AddAllVisibility), nameof(AddAllLabel), nameof(ToolsTabTitle), nameof(ToolsIntro) }) Changed(name);
+            foreach (var name in new[] { nameof(ReadyCount), nameof(AddAllVisibility), nameof(AddAllLabel), nameof(ToolsTabTitle), nameof(ToolsTabCount), nameof(ToolsTabCountVisibility), nameof(ToolsIntro) }) Changed(name);
 
             Commands.Clear();
             var missing = new List<string>();

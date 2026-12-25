@@ -45,7 +45,7 @@ Finding an app, fixing a broken install and clearing old caches usually means bo
 |  |  |
 | :-- | :-- |
 | **Four package sources, one search** | WinGet, Microsoft Store, Chocolatey and Scoop are searched together. Review the install, then follow it in a shared queue. |
-| **Reviewed catalogs** | **83** Tune settings, **64** Quiet Windows items, **102** Debloat entries, **88** Cleanup rules and **39** Fixes come from small catalogs built into the app. See the change, its permissions and any restart requirement before you run it. |
+| **Reviewed catalogs** | **83** Tune settings, **64** Quiet Windows items, **102** Debloat entries, **88** Cleanup rules and **52** Fixes come from small catalogs built into the app. See the change, its permissions and any restart requirement before you run it. |
 | **A way back, and a guard** | Reversible tools save the original state first. Drift guard shows what Windows Update or an app quietly undid, and profiles carry your setup to another PC. |
 | **Native Windows** | WinUI 3 controls, 23 built-in themes and desktop integration, written in C# on .NET 10. |
 
@@ -124,7 +124,7 @@ Every setting explains itself and shows its current state. Popular "registry boo
 Unstick restarts the things that get stuck, in seconds, and shows live whether each process or service is running. Fixes shows the commands before they run and streams live output.
 
 - **Unstick**: restart File Explorer, Start, search, the clipboard or notifications, flush DNS, restart WSL and more. A separate section restarts sound, Bluetooth, the camera or the print queue and asks for administrator permission once.
-- **Fixes**: 39 standard repairs for system files, Windows Update, networking, audio and more.
+- **Fixes**: 52 fixes for system files, Windows Update, networking, audio, apps and more, each of which checks first, repairs what is wrong and checks again.
 - **Repair**: recover installs and uninstalls blocked by a cancelled or crashed installer, with backups of removed data. The **Leftovers** tab finds what an uninstaller left behind (folders in AppData and ProgramData, registry keys, startup entries and dead shortcuts), and after an uninstall from Installed a notice offers to review them. Folders go to Quarantine for 30 days and registry changes can be undone.
 - **Crashes**: see which apps crash or freeze most and what failed, with typo-forgiving search such as `app:chrome since:7d`.
 - **Lab**: compare a 15-second performance check with the previous one, switch power plans or change one app's priority for a while.
@@ -207,7 +207,7 @@ The interface stays out of the way:
 | **Quiet Windows** | 64 reviewed background items (telemetry, Windows AI, optional services) you can turn off and on. |
 | **Tune** | 83 reviewed registry settings with inspectable values and saved originals. |
 | **Debloat** | 102 catalog entries plus apps found on your PC, removed for every account and restorable. |
-| **Fixes** | 39 standard Windows repairs; inspect the commands first and follow live output. |
+| **Fixes** | A read-only check that suggests the right fix, and 52 fixes to search yourself; inspect the commands first and follow live output. |
 | **Unstick** | One-press restarts for File Explorer, Start, search, the clipboard, notifications and more. |
 | **Lab** | A 15-second performance check, power plans and a temporary change to one app's priority. |
 | **Crashes** | Which apps crash or freeze most and which Windows problems happened. Reads Windows' own records only when opened. |

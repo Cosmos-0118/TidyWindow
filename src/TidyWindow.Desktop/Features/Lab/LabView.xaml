@@ -145,10 +145,10 @@
      <RadioButton x:Name="CheckTab" GroupName="LabTabs" Tag="Check" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="lab.check" local:Loc.AutomationName="lab.check" />
      <RadioButton x:Name="TweaksTab" GroupName="LabTabs" Tag="Tweaks" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="lab.tweaks" local:Loc.AutomationName="lab.tweaks" local:Loc.ToolTip="lab.things_to_change_between_checks" />
      <RadioButton x:Name="AppsTab" GroupName="LabTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="lab.app_priority" local:Loc.ToolTip="lab.who_gets_the_processor_first">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="lab.apps" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="lab.apps" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton x:Name="HistoryTab" GroupName="LabTabs" Tag="History" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="common.history" local:Loc.ToolTip="lab.earlier_checks">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="common.history" VerticalAlignment="Center" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HistoryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="common.history" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding HistoryCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>

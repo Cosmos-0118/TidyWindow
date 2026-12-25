@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using System.Runtime.Versioning;
 using TidyWindow.Next.Core;
 
@@ -20,7 +21,7 @@ public sealed partial class RepairViewModel
         leftovers.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(LeftoversViewModel.Busy)) Notify();
-            else if (e.PropertyName == nameof(LeftoversViewModel.LeftoversTabTitle)) Changed(nameof(LeftoversTabTitle));
+            else if (e.PropertyName == nameof(LeftoversViewModel.LeftoversTabTitle)) { Changed(nameof(LeftoversTabTitle)); Changed(nameof(LeftoversTabCount)); Changed(nameof(LeftoversTabCountVisibility)); }
         };
         leftovers.RefreshRecent();
         return leftovers;
@@ -28,6 +29,8 @@ public sealed partial class RepairViewModel
 
     /// <summary>The tab's name: "Leftovers", or with how many are waiting.</summary>
     public string LeftoversTabTitle => Leftovers.LeftoversTabTitle;
+    public string LeftoversTabCount => Leftovers.ShownCount.ToString("N0", L.Culture);
+    public Visibility LeftoversTabCountVisibility => Leftovers.ShownCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public System.Collections.ObjectModel.ObservableCollection<LeftoverGroup> LeftoverGroups => Leftovers.Groups;
     public BulkObservableCollection<RecentUninstallRow> RecentUninstalls => Leftovers.RecentUninstalls;

@@ -20,9 +20,9 @@
      <Setter.Value>
       <ControlTemplate TargetType="RadioButton">
        <Grid Background="Transparent" MinHeight="{TemplateBinding MinHeight}" VerticalAlignment="Center" UseLayoutRounding="True">
-        <Border x:Name="Hover" CornerRadius="7" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
-        <Border x:Name="Fill" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
-        <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <Border x:Name="Hover" CornerRadius="6" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
+        <Border x:Name="Fill" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" Opacity="0" IsHitTestVisible="False" UseLayoutRounding="True" />
+        <ContentPresenter x:Name="Content" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" TextLineBounds="Tight" AutomationProperties.AccessibilityView="Raw" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
           <VisualState x:Name="Normal" />
@@ -41,12 +41,17 @@
      </Setter.Value>
     </Setter>
    </Style>
-   <!-- The count beside a tab's name: a fixed-height chip whose number takes the tab's own colour (muted, hovered or accented), centred on the digits rather than the font's line box. -->
+   <!-- A tab's name. The line box is trimmed to the capitals, so the letters themselves (not the room kept for accents and descenders) sit on the tab's middle line,
+        level with the digits of the count beside them. -->
+   <Style x:Key="HeaderTabText" TargetType="TextBlock">
+    <Setter Property="TextLineBounds" Value="Tight" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextWrapping" Value="NoWrap" />
+   </Style>
+   <!-- The count beside a tab's name: a small, quiet chip. The digits all have one width, so a number that changes does not shift the tabs beside it. -->
    <Style x:Key="HeaderCountPill" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource HeaderCountBrush}" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="6,0" /><Setter Property="Height" Value="18" /><Setter Property="MinWidth" Value="20" /><Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{ThemeResource HeaderCountBrush}" /><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="5,0" /><Setter Property="Height" Value="18" /><Setter Property="MinWidth" Value="20" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
    </Style>
    <Style x:Key="HeaderCountText" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextLineBounds" Value="Tight" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextLineBounds" Value="Tight" /><Setter Property="Typography.NumeralAlignment" Value="Tabular" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
    </Style>
 
    <!-- The recessed, opaque well a segmented switcher (SegmentStyle buttons) sits in. The 8px radius less the 3px padding gives the segments a concentric 5px. -->
@@ -139,23 +144,18 @@
       <ControlTemplate TargetType="Button">
        <Grid x:Name="Root" Background="Transparent">
         <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
-        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-        </Border>
-        <Border x:Name="PressWash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.08" /></Border.OpacityTransition>
-        </Border>
+        <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <Border x:Name="PressWash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw" />
         <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" />
-        <Border x:Name="Edge" BorderBrush="{ThemeResource LineStrongBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
-         <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
-        </Border>
+        <Border x:Name="Edge" BorderBrush="{ThemeResource LineStrongBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" />
-          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="0.75" /></VisualState.Setters></VisualState>
-          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="PressWash.Opacity" Value="1" /><Setter Target="Edge.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <!-- The fades are storyboards on purpose: an implicit OpacityTransition is not undone by a state's setter once it has finished, so the highlight would stay on after the pointer left. -->
+          <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="0.75" Duration="0:0:0.12" /></Storyboard></VisualState>
+          <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /><DoubleAnimation Storyboard.TargetName="PressWash" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" /><DoubleAnimation Storyboard.TargetName="Edge" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /></Storyboard></VisualState>
           <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>

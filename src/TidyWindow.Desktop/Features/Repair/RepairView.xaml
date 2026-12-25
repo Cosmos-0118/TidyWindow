@@ -113,10 +113,16 @@
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
      <RadioButton x:Name="ProblemsItem" GroupName="RepairTabs" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="repair.problems" local:Loc.AutomationName="repair.problems" />
-     <RadioButton x:Name="LeftoversItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding LeftoversTabTitle}" AutomationProperties.Name="{Binding LeftoversTabTitle}" />
+     <RadioButton x:Name="LeftoversItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="{Binding LeftoversTabTitle}">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="repair.leftovers_2" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding LeftoversTabCountVisibility}"><TextBlock Text="{Binding LeftoversTabCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
      <RadioButton x:Name="ProgramsItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.Content="repair.all_programs" local:Loc.AutomationName="repair.all_programs" />
-     <RadioButton x:Name="UndoItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding UndoTabTitle}" AutomationProperties.Name="{Binding UndoTabTitle}" />
-     <RadioButton x:Name="QuarantineItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" Content="{Binding QuarantineTabTitle}" AutomationProperties.Name="{Binding QuarantineTabTitle}" />
+     <RadioButton x:Name="UndoItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="{Binding UndoTabTitle}">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="common.undo" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding UndoTabCountVisibility}"><TextBlock Text="{Binding UndoTabCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton x:Name="QuarantineItem" GroupName="RepairTabs" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" AutomationProperties.Name="{Binding QuarantineTabTitle}">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="repair.quarantine" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}" Visibility="{Binding QuarantineTabCountVisibility}"><TextBlock Text="{Binding QuarantineTabCount}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
     </StackPanel>
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
