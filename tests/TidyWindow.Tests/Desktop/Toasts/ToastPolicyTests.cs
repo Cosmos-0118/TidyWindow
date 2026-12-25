@@ -6,6 +6,19 @@ namespace TidyWindow.Next.Tests;
 public sealed class ToastPolicyTests
 {
     [Fact]
+    public void OnlyAShortMessageIsOneRow()
+    {
+        Assert.True(ToastPolicy.Compact(ToastKind.Info, "Permission declined", "Nothing was changed.", action: false, second: false, rows: false));
+        Assert.True(ToastPolicy.Compact(ToastKind.Warning, "Windows needs your approval", "", action: false, second: false, rows: false));
+        Assert.False(ToastPolicy.Compact(ToastKind.Warning, "Could not save", "Try again.", action: false, second: false, rows: false));
+        Assert.False(ToastPolicy.Compact(ToastKind.Info, "Restart to finish", "", action: false, second: true, rows: false));
+        Assert.False(ToastPolicy.Compact(ToastKind.Success, "1 GB freed", "", action: false, second: false, rows: true));
+        Assert.False(ToastPolicy.Compact(ToastKind.Info, "Done", new string('x', 60), action: false, second: false, rows: false));
+        Assert.False(ToastPolicy.Compact(ToastKind.Info, "Done", "one\ntwo", action: false, second: false, rows: false));
+        Assert.True(ToastPolicy.Compact(ToastKind.Success, "820 MB held for undo", "Freed after 14 days", action: true, second: false, rows: false));
+        Assert.False(ToastPolicy.Compact(ToastKind.Success, "820 MB held for undo", "Space is freed when the 14 days are over", action: true, second: false, rows: false));
+    }
+    [Fact]
     public void AnExplicitTimeIsKeptAndZeroMeansUntilDismissed()
     {
         Assert.Equal(15, ToastPolicy.Seconds(ToastKind.Warning, "t", "d", 15));

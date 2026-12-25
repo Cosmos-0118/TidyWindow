@@ -28,6 +28,11 @@ public sealed class ToastItem : ObservableState
     public string ActionLabel { get; private set; }
     public string SecondLabel { get; private set; }
     public Countdown Countdown { get; }
+    /// <summary>Figures shown in place of the detail when the toast is opened; empty for most messages.</summary>
+    public IReadOnlyList<StatItem> Rows { get; private set; } = [];
+    /// <summary>Text under the figures.</summary>
+    public string Notes { get; private set; } = "";
+    internal void Show(IReadOnlyList<StatItem>? rows, string notes) { Rows = rows ?? []; Notes = notes; }
     /// <summary>How long the toast stays before it goes away on its own; 0 means until it is dismissed.</summary>
     public double Seconds => Countdown.Total.TotalSeconds;
 
@@ -53,19 +58,20 @@ public sealed class ToastItem : ObservableState
     /// <summary>Spoken by screen readers when the toast appears.</summary>
     public string Announcement => Detail.Length > 0 ? Title + ". " + Detail : Title;
     /// <summary>What copying puts on the clipboard.</summary>
-    public string CopyText => Detail.Length > 0 ? Title + "\n\n" + Detail : Title;
+    public string CopyText => string.Join("\n\n", new[] { Title, Detail, string.Join("\n", Rows.Select(x => x.Label + ": " + x.Value)), Notes }.Where(x => x.Length > 0));
 
     /// <summary>Stops or restarts the countdown for a reason (the pointer is over the toast, it is open for reading, the window is not in use).</summary>
     public void Hold(string reason, bool on) { if (Countdown.Hold(reason, on)) HoldChanged?.Invoke(); }
 
     /// <summary>The same message came up again, or the thing it is about changed: show the new text in the same toast and give it its full time again.</summary>
-    internal void Renew(ToastKind kind, string title, string detail, string actionLabel, Func<Task>? run, double seconds, string secondLabel = "", Func<Task>? runSecond = null, Action? dismissed = null)
+    internal void Renew(ToastKind kind, string title, string detail, string actionLabel, Func<Task>? run, double seconds, string secondLabel = "", Func<Task>? runSecond = null, Action? dismissed = null, IReadOnlyList<StatItem>? rows = null, string notes = "")
     {
+        Show(rows, notes);
         var same = Kind == kind && Title == title && Detail == detail;
         Kind = kind; Title = title; Detail = detail; ActionLabel = actionLabel; action = run; SecondLabel = secondLabel; secondAction = runSecond; onDismiss = dismissed;
         if (same) Count++; else Count = 1;
         Countdown.Restart(TimeSpan.FromSeconds(seconds));
-        foreach (var name in new[] { nameof(Kind), nameof(Title), nameof(Detail), nameof(ActionLabel), nameof(TimerVisibility), nameof(DetailVisibility), nameof(ActionVisibility), nameof(SecondLabel), nameof(SecondVisibility), nameof(Announcement), nameof(CopyText) })
+        foreach (var name in new[] { nameof(Kind), nameof(Title), nameof(Detail), nameof(ActionLabel), nameof(TimerVisibility), nameof(DetailVisibility), nameof(ActionVisibility), nameof(SecondLabel), nameof(SecondVisibility), nameof(Announcement), nameof(CopyText), nameof(Rows) })
             Changed(name);
         Renewed?.Invoke(same);
     }

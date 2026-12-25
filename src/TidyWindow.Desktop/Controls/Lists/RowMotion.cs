@@ -3,15 +3,19 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
-/// The one way a list's rows move when its content changes under the person: a row that arrives or leaves fades, and the rows that stay settle into
+/// The one way a list's rows move when its content changes under the person: a row that arrives or leaves fades, and the rows that stay glide into
 /// their new place together, never flying in or hopping one after another. Set <c>local:RowMotion.Enabled="True"</c> on any ListView, ItemsControl or
 /// ItemsRepeater. With Windows animations off, rows change place at once.
+///
+/// Motion starts from a change of content only. Layout on its own (a row opening its details, a resize) moves rows straight to where they belong:
+/// the XAML theme transitions animate those moves too and trail behind a drawer, so none are used.
 /// </summary>
 public static class RowMotion
 {
@@ -21,56 +25,96 @@ public static class RowMotion
     public static bool GetEnabled(DependencyObject element) => (bool)element.GetValue(EnabledProperty);
     public static void SetEnabled(DependencyObject element, bool value) => element.SetValue(EnabledProperty, value);
 
-    private sealed class ListState
-    {
-        public readonly RepositionThemeTransition Settle = new() { IsStaggeringEnabled = false };
-        public readonly TransitionCollection Transitions = new();
-        public int Holds;
-    }
+    private static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(160);
+    private static readonly TimeSpan FadeOut = TimeSpan.FromMilliseconds(110);
+    private static readonly TimeSpan Glide = TimeSpan.FromMilliseconds(240);
 
-    private static readonly ConditionalWeakTable<ItemsControl, ListState> lists = new();
-    private static readonly ConditionalWeakTable<UIElement, List<ListState>> holders = new();
+    private static readonly ConditionalWeakTable<ItemsControl, object?> lists = new();
+    // Lists whose rows were noted before a change and are waiting for the layout that moves them.
+    private static readonly HashSet<ItemsControl> waiting = new();
 
     private static void Attach(DependencyObject element)
     {
         if (element is ItemsRepeater repeater) { repeater.ItemTransitionProvider = new RepeaterRowTransitions(); return; }
-        if (element is not ItemsControl list) return;
-        var state = lists.GetOrCreateValue(list);
-        if (SystemUi.AnimationsEnabled && state.Transitions.Count == 0)
-        {
-            state.Transitions.Add(state.Settle);
-            state.Transitions.Add(new AddDeleteThemeTransition());
-        }
-        list.ItemContainerTransitions = state.Transitions;
+        if (element is not ItemsControl list || lists.TryGetValue(list, out _)) return;
+        lists.Add(list, null);
+        // Empty rather than unset: a ListView's own style would otherwise supply its transitions.
+        list.ItemContainerTransitions = new TransitionCollection();
+        list.Items.VectorChanged += (_, _) => Changed(list);
     }
 
-    /// <summary>
-    /// A row is about to open or close its details, which moves the rows below it frame by frame. A settling transition would chase every one of those
-    /// frames and trail behind, so the lists around <paramref name="source"/> stop settling until <see cref="Release"/>.
-    /// </summary>
-    public static void Hold(UIElement source)
+    // A change in an inner list also moves the rows of the lists around it (the groups below), so those are noted too.
+    private static void Changed(ItemsControl list)
     {
-        if (holders.TryGetValue(source, out _)) return;
-        var held = new List<ListState>();
-        for (DependencyObject? at = VisualTreeHelper.GetParent(source); at is not null; at = VisualTreeHelper.GetParent(at))
-        {
-            if (at is not ItemsControl list || !lists.TryGetValue(list, out var state)) continue;
-            if (state.Holds++ == 0) state.Transitions.Remove(state.Settle);
-            held.Add(state);
-        }
-        holders.Add(source, held);
+        if (!SystemUi.AnimationsEnabled) return;
+        for (DependencyObject? at = list; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is ItemsControl around && lists.TryGetValue(around, out _)) Note(around);
     }
 
-    public static void Release(UIElement source)
+    // Runs before the change is laid out, so the rows still report where they are on screen. A burst of changes is noted once.
+    private static void Note(ItemsControl list)
     {
-        if (!holders.TryGetValue(source, out var held)) return;
-        holders.Remove(source);
-        // The last frame of the reveal is laid out after this call, so settling comes back once that has happened.
-        source.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (!waiting.Add(list)) return;
+        var before = new Dictionary<UIElement, Vector3>();
+        foreach (var row in Rows(list))
+            if (row.ActualSize.Y > 0) before[row] = row.ActualOffset;
+        var settledOnce = list.IsLoaded && before.Count > 0;
+        EventHandler<object>? laidOut = null;
+        laidOut = (_, _) =>
         {
-            foreach (var state in held)
-                if (--state.Holds == 0 && state.Transitions.Count > 0) state.Transitions.Insert(0, state.Settle);
-        });
+            list.LayoutUpdated -= laidOut;
+            waiting.Remove(list);
+            foreach (var row in Rows(list))
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(row);
+                FadeWhenRemoved(row, visual);
+                if (!settledOnce) continue;
+                if (!before.TryGetValue(row, out var from)) Appear(visual);
+                else if (Vector3.DistanceSquared(from, row.ActualOffset) > 0.25f) Slide(row, visual, from - row.ActualOffset);
+            }
+        };
+        list.LayoutUpdated += laidOut;
+    }
+
+    private static IEnumerable<UIElement> Rows(ItemsControl list)
+    {
+        for (var i = 0; i < list.Items.Count; i++)
+            if (list.ContainerFromIndex(i) is UIElement row) yield return row;
+    }
+
+    private static void FadeWhenRemoved(UIElement row, Visual visual)
+    {
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        fade.InsertKeyFrame(1f, 0f);
+        fade.Duration = FadeOut;
+        ElementCompositionPreview.SetImplicitHideAnimation(row, fade);
+        // The hide animation leaves the row at opacity 0, and a list recycles or re-shows that same row (a resize, a tab switch).
+        var restore = visual.Compositor.CreateScalarKeyFrameAnimation();
+        restore.Target = "Opacity";
+        restore.InsertKeyFrame(0f, 1f);
+        restore.InsertKeyFrame(1f, 1f);
+        restore.Duration = FadeOut;
+        ElementCompositionPreview.SetImplicitShowAnimation(row, restore);
+    }
+
+    private static void Appear(Visual visual)
+    {
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0f, 0f);
+        fade.InsertKeyFrame(1f, 1f, Motion.Decelerate(visual.Compositor));
+        fade.Duration = FadeIn;
+        visual.StartAnimation("Opacity", fade);
+    }
+
+    private static void Slide(UIElement row, Visual visual, Vector3 from)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(row, true);
+        var glide = visual.Compositor.CreateVector3KeyFrameAnimation();
+        glide.InsertKeyFrame(0f, from);
+        glide.InsertKeyFrame(1f, Vector3.Zero, Motion.Decelerate(visual.Compositor));
+        glide.Duration = Glide;
+        visual.Properties.StartAnimation("Translation", glide);
     }
 }
 

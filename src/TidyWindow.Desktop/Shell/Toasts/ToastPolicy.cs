@@ -8,6 +8,19 @@ public static class ToastPolicy
     public const int MaxTitle = 160;
     public const int MaxDetail = 4000;
     private const double MaxSeconds = 30;
+    private const int CompactLength = 48;
+    private const int CompactLengthBesideButton = 36;
+
+    /// <summary>
+    /// Whether a message is short enough to be one row. Two buttons, figures to open or a long or many-lined text need the panel, and so does a warning
+    /// with a detail, which the person may want to copy.
+    /// </summary>
+    public static bool Compact(ToastKind kind, string title, string detail, bool action, bool second, bool rows)
+    {
+        // A button takes part of the row, so less text fits beside it before a line wraps.
+        var fits = action ? CompactLengthBesideButton : CompactLength;
+        return !second && !rows && title.Length <= fits && detail.Length <= fits && !detail.Contains('\n') && !(kind == ToastKind.Warning && detail.Length > 0);
+    }
 
     /// <summary>
     /// How long a toast stays. A request of 0 (until dismissed) or more is kept as it is. Otherwise it is long enough to read: the usual time for its kind,
@@ -28,7 +41,7 @@ public static class ToastPolicy
         return text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
     }
 
-    /// <summary>A message on one line with nothing cut off. What a toast shows of it is the card's business (it trims, and "Show more" opens it); what Copy takes is all of it.</summary>
+    /// <summary>A message on one line with nothing cut off. What a toast shows of it is the card's business (it trims, and "Details" opens it); what Copy takes is all of it.</summary>
     public static string Flat(string text) => string.Join(" ", text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>The first part of a long message on one line, for text that is shown in place and has nowhere to expand.</summary>

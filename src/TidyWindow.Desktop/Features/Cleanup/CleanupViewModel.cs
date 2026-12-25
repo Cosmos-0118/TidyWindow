@@ -789,13 +789,7 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
     private void ShowResult(CleanupResult result, IReadOnlyList<string> resultNotes, bool declined)
     {
         var took = result.Elapsed.TotalMinutes >= 1 ? L.Format("cleanup.min_s", ("totalMinutes", (int)result.Elapsed.TotalMinutes), ("seconds", result.Elapsed.Seconds)) : $"{result.Elapsed.TotalSeconds:0.0} s";
-        var parts = new List<string> { result.Stopped ? L.Format("cleanup.stopped_after", ("took", took)) : L.Format("cleanup.finished_in", ("took", took)) };
-        if (result.HeldBytes > 0 && result.FreedBytes > 0) parts.Add(L.Format("cleanup.held_for_14_days", ("format", ByteSize.Format(result.HeldBytes))));
-        else if (result.HeldBytes > 0) parts.Add(L.Get("cleanup.space_is_freed_when_the_14_days_are_over"));
-        if (result.InUse > 0) parts.Add(L.Plural("cleanup.files_in_use_skipped", result.InUse, ("count", result.InUse.ToString("N0", L.Culture))));
         var missed = result.Denied + result.Failed;
-        if (missed > 0) parts.Add(L.Format("cleanup.could_not_be_removed", ("missed", missed.ToString("N0", L.Culture))));
-        var detail = string.Join(" · ", parts) + (resultNotes.Count > 0 ? "\n" + string.Join("\n", resultNotes) : "");
         // The popup shows the same facts as rows rather than one dotted sentence; only Windows' own notes stay as text under them.
         static string Files(int n) => L.Plural("cleanup.files_2", n, ("count", n.ToString("N0", L.Culture)));
         var rows = new List<StatItem>();
@@ -809,7 +803,15 @@ public sealed class CleanupViewModel : ObservableState, IDisposable
         lastCleanRows = rows;
         lastCleanDetail = string.Join("\n", resultNotes);
         var kind = result.Stopped ? ToastKind.Info : declined || missed > 0 ? ToastKind.Warning : ToastKind.Success;
-        toasts.Show("clean", kind, Headline(result, declined), detail, result.HeldBytes > 0 ? L.Get("common.undo") : "", result.HeldBytes > 0 ? UndoAsync : null, 14);
+        // One plain sentence; the figures are rows, opened from the popup, never a dotted string of them.
+        var summary = result.Stopped ? L.Get("cleanup.anything_already_removed_stays_removed")
+            : missed > 0 || result.InUse > 0 ? L.Get("cleanup.some_files_were_skipped")
+            : result.HeldBytes > 0 ? L.Get("cleanup.freed_after_14_days")
+            : L.Format("cleanup.finished_in", ("took", took));
+        // A clean that simply worked has nothing more worth opening.
+        var simple = kind == ToastKind.Success && resultNotes.Count == 0 && result.InUse == 0;
+        toasts.Show("clean", kind, Headline(result, declined), summary, result.HeldBytes > 0 ? L.Get("common.undo") : "", result.HeldBytes > 0 ? UndoAsync : null, 14,
+            rows: simple ? null : rows, notes: simple ? "" : lastCleanDetail);
     }
 
     public async Task UndoAsync()

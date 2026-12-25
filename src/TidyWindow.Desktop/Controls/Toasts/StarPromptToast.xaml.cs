@@ -88,7 +88,7 @@ public sealed partial class StarPromptToast : UserControl
         var theme = ThemeEngine.Effective;
         var thanks = phase == Phase.Thanks;
         var colour = thanks ? theme.Good : theme.Warn;
-        Mark.Glyph = thanks ? "\uE930" : "\uE735";
+        Mark.Glyph = thanks ? "\uEC61" : "\uE735";
         Mark.Foreground = BrushCache.Of(colour);
         if (SystemUi.HighContrast)
         {
