@@ -51,7 +51,7 @@ public sealed partial class CrashesView : UserControl
         CopyIcon.Glyph = "";
     }
 
-    private static bool TryCopy(string text)
+    internal static bool TryCopy(string text)
     {
         try
         {
@@ -83,31 +83,19 @@ public sealed partial class CrashesView : UserControl
     private static void Choose(Panel options, string tag) { foreach (var option in options.Children.OfType<RadioButton>()) option.IsChecked = TagOf(option) == tag; }
     private static string? TagOf(object sender) => (sender as RadioButton)?.Tag as string;
 
+    private void ColumnClick(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<CrashColumn>(tag, out var column)) Model?.SortBy(column); }
+
     private static T? Row<T>(object sender) where T : class => (sender as FrameworkElement)?.DataContext as T;
 
-    private void TechnicalClick(object sender, RoutedEventArgs e) => Row<CrashEventRow>(sender)?.ToggleTechnical();
     private void DismissInsightClick(object sender, RoutedEventArgs e) { if (Row<CrashInsight>(sender) is { } insight) Model?.DismissInsight(insight); }
-    private void AppToggled(object sender, RoutedEventArgs e) => Row<CrashAppRow>(sender)?.Toggle();
-    private void EventToggled(object sender, RoutedEventArgs e) => Row<CrashEventRow>(sender)?.Toggle();
-    private void ShowAllClick(object sender, RoutedEventArgs e) => Row<CrashAppRow>(sender)?.ShowAll();
+    private async void EventClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) await OpenDetailsAsync(CrashDetails.Of(row.Occurrences)); }
+    private async void AppClick(object sender, RoutedEventArgs e) { if (Row<CrashAppRow>(sender) is { } row) await OpenDetailsAsync(CrashDetails.Of(row.App, row.Icon)); }
 
-    private async void CopyEventClick(object sender, RoutedEventArgs e)
+    private async Task OpenDetailsAsync(CrashDetails details)
     {
-        if (Row<CrashEventRow>(sender) is not { } row || !TryCopy(CrashReport.Format([row.Event]))) return;
-        row.SetCopied(true);
-        await Task.Delay(1500);
-        row.SetCopied(false);
+        if (Model is not { } model) return;
+        var dialog = new CrashDetailsDialog(details, model);
+        dialog.Prepare(XamlRoot);
+        await dialog.ShowGatedAsync();
     }
-
-    private async void CopyAppClick(object sender, RoutedEventArgs e)
-    {
-        if (Row<CrashAppRow>(sender) is not { } row || !TryCopy(CrashReport.Format(row.App))) return;
-        row.SetCopied(true);
-        await Task.Delay(1500);
-        row.SetCopied(false);
-    }
-    private void SearchWebClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.SearchWeb(row.Event); }
-    private void OpenReportClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.OpenReport(row.Event); }
-    private void ShowProgramClick(object sender, RoutedEventArgs e) { if (Row<CrashEventRow>(sender) is { } row) Model?.ShowFile(row.Event.AppPath, L.Get("crashes.that_program_is_no_longer_where_it_was")); }
-    private void ShowAppFolderClick(object sender, RoutedEventArgs e) { if (Row<CrashAppRow>(sender) is { } row) Model?.ShowFile(row.Path, L.Get("crashes.that_program_is_no_longer_where_it_was")); }
 }

@@ -10,6 +10,7 @@ public enum CrashTab { Apps, Windows, Timeline }
 public enum CrashRange { Day, Week, Month, Quarter }
 public enum CrashFilter { All, Crashes, Hangs }
 public enum CrashSort { Most, Recent, Name }
+public enum CrashColumn { Problem, Type, Count, Last }
 
 public sealed record CrashFact(string Label, string Value, bool Mono)
 {
@@ -40,6 +41,31 @@ public static class CrashTime
         return L.Format("crashes.from_to", ("from", Stamp(first)), ("to", first.ToLocalTime().Date == last.ToLocalTime().Date ? last.ToLocalTime().ToString("t", L.Culture) : Stamp(last)));
     }
 
+    /// <summary>A date for a table column: today keeps the time, older days only say which day.</summary>
+    public static string Short(DateTimeOffset time)
+    {
+        var local = time.ToLocalTime();
+        var today = DateTime.Now.Date;
+        return local.Date == today ? Stamp(time) : local.Date == today.AddDays(-1) ? Capital(L.Get("crashes.yesterday_word")) : local.ToString(local.Year == today.Year ? "MMM d" : "d MMM yyyy", L.Culture);
+    }
+
+    /// <summary>The heading over one day of the timeline.</summary>
+    public static string Day(DateTimeOffset time)
+    {
+        var local = time.ToLocalTime();
+        var today = DateTime.Now.Date;
+        return local.Date == today ? L.Get("crashes.today_word") : local.Date == today.AddDays(-1) ? Capital(L.Get("crashes.yesterday_word")) : Date(time);
+    }
+
+    public static string Date(DateTimeOffset time)
+    {
+        var local = time.ToLocalTime();
+        return local.ToString(local.Year == DateTime.Now.Year ? "ddd, MMM d" : "ddd, d MMM yyyy", L.Culture);
+    }
+
+    // The word is shared with sentences, where it is written in lower case.
+    private static string Capital(string word) => word.Length == 0 ? word : char.ToUpper(word[0], L.Culture) + word[1..];
+
     public static string Ago(DateTimeOffset time, DateTimeOffset now)
     {
         var age = now - time;
@@ -49,151 +75,6 @@ public static class CrashTime
         var days = (now.ToLocalTime().Date - time.ToLocalTime().Date).Days;
         return days <= 1 ? L.Get("crashes.yesterday_word") : days < 30 ? L.Plural("crashes.days_ago", days) : time.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }
-}
-
-public sealed class CrashEventRow : ObservableState
-{
-    private AppTheme theme;
-    private bool expanded, copied, technical;
-    private IReadOnlyList<CrashFact>? facts, technicalFacts;
-
-    internal CrashEventRow(CrashEvent entry, AppTheme theme) { Event = entry; this.theme = theme; }
-    public CrashEvent Event { get; }
-    public string Id => Event.Id;
-    public string Headline => Event.Headline;
-    public string Sub => string.Join(" · ", new[] { Event.Kind.Label(), CrashTime.Span(Event.Began, Event.Time), Event.Repeats > 1 ? L.Format("crashes.times", ("repeats", Event.Repeats.ToString("N0", L.Culture))) : "" }.Where(x => x.Length > 0));
-    public string Exact => Event.Time.ToLocalTime().ToString("F");
-    public string Explanation => Event.Explanation;
-    public Visibility ExplanationVisibility => Explanation.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string Repeats => $"×{Event.Repeats.ToString("N0", L.Culture)}";
-    public Visibility RepeatsVisibility => Event.Repeats > 1 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ReportVisibility => Event.ReportFolder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ProgramVisibility => Event.Kind.IsApp() && Event.AppPath.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility DumpVisibility => Event.DumpFile.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Brush DotBrush => BrushCache.Of(Event.Kind switch
-    {
-        CrashKind.AppCrash or CrashKind.BlueScreen or CrashKind.HardwareError or CrashKind.StorageError => theme.Error,
-        _ => theme.Warn
-    });
-
-    public bool Expanded => expanded;
-    public string CopyGlyph => copied ? "" : "";
-    public string DetailsName => L.Format("crashes.details", ("headline", Headline));
-    public void Toggle() { expanded = !expanded; Changed(nameof(Expanded)); }
-    public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
-    internal void SetTheme(AppTheme value) { if (ReferenceEquals(theme, value)) return; theme = value; Changed(nameof(DotBrush)); }
-    // A screen reader announces a list item by its string form.
-    public override string ToString() => $"{Headline}. {Sub}";
-
-    /// <summary>What most people need: which program, what failed and the error. Built only when the row is opened.</summary>
-    public IReadOnlyList<CrashFact> Facts => facts ??= BuildFacts(primary: true);
-
-    /// <summary>The rest, for someone filing a bug report: offsets, process, file paths, report numbers.</summary>
-    public IReadOnlyList<CrashFact> TechnicalFacts => technicalFacts ??= BuildFacts(primary: false);
-
-    public Visibility TechnicalVisibility => technical ? Visibility.Visible : Visibility.Collapsed;
-    public string TechnicalLabel => technical ? L.Get("crashes.hide_technical_details") : L.Get("crashes.technical_details");
-    public void ToggleTechnical() { technical = !technical; Changed(nameof(TechnicalVisibility)); Changed(nameof(TechnicalLabel)); }
-
-    private List<CrashFact> BuildFacts(bool primary)
-    {
-        var e = Event;
-        var list = new List<CrashFact>();
-        void Add(bool main, string label, string value, bool mono = false) { if (main == primary && value.Length > 0) list.Add(new(label, value, mono)); }
-        Add(true, e.Kind.IsApp() ? L.Get("crashes.program") : L.Get("common.name"), e.Kind.IsApp() && e.AppVersion.Length > 0 ? L.Format("crashes.version", ("app", e.App), ("appVersion", e.AppVersion)) : e.App);
-        Add(true, e.Kind == CrashKind.BlueScreen ? L.Get("crashes.possibly_related_driver") : L.Get("crashes.failed_in"), e.Module.Length > 0 ? (e.ModuleVersion.Length > 0 ? L.Format("crashes.version_2", ("module", e.Module), ("moduleVersion", e.ModuleVersion)) : e.Module) : "");
-        Add(true, e.Kind == CrashKind.BlueScreen ? L.Get("crashes.stop_code") : L.Get("crashes.error_code"), e.Code.Length > 0 ? (e.CodeName.Length > 0 ? $"{e.Code} · {e.CodeName}" : e.Code) : "", true);
-        Add(true, L.Get("crashes.exception"), e.Managed);
-        Add(true, L.Get("common.details"), e.Detail, e.Managed.Length > 0);
-        Add(false, L.Get("crashes.when"), Exact);
-        Add(false, L.Get("crashes.offset"), e.Offset, true);
-        Add(false, L.Get("crashes.process"), e.ProcessId);
-        Add(false, L.Get("crashes.program_file"), e.AppPath, true);
-        Add(false, L.Get("crashes.module_file"), e.ModulePath, true);
-        Add(false, L.Get("crashes.memory_dump"), e.DumpFile, true);
-        Add(false, L.Get("crashes.recorded_by"), L.Format("crashes.event", ("source", e.Source), ("eventId", e.EventId)));
-        Add(false, L.Get("crashes.report"), e.ReportId, true);
-        return list;
-    }
-}
-
-public sealed class CrashAppRow : ObservableState
-{
-    private const int FirstEvents = 8;
-    private CrashApp current;
-    private int biggest;
-    private AppTheme theme;
-    private bool expanded, showAll, copied;
-    internal CrashAppRow(CrashApp app, int max, AppTheme theme) { current = app; biggest = max; this.theme = theme; }
-    private DateTimeOffset now = DateTimeOffset.Now;
-    private Microsoft.UI.Xaml.Media.ImageSource? icon;
-
-    public CrashApp App => current;
-    public string Key => current.Key;
-    public string Name => current.Name;
-    public string Path => current.Path;
-    public ImageSource? Icon => icon;
-    public IconQuery IconQuery => new(current.Name, ExePath: current.Path);
-    public string Count => current.Total.ToString("N0");
-    public double Bar => biggest == 0 ? 0 : (double)current.Total / biggest;
-    public string Sub => string.Join(" · ", new[]
-    {
-        current.Crashes > 0 ? L.Plural("crashes.crashes_2", current.Crashes, ("count", current.Crashes.ToString("N0", L.Culture))) : "",
-        current.Hangs > 0 ? L.Format("crashes.not_responding_2", ("hangs", current.Hangs.ToString("N0", L.Culture))) : "",
-        current.StartFailures > 0 ? L.Format("crashes.could_not_start", ("startFailures", current.StartFailures.ToString("N0", L.Culture))) : "",
-        L.Format("crashes.last", ("ago", CrashTime.Ago(current.Last, now)))
-    }.Where(x => x.Length > 0));
-    public string AutomationName => L.Plural("crashes.problems", current.Total, ("name", Name));
-    public string DetailsName => L.Format("crashes.details_for", ("name", Name));
-    public Visibility PathVisibility => Path.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string Versions => current.Versions.Count == 0 ? "" : current.Versions.Count == 1 ? L.Format("crashes.version_3", ("versions", current.Versions[0])) : L.Format("crashes.versions_seen", ("value", string.Join(", ", current.Versions.Take(5))), ("value2", (current.Versions.Count > 5 ? ", …" : "")));
-    public Visibility VersionsVisibility => Versions.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public IReadOnlyList<SignatureRow> Signatures => current.Signatures.Select(x => new SignatureRow($"{x.Count}×", x.Label)).ToList();
-    public Visibility SignaturesVisibility => current.Signatures.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public IReadOnlyList<DayBar> Days
-    {
-        get
-        {
-            var peak = Math.Max(1, current.Daily.Max());
-            var today = now.Date;
-            return current.Daily.Select((n, i) =>
-            {
-                var day = today.AddDays(i - (current.Daily.Count - 1));
-                return new DayBar(n == 0 ? 2 : 4 + 18.0 * n / peak, n == 0 ? 0.3 : 1, n == 0 ? L.Format("crashes.none_on", ("day", day.ToString("ddd d MMM", L.Culture))) : L.Format("crashes.on", ("n", n), ("day", day.ToString("ddd d MMM", L.Culture))));
-            }).ToList();
-        }
-    }
-
-    public bool Expanded => expanded;
-    public BulkObservableCollection<CrashEventRow> Events { get; } = new();
-    public string MoreText => L.Plural("crashes.show_all_events", current.Events.Count, ("count", current.Events.Count.ToString("N0", L.Culture)));
-    public Visibility MoreVisibility => expanded && !showAll && current.Events.Count > FirstEvents ? Visibility.Visible : Visibility.Collapsed;
-
-    public string CopyGlyph => copied ? "" : "";
-    public void SetCopied(bool value) { copied = value; Changed(nameof(CopyGlyph)); }
-    public void SetIcon(ImageSource? image) { icon = image; Changed(nameof(Icon)); }
-    internal void SetTheme(AppTheme value) { theme = value; foreach (var row in Events) row.SetTheme(value); }
-    public void Toggle() { expanded = !expanded; LoadEvents(); Notify(nameof(Expanded), nameof(MoreVisibility)); }
-    public void ShowAll() { showAll = true; LoadEvents(); Notify(nameof(MoreVisibility)); }
-
-    public void Update(CrashApp app, int max, DateTimeOffset clock)
-    {
-        current = app; biggest = max; now = clock;
-        LoadEvents();
-        Notify(nameof(App), nameof(Name), nameof(Path), nameof(Count), nameof(Bar), nameof(Sub), nameof(AutomationName), nameof(DetailsName), nameof(PathVisibility), nameof(Versions), nameof(VersionsVisibility),
-            nameof(Signatures), nameof(SignaturesVisibility), nameof(Days), nameof(MoreText), nameof(MoreVisibility));
-    }
-
-    // Built only while the row is open, and kept in place when a refresh changes the list underneath.
-    private void LoadEvents()
-    {
-        if (!expanded) { Events.Reset([]); return; }
-        var known = Events.ToDictionary(x => x.Id);
-        Events.Sync(current.Events.Take(showAll ? 500 : FirstEvents).Select(x => known.TryGetValue(x.Id, out var row) ? row : new CrashEventRow(x, theme)), x => x.Id);
-    }
-
-    private void Notify(params string[] names) { foreach (var name in names) Changed(name); }
-    public override string ToString() => $"{Name}. {Sub}";
 }
 
 /// <summary>
@@ -207,7 +88,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     private readonly IconService icons = iconService ?? IconService.Shared;
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
     private readonly Dictionary<string, CrashAppRow> appRows = [];
-    private readonly Dictionary<string, CrashEventRow> eventRows = [];
+    private readonly Dictionary<string, CrashEventRow> eventRows = [], problemRows = [];
     private CrashHistory? history;
     private CrashScanner? scanner;
     private CrashSearchIndex? index;
@@ -216,12 +97,14 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     private Task? loading;
     private bool scanning, loaded, listening;
     private AppTheme theme = ThemeCatalog.DefaultDark;
-    private string query = "", status = "", problem = "";
+    private string query = "", problem = "";
     private DateTimeOffset lastScan = DateTimeOffset.MinValue;
-    private CrashTab tab = CrashTab.Apps;
+    private CrashTab tab = CrashTab.Windows;
     private CrashRange range = CrashRange.Month;
     private CrashFilter filter = CrashFilter.All;
     private CrashSort sort = CrashSort.Most;
+    private CrashColumn column = CrashColumn.Last;
+    private bool ascending;
     private int unseen, windowsCount, appCount, timelineCount, hiddenRows;
     private IReadOnlyList<CrashEvent> shown = [];
 
@@ -241,7 +124,6 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     public string ScanLabel => scanning ? L.Get("crashes.checking") : L.Get("common.refresh");
     public bool Overlay => !loaded || scanning && history?.Count == 0;
     public string OverlayText => loaded ? L.Get("crashes.reading_windows_crash_records") : L.Get("crashes.opening_saved_history");
-    public string Status => status;
     public string Problem => problem;
     public Visibility ProblemVisibility => problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string StorageWarning => history?.StorageError is { } error ? L.Get("crashes.history_cant_be_saved_to_disk_so_it_will") + error : "";
@@ -288,6 +170,36 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     public CrashFilter Filter { get => filter; set { if (Set(ref filter, value)) Apply(); } }
     public CrashSort Sort { get => sort; set { if (Set(ref sort, value)) Apply(); } }
 
+    // ---- The Windows table's column titles ----
+    public string ProblemArrow => Arrow(CrashColumn.Problem);
+    public string TypeArrow => Arrow(CrashColumn.Type);
+    public string CountArrow => Arrow(CrashColumn.Count);
+    public string LastArrow => Arrow(CrashColumn.Last);
+    private string Arrow(CrashColumn of) => column != of ? "" : ascending ? "▲" : "▼";
+
+    /// <summary>A second click turns the order round. A new column starts the way it is usually wanted: names A to Z, numbers and dates biggest first.</summary>
+    public void SortBy(CrashColumn next)
+    {
+        ascending = next == column ? !ascending : next is CrashColumn.Problem or CrashColumn.Type;
+        column = next;
+        Apply();
+    }
+
+    private List<IGrouping<string, CrashEvent>> Ordered(IEnumerable<IGrouping<string, CrashEvent>> problems)
+    {
+        List<IGrouping<string, CrashEvent>> By<TKey>(Func<IGrouping<string, CrashEvent>, TKey> key, IComparer<TKey>? comparer = null) =>
+            (ascending ? problems.OrderBy(key, comparer) : problems.OrderByDescending(key, comparer)).ToList();
+        var names = StringComparer.CurrentCultureIgnoreCase;
+        // The sorts are stable, so rows that tie stay newest first.
+        return column switch
+        {
+            CrashColumn.Problem => By(x => x.First().Headline, names),
+            CrashColumn.Type => By(x => x.First().Kind.Label(), names),
+            CrashColumn.Count => By(x => x.Sum(e => e.Repeats)),
+            _ => By(x => x.First().Time)
+        };
+    }
+
     // ---- The Filter button ----
     /// <summary>Whether something in the popup is not at its usual setting. Only what the open tab offers counts.</summary>
     private bool FilterChanged => range != CrashRange.Month || (filter != CrashFilter.All && tab != CrashTab.Windows) || (sort != CrashSort.Most && tab == CrashTab.Apps);
@@ -315,8 +227,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     {
         if (ReferenceEquals(theme, value)) return;
         theme = value;
-        foreach (var row in eventRows.Values) row.SetTheme(value);
-        foreach (var row in appRows.Values) row.SetTheme(value);
+        foreach (var row in eventRows.Values.Concat(problemRows.Values)) row.SetTheme(value);
     }
 
     /// <summary>Called when the page is shown: opens the saved history at once, reads anything new unless that was done a moment ago, and marks everything seen.</summary>
@@ -344,9 +255,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         history!.Clear();
         lastScan = DateTimeOffset.MinValue;
         await RebuildAsync();
-        status = L.Get("crashes.saved_history_cleared");
         Apply();
-        Changed(nameof(Status));
         log.Write(ActivityLevel.Info, ActivityArea.App, "Saved crash history cleared", "Windows’ own event log was not touched.");
         await ScanAsync(full: false, quiet: false);
     }
@@ -396,10 +305,9 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
             lastScan = now();
             if (result.Changed || full) await RebuildAsync();
             problem = result.Problems.Count == 0 ? "" : string.Join(" ", result.Problems.Distinct());
-            status = L.Plural("crashes.checked_events_kept", merged.Count, ("count", merged.Count.ToString("N0", L.Culture)), ("now", now().ToString("h:mm tt", L.Culture)));
             if (result.Problems.Count > 0) log.Write(ActivityLevel.Warning, ActivityArea.App, "Crash records could not all be read", problem);
             if (!quiet) Apply(); else UpdateUnseen();
-            foreach (var name in new[] { nameof(Status), nameof(Problem), nameof(ProblemVisibility), nameof(StorageWarning), nameof(StorageWarningVisibility) }) Changed(name);
+            foreach (var name in new[] { nameof(Problem), nameof(ProblemVisibility), nameof(StorageWarning), nameof(StorageWarningVisibility) }) Changed(name);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -445,29 +353,40 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         var matches = index.Search(parsed, RangeStart);
         shown = filter == CrashFilter.All ? matches : matches.Where(x => x.Kind == (filter == CrashFilter.Crashes ? CrashKind.AppCrash : CrashKind.AppHang)).ToList();
 
-        windowsCount = shown.Count(x => x.Kind.IsWindows());
+        // The Windows tab lists each problem once, however many times it happened. Newest first, as the matches are.
+        var windows = Ordered(shown.Where(x => x.Kind.IsWindows()).GroupBy(x => $"{x.Kind}|{x.Headline}"));
+        windowsCount = windows.Count;
         timelineCount = shown.Count;
 
         var apps = CrashDigest.Apps(shown, stamp, 14);
         appCount = apps.Count;
-        var max = apps.Count == 0 ? 0 : apps.Max(x => x.Total);
         IEnumerable<CrashApp> ordered = sort switch
         {
             CrashSort.Recent => apps.OrderByDescending(x => x.Last),
             CrashSort.Name => apps.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => apps
         };
-        var appList = ordered.Select(x => Reuse(x, max, stamp)).ToList();
+        var appList = ordered.Select(x => Reuse(x, stamp)).ToList();
         Apps.Sync(appList, x => x.Key);
 
-        var windows = shown.Where(x => x.Kind.IsWindows()).ToList();
-        WindowsEvents.Sync(windows.Take(RowLimit).Select(EventRow), x => x.Id);
-        Timeline.Sync(shown.Take(RowLimit).Select(EventRow), x => x.Id);
+        WindowsEvents.Sync(windows.Take(RowLimit).Select(x => Row(problemRows, x.Key, x.ToList())), x => x.Key);
+        var timeline = shown.Take(RowLimit).Select(x => Row(eventRows, x.Id, [x])).ToList();
+        foreach (var group in timeline.GroupBy(x => x.Event.Time.ToLocalTime().Date))
+        {
+            var rows = group.ToList();
+            var time = rows[0].Event.Time;
+            var heading = CrashTime.Day(time);
+            var date = CrashTime.Date(time);
+            for (var i = 0; i < rows.Count; i++) rows[i].SetDay(i == 0 ? heading : "", i == 0 && heading != date ? date : "", rows.Count, i == rows.Count - 1);
+        }
+        Timeline.Sync(timeline, x => x.Key);
         hiddenRows = tab switch { CrashTab.Windows => Math.Max(0, windows.Count - RowLimit), CrashTab.Timeline => Math.Max(0, shown.Count - RowLimit), _ => 0 };
 
         // The row cache only holds rows that can still be shown.
         var alive = new HashSet<string>(shown.Select(x => x.Id));
         foreach (var gone in eventRows.Keys.Where(x => !alive.Contains(x)).ToList()) eventRows.Remove(gone);
+        var aliveProblems = new HashSet<string>(windows.Select(x => x.Key));
+        foreach (var gone in problemRows.Keys.Where(x => !aliveProblems.Contains(x)).ToList()) problemRows.Remove(gone);
         var aliveApps = new HashSet<string>(apps.Select(x => x.Key));
         foreach (var gone in appRows.Keys.Where(x => !aliveApps.Contains(x)).ToList()) appRows.Remove(gone);
 
@@ -476,6 +395,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
 
         foreach (var name in new[]
         {
+            nameof(ProblemArrow), nameof(TypeArrow), nameof(CountArrow), nameof(LastArrow),
             nameof(AppsTab), nameof(WindowsTab), nameof(TimelineTab), nameof(TabTitle), nameof(TabNote),
             nameof(AppsVisibility), nameof(WindowsVisibility), nameof(TimelineVisibility), nameof(FilterVisibility), nameof(SortVisibility), nameof(FilterChangedVisibility), nameof(FilterSummary), nameof(InsightsVisibility),
             nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(MoreRowsNote), nameof(MoreRowsVisibility), nameof(Understood), nameof(UnderstoodVisibility), nameof(Overlay)
@@ -483,18 +403,20 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         LoadIcons();
     }
 
-    private CrashAppRow Reuse(CrashApp app, int max, DateTimeOffset clock)
+    private CrashAppRow Reuse(CrashApp app, DateTimeOffset clock)
     {
-        if (appRows.TryGetValue(app.Key, out var row)) { row.Update(app, max, clock); return row; }
-        row = new CrashAppRow(app, max, theme);
+        if (appRows.TryGetValue(app.Key, out var row)) { row.Update(app, clock); return row; }
+        row = new CrashAppRow(app);
+        row.Update(app, clock);
         if (icons.TryGet(row.IconQuery, out var cached) && cached is not null) row.SetIcon(cached);
         appRows[app.Key] = row;
         return row;
     }
 
-    private CrashEventRow EventRow(CrashEvent e)
+    private CrashEventRow Row(Dictionary<string, CrashEventRow> cache, string key, IReadOnlyList<CrashEvent> occurrences)
     {
-        if (!eventRows.TryGetValue(e.Id, out var row)) eventRows[e.Id] = row = new CrashEventRow(e, theme);
+        if (cache.TryGetValue(key, out var row)) row.Update(occurrences);
+        else cache[key] = row = new CrashEventRow(key, occurrences, theme);
         return row;
     }
 
@@ -522,12 +444,24 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     {
         var text = new System.Text.StringBuilder();
         text.AppendLine($"TidyWindow crash report, {now():yyyy-MM-dd HH:mm}");
-        text.AppendLine($"{shown.Count(x => x.Kind == CrashKind.AppCrash)} crashes, {shown.Count(x => x.Kind == CrashKind.AppHang)} not responding, {windowsCount} Windows problems, {appCount} apps");
+        text.AppendLine($"{shown.Count(x => x.Kind == CrashKind.AppCrash)} crashes, {shown.Count(x => x.Kind == CrashKind.AppHang)} not responding, {shown.Count(x => x.Kind.IsWindows())} Windows problems, {appCount} apps");
         if (ParsedQuery.Chips.Count > 0) text.AppendLine("Search: " + query);
         text.AppendLine();
         text.Append(tab == CrashTab.Apps ? string.Join("\n", Apps.Take(30).Select(x => CrashReport.Format(x.App))) : CrashReport.Format((tab == CrashTab.Windows ? shown.Where(x => x.Kind.IsWindows()) : shown).Take(200)));
         return text.ToString();
     }
+
+    /// <summary>The Windows record behind an entry, read only when it is asked for. Null once Windows has dropped it.</summary>
+    public Task<OriginalRecord?> ReadOriginalAsync(CrashEvent e) => Task.Run(() =>
+    {
+        // The id is "log/record/time", and a log's own name can hold a slash.
+        var parts = e.Id.Split('/');
+        if (parts.Length < 3 || !long.TryParse(parts[^2], out var number)) return null;
+        var xml = source.ReadXml(string.Join('/', parts[..^2]), number);
+        var record = xml is null ? null : OriginalRecord.Parse(xml);
+        // Record numbers start over when a log is cleared, so the time has to match too.
+        return record?.Time.UtcTicks.ToString("x") == parts[^1] ? record : null;
+    }, lifetime.Token);
 
     public void ShowFile(string path, string missing)
     {

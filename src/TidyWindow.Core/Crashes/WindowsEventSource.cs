@@ -11,6 +11,9 @@ public interface ICrashEventSource
 {
     /// <exception cref="EventSourceException">The log could not be read (missing, or access refused).</exception>
     IReadOnlyList<RawEvent> Read(string log, string query, int limit, CancellationToken token);
+
+    /// <summary>One record's full XML, with Windows' own message where its publisher is still installed; null once Windows no longer holds it.</summary>
+    string? ReadXml(string log, long recordId) => null;
 }
 
 public sealed class EventSourceException(string message, int code) : IOException(message)
@@ -81,6 +84,38 @@ public sealed class WindowsEventSource : ICrashEventSource
         }
         finally { Marshal.FreeHGlobal(buffer); }
         return found;
+    }
+
+    [DllImport("wevtapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern EvtHandle EvtOpenPublisherMetadata(IntPtr session, string publisher, string? logFile, int locale, uint flags);
+    [DllImport("wevtapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EvtFormatMessage(EvtHandle publisher, IntPtr handle, uint messageId, uint valueCount, IntPtr values, uint flags, uint size, IntPtr buffer, out uint used);
+
+    public string? ReadXml(string log, long recordId)
+    {
+        const uint FormatXml = 9;
+        using var results = EvtQuery(IntPtr.Zero, log, $"*[System[EventRecordID={recordId.ToString(CultureInfo.InvariantCulture)}]]", ChannelPath | TolerateErrors);
+        if (results.IsInvalid) return null;
+        var found = new IntPtr[1];
+        if (!EvtNext(results, 1, found, 2000, 0, out var returned) || returned == 0) return null;
+        var size = 16 * 1024;
+        var buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            var xml = Render(found[0], ref buffer, ref size);
+            if (EventXml.Parse(xml, log) is not { } raw) return xml;
+            using var publisher = EvtOpenPublisherMetadata(IntPtr.Zero, raw.Provider, null, 0, 0);
+            if (publisher.IsInvalid) return xml;
+            // The size and the count used are in characters here, not bytes.
+            EvtFormatMessage(publisher, found[0], 0, 0, IntPtr.Zero, FormatXml, 0, IntPtr.Zero, out var needed);
+            if (needed == 0) return xml;
+            var message = Marshal.AllocHGlobal(checked((int)needed * 2));
+            try { return EvtFormatMessage(publisher, found[0], 0, 0, IntPtr.Zero, FormatXml, needed, message, out _) ? Marshal.PtrToStringUni(message) ?? xml : xml; }
+            finally { Marshal.FreeHGlobal(message); }
+        }
+        catch (EventSourceException) { return null; }
+        finally { Marshal.FreeHGlobal(buffer); EvtClose(found[0]); }
     }
 
     private static string Render(IntPtr handle, ref IntPtr buffer, ref int size)
