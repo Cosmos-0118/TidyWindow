@@ -148,6 +148,16 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
     /// <summary>The rows of the open tab, already narrowed by the search and the On/Off filter.</summary>
     public BulkObservableCollection<TuneRow> Rows { get; } = new();
     public BulkObservableCollection<TuneChangeRow> Changes { get; } = new();
+    /// <summary>The Changed list as shown: what its search matches. <see cref="Changes"/> keeps everything, so the count and the button that undoes all of it never depend on a search.</summary>
+    public BulkObservableCollection<TuneChangeRow> ShownChanges { get; } = new();
+    private string changesQuery = "";
+    public string ChangesQuery { get => changesQuery; set { if (Set(ref changesQuery, value)) FilterChanges(); } }
+    public Visibility NoChangeMatchesVisibility => Changes.Count > 0 && ShownChanges.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void FilterChanges()
+    {
+        ShownChanges.Reset(SmartSearch.Rank(Changes.ToList(), changesQuery, x => [new(x.Name, 4), new(x.Sub, 2), .. x.Change.Saved.Select(s => new SearchField(s.Name, 1))], related: false));
+        Changed(nameof(NoChangeMatchesVisibility));
+    }
 
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
@@ -308,6 +318,7 @@ public sealed class TuneViewModel(ITuneSystem system, IReadOnlyList<TuneItem> ca
             return new TuneChangeRow(x, item is null ? "" : TuneRow.GlyphFor(item));
         }).ToList();
         Changes.Reset(stillOn);
+        FilterChanges();
         foreach (var name in new[] { nameof(ChangesCount), nameof(NoChangesVisibility), nameof(CanRestore) }) Changed(name);
     }
 

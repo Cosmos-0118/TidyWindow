@@ -19,7 +19,7 @@
 
        <Grid VerticalAlignment="Center">
         <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}" Visibility="{Binding CheckVisibility}" MinWidth="0" Padding="0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" local:Loc.ToolTip="debloat.this_cannot_be_removed_right_now" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Center" local:Loc.ToolTip="debloat.this_cannot_be_removed_right_now" local:Loc.AutomationName="debloat.this_cannot_be_removed_right_now" />
        </Grid>
 
        <local:AppIcon Grid.Column="1" Source="{Binding Icon}" Glyph="{Binding Glyph}" />
@@ -30,12 +30,36 @@
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
        </StackPanel>
 
-       <!-- Fixed 16px cue slots so the two cues keep their rails when only one shows. -->
-       <Grid Grid.Column="3" ColumnSpacing="6" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding SuggestedVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="debloat.suggested_almost_nobody_uses_this_it_is" local:Loc.AutomationName="debloat.suggested"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Bulb" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="debloat.careful_this_has_a_trade_off_you_will_be" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-       </Grid>
+       <!-- One button on every row, so the column is a straight line. Its colour says how much there is to know; the popup says what. -->
+       <Button Grid.Column="3" Style="{StaticResource NoticeButton}" ToolTipService.ToolTip="{Binding NoticeTitle}" AutomationProperties.Name="{Binding NoticeName}">
+        <local:StateMark Glyph="{Binding NoticeGlyph}" Tone="{Binding NoticeTone}" HorizontalAlignment="Center" />
+        <Button.Flyout>
+         <Flyout Placement="BottomEdgeAlignedRight" Opening="NoticeOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+          <StackPanel>
+           <local:PopoverHeader Tone="{Binding NoticeHeaderTone}" Title="{Binding NoticeTitle}" Subtitle="{Binding Effect}" />
+           <Border Style="{StaticResource PopoverBand}" Padding="16,12,16,14">
+            <StackPanel Spacing="12">
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Package" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="debloat.how_it_is_removed" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding HowText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Cleanup" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="debloat.can_be_put_back" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding PutBackText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10" Visibility="{Binding LockVisibility}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Lock" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="debloat.why_it_is_locked" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding Note}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+            </StackPanel>
+           </Border>
+          </StackPanel>
+         </Flyout>
+        </Button.Flyout>
+       </Button>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
@@ -85,13 +109,21 @@
    </local:PageHeader.Actions>
   </local:PageHeader>
 
-  <!-- Search, how many were found, and "Select suggested" on one line. What to do with the ticked apps floats over the list instead of taking a row. -->
+  <!-- Search and "Select suggested" on one line. What to do with the ticked apps floats over the list instead of taking a row. -->
   <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ListVisibility}">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <TextBox x:Name="SearchBox" local:Loc.Placeholder="debloat.search_apps" TextChanged="QueryChanged" local:Loc.AutomationName="debloat.search_apps" VerticalAlignment="Center" />
-   <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
-   <Button Grid.Column="3" Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.select_the_suggested_apps" local:Loc.ToolTip="debloat.ticks_apps_almost_nobody_uses_anything">
+   <Button Grid.Column="2" Click="SuggestClick" IsEnabled="{Binding CanSuggest}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.select_the_suggested_apps" local:Loc.ToolTip="debloat.ticks_apps_almost_nobody_uses_anything">
     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE762;" FontSize="12" /><TextBlock local:Loc.Text="debloat.select_suggested" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
+
+  <!-- The same row for the list of past changes: its own search, and the button that undoes all of them -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding RemovedVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox local:Loc.Placeholder="debloat.search_apps" TextChanged="RemovedQueryChanged" local:Loc.AutomationName="debloat.search_apps" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="PutAllBackClick" IsEnabled="{Binding CanPutAllBack}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.put_everything_back" local:Loc.ToolTip="debloat.put_back_every_item_in_this_list_asking">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="debloat.put_everything_back" FontSize="12" /></StackPanel>
    </Button>
   </Grid>
 
@@ -113,14 +145,7 @@
     <!-- Removed -->
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding RemovedVisibility}">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="PutAllBackClick" IsEnabled="{Binding CanPutAllBack}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="debloat.put_everything_back" local:Loc.ToolTip="debloat.put_back_every_item_in_this_list_asking">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="debloat.put_everything_back" FontSize="12" /></StackPanel>
-       </Button>
-      </Grid>
-      <ItemsRepeater local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Removed}" local:Loc.AutomationName="debloat.removed_items">
+      <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding ShownRemoved}" local:Loc.AutomationName="debloat.removed_items">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -139,11 +164,12 @@
         </DataTemplate>
        </ItemsRepeater.ItemTemplate>
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
-      <StackPanel Grid.Row="1" Visibility="{Binding NoRemovedVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
+      <StackPanel Visibility="{Binding NoRemovedVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
        <TextBlock local:Loc.Text="debloat.nothing_removed_yet" Style="{StaticResource EmptyTitle}" />
        <TextBlock local:Loc.Text="debloat.when_you_remove_something_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
+      <TextBlock Visibility="{Binding NoRemovedMatchesVisibility}" local:Loc.Text="debloat.no_matches" Style="{StaticResource EmptyTitle}" HorizontalAlignment="Center" Margin="24,56" />
      </Grid>
     </Border>
    </Grid>

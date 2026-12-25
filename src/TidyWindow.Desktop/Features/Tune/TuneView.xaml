@@ -5,27 +5,7 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-   <!-- The button beside the switch: the 30px ghost button every list uses, with a soft amber plate of its own on a tweak that has a trade-off. -->
-   <Style x:Key="NoticeButton" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
-    <Setter Property="Template">
-     <Setter.Value>
-      <ControlTemplate TargetType="Button">
-       <Grid Background="Transparent">
-        <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="{TemplateBinding CornerRadius}" Visibility="{Binding CarefulVisibility}" IsHitTestVisible="False" />
-        <Border x:Name="Wash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
-        <ContentPresenter Content="{TemplateBinding Content}" AutomationProperties.AccessibilityView="Raw" />
-        <VisualStateManager.VisualStateGroups>
-         <VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" />
-          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.55" /></VisualState.Setters></VisualState>
-          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
-         </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-       </Grid>
-      </ControlTemplate>
-     </Setter.Value>
-    </Setter>
-   </Style>
+
    <!-- One row for each tweak. The line says what you will notice and has the switch; the small print opens underneath. -->
    <DataTemplate x:Key="TuneRowTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
@@ -143,6 +123,15 @@
    </Border>
   </Grid>
 
+  <!-- The same row for the list of past changes: its own search, and the button that undoes all of them -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ChangesVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox local:Loc.Placeholder="tune.search_tweaks" TextChanged="ChangesQueryChanged" local:Loc.AutomationName="tune.search_tweaks" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.put_everything_back">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_everything_back" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
+
   <ScrollViewer x:Name="TabBody" Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
     <!-- Speed, Cleaner and Comfort share one list -->
@@ -190,14 +179,7 @@
     <!-- Changed -->
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ChangesVisibility}">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.put_everything_back">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_everything_back" FontSize="12" /></StackPanel>
-       </Button>
-      </Grid>
-      <ItemsRepeater local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" local:Loc.AutomationName="tune.tweaks_changed">
+      <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding ShownChanges}" local:Loc.AutomationName="tune.tweaks_changed">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -218,11 +200,12 @@
         </DataTemplate>
        </ItemsRepeater.ItemTemplate>
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
-      <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
+      <StackPanel Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
        <TextBlock local:Loc.Text="tune.nothing_changed_yet" Style="{StaticResource EmptyTitle}" />
        <TextBlock local:Loc.Text="tune.when_you_turn_a_tweak_on_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
+      <TextBlock Visibility="{Binding NoChangeMatchesVisibility}" local:Loc.Text="tune.no_matches" Style="{StaticResource EmptyTitle}" HorizontalAlignment="Center" Margin="24,56" />
      </Grid>
     </Border>
    </Grid>
