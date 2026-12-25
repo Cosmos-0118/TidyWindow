@@ -678,8 +678,8 @@ public class CrashScannerTests
     {
         var source = new FakeEventSource();
         new CrashScanner(source, new CrashHistory(null, () => T), () => T).Scan(CancellationToken.None);
-        // One query for the plain Application sources, one for the narrowed report records, one for System.
-        Assert.Equal(3, source.Calls.Count);
+        // One query for the plain Application sources, one for the narrowed report records, one for System, and one for each of the five that can flood it.
+        Assert.Equal(8, source.Calls.Count);
         var application = source.Calls.First(c => c.Log == "Application").Query;
         Assert.Contains("Provider[@Name='Application Error'] and (EventID=1000)", application);
         Assert.Contains("Provider[@Name='.NET Runtime'] and (EventID=1023 or EventID=1025 or EventID=1026)", application);
@@ -687,9 +687,9 @@ public class CrashScannerTests
         Assert.Contains("EventData[Data[@Name='EventName']='APPCRASH' or", reports);
         Assert.Contains("'LiveKernelEvent'", reports);
         var system = source.Calls.First(c => c.Log == "System").Query;
-        Assert.Contains("Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41)", system);
-        Assert.Contains("Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153)", system);
-        Assert.All(source.Calls, c => Assert.Equal(4000, c.Limit));
+        Assert.Contains("Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41 or EventID=86 or EventID=142)", system);
+        Assert.Contains("Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=52 or EventID=153 or EventID=154)", source.Calls.Single(c => c.Query.Contains("'disk'")).Query);
+        Assert.All(source.Calls.Where(c => c.Log == "Application" || c.Query == system), c => Assert.Equal(4000, c.Limit));
     }
 }
 

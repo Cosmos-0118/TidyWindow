@@ -12,7 +12,10 @@ public sealed class CrashScanner(ICrashEventSource source, CrashHistory history,
     public static readonly TimeSpan FirstLookBack = TimeSpan.FromDays(90);
     // A record written a moment before a scan ended can be listed a moment after; reading a little earlier loses nothing, and a record already held is ignored.
     private static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
-    private const int PerQuery = 4000;
+    // A source that floods gets more room, so its count is right: a faulty network adapter wrote 17,000 records in 19 days on a real PC. They are folded as they are saved.
+    private const int PerQuery = 4000, PerFlood = 20000;
+    // Even a record every five seconds stays under the limit for this long, so a scan that reads no further back can ask for everything in one pass over the log.
+    private static readonly TimeSpan Recent = TimeSpan.FromDays(1);
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
 
     /// <param name="full">Read the whole look-back again instead of only what is new.</param>
@@ -25,32 +28,37 @@ public sealed class CrashScanner(ICrashEventSource source, CrashHistory history,
         var problems = new List<string>();
         var found = new List<CrashEvent>();
         var complete = true;
-        foreach (var (log, specs) in Queries())
+        var before = history.Revision;
+        foreach (var (log, specs, limit) in Queries(together: started - since < Recent))
         {
             token.ThrowIfCancellationRequested();
             try
             {
-                foreach (var raw in source.Read(log, Query(specs, since), PerQuery, token))
+                foreach (var raw in source.Read(log, Query(specs, since), limit, token))
                     if (CrashParser.Parse(raw) is { } e) found.Add(e);
             }
             catch (EventSourceException ex) when (ex.Missing) { /* this PC has no such log */ }
             catch (EventSourceException ex)
             {
                 complete = false;
-                problems.Add(ex.Code == 5 ? $"Windows would not let TidyWindow read the {log} log." : ex.Message);
+                var problem = ex.Code == 5 ? $"Windows would not let TidyWindow read the {log} log." : ex.Message;
+                if (!problems.Contains(problem)) problems.Add(problem);
             }
         }
         var added = history.Add(found);
         // Only a scan that read everything moves the mark, so a log that failed is tried again next time.
         if (complete) history.MarkScanned(started, CrashSources.Version);
-        return new(added, problems, timer.Elapsed);
+        return new(added, problems, timer.Elapsed, history.Revision != before);
     }
 
-    // One query per log for the plain sources, and one of its own for the report records, which are narrowed by report type.
-    private static IEnumerable<(string Log, CrashSource[] Specs)> Queries()
+    // One query per log for the plain sources, one for each component that can flood the log, and one for the report records, which are narrowed by report type.
+    private static IEnumerable<(string Log, CrashSource[] Specs, int Limit)> Queries(bool together)
     {
-        foreach (var group in CrashSources.All.Where(x => x.EventNames is null).GroupBy(x => x.Log)) yield return (group.Key, group.ToArray());
-        foreach (var spec in CrashSources.All.Where(x => x.EventNames is not null)) yield return (spec.Log, [spec]);
+        foreach (var group in CrashSources.All.Where(x => x.EventNames is null && (together || !x.Alone)).GroupBy(x => x.Log)) yield return (group.Key, group.ToArray(), together ? PerFlood : PerQuery);
+        // The storage controllers are one kind of record from several drivers, of which a PC has one or two.
+        if (!together)
+            foreach (var group in CrashSources.All.Where(x => x.Alone).GroupBy(x => CrashSources.StorageControllers.Contains(x.Provider) ? "" : x.Provider)) yield return (group.First().Log, group.ToArray(), PerFlood);
+        foreach (var spec in CrashSources.All.Where(x => x.EventNames is not null)) yield return (spec.Log, [spec], PerQuery);
     }
 
     /// <summary>The XPath Windows evaluates, so only matching events are ever copied out of the log.</summary>

@@ -13,12 +13,12 @@ public static class CrashReport
         foreach (var e in events)
         {
             text.Append($"[{e.Time.ToLocalTime():yyyy-MM-dd HH:mm:ss}] {e.Kind.Label().ToUpperInvariant()}  {e.Headline}");
-            if (e.Repeats > 1) text.Append($" (x{e.Repeats})");
+            if (e.Repeats > 1) text.Append(e.First is { } first ? $" (x{e.Repeats} since {first.ToLocalTime():yyyy-MM-dd HH:mm:ss})" : $" (x{e.Repeats})");
             text.AppendLine();
             void Line(string label, string value) { if (value.Length > 0) text.AppendLine($"    {label}: {value}"); }
             Line("App", e.App.Length > 0 && e.Kind.IsApp() ? (e.AppVersion.Length > 0 ? $"{e.App} {e.AppVersion}" : e.App) : "");
             Line("Path", e.AppPath);
-            Line("Module", e.Module.Length > 0 ? (e.ModuleVersion.Length > 0 ? $"{e.Module} {e.ModuleVersion}" : e.Module) : "");
+            Line(e.Kind == CrashKind.BlueScreen ? "Possibly related driver" : "Module", e.Module.Length > 0 ? (e.ModuleVersion.Length > 0 ? $"{e.Module} {e.ModuleVersion}" : e.Module) : "");
             Line("Code", e.Code.Length > 0 ? (e.CodeName.Length > 0 ? $"{e.Code} ({e.CodeName})" : e.Code) : "");
             Line("Offset", e.Offset);
             Line("Process", e.ProcessId);
@@ -48,7 +48,9 @@ public static class CrashReport
     {
         var parts = e.Kind switch
         {
-            CrashKind.BlueScreen => new[] { "blue screen", e.CodeName, e.Code },
+            CrashKind.BlueScreen => new[] { "blue screen", e.CodeName, e.Code, e.Module },
+            CrashKind.NetworkProblem when e.App.Length > 0 => new[] { e.App, "network interface has begun resetting" },
+            CrashKind.UpdateFailure => new[] { "Windows Update", CrashKnowledge.UpdateKey(e.App), e.Code },
             CrashKind.AppHang => new[] { e.FileName, "not responding" },
             // The host's message up to its first colon ("You must install or update .NET to run this application.") is the part others will have searched for.
             CrashKind.AppStartFailure => new[] { e.FileName, e.Detail.Split('\n')[0].Split(':')[0].Trim().TrimEnd('.'), "failed to start" },

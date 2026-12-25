@@ -6,25 +6,21 @@
  <UserControl.Resources>
   <ResourceDictionary>
 
-   <!-- The actions inside an opened row: the app's usual icon-and-label button, one size smaller to sit under the details -->
-   <Style x:Key="RowAction" TargetType="Button">
-    <Setter Property="Padding" Value="10,5" />
-    <Setter Property="FontSize" Value="12" />
-   </Style>
-
    <!-- One choice in the filter popup: a full-width line that washes under the pointer, with a tick at its end when it is the chosen one. -->
    <Style x:Key="FilterOption" TargetType="RadioButton">
-    <Setter Property="Padding" Value="10,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Height" Value="32" /><Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="10,0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Height" Value="34" /><Setter Property="FontSize" Value="13" />
     <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="FocusVisualMargin" Value="0" /><Setter Property="UseLayoutRounding" Value="True" />
     <Setter Property="Template">
      <Setter.Value>
       <ControlTemplate TargetType="RadioButton">
        <Grid Background="Transparent">
-        <Border x:Name="Wash" CornerRadius="6" Background="{ThemeResource ActiveBrush}" Opacity="0" IsHitTestVisible="False" />
-        <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="12">
-         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-         <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-         <Viewbox x:Name="Tick" Grid.Column="1" Style="{StaticResource CueBox}" Opacity="0"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2.25" local:FixIcon.Kind="Check" /></Viewbox>
+        <Border x:Name="Chosen" CornerRadius="7" Background="{ThemeResource AccentSoftBrush}" Opacity="0" IsHitTestVisible="False" />
+        <Border x:Name="Wash" CornerRadius="7" Background="{ThemeResource ActiveBrush}" Opacity="0" IsHitTestVisible="False" />
+        <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="10">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
+         <Viewbox x:Name="Mark" Width="16" Height="16" VerticalAlignment="Center" Opacity="0.6"><Grid Width="24" Height="24"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.7" Stroke="{ThemeResource InkBrush}" local:FixIcon.Kind="{TemplateBinding CommandParameter}" /></Grid></Viewbox>
+         <ContentPresenter x:Name="Content" Grid.Column="1" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+         <Viewbox x:Name="Tick" Grid.Column="2" Style="{StaticResource CueBox}" Opacity="0"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2.25" local:FixIcon.Kind="Check" /></Viewbox>
         </Grid>
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
@@ -35,7 +31,7 @@
          </VisualStateGroup>
          <VisualStateGroup x:Name="CheckStates">
           <VisualState x:Name="Unchecked" />
-          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Tick.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="{ThemeResource InkBrush}" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Tick.Opacity" Value="1" /><Setter Target="Chosen.Opacity" Value="1" /><Setter Target="Mark.Opacity" Value="1" /></VisualState.Setters></VisualState>
           <VisualState x:Name="Indeterminate" />
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
@@ -44,116 +40,113 @@
      </Setter.Value>
     </Setter>
    </Style>
+   <Style x:Key="FilterHeading" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="40" /><Setter Property="Foreground" Value="{ThemeResource DimBrush}" />
+   </Style>
    <Style x:Key="FilterPeriod" TargetType="RadioButton" BasedOn="{StaticResource SegmentStyle}">
     <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="Padding" Value="4,6" /><Setter Property="FocusVisualMargin" Value="0" />
    </Style>
 
-   <!-- One crash, freeze or Windows problem. The line says what happened and when; the details open underneath. -->
-   <DataTemplate x:Key="EventRowTemplate">
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="EventToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="52" HeaderPadding="18,10">
-     <local:ExpandableRow.Header>
-      <Grid ColumnSpacing="12">
-       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-       </Grid.ColumnDefinitions>
-       <Ellipse Width="8" Height="8" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
-       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Headline}" Style="{StaticResource ItemTitle}" TextWrapping="Wrap" MaxLines="2" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-       </StackPanel>
-       <Border Grid.Column="2" Visibility="{Binding RepeatsVisibility}" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" local:Loc.ToolTip="crashes.happened_this_many_times_within_a_few"><TextBlock Text="{Binding Repeats}" FontSize="11" Foreground="{ThemeResource MutedBrush}" /></Border>
-      </Grid>
-     </local:ExpandableRow.Header>
-     <local:ExpandableRow.Details>
-      <StackPanel Spacing="10">
-       <TextBlock Text="{Binding Explanation}" Visibility="{Binding ExplanationVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
-       <local:FactList ItemsSource="{Binding Facts}" LabelWidth="112" />
-       <local:FactList ItemsSource="{Binding TechnicalFacts}" LabelWidth="112" Visibility="{Binding TechnicalVisibility}" />
-       <!-- The actions sit under the facts, set apart by a hairline. -->
-       <Border Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Click="CopyEventClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.copy_details" local:Loc.ToolTip="crashes.copy_these_details_with_your_windows">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock local:Loc.Text="crashes.copy_details" /></StackPanel>
-         </Button>
-         <Button Click="SearchWebClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.search_the_web_for_this_problem" local:Loc.ToolTip="crashes.opens_a_web_search_for_this_error_in_your">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE774;" FontSize="12" /><TextBlock local:Loc.Text="crashes.search_the_web" /></StackPanel>
-         </Button>
-         <Button Click="OpenReportClick" Visibility="{Binding ReportVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.open_windows_report_folder" local:Loc.ToolTip="crashes.the_report_windows_saved_for_this_problem">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9F9;" FontSize="12" /><TextBlock local:Loc.Text="crashes.windows_report" /></StackPanel>
-         </Button>
-         <Button Click="ShowProgramClick" Visibility="{Binding ProgramVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.show_the_program_in_its_folder">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="crashes.show_program" /></StackPanel>
-         </Button>
-         <Button Click="TechnicalClick" Style="{StaticResource RowAction}" AutomationProperties.Name="{Binding TechnicalLabel}">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE946;" FontSize="12" /><TextBlock Text="{Binding TechnicalLabel}" /></StackPanel>
-         </Button>
-        </StackPanel>
-       </Border>
-      </StackPanel>
-     </local:ExpandableRow.Details>
-    </local:ExpandableRow>
+   <!-- A whole table line that is one click target and opens the pop-up. -->
+   <Style x:Key="TableRow" TargetType="Button">
+    <Setter Property="Padding" Value="14,0" /><Setter Property="MinHeight" Value="42" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="FocusVisualMargin" Value="0" />
+    <Setter Property="BorderBrush" Value="{ThemeResource LineSubtleBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid Background="Transparent" MinHeight="{TemplateBinding MinHeight}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+        <Border x:Name="Wash" CornerRadius="{TemplateBinding CornerRadius}" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.7" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="ColumnName" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
+   </Style>
+   <Style x:Key="Cell" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{ThemeResource MutedBrush}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+   </Style>
+   <Style x:Key="CellTitle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="13" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="VerticalAlignment" Value="Center" />
+   </Style>
+
+   <!-- One Windows problem, however often it happened. -->
+   <DataTemplate x:Key="ProblemRowTemplate">
+    <Button Click="EventClick" Style="{StaticResource TableRow}" AutomationProperties.Name="{Binding Headline}">
+     <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /><ColumnDefinition Width="64" /><ColumnDefinition Width="116" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+      <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8" Background="{Binding IconSoftBrush}" VerticalAlignment="Center">
+         <Viewbox Width="18" Height="18"><Grid Width="24" Height="24"><Path Opacity="0.22" Fill="{Binding IconBrush}" local:FixIcon.Kind="{Binding IconFill}" /><Path Style="{StaticResource CueStroke}" StrokeThickness="1.6" Stroke="{Binding IconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Grid></Viewbox>
+        </Border>
+      <TextBlock Grid.Column="1" Text="{Binding Headline}" Style="{StaticResource CellTitle}" local:TrimTip.Enabled="True" />
+      <TextBlock Grid.Column="2" Text="{Binding Type}" Style="{StaticResource Cell}" />
+      <TextBlock Grid.Column="3" Text="{Binding Count}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+      <TextBlock Grid.Column="4" Text="{Binding Last}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+      <FontIcon Grid.Column="5" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" />
+     </Grid>
+    </Button>
    </DataTemplate>
 
-   <!-- One program, with how much trouble it has caused and when. Opening it lists what failed and the events behind the count. -->
-   <DataTemplate x:Key="AppRowTemplate">
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="AppToggled" ToggleAutomationName="{Binding DetailsName}" HeaderMinHeight="68">
-     <local:ExpandableRow.Header>
-      <Grid ColumnSpacing="14">
-       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-       </Grid.ColumnDefinitions>
-       <local:AppIcon Source="{Binding Icon}" />
-       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-        <ProgressBar Value="{Binding Bar}" Minimum="0" Maximum="1" Height="3" MinHeight="3" Margin="0,5,0,0" CornerRadius="1.5" Foreground="{ThemeResource WarnBrush}" Background="{ThemeResource BadgeBrush}" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
-       </StackPanel>
-       <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" VerticalAlignment="Center" Height="26" IsTabStop="False" local:Loc.ToolTip="crashes.problems_per_day_oldest_to_newest" AutomationProperties.AccessibilityView="Raw">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-         <DataTemplate><Border Width="4" Height="{Binding Height}" Opacity="{Binding Opacity}" VerticalAlignment="Bottom" CornerRadius="1" Background="{ThemeResource MutedBrush}" ToolTipService.ToolTip="{Binding Tip}" /></DataTemplate>
-        </ItemsControl.ItemTemplate>
-       </ItemsControl>
-       <Border Grid.Column="3" Background="{ThemeResource BadgeBrush}" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" MinWidth="36" local:Loc.ToolTip="crashes.crashes_times_it_stopped_responding_and"><TextBlock Text="{Binding Count}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" /></Border>
-      </Grid>
-     </local:ExpandableRow.Header>
-     <local:ExpandableRow.Details>
-      <StackPanel Spacing="10">
-       <StackPanel Visibility="{Binding SignaturesVisibility}" Spacing="6">
-        <TextBlock local:Loc.Text="crashes.what_failed" Style="{StaticResource GroupLabel}" />
-        <ItemsControl ItemsSource="{Binding Signatures}" IsTabStop="False">
-         <ItemsControl.ItemTemplate>
-          <DataTemplate>
-           <Grid ColumnSpacing="12" Margin="0,0,0,4">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Count}" FontSize="12" FontWeight="SemiBold" />
-            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-           </Grid>
-          </DataTemplate>
-         </ItemsControl.ItemTemplate>
-        </ItemsControl>
-       </StackPanel>
-       <TextBlock Text="{Binding Versions}" Visibility="{Binding VersionsVisibility}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
-       <TextBlock Visibility="{Binding PathVisibility}" Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Click="CopyAppClick" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.copy_a_summary_of_this_program" local:Loc.ToolTip="crashes.copy_a_summary_and_the_latest_events_with">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{Binding CopyGlyph}" FontSize="12" /><TextBlock local:Loc.Text="crashes.copy_summary" /></StackPanel>
-        </Button>
-        <Button Click="ShowAppFolderClick" Visibility="{Binding PathVisibility}" Style="{StaticResource RowAction}" local:Loc.AutomationName="crashes.show_the_program_in_its_folder">
-         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="crashes.show_in_folder" /></StackPanel>
-        </Button>
-       </StackPanel>
-       <TextBlock local:Loc.Text="crashes.what_happened" Style="{StaticResource GroupLabel}" Margin="0,6,0,0" />
-       <!-- The events run edge to edge, past the drawer's own padding, like rows of the list itself. -->
-       <Border BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Margin="-18,0,-18,0">
-        <ItemsControl ItemsSource="{Binding Events}" ItemTemplate="{StaticResource EventRowTemplate}" IsTabStop="False" />
-       </Border>
-       <Button Click="ShowAllClick" Visibility="{Binding MoreVisibility}" Style="{StaticResource RowAction}" HorizontalAlignment="Left">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE70D;" FontSize="12" /><TextBlock Text="{Binding MoreText}" /></StackPanel>
-       </Button>
+   <!-- One entry of the timeline, with the date over the first of each day. -->
+   <DataTemplate x:Key="TimelineRowTemplate">
+    <StackPanel>
+     <!-- The day sits on the page, apart from its card, with room above it. -->
+     <!-- A line runs from the day to its count, so each day starts with a clear break. -->
+     <Grid ColumnSpacing="12" Margin="2,14,0,8" Visibility="{Binding DayVisibility}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+       <TextBlock Text="{Binding Day}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+       <TextBlock Text="{Binding DayDate}" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
       </StackPanel>
-     </local:ExpandableRow.Details>
-    </local:ExpandableRow>
+      <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource LineBrush}" />
+      <Border Grid.Column="2" Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding DayCount}" Style="{StaticResource HeaderCountText}" /></Border>
+     </Grid>
+     <Border Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="{Binding CardEdge}" CornerRadius="{Binding Corners}">
+     <Button Click="EventClick" Style="{StaticResource TableRow}" MinHeight="48" BorderThickness="{Binding Separator}" CornerRadius="{Binding Corners}" AutomationProperties.Name="{Binding Headline}">
+      <Grid ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="64" /><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /><ColumnDefinition Width="64" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding Clock}" Style="{StaticResource Cell}" />
+       <Border Grid.Column="1" Width="28" Height="28" CornerRadius="8" Background="{Binding IconSoftBrush}" VerticalAlignment="Center">
+         <Viewbox Width="18" Height="18"><Grid Width="24" Height="24"><Path Opacity="0.22" Fill="{Binding IconBrush}" local:FixIcon.Kind="{Binding IconFill}" /><Path Style="{StaticResource CueStroke}" StrokeThickness="1.6" Stroke="{Binding IconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Grid></Viewbox>
+        </Border>
+       <TextBlock Grid.Column="2" Text="{Binding Headline}" Style="{StaticResource CellTitle}" local:TrimTip.Enabled="True" />
+       <TextBlock Grid.Column="3" Text="{Binding Type}" Style="{StaticResource Cell}" />
+       <TextBlock Grid.Column="4" Text="{Binding Repeats}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+       <FontIcon Grid.Column="5" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" />
+      </Grid>
+     </Button>
+     </Border>
+    </StackPanel>
+   </DataTemplate>
+
+   <!-- One program, with how much trouble it has caused and when. -->
+   <DataTemplate x:Key="AppRowTemplate">
+    <Button Click="AppClick" Style="{StaticResource TableRow}" AutomationProperties.Name="{Binding Name}">
+     <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /><ColumnDefinition Width="64" /><ColumnDefinition Width="116" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+      <Viewbox Width="24" Height="24" VerticalAlignment="Center"><local:AppIcon Source="{Binding Icon}" /></Viewbox>
+      <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource CellTitle}" local:TrimTip.Enabled="True" />
+      <ItemsControl Grid.Column="2" ItemsSource="{Binding Days}" VerticalAlignment="Center" Height="18" IsTabStop="False" local:Loc.ToolTip="crashes.problems_per_day_oldest_to_newest" AutomationProperties.AccessibilityView="Raw">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate><Border Width="4" Height="{Binding Height}" Opacity="{Binding Opacity}" VerticalAlignment="Bottom" CornerRadius="1" Background="{ThemeResource MutedBrush}" ToolTipService.ToolTip="{Binding Tip}" /></DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Grid.Column="3" Text="{Binding Count}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+      <TextBlock Grid.Column="4" Text="{Binding Last}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+      <FontIcon Grid.Column="5" Glyph="&#xE76C;" FontSize="10" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" />
+     </Grid>
+    </Button>
    </DataTemplate>
 
    <DataTemplate x:Key="InsightTemplate">
@@ -185,11 +178,11 @@
   <local:PageHeader local:Loc.Title="crashes.crashes" local:Loc.InfoSummary="crashes.apps_that_crashed_or_froze_and_problems" InfoSectionTitle="{Binding TabTitle}" InfoSectionNote="{Binding TabNote}" local:Loc.InfoNote="crashes.nothing_runs_in_the_background">
    <local:PageHeader.Tabs>
     <StackPanel Orientation="Horizontal" Spacing="2">
-     <RadioButton GroupName="CrashTabs" Tag="Apps" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.by_app" local:Loc.ToolTip="crashes.which_programs_crash_or_freeze_the_most">
-      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.by_app" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
-     </RadioButton>
-     <RadioButton GroupName="CrashTabs" Tag="Windows" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.windows" local:Loc.ToolTip="crashes.blue_screens_unexpected_shutdowns_failing">
+     <RadioButton GroupName="CrashTabs" Tag="Windows" IsChecked="True" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.windows" local:Loc.ToolTip="crashes.blue_screens_unexpected_shutdowns_failing">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.windows" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding WindowsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
+     </RadioButton>
+     <RadioButton GroupName="CrashTabs" Tag="Apps" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.by_app" local:Loc.ToolTip="crashes.which_programs_crash_or_freeze_the_most">
+      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.by_app" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding AppsTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
      </RadioButton>
      <RadioButton GroupName="CrashTabs" Tag="Timeline" Checked="TabChecked" Style="{StaticResource HeaderTabStyle}" local:Loc.AutomationName="crashes.timeline" local:Loc.ToolTip="crashes.everything_newest_first">
       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Loc.Text="crashes.timeline" Style="{StaticResource HeaderTabText}" /><Border Style="{StaticResource HeaderCountPill}"><TextBlock Text="{Binding TimelineTab}" Style="{StaticResource HeaderCountText}" /></Border></StackPanel>
@@ -198,7 +191,6 @@
    </local:PageHeader.Tabs>
    <local:PageHeader.Actions>
    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-    <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="260" />
     <Button Click="RefreshClick" IsEnabled="{Binding CanScan}" Padding="12,7" local:Loc.AutomationName="crashes.check_again" local:Loc.ToolTip="crashes.read_anything_new_from_windows">
      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="12" /><TextBlock Text="{Binding ScanLabel}" FontSize="12" /></StackPanel>
     </Button>
@@ -252,14 +244,14 @@
      </StackPanel>
      <Button.Flyout>
       <Flyout Placement="BottomEdgeAlignedRight" Opening="FilterOpening" Opened="FilterOpened" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
-       <StackPanel x:Name="FilterPanel" Width="320">
-        <Grid Height="46" Padding="16,0,10,0">
+       <StackPanel x:Name="FilterPanel" Width="300">
+        <Grid Height="42" Padding="22,4,14,0">
          <TextBlock local:Loc.Text="crashes.filter" Style="{StaticResource PopoverTitle}" VerticalAlignment="Center" />
          <Button Click="ResetFiltersClick" Visibility="{Binding FilterChangedVisibility}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,4" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextBrush}" local:Loc.Content="crashes.reset" />
         </Grid>
-        <Border Style="{StaticResource PopoverBand}" Padding="16,12,16,16">
+        <Border Padding="12,0,12,12">
          <StackPanel Spacing="8">
-          <TextBlock local:Loc.Text="crashes.time_range" Style="{StaticResource PopoverSectionLabel}" />
+          <TextBlock local:Loc.Text="crashes.time_range" Style="{StaticResource FilterHeading}" Margin="10,0" />
           <Border Style="{StaticResource SegmentTrack}">
            <Grid x:Name="RangeOptions" ColumnSpacing="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -271,23 +263,23 @@
           </Border>
          </StackPanel>
         </Border>
-        <Border Style="{StaticResource PopoverBand}" Padding="6,12,6,6" Visibility="{Binding FilterVisibility}">
+        <Border Style="{StaticResource PopoverBand}" Padding="12,12,12,12" Visibility="{Binding FilterVisibility}">
          <StackPanel Spacing="4">
-          <TextBlock local:Loc.Text="crashes.show" Style="{StaticResource PopoverSectionLabel}" Margin="10,0" />
+          <TextBlock local:Loc.Text="crashes.show" Style="{StaticResource FilterHeading}" Margin="10,0,10,4" />
           <StackPanel x:Name="KindOptions">
-           <RadioButton GroupName="CrashFilter" Tag="All" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource FilterOption}" />
-           <RadioButton GroupName="CrashFilter" Tag="Crashes" Checked="FilterChecked" local:Loc.Content="crashes.crashes" Style="{StaticResource FilterOption}" local:Loc.ToolTip="crashes.only_programs_that_closed_unexpectedly" />
-           <RadioButton GroupName="CrashFilter" Tag="Hangs" Checked="FilterChecked" local:Loc.Content="crashes.not_responding" Style="{StaticResource FilterOption}" local:Loc.ToolTip="crashes.only_programs_that_froze" />
+           <RadioButton GroupName="CrashFilter" Tag="All" CommandParameter="Cards" Checked="FilterChecked" local:Loc.Content="common.all" Style="{StaticResource FilterOption}" />
+           <RadioButton GroupName="CrashFilter" Tag="Crashes" CommandParameter="CrashApp" Checked="FilterChecked" local:Loc.Content="crashes.crashes" Style="{StaticResource FilterOption}" local:Loc.ToolTip="crashes.only_programs_that_closed_unexpectedly" />
+           <RadioButton GroupName="CrashFilter" Tag="Hangs" CommandParameter="CrashHang" Checked="FilterChecked" local:Loc.Content="crashes.not_responding" Style="{StaticResource FilterOption}" local:Loc.ToolTip="crashes.only_programs_that_froze" />
           </StackPanel>
          </StackPanel>
         </Border>
-        <Border Style="{StaticResource PopoverBand}" Padding="6,12,6,6" Visibility="{Binding SortVisibility}">
+        <Border Style="{StaticResource PopoverBand}" Padding="12,12,12,12" Visibility="{Binding SortVisibility}">
          <StackPanel Spacing="4">
-          <TextBlock local:Loc.Text="common.sort" Style="{StaticResource PopoverSectionLabel}" Margin="10,0" />
+          <TextBlock local:Loc.Text="common.sort" Style="{StaticResource FilterHeading}" Margin="10,0,10,4" />
           <StackPanel x:Name="SortOptions">
-           <RadioButton GroupName="CrashSort" Tag="Most" Checked="SortChecked" local:Loc.Content="crashes.most_problems_first" Style="{StaticResource FilterOption}" />
-           <RadioButton GroupName="CrashSort" Tag="Recent" Checked="SortChecked" local:Loc.Content="crashes.most_recent_first" Style="{StaticResource FilterOption}" />
-           <RadioButton GroupName="CrashSort" Tag="Name" Checked="SortChecked" local:Loc.Content="crashes.name_a_to_z" Style="{StaticResource FilterOption}" />
+           <RadioButton GroupName="CrashSort" Tag="Most" CommandParameter="List" Checked="SortChecked" local:Loc.Content="crashes.most_problems_first" Style="{StaticResource FilterOption}" />
+           <RadioButton GroupName="CrashSort" Tag="Recent" CommandParameter="Clock" Checked="SortChecked" local:Loc.Content="crashes.most_recent_first" Style="{StaticResource FilterOption}" />
+           <RadioButton GroupName="CrashSort" Tag="Name" CommandParameter="Letters" Checked="SortChecked" local:Loc.Content="crashes.name_a_to_z" Style="{StaticResource FilterOption}" />
           </StackPanel>
          </StackPanel>
         </Border>
@@ -301,15 +293,42 @@
 
   <!-- The lists -->
   <Grid x:Name="TabBody" Grid.Row="2">
-   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.apps_that_crashed_or_froze" />
-   </Border>
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding WindowsVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding WindowsEvents}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.windows_problems" />
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+     <Grid ColumnSpacing="12" Padding="14,2" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,0,0,1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /><ColumnDefinition Width="64" /><ColumnDefinition Width="116" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+      <Button Grid.Column="1" Tag="Problem" Click="ColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" local:Loc.AutomationName="crashes.column_problem">
+       <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock local:Loc.Text="crashes.column_problem" Style="{StaticResource ColumnName}" /><TextBlock Text="{Binding ProblemArrow}" FontSize="8" Style="{StaticResource ColumnName}" VerticalAlignment="Center" /></StackPanel>
+      </Button>
+      <Button Grid.Column="2" Tag="Type" Click="ColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Left" Margin="-8,0,0,0" local:Loc.AutomationName="crashes.column_type">
+       <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock local:Loc.Text="crashes.column_type" Style="{StaticResource ColumnName}" /><TextBlock Text="{Binding TypeArrow}" FontSize="8" Style="{StaticResource ColumnName}" VerticalAlignment="Center" /></StackPanel>
+      </Button>
+      <Button Grid.Column="3" Tag="Count" Click="ColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Right" Margin="0,0,-8,0" local:Loc.AutomationName="crashes.column_count">
+       <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="{Binding CountArrow}" FontSize="8" Style="{StaticResource ColumnName}" VerticalAlignment="Center" /><TextBlock local:Loc.Text="crashes.column_count" Style="{StaticResource ColumnName}" /></StackPanel>
+      </Button>
+      <Button Grid.Column="4" Tag="Last" Click="ColumnClick" Style="{StaticResource ColumnHeaderButton}" HorizontalAlignment="Right" Margin="0,0,-8,0" local:Loc.AutomationName="crashes.last_seen">
+       <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="{Binding LastArrow}" FontSize="8" Style="{StaticResource ColumnName}" VerticalAlignment="Center" /><TextBlock local:Loc.Text="crashes.last_seen" Style="{StaticResource ColumnName}" /></StackPanel>
+      </Button>
+     </Grid>
+     <ListView Grid.Row="1" ItemsSource="{Binding WindowsEvents}" ItemTemplate="{StaticResource ProblemRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.windows_problems" />
+    </Grid>
    </Border>
-   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding TimelineVisibility}" local:CardClip.Enabled="True">
-    <ListView ItemsSource="{Binding Timeline}" ItemTemplate="{StaticResource EventRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.everything_newest_first" />
+   <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding AppsVisibility}" local:CardClip.Enabled="True">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+     <Grid ColumnSpacing="12" Padding="14,7" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,0,0,1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /><ColumnDefinition Width="64" /><ColumnDefinition Width="116" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+      <TextBlock Grid.Column="1" local:Loc.Text="crashes.column_app" Style="{StaticResource ColumnName}" />
+      <TextBlock Grid.Column="2" local:Loc.Text="crashes.column_days" Style="{StaticResource ColumnName}" />
+      <TextBlock Grid.Column="3" local:Loc.Text="crashes.column_count" Style="{StaticResource ColumnName}" HorizontalAlignment="Right" />
+      <TextBlock Grid.Column="4" local:Loc.Text="crashes.last_seen" Style="{StaticResource ColumnName}" HorizontalAlignment="Right" />
+     </Grid>
+     <ListView Grid.Row="1" ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="crashes.apps_that_crashed_or_froze" />
+    </Grid>
    </Border>
+   <!-- No card around the whole timeline: each day is its own. The scroll lane hangs in the page padding, so the cards line up with the search row. -->
+   <ListView ItemsSource="{Binding Timeline}" ItemTemplate="{StaticResource TimelineRowTemplate}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,-14,-12,0" Padding="0,0,0,12" VerticalAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Visible" Visibility="{Binding TimelineVisibility}" local:Loc.AutomationName="crashes.everything_newest_first" />
    <TextBlock Text="{Binding MoreRowsNote}" Visibility="{Binding MoreRowsVisibility}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Center" />
 
    <StackPanel Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="8">

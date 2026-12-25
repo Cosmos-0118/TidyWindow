@@ -9,6 +9,16 @@ public enum CrashKind
     /// <summary>A .NET program that never got going: its runtime or one of its own files was missing.</summary>
     AppStartFailure,
     BlueScreen, UnexpectedShutdown, ServiceFailure, DriverReset, HardwareError, StorageError, LowMemory,
+    /// <summary>A network adapter that keeps resetting, or Windows out of network ports.</summary>
+    NetworkProblem,
+    /// <summary>A device that went offline because its driver crashed.</summary>
+    DeviceProblem,
+    /// <summary>A Windows update that failed and has not been installed since.</summary>
+    UpdateFailure,
+    /// <summary>Something Windows adds about a blue screen in a record of its own (the driver it suspects, a dump it could not save). Never shown alone.</summary>
+    StopNote,
+    /// <summary>An update that did install. It only clears an earlier <see cref="UpdateFailure"/>, and is never kept.</summary>
+    UpdateInstalled,
     /// <summary>A Windows Error Reporting record that only carries the report folder for another event. Never shown.</summary>
     Report
 }
@@ -16,7 +26,9 @@ public enum CrashKind
 public static class CrashKinds
 {
     public static bool IsApp(this CrashKind kind) => kind is CrashKind.AppCrash or CrashKind.AppHang or CrashKind.AppStartFailure;
-    public static bool IsWindows(this CrashKind kind) => kind is not (CrashKind.AppCrash or CrashKind.AppHang or CrashKind.AppStartFailure or CrashKind.Report);
+    public static bool IsWindows(this CrashKind kind) => !kind.IsApp() && !kind.IsHidden();
+    /// <summary>Records that only add to, or clear, another one.</summary>
+    public static bool IsHidden(this CrashKind kind) => kind is CrashKind.Report or CrashKind.StopNote or CrashKind.UpdateInstalled;
 
     public static string Label(this CrashKind kind) => kind switch
     {
@@ -30,6 +42,9 @@ public static class CrashKinds
         CrashKind.HardwareError => "Hardware error",
         CrashKind.StorageError => "Disk error",
         CrashKind.LowMemory => "Low memory",
+        CrashKind.NetworkProblem => "Network problem",
+        CrashKind.DeviceProblem => "Device problem",
+        CrashKind.UpdateFailure => "Failed update",
         _ => "Report"
     };
 
@@ -46,6 +61,9 @@ public static class CrashKinds
         CrashKind.HardwareError => "hardware whea cpu memory ram machine check",
         CrashKind.StorageError => "disk drive storage ssd hdd ntfs file system",
         CrashKind.LowMemory => "memory ram out of memory resource",
+        CrashKind.NetworkProblem => "network internet connection ethernet lan wifi wi-fi adapter nic disconnect reset",
+        CrashKind.DeviceProblem => "device driver usb hardware offline",
+        CrashKind.UpdateFailure => "windows update patch install failed kb",
         _ => ""
     };
 }
@@ -88,7 +106,13 @@ public sealed record CrashEvent
     /// <summary>Everything else worth reading: a stack trace, the failing service, the raw values.</summary>
     public string Detail { get; init; } = "";
 
-    /// <summary>How many times this happened within a few minutes of each other, folded into this one entry. Worked out when the list is built, never saved.</summary>
+    /// <summary>How many Windows records this saved one stands for. More than one only for problems that can flood the log (see <see cref="CrashHistory"/>).</summary>
+    public int Count { get; init; } = 1;
+    /// <summary>When the first of them was written; <see cref="Time"/> is the last. Null when there is only one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? First { get; init; }
+    [JsonIgnore] public DateTimeOffset Began => First ?? Time;
+
+    /// <summary>How many times this happened in a row, folded into this one entry. Worked out when the list is built, never saved.</summary>
     [JsonIgnore] public int Repeats { get; init; } = 1;
     [JsonIgnore] public string FileName => AppPath.Length > 0 ? System.IO.Path.GetFileName(AppPath.Replace('/', '\\')) : App;
     /// <summary>Groups every event from the same program. Two programs with the same file name are one app here.</summary>
@@ -131,4 +155,5 @@ public sealed record CrashSignature(string Module, string Code, string CodeName,
 /// <summary>Something the whole list says that no single row does.</summary>
 public sealed record CrashInsight(string Title, string Detail);
 
-public sealed record CrashScan(int Added, IReadOnlyList<string> Problems, TimeSpan Elapsed);
+/// <param name="Changed">Whether the saved history differs from before: something was added, or an update that had failed is now installed.</param>
+public sealed record CrashScan(int Added, IReadOnlyList<string> Problems, TimeSpan Elapsed, bool Changed = false);

@@ -248,6 +248,9 @@ public sealed class CrashSearchIndex
         "hardware" or "whea" => e.Kind == CrashKind.HardwareError,
         "disk" or "storage" => e.Kind == CrashKind.StorageError,
         "memory" or "ram" => e.Kind == CrashKind.LowMemory,
+        "network" or "internet" or "adapter" or "ethernet" or "wifi" => e.Kind == CrashKind.NetworkProblem,
+        "device" or "devices" => e.Kind == CrashKind.DeviceProblem,
+        "update" or "updates" => e.Kind == CrashKind.UpdateFailure,
         "managed" or "dotnet" or ".net" or "net" => e.Managed.Length > 0,
         _ => e.Kind.Label().Contains(v, StringComparison.OrdinalIgnoreCase)
     };

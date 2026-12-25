@@ -74,6 +74,19 @@ public static class CrashKnowledge
     /// <summary>How the parser words a .NET program that stopped itself, and one whose runtime failed. The headline and explanation key on these.</summary>
     internal const string FailFast = "Environment.FailFast", RuntimeFailure = "Fatal error inside the .NET runtime";
 
+    internal const string MemoryTest = "Microsoft-Windows-MemoryDiagnostics-Results";
+
+    /// <summary>What stays the same when an update is offered again as a newer version: its KB number, or the whole title when it has none.</summary>
+    internal static string UpdateKey(string title)
+    {
+        for (var at = title.IndexOf("KB", StringComparison.OrdinalIgnoreCase); at >= 0; at = title.IndexOf("KB", at + 2, StringComparison.OrdinalIgnoreCase))
+        {
+            var digits = title.Skip(at + 2).TakeWhile(char.IsAsciiDigit).Count();
+            if (digits >= 6) return "KB" + title.Substring(at + 2, digits);
+        }
+        return title.Trim().ToUpperInvariant();
+    }
+
     private static string MeaningOf(uint exception) => Known($"exception_{exception:x8}_meaning", Exceptions[exception].Meaning);
 
     // The tables above are the English. A language says each entry its own way under a key made from the code.
@@ -114,19 +127,25 @@ public static class CrashKnowledge
             CrashKind.AppStartFailure => L.Format("crashes.could_not_start_2", ("who", who)),
             CrashKind.AppHang => L.Format("crashes.stopped_responding", ("who", who)),
             CrashKind.BlueScreen => e.CodeName.Length > 0 ? L.Format("crashes.windows_showed_a_blue_screen", ("codeName", e.CodeName)) : L.Get("crashes.windows_showed_a_blue_screen_2"),
+            CrashKind.UnexpectedShutdown when e.EventId == 86 => L.Get("crashes.windows_shut_down_because_the_pc_was_too_hot"),
+            CrashKind.UnexpectedShutdown when e.EventId == 142 => L.Get("crashes.the_pc_froze_and_restarted_itself"),
             CrashKind.UnexpectedShutdown => L.Get("crashes.windows_stopped_without_shutting_down"),
-            CrashKind.ServiceFailure => e.Detail.StartsWith("failed", StringComparison.OrdinalIgnoreCase) || e.Detail.StartsWith("timed", StringComparison.OrdinalIgnoreCase) ? $"{who} {e.Detail.Split('\n')[0].TrimEnd('.')}" : L.Format("crashes.stopped_unexpectedly", ("who", who)),
+            CrashKind.ServiceFailure => e.Detail.StartsWith(CrashParser.StoppedWithError, StringComparison.Ordinal) || e.Detail.StartsWith("failed", StringComparison.OrdinalIgnoreCase) || e.Detail.StartsWith("timed", StringComparison.OrdinalIgnoreCase) ? $"{who} {e.Detail.Split('\n')[0].TrimEnd('.')}" : L.Format("crashes.stopped_unexpectedly", ("who", who)),
             CrashKind.DriverReset => e.CodeName.Length > 0 ? e.CodeName : e.App.Length > 0 ? L.Format("crashes.the_display_driver_stopped_responding_and", ("who", who)) : e.Detail.Length > 0 ? e.Detail.Split('\n')[0] : L.Get("crashes.a_driver_stopped_responding_and_recovered"),
             CrashKind.HardwareError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : L.Get("crashes.windows_reported_a_hardware_error"),
             CrashKind.StorageError => e.Detail.Length > 0 ? e.Detail.Split('\n')[0].TrimEnd('.') : L.Get("crashes.a_disk_reported_an_error"),
             CrashKind.LowMemory => L.Get("crashes.windows_ran_low_on_memory"),
+            CrashKind.NetworkProblem => e.App.Length > 0 ? L.Format("crashes.the_network_adapter_kept_resetting", ("who", e.App)) : L.Get("crashes.windows_ran_out_of_network_ports"),
+            CrashKind.DeviceProblem => e.App.Length > 0 ? L.Format("crashes.went_offline_because_its_driver_crashed", ("who", e.App)) : L.Get("crashes.a_device_went_offline_because_its_driver"),
+            CrashKind.UpdateFailure => L.Format("crashes.windows_could_not_install", ("who", e.App)),
             _ => L.Get("crashes.report")
         };
     }
 
     public static string Explain(CrashEvent e)
     {
-        if (e.Kind == CrashKind.BlueScreen && TryParse(e.Code, out var stop) && Bugchecks.TryGetValue(stop, out var bug)) return Known($"stop_{stop:x}_meaning", bug.Meaning);
+        if (e.Kind == CrashKind.BlueScreen && TryParse(e.Code, out var stop) && Bugchecks.TryGetValue(stop, out var bug)) return $"{Known($"stop_{stop:x}_meaning", bug.Meaning)} {Suspect(e)}".TrimEnd();
+        if (e.Kind == CrashKind.BlueScreen) return Suspect(e);
         if (e.Kind == CrashKind.AppHang) return L.Get("crashes.the_program_stopped_answering_windows_so");
         if (e.Kind == CrashKind.AppStartFailure) return StartFailure(e.Detail);
         // A .NET crash is often also written by Windows under a native code such as an access violation. The .NET record names the real cause, so it decides.
@@ -135,15 +154,27 @@ public static class CrashKnowledge
         if (e.Kind == CrashKind.AppCrash && TryParse(e.Code, out var code) && Exceptions.ContainsKey(code)) return MeaningOf(code);
         return e.Kind switch
         {
+            CrashKind.UnexpectedShutdown when e.EventId == 86 => L.Get("crashes.a_part_reached_the_temperature_at_which"),
+            CrashKind.UnexpectedShutdown when e.EventId == 142 => L.Get("crashes.windows_stopped_responding_completely"),
             CrashKind.UnexpectedShutdown => L.Get("crashes.windows_lost_power_or_was_reset_before_it"),
             CrashKind.ServiceFailure => L.Get("crashes.a_windows_background_service_ended"),
             CrashKind.DriverReset => L.Get("crashes.windows_reset_the_graphics_driver_after"),
+            CrashKind.HardwareError when e.Source == MemoryTest => L.Get("crashes.faulty_memory_causes_crashes_and_damaged"),
             CrashKind.HardwareError => L.Get("crashes.the_processor_memory_or_a_device_reported"),
+            CrashKind.NetworkProblem => e.App.Length > 0 ? L.Get("crashes.windows_had_to_restart_this_adapter") : L.Get("crashes.no_new_connections_could_be_made"),
+            CrashKind.DeviceProblem => L.Get("crashes.the_device_may_stop_working_for_a_moment"),
+            CrashKind.UpdateFailure => L.Get("crashes.this_update_has_not_been_installed_since"),
+            CrashKind.StorageError when e.Source == "disk" && e.EventId == 52 => L.Get("crashes.the_disk_itself_reports_that_it_may_fail"),
+            CrashKind.StorageError when e.EventId == 129 => L.Get("crashes.a_drive_or_its_controller_did_not_answer"),
+            CrashKind.StorageError when e.EventId == 55 => L.Get("crashes.part_of_the_disks_own_index_is_damaged"),
             CrashKind.StorageError => L.Get("crashes.windows_hit_a_problem_reading_or_writing"),
             CrashKind.LowMemory => L.Get("crashes.windows_ran_short_of_memory_and_may_have"),
             _ => ""
         };
     }
+
+    // Windows says "possibly related", and that is all the record proves.
+    private static string Suspect(CrashEvent e) => e.Module.Length > 0 ? L.Format("crashes.windows_names_as_possibly_related", ("driver", e.Module)) : "";
 
     private static string StartFailure(string message) =>
         message.Contains("install or update .NET", StringComparison.OrdinalIgnoreCase) || message.Contains("framework", StringComparison.OrdinalIgnoreCase)
