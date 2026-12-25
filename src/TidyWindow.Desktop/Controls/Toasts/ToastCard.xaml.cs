@@ -13,17 +13,18 @@ namespace TidyWindow.Next.Desktop;
 using TidyWindow.Next.Core;
 
 /// <summary>
-/// One toast: a clean, neutral floating card where only the status glyph carries colour. It rises gently into place,
-/// waits while hovered, focused or expanded, and fades away cleanly without distracting chrome.
+/// One toast: a neutral floating card where only the status glyph carries colour. A short message is one row; a long one opens into a panel with its
+/// buttons underneath. It rises into place, waits while hovered, focused or expanded, and fades away.
 /// </summary>
 public sealed partial class ToastCard : UserControl
 {
     private const float Elevation = 32f;
+    private const double PanelWidth = 380;
     private static readonly TimeSpan EnterTime = TimeSpan.FromMilliseconds(220);
     private readonly bool animate = SystemUi.AnimationsEnabled;
     private ToastItem? item;
     private UIElement? shadowReceiver;
-    private bool entered, exited, expanded, canExpand;
+    private bool entered, exited, expanded, canExpand, compact;
     private DispatcherQueueTimer? copied;
 
     public ToastCard()
@@ -77,7 +78,7 @@ public sealed partial class ToastCard : UserControl
     {
         if (e.PropertyName == nameof(ToastItem.Closing) && item is { Closing: true }) Exit();
         else if (e.PropertyName == nameof(ToastItem.Kind)) { UpdateMark(); UpdateActions(); }
-        else if (e.PropertyName is nameof(ToastItem.Detail) or nameof(ToastItem.ActionLabel) or nameof(ToastItem.SecondLabel)) UpdateActions();
+        else if (e.PropertyName is nameof(ToastItem.Title) or nameof(ToastItem.Detail) or nameof(ToastItem.ActionLabel) or nameof(ToastItem.SecondLabel) or nameof(ToastItem.Rows)) UpdateActions();
     }
 
     // ----- Surface & status glyph -----
@@ -88,9 +89,9 @@ public sealed partial class ToastCard : UserControl
         var theme = ThemeEngine.Effective;
         var (glyph, colour) = item.Kind switch
         {
-            ToastKind.Success => ("\uE930", theme.Good),
-            ToastKind.Warning => ("\uE7BA", theme.Warn),
-            _ => ("\uE946", theme.Info),
+            ToastKind.Success => ("\uEC61", theme.Good),
+            ToastKind.Warning => ("\uE814", theme.Warn),
+            _ => ("\uF167", theme.Info),
         };
         Mark.Glyph = glyph;
         Mark.Foreground = BrushCache.Of(colour);
@@ -160,6 +161,7 @@ public sealed partial class ToastCard : UserControl
     /// <summary>The message came up again: a small nudge shows it was refreshed rather than ignored.</summary>
     private void Renewed(bool same)
     {
+        if (expanded) FillRows();
         if (!animate || exited) return;
         var visual = CardVisual;
         visual.CenterPoint = new((float)(Card.ActualWidth / 2), (float)(Card.ActualHeight / 2), 0);
@@ -182,29 +184,69 @@ public sealed partial class ToastCard : UserControl
     private void UpdateActions()
     {
         if (item is null) return;
+        var hasAction = item.ActionVisibility == Visibility.Visible;
+        var hasSecond = item.SecondVisibility == Visibility.Visible;
+        var hasRows = item.Rows.Count > 0;
+        var small = ToastPolicy.Compact(item.Kind, item.Title, item.Detail, hasAction, hasSecond, hasRows);
+        if (small != compact) { compact = small; if (compact && expanded) SetExpanded(false); }
         // The shortened text is hidden while open, so what it says about being cut off is kept from before.
-        if (!expanded) canExpand = TitleText.IsTextTrimmed || DetailText.Visibility == Visibility.Visible && DetailText.IsTextTrimmed;
+        if (!expanded) canExpand = !compact && (hasRows || TitleText.IsTextTrimmed || DetailText.IsTextTrimmed);
+
+        // Beside two lines of text the glyph grows with them, so it does not look lost.
+        Mark.FontSize = compact && item.Detail.Length > 0 ? 20 : 16;
+        Card.Width = compact ? double.NaN : PanelWidth;
+        Header.Padding = compact ? new Thickness(14, 8, 8, 8) : new Thickness(16, 9, 8, 0);
+        Header.MinHeight = compact ? 44 : 0;
+        SubText.Visibility = compact && item.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CompactButton.Visibility = compact && hasAction ? Visibility.Visible : Visibility.Collapsed;
+        Divider.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        Body.Visibility = !compact && (item.Detail.Length > 0 || hasRows) ? Visibility.Visible : Visibility.Collapsed;
+        DetailText.Visibility = !expanded && item.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         MoreButton.Visibility = canExpand || expanded ? Visibility.Visible : Visibility.Collapsed;
-        CopyButton.Visibility = item.Detail.Length > 0 && (canExpand || expanded || item.Kind == ToastKind.Warning) ? Visibility.Visible : Visibility.Collapsed;
-        // On its own, "Show more" is pulled left by its padding so its text lines up with the message; next to a button it just follows it.
-        MoreButton.Margin = item.ActionVisibility == Visibility.Visible || item.SecondVisibility == Visibility.Visible ? new Thickness(0) : new Thickness(-8, 0, 0, 0);
-        ActionsRow.Visibility = item.ActionVisibility == Visibility.Visible || item.SecondVisibility == Visibility.Visible || MoreButton.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        Footer.Visibility = !compact && (hasAction || hasSecond || canExpand || expanded) ? Visibility.Visible : Visibility.Collapsed;
+        // With nothing under the header it needs its own bottom edge.
+        if (!compact && Body.Visibility == Visibility.Collapsed) Header.Padding = new Thickness(16, 9, 8, 9);
+        CopyButton.Visibility = !compact && item.Detail.Length > 0 && (canExpand || expanded || item.Kind == ToastKind.Warning) ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void MoreClick(object sender, RoutedEventArgs e)
+    private void MoreClick(object sender, RoutedEventArgs e) => SetExpanded(!expanded);
+
+    private void SetExpanded(bool open)
     {
-        expanded = !expanded;
-        // The title stays in its row beside the icon and just stops being cut; the detail swaps to a scrolling, selectable copy.
+        expanded = open;
+        // The title stays in its row beside the icon and just stops being cut; the detail swaps to a scrolling, selectable copy, or to the figures.
         TitleText.MaxLines = expanded ? 0 : 2;
         TitleText.TextTrimming = expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         TitleText.IsTextSelectionEnabled = expanded;
-        var hasDetail = item is { Detail.Length: > 0 };
-        DetailText.Visibility = !expanded && hasDetail ? Visibility.Visible : Visibility.Collapsed;
-        FullText.Visibility = expanded && hasDetail ? Visibility.Visible : Visibility.Collapsed;
-        MoreButton.Content = expanded ? L.Get("common.show_less") : L.Get("common.show_more");
+        if (expanded) FillRows();
+        FullText.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        MoreButton.Content = expanded ? L.Get("common.show_less") : L.Get("common.details");
         // Open for reading: the toast stays until it is closed again or dismissed.
         item?.Hold("open", expanded);
         UpdateActions();
+    }
+
+    private void FillRows()
+    {
+        if (item is null) return;
+        RowsList.Children.Clear();
+        var rows = item.Rows;
+        FullDetail.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotesText.Text = item.Notes;
+        NotesText.Visibility = item.Notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in rows)
+        {
+            var line = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 5, 0, 5), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Divider.Background };
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var label = new TextBlock { Text = row.Label, FontSize = 12.5, Foreground = DetailText.Foreground, TextWrapping = TextWrapping.Wrap };
+            var value = new TextBlock { Text = row.Value, FontSize = 12.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = TitleText.Foreground };
+            if (row.Warn) value.Foreground = BrushCache.Of(ThemeEngine.Effective.Warn);
+            Grid.SetColumn(value, 1);
+            line.Children.Add(label);
+            line.Children.Add(value);
+            RowsList.Children.Add(line);
+        }
     }
 
     private void CopyClick(object sender, RoutedEventArgs e)

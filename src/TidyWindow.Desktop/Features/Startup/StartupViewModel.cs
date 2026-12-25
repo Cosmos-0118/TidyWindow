@@ -182,10 +182,15 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
 
     public void Update(StartupEntry updated)
     {
-        current = updated; facts = null;
+        current = updated;
+        // An open drawer rebuilds its table when the facts are raised, so they are only raised when one of them differs.
+        var before = facts;
+        facts = null;
+        if (before is not null && before.SequenceEqual(BuildFacts())) facts = before;
+        else Changed(nameof(Facts));
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(NoteVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim), nameof(Facts),
+            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(NoteVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim),
             nameof(RevealPath), nameof(FolderVisibility), nameof(AttentionVisibility), nameof(AttentionText), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
             nameof(LockVisibility), nameof(ToggleTip), nameof(ToggleHelp), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
         }) Changed(name);
@@ -616,8 +621,9 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         if (Busy || Locks is null) return false;
         working = true; row.Busy = true; Notify();
         var kept = false;
-        try { kept = await KeepOffCoreAsync(row.Entry, row.Name, toast: true); }
-        finally { row.Busy = false; working = false; Notify(); await RefreshLocksAsync(); }
+        // The kept-off state is applied before anything is enabled again, or the old buttons come back for a moment.
+        try { kept = await KeepOffCoreAsync(row.Entry, row.Name, toast: true); await RefreshLocksAsync(); }
+        finally { row.Busy = false; working = false; Notify(); }
         return kept;
     }
 
@@ -630,7 +636,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { } known) return await KeepOffAsync(known);
             StartupEntry? found;
             try { found = await Task.Run(() => StartupScan.Find(system, change.Change.Id)); }
-            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", change.Name)), ToastCenter.Flat(LocalizableText.Describe(ex))); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
+            catch (Exception ex) { toasts.Show("startup", ToastKind.Warning, L.Get("startup.couldnt_keep_it_off"), ToastCenter.Flat(LocalizableText.Describe(ex)) + "\n\n" + change.Name); log.Write(ActivityLevel.Error, ActivityArea.App, "Startup item could not be looked up", Detail(ex)); return false; }
             if (found is null) { toasts.Show("startup", ToastKind.Info, L.Format("startup.is_no_longer_on_this_pc", ("name", change.Name)), L.Get("startup.there_is_nothing_to_keep_off")); return false; }
             return await KeepOffAsync(AddOrUpdate(found));
         }
@@ -640,10 +646,11 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         {
             var outcome = await keeper.KeepRemovedAsync(change.Change);
             kept = ReportKept(outcome, change.Name, removed: true);
+            await RefreshLocksAsync();
         }
         catch (OperationCanceledException) { Declined(); }
         catch (Exception ex) { Failed(change.Name, ex); }
-        finally { working = false; Notify(); await RefreshLocksAsync(); }
+        finally { working = false; Notify(); }
         return kept;
     }
 
@@ -667,7 +674,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             return true;
         }
         var why = outcome.ErrorKey?.Render() ?? outcome.Error ?? L.Get("startup.windows_did_not_accept_the_change");
-        toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, L.Format("startup.could_not_be_kept_off", ("name", name)), ToastCenter.Flat(why), seconds: 15);
+        toasts.Show("startup-keep", outcome.Lock?.State == StartupLockState.UnsupportedInstall ? ToastKind.Info : ToastKind.Warning, L.Get("startup.couldnt_keep_it_off"), ToastCenter.Flat(why) + "\n\n" + name, seconds: 15);
         log.Write(ActivityLevel.Warning, ActivityArea.App, "Startup item could not be kept off", $"{name}: {outcome.Lock?.Note ?? outcome.Error ?? "Windows did not accept the change."}");
         return false;
     }

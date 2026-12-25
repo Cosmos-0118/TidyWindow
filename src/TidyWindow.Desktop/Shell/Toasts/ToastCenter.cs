@@ -45,7 +45,7 @@ public sealed class ToastCenter : IDisposable
 
     /// <param name="seconds">How long it stays. Negative works it out from the kind and how much there is to read; 0 keeps it until it is dismissed.</param>
     /// <param name="onDismiss">Called only when the person presses Dismiss, never when the toast goes away by <see cref="Remove"/>, by its timer or by one of its buttons.</param>
-    public void Show(string key, ToastKind kind, string title, string detail = "", string action = "", Func<Task>? run = null, double seconds = -1, string secondAction = "", Func<Task>? runSecond = null, Action? onDismiss = null)
+    public void Show(string key, ToastKind kind, string title, string detail = "", string action = "", Func<Task>? run = null, double seconds = -1, string secondAction = "", Func<Task>? runSecond = null, Action? onDismiss = null, IReadOnlyList<StatItem>? rows = null, string notes = "")
     {
         if (lifetime.IsCancellationRequested) return;
         title = ToastPolicy.Clamp(title, ToastPolicy.MaxTitle);
@@ -54,10 +54,11 @@ public sealed class ToastCenter : IDisposable
         // A newer message about the same thing updates the toast that is there instead of stacking up or flickering out and in.
         if (Items.FirstOrDefault(x => x.Key == key && !x.Closing) is { } existing)
         {
-            existing.Renew(kind, title, detail, action, run, seconds, secondAction, runSecond, onDismiss);
+            existing.Renew(kind, title, detail, action, run, seconds, secondAction, runSecond, onDismiss, rows, notes);
             return;
         }
         var item = new ToastItem(key, kind, title, detail, action, run, Close, Failed, seconds, Clock, secondAction, runSecond, onDismiss);
+        item.Show(rows, notes);
         if (!attentive) item.Hold("away", true);
         Items.Add(item);
         MakeRoom();
@@ -80,7 +81,7 @@ public sealed class ToastCenter : IDisposable
 
     public bool Has(Func<string, bool> match) => Items.Any(x => !x.Closing && match(x.Key));
 
-    /// <summary>A long message on one line. It is not cut here: the card shows the first lines with "Show more", and Copy puts the whole text on the clipboard.</summary>
+    /// <summary>A long message on one line. It is not cut here: the card shows the first lines with "Details", and Copy puts the whole text on the clipboard.</summary>
     public static string Flat(string text) => ToastPolicy.Flat(text);
 
     // Past the limit the oldest goes, but one that will leave by itself is let go before one the person has to deal with.
