@@ -36,6 +36,11 @@
     <!-- The Startup guard ("Keep off") is a third small helper. It ships inside CleanHost/ so it shares that folder's runtime and its Program Files permissions, which is what lets a SYSTEM task run it safely. -->
     <ProjectReference Include="../TidyWindow.Guard/TidyWindow.Guard.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;PublishDir;TargetFramework;PublishTrimmed;PublishSingleFile;PublishAot;PublishReadyToRun" />
   </ItemGroup>
+  <!-- The helpers outlive the window (the "Keep off" watcher runs until sign-out), and one started from this output folder holds its files open, which fails the
+       copies below. Only processes running from this folder are stopped, so an installed copy is left alone. The app starts them again when it needs them. -->
+  <Target Name="StopOwnHelpers" BeforeTargets="CopyCleanHost;CopyScoutWorker" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell -NoProfile -NonInteractive -Command &quot;Get-Process TidyWindow.Guard,TidyWindow.CleanHost,TidyWindow.SearchHost -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($env:TIDY_OUT, 'OrdinalIgnoreCase') } | Stop-Process -Force -PassThru | Wait-Process -Timeout 5; exit 0&quot;" EnvironmentVariables="TIDY_OUT=$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))" ContinueOnError="true" />
+  </Target>
   <Target Name="CopyCleanHost" AfterTargets="Build">
     <ItemGroup><CleanHostFiles Include="$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/**" Exclude="$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/*.pdb;$(ArtifactsDir)clean-host/$(Configuration)/$(ScoutRuntimeMode)/createdump.exe" /></ItemGroup>
     <!-- Only stale files are deleted, not the whole folder: the Startup guard task keeps TidyWindow.Guard.exe and the shared runtime DLLs in this
