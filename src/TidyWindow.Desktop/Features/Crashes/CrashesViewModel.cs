@@ -33,6 +33,13 @@ public static class CrashTime
         return local.Date == today ? L.Format("crashes.today", ("local", local.ToString("t", L.Culture))) : local.Date == today.AddDays(-1) ? L.Format("crashes.yesterday", ("local", local.ToString("t", L.Culture))) : local.Year == today.Year ? $"{local:MMM d}, {local:t}" : $"{local:d MMM yyyy}, {local:t}";
     }
 
+    /// <summary>When something that repeated began and ended. The end leaves out the day when it is the same one.</summary>
+    public static string Span(DateTimeOffset first, DateTimeOffset last)
+    {
+        if (Stamp(first) == Stamp(last)) return Stamp(last);
+        return L.Format("crashes.from_to", ("from", Stamp(first)), ("to", first.ToLocalTime().Date == last.ToLocalTime().Date ? last.ToLocalTime().ToString("t", L.Culture) : Stamp(last)));
+    }
+
     public static string Ago(DateTimeOffset time, DateTimeOffset now)
     {
         var age = now - time;
@@ -54,11 +61,11 @@ public sealed class CrashEventRow : ObservableState
     public CrashEvent Event { get; }
     public string Id => Event.Id;
     public string Headline => Event.Headline;
-    public string Sub => string.Join(" · ", new[] { Event.Kind.Label(), CrashTime.Stamp(Event.Time), Event.Repeats > 1 ? L.Format("crashes.times", ("repeats", Event.Repeats)) : "" }.Where(x => x.Length > 0));
+    public string Sub => string.Join(" · ", new[] { Event.Kind.Label(), CrashTime.Span(Event.Began, Event.Time), Event.Repeats > 1 ? L.Format("crashes.times", ("repeats", Event.Repeats.ToString("N0", L.Culture))) : "" }.Where(x => x.Length > 0));
     public string Exact => Event.Time.ToLocalTime().ToString("F");
     public string Explanation => Event.Explanation;
     public Visibility ExplanationVisibility => Explanation.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string Repeats => $"×{Event.Repeats}";
+    public string Repeats => $"×{Event.Repeats.ToString("N0", L.Culture)}";
     public Visibility RepeatsVisibility => Event.Repeats > 1 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReportVisibility => Event.ReportFolder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ProgramVisibility => Event.Kind.IsApp() && Event.AppPath.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -94,7 +101,7 @@ public sealed class CrashEventRow : ObservableState
         var list = new List<CrashFact>();
         void Add(bool main, string label, string value, bool mono = false) { if (main == primary && value.Length > 0) list.Add(new(label, value, mono)); }
         Add(true, e.Kind.IsApp() ? L.Get("crashes.program") : L.Get("common.name"), e.Kind.IsApp() && e.AppVersion.Length > 0 ? L.Format("crashes.version", ("app", e.App), ("appVersion", e.AppVersion)) : e.App);
-        Add(true, L.Get("crashes.failed_in"), e.Module.Length > 0 ? (e.ModuleVersion.Length > 0 ? L.Format("crashes.version_2", ("module", e.Module), ("moduleVersion", e.ModuleVersion)) : e.Module) : "");
+        Add(true, e.Kind == CrashKind.BlueScreen ? L.Get("crashes.possibly_related_driver") : L.Get("crashes.failed_in"), e.Module.Length > 0 ? (e.ModuleVersion.Length > 0 ? L.Format("crashes.version_2", ("module", e.Module), ("moduleVersion", e.ModuleVersion)) : e.Module) : "");
         Add(true, e.Kind == CrashKind.BlueScreen ? L.Get("crashes.stop_code") : L.Get("crashes.error_code"), e.Code.Length > 0 ? (e.CodeName.Length > 0 ? $"{e.Code} · {e.CodeName}" : e.Code) : "", true);
         Add(true, L.Get("crashes.exception"), e.Managed);
         Add(true, L.Get("common.details"), e.Detail, e.Managed.Length > 0);
@@ -387,7 +394,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         {
             var result = await LowImpact.RunAsync(() => scanner.Scan(lifetime.Token, full));
             lastScan = now();
-            if (result.Added > 0 || full) await RebuildAsync();
+            if (result.Changed || full) await RebuildAsync();
             problem = result.Problems.Count == 0 ? "" : string.Join(" ", result.Problems.Distinct());
             status = L.Plural("crashes.checked_events_kept", merged.Count, ("count", merged.Count.ToString("N0", L.Culture)), ("now", now().ToString("h:mm tt", L.Culture)));
             if (result.Problems.Count > 0) log.Write(ActivityLevel.Warning, ActivityArea.App, "Crash records could not all be read", problem);

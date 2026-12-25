@@ -4,12 +4,16 @@ using System.Text;
 namespace TidyWindow.Next.Core;
 
 /// <summary>Where crash records live. The scanner asks for exactly these and the parser understands exactly these; one list keeps them agreeing.</summary>
-internal sealed record CrashSource(string Log, string Provider, int[] Ids, string[]? EventNames = null);
+/// <param name="Alone">Read with a query of its own, because it can write thousands of records and would push the rare ones past the limit of a shared query.</param>
+internal sealed record CrashSource(string Log, string Provider, int[] Ids, string[]? EventNames = null, bool Alone = false);
 
 internal static class CrashSources
 {
     /// <summary>Raised whenever <see cref="All"/> changes, so a history scanned with the old list reads the whole look-back once and picks up what it used to skip.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
+
+    /// <summary>The drivers Windows and the common vendors use for NVMe, SATA, RAID and USB drives. All report a reset the same way, as event 129.</summary>
+    internal static readonly string[] StorageControllers = ["stornvme", "storahci", "iaStorAC", "iaStorVD", "iaStorA", "secnvme", "UASPStor"];
 
     // Matching on the component as well as the number matters: other software reuses 1000 and 1002 for its own routine messages.
     public static readonly CrashSource[] All =
@@ -19,15 +23,27 @@ internal static class CrashSources
         // 1026 an unhandled exception, 1025 FailFast, 1023 a runtime failure or a program that could not start. The last two often have no other record.
         new("Application", ".NET Runtime", [1023, 1025, 1026]),
         new("Application", "Windows Error Reporting", [1001], ["APPCRASH", "CLR20r3", "BEX", "BEX64", "AppHangB1", "AppHangXProcB1", "AppHangTransient", "MoAppCrash", "MoAppHang", "MoBEX", "LiveKernelEvent"]),
-        new("System", "Microsoft-Windows-WER-SystemErrorReporting", [1001]),
-        new("System", "Microsoft-Windows-Kernel-Power", [41]),
+        // 1019 names the driver Windows itself suspects.
+        new("System", "Microsoft-Windows-WER-SystemErrorReporting", [1001, 1019]),
+        new("System", "volmgr", [161]),
+        // 86 a shutdown because of heat, 142 a frozen PC reset by the hardware watchdog.
+        new("System", "Microsoft-Windows-Kernel-Power", [41, 86, 142]),
         new("System", "EventLog", [6008]),
-        new("System", "Service Control Manager", [7000, 7009, 7031, 7034]),
+        new("System", "Service Control Manager", [7000, 7009, 7023, 7024, 7031, 7034]),
         new("System", "Display", [4101]),
-        new("System", "Microsoft-Windows-WHEA-Logger", [1, 17, 18, 19, 20]),
-        new("System", "disk", [7, 11, 51, 153]),
-        new("System", "Microsoft-Windows-Ntfs", [55]),
-        new("System", "Microsoft-Windows-Resource-Exhaustion-Detector", [2004])
+        new("System", "Microsoft-Windows-MemoryDiagnostics-Results", [1102, 1202]),
+        // Event 55 is written by the file system driver under its short name; the long name carries 150, a bad spot it moved data away from.
+        new("System", "Ntfs", [55]),
+        new("System", "Microsoft-Windows-Ntfs", [55, 150]),
+        new("System", "Microsoft-Windows-Resource-Exhaustion-Detector", [2004]),
+        new("System", "Microsoft-Windows-DriverFrameworks-UserMode", [10111, 10112, 10115, 10116]),
+        new("System", "Tcpip", [4231]),
+        new("System", "Microsoft-Windows-WHEA-Logger", [1, 16, 17, 18, 19, 20, 22, 23, 46, 47, 48, 49], Alone: true),
+        new("System", "disk", [7, 11, 51, 52, 153, 154], Alone: true),
+        .. StorageControllers.Select(x => new CrashSource("System", x, [129], Alone: true)),
+        new("System", "Microsoft-Windows-NDIS", [10400], Alone: true),
+        // 19 is a success: it is read only to clear an earlier failure of the same update.
+        new("System", "Microsoft-Windows-WindowsUpdateClient", [19, 20], Alone: true)
     ];
 }
 
@@ -53,14 +69,27 @@ public static class CrashParser
             ".net runtime" when id is 1023 or 1025 or 1026 => DotNet(raw),
             "windows error reporting" when id == 1001 => Report(raw),
             "microsoft-windows-wer-systemerrorreporting" when id == 1001 => BlueScreen(raw),
+            "microsoft-windows-wer-systemerrorreporting" when id == 1019 => raw.Field("SuspectedDriver", 0) is { Length: > 0 } driver ? Make(raw, CrashKind.StopNote) with { Module = driver } : null,
+            "volmgr" when id == 161 => Make(raw, CrashKind.StopNote, detail: "Windows tried to save a memory dump and could not."),
             "microsoft-windows-kernel-power" when id == 41 => KernelPower(raw),
+            "microsoft-windows-kernel-power" when id == 86 => Make(raw, CrashKind.UnexpectedShutdown, detail: raw.Field("ThermalZoneDeviceInstance", 1) is { Length: > 0 } zone ? $"Temperature sensor: {zone}" : ""),
+            "microsoft-windows-kernel-power" when id == 142 => Make(raw, CrashKind.UnexpectedShutdown),
             "eventlog" when id == 6008 => Make(raw, CrashKind.UnexpectedShutdown),
             "service control manager" => Service(raw),
             "display" when id == 4101 => Make(raw, CrashKind.DriverReset, app: raw.At(0)?.Trim() ?? "", detail: raw.At(1) is { Length: > 0 } device ? $"Device: {device.Trim()}" : ""),
             "microsoft-windows-whea-logger" => Make(raw, CrashKind.HardwareError, detail: Whea(id)),
-            "disk" => Make(raw, CrashKind.StorageError, detail: Join(Disk(id), DataText(raw))),
-            "microsoft-windows-ntfs" when id == 55 => Make(raw, CrashKind.StorageError, detail: Join("The file system on a disk is damaged", DataText(raw))),
+            "microsoft-windows-memorydiagnostics-results" => Make(raw, CrashKind.HardwareError, detail: "The Windows memory test found faulty memory"),
+            "disk" => Make(raw, CrashKind.StorageError, app: DiskName(raw.At(0)), detail: Join(Disk(id), DataText(raw))),
+            "microsoft-windows-ntfs" when id == 150 => Make(raw, CrashKind.StorageError, detail: Join("A disk has a bad spot, and Windows moved the data away from it", DataText(raw))),
+            "ntfs" or "microsoft-windows-ntfs" when id == 55 => Make(raw, CrashKind.StorageError, detail: Join("The file system on a disk is damaged", DataText(raw))),
             "microsoft-windows-resource-exhaustion-detector" when id == 2004 => Make(raw, CrashKind.LowMemory, detail: DataText(raw)),
+            "microsoft-windows-driverframeworks-usermode" => Make(raw, CrashKind.DeviceProblem, app: raw.Field("FriendlyName", 1),
+                detail: id == 10112 ? "Windows restarted it several times and has now given up." : "Windows is trying to restart it."),
+            "microsoft-windows-ndis" when id == 10400 => Make(raw, CrashKind.NetworkProblem, app: raw.Field("AdapterName", 3), detail: ResetReason(raw.Field("ResetReason", 4))),
+            "tcpip" when id == 4231 => Make(raw, CrashKind.NetworkProblem, detail: "Every TCP port Windows hands out to programs was in use."),
+            "microsoft-windows-windowsupdateclient" when id is 19 or 20 => Update(raw),
+            var name when id == 129 && CrashSources.StorageControllers.Contains(name, StringComparer.OrdinalIgnoreCase) =>
+                Make(raw, CrashKind.StorageError, app: raw.Provider, detail: Join("A drive stopped answering and was reset", DataText(raw))),
             _ => null
         };
     }
@@ -69,6 +98,27 @@ public static class CrashParser
     {
         Id = IdOf(raw), Time = raw.Time, Kind = kind, Source = raw.Provider, EventId = raw.EventId, App = app, Code = code, Detail = detail
     };
+
+    // Store apps update through the same component under a title that starts with their product number. They retry on their own and are not Windows updates.
+    private static CrashEvent? Update(RawEvent raw)
+    {
+        // A success carries no error code, so without names the title is the first value there and the second in a failure.
+        var title = raw.Field("updateTitle", raw.EventId == 20 ? 1 : 0);
+        if (title.Length == 0 || title.Length > 13 && title[0] == '9' && title[12] == '-' && title[..12].All(char.IsAsciiLetterOrDigit)) return null;
+        return raw.EventId == 19 ? Make(raw, CrashKind.UpdateInstalled, app: title) : Make(raw, CrashKind.UpdateFailure, app: title, code: CrashKnowledge.NormalizeCode(raw.Field("errorCode", 0)));
+    }
+
+    // Only the reason seen in real records is spelled out; the numbers are not documented.
+    private static string ResetReason(string reason) => reason == "2" ? "Reason Windows recorded: the adapter stopped responding to its driver." : reason.Length > 0 ? $"Reason number: {reason}" : "";
+
+    // "\Device\Harddisk1\DR1" is the disk that Disk Management calls Disk 1.
+    private static string DiskName(string? device)
+    {
+        const string prefix = @"\Device\Harddisk";
+        if (device?.Trim() is not { } path || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return "";
+        var number = new string(path[prefix.Length..].TakeWhile(char.IsAsciiDigit).ToArray());
+        return number.Length > 0 ? $"Disk {number}" : "";
+    }
 
     private static CrashEvent AppCrash(RawEvent raw)
     {
@@ -191,17 +241,28 @@ public static class CrashParser
     {
         7031 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param1", 0), detail: raw.Field("param5", 4) is { Length: > 0 } action ? $"Windows is set to: {action}" : ""),
         7034 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param1", 0)),
+        // The service ended itself and gave an error: 7023 a Windows one, 7024 a number only the service knows.
+        7023 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param1", 0), detail: $"{StoppedWithError}: {Win32Message(raw.Field("param2", 1))}".TrimEnd(' ', ':'), code: MessageNumber(raw.Field("param2", 1))),
+        7024 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param1", 0), detail: StoppedWithError, code: MessageNumber(raw.Field("param2", 1))),
         7000 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param1", 0), detail: $"failed to start: {Win32Message(raw.Field("param2", 1))}".TrimEnd(' ', ':')),
         7009 => Make(raw, CrashKind.ServiceFailure, app: raw.Field("param2", 1), detail: int.TryParse(raw.Field("param1", 0), out var ms) ? $"timed out while starting (waited {ms / 1000} s)" : "timed out while starting"),
         _ => null
     };
 
+    /// <summary>How a service that ended with an error is worded. The headline keys on it.</summary>
+    internal const string StoppedWithError = "stopped with an error";
+
+    private static string MessageNumber(string text) => uint.TryParse(text.TrimStart('%'), NumberStyles.None, CultureInfo.InvariantCulture, out var code) ? $"0x{code:X}" : "";
+
     private static string Whea(int id) => id switch
     {
+        16 => "Fatal hardware error (PCI Express)",
+        17 => "Corrected hardware error (PCI Express)",
         18 => "Fatal hardware error (machine check)",
         19 => "Corrected hardware error (processor)",
-        17 => "Corrected hardware error (PCI Express)",
-        20 => "Hardware error (PCI Express)",
+        20 => "Fatal hardware error (AMD processor)",
+        22 or 46 or 48 => "Fatal hardware error (memory)",
+        23 or 47 or 49 => "Corrected hardware error (memory)",
         _ => "Hardware error reported by the processor or a device"
     };
 
@@ -210,6 +271,8 @@ public static class CrashParser
         7 => "A disk has a bad block",
         11 => "The disk controller reported an error",
         51 => "A disk error happened during a paging operation",
+        52 => "A disk warns that it is about to fail",
+        154 => "A disk read or write failed because of a hardware error",
         _ => "A disk read or write had to be retried"
     };
 
@@ -217,7 +280,9 @@ public static class CrashParser
     private static string Win32Message(string text) => text.StartsWith("%%", StringComparison.Ordinal) && int.TryParse(text[2..], out var code)
         ? code switch
         {
+            1 => "it gave no specific reason",
             2 => "a file it needs was not found",
+            87 => "a setting it was given is not valid",
             5 => "access was denied",
             193 => "its program file is not valid",
             1053 => "it did not respond in time",

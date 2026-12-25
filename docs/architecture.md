@@ -73,9 +73,9 @@ The per-tool research notes linked from the [README](../README.md#documentation)
 
 ## Crashes
 
-Crashes reads app crashes, freezes and Windows problems (blue screens, failing services, driver resets, disk and hardware errors) from the Windows event log, using the system's own query engine so Windows does the filtering. Nothing watches the log: a scan runs when the page opens, on Refresh, and once shortly after launch so the sidebar can show whether something is new. A scan reads only what is newer than the last, on a lowest-priority thread.
+Crashes reads app crashes, freezes and Windows problems (blue screens, failing services, driver resets, disk, hardware and network adapter errors, updates that will not install) from the Windows event log, using the system's own query engine so Windows does the filtering. Nothing watches the log: a scan runs when the page opens, on Refresh, and once shortly after launch so the sidebar can show whether something is new. A scan reads only what is newer than the last, on a lowest-priority thread.
 
-Records are kept in `%LOCALAPPDATA%\TidyWindow.Next\Crashes` (up to 6,000 records and 120 days) so the page opens at once and outlives Windows' own log rotation. Duplicates are merged (a .NET crash is written twice, a blue screen up to three times), repeats of one system problem within ten minutes become one entry with a count, and search runs over strings built once per refresh. See [Crashes research](crashes-research.md).
+Records are kept in `%LOCALAPPDATA%\TidyWindow.Next\Crashes` (up to 6,000 records and 120 days) so the page opens at once and outlives Windows' own log rotation. Duplicates are merged (a .NET crash is written twice, a blue screen up to three times), repeats of one system problem become one entry with a count and a time span, problems that can flood the log are saved as hourly counts, and search runs over strings built once per refresh. See [Crashes research](crashes-research.md).
 
 This is separate from Logs, which records what TidyWindow itself did.
 

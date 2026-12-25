@@ -7,11 +7,15 @@ namespace TidyWindow.Next.Core;
 /// <summary>
 /// What earlier scans found, kept on disk so the page opens at once and a scan only has to read what is new. Windows rotates its own logs and forgets old
 /// crashes; this keeps them for <see cref="Retention"/>. It holds only crash records, never anything else from the event log.
+/// A failing device can write a record every few seconds for hours, so those kinds are saved as one record an hour with a count, never one by one.
 /// Writing never throws: a disk problem is reported through <see cref="StorageError"/>.
 /// </summary>
 public sealed class CrashHistory
 {
     public const int Capacity = 6000, MaxDismissed = 100;
+    /// <summary>The most hourly counts kept, so even an endless flood leaves most of the room for crashes.</summary>
+    public const int MaxTallies = 2000;
+    private const string TallyPrefix = "tally/";
     public static readonly TimeSpan Retention = TimeSpan.FromDays(120);
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
     private readonly object gate = new();
@@ -20,7 +24,7 @@ public sealed class CrashHistory
     private readonly Func<DateTimeOffset> clock;
     private readonly string? file, state;
     private DateTimeOffset? scannedUpTo, seenUpTo;
-    private int scannedSources;
+    private int scannedSources, revision;
 
     /// <param name="folder">Where the history is kept; null keeps it in memory only.</param>
     public CrashHistory(string? folder = null, Func<DateTimeOffset>? clock = null)
@@ -35,6 +39,8 @@ public sealed class CrashHistory
     public string? Folder { get; }
     public string? StorageError { get; private set; }
     public int Count { get { lock (gate) return events.Count; } }
+    /// <summary>Goes up whenever the saved records change.</summary>
+    public int Revision { get { lock (gate) return revision; } }
     /// <summary>Everything before this moment has been read. Null until a scan has finished once.</summary>
     public DateTimeOffset? ScannedUpTo { get { lock (gate) return scannedUpTo; } }
     /// <summary>The <see cref="CrashSources.Version"/> the last finished scan read with; 0 for a history from before versions were kept.</summary>
@@ -48,12 +54,39 @@ public sealed class CrashHistory
     {
         lock (gate)
         {
+            var batch = found.ToList();
+            var installed = batch.Where(x => x.Kind == CrashKind.UpdateInstalled).GroupBy(x => CrashKnowledge.UpdateKey(x.App)).ToDictionary(x => x.Key, x => x.Max(e => e.Time));
+            bool Cleared(CrashEvent e) => e.Kind == CrashKind.UpdateFailure && installed.TryGetValue(CrashKnowledge.UpdateKey(e.App), out var success) && success >= e.Time;
+
             var added = 0;
-            foreach (var e in found) if (events.TryAdd(e.Id, e)) added++;
+            foreach (var e in batch.Where(x => x.Kind != CrashKind.UpdateInstalled && !Floods(x.Kind) && !Cleared(x))) if (events.TryAdd(e.Id, e)) added++;
+            foreach (var hour in batch.Where(x => Floods(x.Kind)).GroupBy(TallyId)) added += AddTally(hour.Key, hour);
+            var cleared = events.Values.Where(Cleared).Select(x => x.Id).ToList();
+            foreach (var id in cleared) events.Remove(id);
             var pruned = Prune();
-            if (added > 0 || pruned) WriteEvents();
+            if (added > 0 || cleared.Count > 0 || pruned) { revision++; WriteEvents(); }
             return added;
         }
+    }
+
+    private static bool Floods(CrashKind kind) => kind is CrashKind.NetworkProblem or CrashKind.StorageError or CrashKind.HardwareError or CrashKind.DriverReset;
+    private static string TallyId(CrashEvent e) => $"{TallyPrefix}{e.Kind}/{e.Source}/{e.EventId}/{e.Code}/{e.App}/{e.Time.UtcDateTime:yyyyMMddHH}";
+
+    // Windows lists records in the order they were written, so whatever lies between the first and last already counted has been counted. That is what keeps
+    // overlapping scans, and reading everything again, from counting a record twice without remembering each one.
+    private int AddTally(string id, IEnumerable<CrashEvent> records)
+    {
+        var held = events.GetValueOrDefault(id);
+        var fresh = records.DistinctBy(x => x.Id).Where(x => held is null || x.Time < held.Began || x.Time > held.Time).ToList();
+        // Saved one by one by an earlier version; the count now stands for them.
+        var replaced = fresh.Count(x => events.Remove(x.Id));
+        if (fresh.Count == 0) return 0;
+        var newest = fresh.MaxBy(x => x.Time)!;
+        var oldest = fresh.Min(x => x.Time);
+        if (held is not null && held.Time > newest.Time) newest = held;
+        if (held is not null && held.Began < oldest) oldest = held.Began;
+        events[id] = newest with { Id = id, Count = fresh.Count + (held?.Count ?? 0), First = oldest < newest.Time ? oldest : null };
+        return fresh.Count - replaced;
     }
 
     /// <summary>Everything up to this moment has been looked at by the person. Null until the first time the page is opened or checked.</summary>
@@ -88,7 +121,7 @@ public sealed class CrashHistory
     {
         lock (gate)
         {
-            events.Clear(); dismissed.Clear(); scannedUpTo = null; scannedSources = 0;
+            events.Clear(); dismissed.Clear(); revision++; scannedUpTo = null; scannedSources = 0;
             foreach (var path in new[] { file, state })
             {
                 if (path is null) continue;
@@ -103,6 +136,9 @@ public sealed class CrashHistory
         var before = events.Count;
         var cutoff = clock() - Retention;
         foreach (var old in events.Values.Where(x => x.Time < cutoff).Select(x => x.Id).ToList()) events.Remove(old);
+        var tallies = events.Values.Where(x => x.Id.StartsWith(TallyPrefix, StringComparison.Ordinal)).ToList();
+        if (tallies.Count > MaxTallies)
+            foreach (var old in tallies.OrderBy(x => x.Time).Take(tallies.Count - MaxTallies)) events.Remove(old.Id);
         if (events.Count > Capacity)
             foreach (var old in events.Values.OrderBy(x => x.Time).Take(events.Count - Capacity).Select(x => x.Id).ToList()) events.Remove(old);
         return events.Count != before;
