@@ -39,6 +39,9 @@ public sealed partial class StartupView : UserControl
             case nameof(StartupViewModel.Filter):
                 Check(model.Filter switch { StartupFilter.Running => FilterRunning, StartupFilter.On => FilterOn, StartupFilter.Off => FilterOff, _ => FilterAll });
                 break;
+            case nameof(StartupViewModel.ChangesQuery):
+                if (ChangesSearchBox.Text != model.ChangesQuery) ChangesSearchBox.Text = model.ChangesQuery;
+                break;
             case nameof(StartupViewModel.Query):
                 if (SearchBox.Text != model.Query) SearchBox.Text = model.Query;
                 break;
@@ -64,6 +67,7 @@ public sealed partial class StartupView : UserControl
     private async void ResumeChangeClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is ChangeRow row) await model.ResumeAsync(row); }
     private async void ResumeGroupClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow row) await model.ResumeAllConflictsAsync(row.GroupIds); }
     private async void StopGroupClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is StartupRow { GroupFolder: { } folder } row) await model.StopKeepingGroupAsync(row.GroupIds, folder); }
+    private void ChangesQueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.ChangesQuery = ((TextBox)sender).Text; }
     private void CopyCommandClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is StartupRow row && Model is { } model) model.CopyCommand(row); }
 
     // Shows every conflicting item cleanly in one pop-up when the person clicks the critical warning icon in the page header.

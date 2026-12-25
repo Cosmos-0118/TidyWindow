@@ -147,6 +147,15 @@
    </Border>
   </Grid>
 
+  <!-- The Turned off tab's search and button, in the same row and places as the other tabs' -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ChangesVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox x:Name="ChangesSearchBox" local:Loc.Placeholder="startup.search_by_name_publisher_or_command" TextChanged="ChangesQueryChanged" local:Loc.AutomationName="startup.search_startup_items" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="startup.turn_everything_back_on">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="startup.turn_everything_back_on" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
+
   <Grid x:Name="TabBody" Grid.Row="3">
    <!-- Apps, Background and Protected share one list. The list row is the only one that takes the rest of the height, so the list scrolls (and stays virtualized) inside its card, however much sits above it. -->
    <Grid Visibility="{Binding ListVisibility}">
@@ -192,13 +201,7 @@
    <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ChangesVisibility}">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-     <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="startup.turn_everything_back_on">
-       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="startup.turn_everything_back_on" FontSize="12" /></StackPanel>
-      </Button>
-     </Grid>
-     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
+     <ListView local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding ShownChanges}" ItemContainerStyle="{StaticResource RowContainer}" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,-1" local:Loc.AutomationName="startup.items_turned_off">
       <ListView.ItemTemplate>
        <DataTemplate>
         <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -232,6 +235,7 @@
       <TextBlock local:Loc.Text="startup.nothing_turned_off_yet" Style="{StaticResource EmptyTitle}" />
       <TextBlock local:Loc.Text="startup.when_you_turn_something_off_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
      </StackPanel>
+     <TextBlock Grid.Row="1" Visibility="{Binding NoChangeMatchesVisibility}" local:Loc.Text="startup.no_matches" Style="{StaticResource EmptyTitle}" HorizontalAlignment="Center" Margin="24,56" />
     </Grid>
    </Border>
 

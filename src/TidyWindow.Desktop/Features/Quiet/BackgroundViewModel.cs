@@ -157,6 +157,16 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
     /// <summary>The rows of the open tab, already narrowed by the search and the On/Off filter.</summary>
     public BulkObservableCollection<BackgroundRow> Rows { get; } = new();
     public BulkObservableCollection<BackgroundChangeRow> Changes { get; } = new();
+    /// <summary>The Turned off list as shown: what its search matches. <see cref="Changes"/> keeps everything, so the count and the button that undoes all of it never depend on a search.</summary>
+    public BulkObservableCollection<BackgroundChangeRow> ShownChanges { get; } = new();
+    private string changesQuery = "";
+    public string ChangesQuery { get => changesQuery; set { if (Set(ref changesQuery, value)) FilterChanges(); } }
+    public Visibility NoChangeMatchesVisibility => Changes.Count > 0 && ShownChanges.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void FilterChanges()
+    {
+        ShownChanges.Reset(SmartSearch.Rank(Changes.ToList(), changesQuery, x => [new(x.Name, 4), new(x.Sub, 2), .. x.Change.Saved.Select(s => new SearchField(s.Name, 1))], related: false));
+        Changed(nameof(NoChangeMatchesVisibility));
+    }
 
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
@@ -426,6 +436,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         }).ToList();
         foreach (var row in stillOff) if (row.IconQuery is { } query && icons.TryGet(query, out var cached) && cached is not null) row.SetIcon(cached);
         Changes.Reset(stillOff);
+        FilterChanges();
         foreach (var name in new[] { nameof(ChangesCount), nameof(NoChangesVisibility), nameof(CanRestore) }) Changed(name);
         if (!listening) { IconService.DarkChanged += ReloadIcons; listening = true; }
         _ = LoadIconsAsync(stillOff);

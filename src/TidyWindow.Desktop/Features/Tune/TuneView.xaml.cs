@@ -41,7 +41,10 @@ public sealed partial class TuneView : UserControl
     private async void RestartExplorerClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.RestartExplorerAsync(); }
     private async void PutBackClick(object sender, RoutedEventArgs e) { if (Model is { } model && (sender as FrameworkElement)?.DataContext is TuneChangeRow row) await model.PutBackAsync(row); }
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
+    private void ChangesQueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.ChangesQuery = ((TextBox)sender).Text; }
     private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is TuneRow row) row.ToggleDetails(); }
+    // The popup sits outside the row's tree, so it is handed the row each time it opens; the list reuses its rows as it scrolls.
+    private void NoticeOpening(object? sender, object e) { if (sender is Flyout { Content: FrameworkElement panel, Target: { } button }) panel.DataContext = button.DataContext; }
 
     private void TabChecked(object sender, RoutedEventArgs e)
     {

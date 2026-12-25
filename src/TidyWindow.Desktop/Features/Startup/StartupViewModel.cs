@@ -293,6 +293,16 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
     /// <summary>The rows of the open tab, already narrowed by the search and the On/Off filter.</summary>
     public BulkObservableCollection<StartupRow> Rows { get; } = new();
     public BulkObservableCollection<ChangeRow> Changes { get; } = new();
+    /// <summary>The Turned off list as shown: what its search matches. <see cref="Changes"/> keeps everything, so the count and "Turn everything back on" never depend on a search.</summary>
+    public BulkObservableCollection<ChangeRow> ShownChanges { get; } = new();
+    private string changesQuery = "";
+    public string ChangesQuery { get => changesQuery; set { if (Set(ref changesQuery, value)) FilterChanges(); } }
+    public Visibility NoChangeMatchesVisibility => Changes.Count > 0 && ShownChanges.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void FilterChanges()
+    {
+        ShownChanges.Reset(SmartSearch.Rank(Changes.ToList(), changesQuery, x => [new(x.Name, 4), new(x.Sub, 2)], related: false));
+        Changed(nameof(NoChangeMatchesVisibility));
+    }
 
     public bool Scanned => scanned;
     public bool Busy => scanning || working;
@@ -546,6 +556,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         var remembered = saved.Where(x => x.Removed || all.FirstOrDefault(r => string.Equals(r.Id, x.Id, StringComparison.OrdinalIgnoreCase)) is not { Entry.Enabled: true }).Select(x => new ChangeRow(x, () => Busy)).ToList();
         foreach (var change in remembered) if (all.FirstOrDefault(x => string.Equals(x.Id, change.Change.Id, StringComparison.OrdinalIgnoreCase)) is { Icon: { } image }) change.SetIcon(image);
         Changes.Reset(remembered);
+        FilterChanges();
         locks = held;
         ApplyLocks();
         foreach (var name in new[] { nameof(ChangesCount), nameof(NoChangesVisibility), nameof(CanRestore) }) Changed(name);
@@ -714,7 +725,11 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
             Tab = target;
             return;
         }
-        if (Changes.Any(x => string.Equals(x.Change.Id, id, StringComparison.OrdinalIgnoreCase))) Tab = StartupTab.Changes;
+        if (Changes.Any(x => string.Equals(x.Change.Id, id, StringComparison.OrdinalIgnoreCase)))
+        {
+            ChangesQuery = "";
+            Tab = StartupTab.Changes;
+        }
     }
 
     /// <summary>Starts keeping an item off again after TidyWindow paused because it kept coming back. The count of how often it came back starts from nothing.</summary>

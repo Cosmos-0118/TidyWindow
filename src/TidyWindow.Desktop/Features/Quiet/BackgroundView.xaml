@@ -105,6 +105,15 @@
    </Border>
   </Grid>
 
+  <!-- The same row for the list of past changes: its own search, and the button that undoes all of them -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ChangesVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox local:Loc.Placeholder="quiet.search_by_name_or_the_name_in_task" TextChanged="ChangesQueryChanged" local:Loc.AutomationName="quiet.search_background_items" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.turn_everything_back_on">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="quiet.turn_everything_back_on" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
+
   <ScrollViewer x:Name="TabBody" Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
     <!-- Telemetry, Windows AI and Optional share one list -->
@@ -138,14 +147,7 @@
     <!-- Turned off -->
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ChangesVisibility}">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="quiet.turn_everything_back_on">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="quiet.turn_everything_back_on" FontSize="12" /></StackPanel>
-       </Button>
-      </Grid>
-      <ItemsRepeater local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" local:Loc.AutomationName="quiet.items_turned_off">
+      <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding ShownChanges}" local:Loc.AutomationName="quiet.items_turned_off">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -164,11 +166,12 @@
         </DataTemplate>
        </ItemsRepeater.ItemTemplate>
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
-      <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
+      <StackPanel Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
        <TextBlock local:Loc.Text="quiet.nothing_turned_off_yet" Style="{StaticResource EmptyTitle}" />
        <TextBlock local:Loc.Text="quiet.when_you_turn_something_off_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
+      <TextBlock Visibility="{Binding NoChangeMatchesVisibility}" local:Loc.Text="quiet.no_matches" Style="{StaticResource EmptyTitle}" HorizontalAlignment="Center" Margin="24,56" />
      </Grid>
     </Border>
    </Grid>

@@ -281,6 +281,25 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
     public CrashFilter Filter { get => filter; set { if (Set(ref filter, value)) Apply(); } }
     public CrashSort Sort { get => sort; set { if (Set(ref sort, value)) Apply(); } }
 
+    // ---- The Filter button ----
+    /// <summary>Whether something in the popup is not at its usual setting. Only what the open tab offers counts.</summary>
+    private bool FilterChanged => range != CrashRange.Month || (filter != CrashFilter.All && tab != CrashTab.Windows) || (sort != CrashSort.Most && tab == CrashTab.Apps);
+    public Visibility FilterChangedVisibility => FilterChanged ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The time range, then the kind of problem when only one kind is shown.</summary>
+    public string FilterSummary
+    {
+        get
+        {
+            var time = range switch { CrashRange.Day => L.Get("crashes.24_hours"), CrashRange.Week => L.Get("crashes.7_days"), CrashRange.Quarter => L.Get("crashes.90_days"), _ => L.Get("crashes.30_days") };
+            return tab == CrashTab.Windows || filter == CrashFilter.All ? time : $"{time} · {(filter == CrashFilter.Crashes ? L.Get("crashes.crashes") : L.Get("crashes.not_responding"))}";
+        }
+    }
+    public void ResetFilters()
+    {
+        range = CrashRange.Month; filter = CrashFilter.All; sort = CrashSort.Most;
+        Apply();
+    }
+
     private CrashQuery ParsedQuery => CrashQuery.Parse(query, now());
     private int ActiveCount => tab switch { CrashTab.Apps => Apps.Count, CrashTab.Windows => WindowsEvents.Count, _ => Timeline.Count };
     private DateTimeOffset RangeStart => now() - range switch { CrashRange.Day => TimeSpan.FromDays(1), CrashRange.Week => TimeSpan.FromDays(7), CrashRange.Quarter => TimeSpan.FromDays(90), _ => TimeSpan.FromDays(30) };
@@ -451,7 +470,7 @@ public sealed class CrashesViewModel(string folder, ICrashEventSource source, Ac
         foreach (var name in new[]
         {
             nameof(AppsTab), nameof(WindowsTab), nameof(TimelineTab), nameof(TabTitle), nameof(TabNote),
-            nameof(AppsVisibility), nameof(WindowsVisibility), nameof(TimelineVisibility), nameof(FilterVisibility), nameof(SortVisibility), nameof(InsightsVisibility),
+            nameof(AppsVisibility), nameof(WindowsVisibility), nameof(TimelineVisibility), nameof(FilterVisibility), nameof(SortVisibility), nameof(FilterChangedVisibility), nameof(FilterSummary), nameof(InsightsVisibility),
             nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene), nameof(MoreRowsNote), nameof(MoreRowsVisibility), nameof(Understood), nameof(UnderstoodVisibility), nameof(Overlay)
         }) Changed(name);
         LoadIcons();

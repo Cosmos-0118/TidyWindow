@@ -22,26 +22,50 @@
        </Border>
 
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
+        <Grid HorizontalAlignment="Left" ColumnSpacing="8" Opacity="{Binding Dim}">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+         <local:StateMark Grid.Column="1" Glyph="Partly" Tone="Muted" Visibility="{Binding PartlyVisibility}" local:Loc.ToolTip="tune.partly_on_some_of_its_settings_are_on_and" local:Loc.AutomationName="tune.partly_on" />
+        </Grid>
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <TextBlock local:Loc.Text="tune.something_changed_this_back_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
-       <!-- Fixed 16px cue slots so each icon keeps its own vertical rail whether or not its neighbours show. -->
-       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.partly_on_some_of_its_settings_are_on_and" local:Loc.AutomationName="tune.partly_on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding TakesVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
-        <Grid Grid.Column="2" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.careful_this_has_a_trade_off_you_will_be" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.admin_changing_this_needs_administrator" local:Loc.AutomationName="tune.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </Grid>
+       <!-- One button on every row, so the column is a straight line. Its colour says how much there is to know; the popup says what. -->
+       <Button Grid.Column="2" Style="{StaticResource NoticeButton}" ToolTipService.ToolTip="{Binding NoticeTitle}" AutomationProperties.Name="{Binding NoticeName}">
+        <local:StateMark Glyph="{Binding NoticeGlyph}" Tone="{Binding NoticeTone}" HorizontalAlignment="Center" />
+        <Button.Flyout>
+         <Flyout Placement="BottomEdgeAlignedRight" Opening="NoticeOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+          <StackPanel>
+           <local:PopoverHeader Tone="{Binding NoticeHeaderTone}" Title="{Binding NoticeTitle}" Subtitle="{Binding Effect}" />
+           <Border Style="{StaticResource PopoverBand}" Padding="16,12,16,14">
+            <StackPanel Spacing="12">
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="{Binding TakesIcon}" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.takes_effect" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding TakesText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Shield" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.changes" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding ScopeText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10" Visibility="{Binding LockTextVisibility}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Lock" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.why_it_is_locked" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding LockText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+            </StackPanel>
+           </Border>
+          </StackPanel>
+         </Flyout>
+        </Button.Flyout>
+       </Button>
 
-       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
+       <Grid Grid.Column="3" Width="44" VerticalAlignment="Center">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" local:Loc.ToolTip="tune.this_cannot_be_changed_on_this_pc" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" local:Loc.ToolTip="tune.this_cannot_be_changed_on_this_pc" local:Loc.AutomationName="tune.this_cannot_be_changed_on_this_pc" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
@@ -99,6 +123,15 @@
    </Border>
   </Grid>
 
+  <!-- The same row for the list of past changes: its own search, and the button that undoes all of them -->
+  <Grid Grid.Row="2" ColumnSpacing="12" Margin="0,0,0,16" Visibility="{Binding ChangesVisibility}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="4*" MaxWidth="420" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <TextBox local:Loc.Placeholder="tune.search_tweaks" TextChanged="ChangesQueryChanged" local:Loc.AutomationName="tune.search_tweaks" VerticalAlignment="Center" />
+   <Button Grid.Column="2" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.put_everything_back">
+    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_everything_back" FontSize="12" /></StackPanel>
+   </Button>
+  </Grid>
+
   <ScrollViewer x:Name="TabBody" Grid.Row="3" Style="{StaticResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto" IsTabStop="False">
    <Grid>
     <!-- Speed, Cleaner and Comfort share one list -->
@@ -146,14 +179,7 @@
     <!-- Changed -->
     <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12" VerticalAlignment="Top" Visibility="{Binding ChangesVisibility}">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-      <Grid Padding="16,12" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <Button Grid.Column="1" Click="RestoreAllClick" IsEnabled="{Binding CanRestore}" Padding="12,7" VerticalAlignment="Center" local:Loc.AutomationName="tune.put_everything_back">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7A7;" FontSize="12" /><TextBlock local:Loc.Text="tune.put_everything_back" FontSize="12" /></StackPanel>
-       </Button>
-      </Grid>
-      <ItemsRepeater local:RowMotion.Enabled="True" Grid.Row="1" ItemsSource="{Binding Changes}" local:Loc.AutomationName="tune.tweaks_changed">
+      <ItemsRepeater local:RowMotion.Enabled="True" ItemsSource="{Binding ShownChanges}" local:Loc.AutomationName="tune.tweaks_changed">
        <ItemsRepeater.ItemTemplate>
         <DataTemplate>
          <Border BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12" MinHeight="64">
@@ -174,11 +200,12 @@
         </DataTemplate>
        </ItemsRepeater.ItemTemplate>
 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout></ItemsRepeater>
-      <StackPanel Grid.Row="1" Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
+      <StackPanel Visibility="{Binding NoChangesVisibility}" HorizontalAlignment="Center" Padding="24,56" Spacing="10">
        <local:EmptyStateIcon Kind="Clear" />
        <TextBlock local:Loc.Text="tune.nothing_changed_yet" Style="{StaticResource EmptyTitle}" />
        <TextBlock local:Loc.Text="tune.when_you_turn_a_tweak_on_it_will_be" Style="{StaticResource Muted}" TextAlignment="Center" />
       </StackPanel>
+      <TextBlock Visibility="{Binding NoChangeMatchesVisibility}" local:Loc.Text="tune.no_matches" Style="{StaticResource EmptyTitle}" HorizontalAlignment="Center" Margin="24,56" />
      </Grid>
     </Border>
    </Grid>

@@ -132,6 +132,28 @@
     </Setter>
    </Style>
 
+   <!-- The button that says what to know about a row (Tune, Debloat): a GhostIcon with a soft amber plate of its own when the row has a trade-off. The row supplies CarefulVisibility. -->
+   <Style x:Key="NoticeButton" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid Background="Transparent">
+        <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="{TemplateBinding CornerRadius}" Visibility="{Binding CarefulVisibility}" IsHitTestVisible="False" />
+        <Border x:Name="Wash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.55" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+
    <!-- A whole card that is one click target (a drive or folder to open). The template draws the card itself, so the hover wash can sit between the surface and
         the content: the pointer washes it to the row-hover colour and firms up its edge, a press deepens the wash, and each change fades the way list rows do.
         Content gets the area inside the 1px edge, so overlays in it (a chosen card's fill) keep their inset 7px corners. -->

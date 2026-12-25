@@ -64,10 +64,34 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
     public Visibility NoteVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LockVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckVisibility => current.Lock is null ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility CarefulVisibility => current.Item.Risk == DebloatRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SuggestedVisibility => current.Item.Recommended && current.CanRemove ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CarefulVisibility => Careful ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => L.Format("debloat.select", ("name", Name));
     public string DetailsName => L.Format("debloat.details_for", ("name", Name));
+
+    // ---- The button at the end of the row, and the popup it opens ----
+    // Amber for a trade-off, green for what almost nobody misses, grey for the rest.
+    private bool Careful => current.Item.Risk == DebloatRisk.Careful;
+    private bool Suggested => current.Item.Recommended && current.CanRemove;
+    public StateGlyph NoticeGlyph => Careful ? StateGlyph.Warning : Suggested ? StateGlyph.ShieldCheck : StateGlyph.Info;
+    public StateTone NoticeTone => Careful ? StateTone.Warn : Suggested ? StateTone.Good : StateTone.Muted;
+    public string NoticeHeaderTone => Careful ? "Warn" : Suggested ? "Good" : "Info";
+    public string NoticeTitle => Careful ? L.Get("debloat.has_a_trade_off") : Suggested ? L.Get("debloat.suggested") : L.Get("debloat.what_you_give_up");
+    public string NoticeName => $"{NoticeTitle}: {Name}";
+    public string Effect => current.Item.DisplayEffect();
+    public string HowText => current.Item.Kind switch
+    {
+        DebloatKind.Appx => L.Get("debloat.for_every_account_on_this_pc_and_windows"),
+        DebloatKind.Recall => L.Get("debloat.switched_off_as_a_windows_feature_so_it"),
+        DebloatKind.OneDrive => L.Get("debloat.with_onedrives_own_uninstaller_none_of"),
+        DebloatKind.Edge => L.Get("debloat.with_edges_own_uninstaller_with_the"),
+        DebloatKind.Capability => L.Get("debloat.with_windows_own_capability_tools_windows"),
+        DebloatKind.OptionalFeature => L.Get("debloat.switched_off_as_a_windows_feature_so_it_2"),
+        _ => ""
+    };
+    public string PutBackText => current.Item.RestoreIds.Count > 0 ? L.Get("debloat.yes_it_is_installed_again_from_the")
+        : current.Item.Kind == DebloatKind.Recall ? L.Get("debloat.yes_from_the_removed_tab")
+        : current.Item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature ? L.Get("debloat.yes_from_the_removed_tab_windows_adds_it")
+        : L.Get("debloat.windows_may_install_it_again_you_can_also");
 
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
@@ -81,22 +105,10 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
         Add(L.Get("debloat.what_it_is"), item.DisplaySummary());
-        Add(L.Get("debloat.what_you_give_up"), item.DisplayEffect());
-        Add(L.Get("debloat.how_it_is_removed"), item.Kind switch
-        {
-            DebloatKind.Appx => L.Get("debloat.for_every_account_on_this_pc_and_windows"),
-            DebloatKind.Recall => L.Get("debloat.switched_off_as_a_windows_feature_so_it"),
-            DebloatKind.OneDrive => L.Get("debloat.with_onedrives_own_uninstaller_none_of"),
-            DebloatKind.Edge => L.Get("debloat.with_edges_own_uninstaller_with_the"),
-            DebloatKind.Capability => L.Get("debloat.with_windows_own_capability_tools_windows"),
-            DebloatKind.OptionalFeature => L.Get("debloat.switched_off_as_a_windows_feature_so_it_2"),
-            _ => ""
-        });
+        Add(L.Get("debloat.what_you_give_up"), Effect);
+        Add(L.Get("debloat.how_it_is_removed"), HowText);
         if (item.Dynamic) Add(L.Get("debloat.found_on_this_pc"), L.Get("debloat.tidywindow_has_no_notes_on_this_app_it"));
-        Add(L.Get("debloat.can_be_put_back"), item.RestoreIds.Count > 0 ? L.Get("debloat.yes_it_is_installed_again_from_the")
-            : item.Kind == DebloatKind.Recall ? L.Get("debloat.yes_from_the_removed_tab")
-            : item.Kind is DebloatKind.Capability or DebloatKind.OptionalFeature ? L.Get("debloat.yes_from_the_removed_tab_windows_adds_it")
-            : L.Get("debloat.windows_may_install_it_again_you_can_also"));
+        Add(L.Get("debloat.can_be_put_back"), PutBackText);
         Add(L.Get("debloat.packages"), string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
         Add(L.Get("debloat.source"), string.Join(", ", item.Sources));
         if (current.Lock is { } rule) Add(L.Get("debloat.why_it_is_locked"), rule);
@@ -107,7 +119,7 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
     {
         current = updated; facts = null;
         if (!updated.CanRemove && selected) { selected = false; Changed(nameof(Selected)); selectionChanged(); }
-        foreach (var name in new[] { nameof(Entry), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(SuggestedVisibility) }) Changed(name);
+        foreach (var name in new[] { nameof(Entry), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(NoticeGlyph), nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(PutBackText) }) Changed(name);
     }
 }
 
@@ -149,6 +161,16 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     /// <summary>The rows of the open tab, already narrowed by the search.</summary>
     public BulkObservableCollection<DebloatRow> Rows { get; } = new();
     public BulkObservableCollection<DebloatRemovedRow> Removed { get; } = new();
+    /// <summary>The Removed list as shown: what its search matches. <see cref="Removed"/> keeps everything, so the count and the button that undoes all of it never depend on a search.</summary>
+    public BulkObservableCollection<DebloatRemovedRow> ShownRemoved { get; } = new();
+    private string removedQuery = "";
+    public string RemovedQuery { get => removedQuery; set { if (Set(ref removedQuery, value)) FilterRemoved(); } }
+    public Visibility NoRemovedMatchesVisibility => Removed.Count > 0 && ShownRemoved.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void FilterRemoved()
+    {
+        ShownRemoved.Reset(SmartSearch.Rank(Removed.ToList(), removedQuery, x => [new(x.Name, 4), new(x.Sub, 2), .. x.Removed.Families.Select(f => new SearchField(f, 1))], related: false));
+        Changed(nameof(NoRemovedMatchesVisibility));
+    }
     /// <summary>What has been removed so far in the run in progress, shown as a checklist.</summary>
     public ObservableCollection<string> Progress { get; } = [];
 
@@ -182,8 +204,6 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
     public bool CanRemoveOrStop => CanRemove || CanStop;
     public string RemoveLabel => removing ? (stopRequested ? L.Get("debloat.stopping") : L.Get("debloat.stop_after_this_one")) : SelectedCount switch { 0 => L.Get("debloat.remove_selected"), 1 => L.Get("debloat.remove_1"), var n => L.Format("debloat.remove_2", ("n", n.ToString("N0", L.Culture))) };
     public bool CanSuggest => !Busy && all.Any(x => x.Entry.Item.Recommended && x.Entry.CanRemove && !x.Selected);
-
-    public string Summary => scanned ? L.Format("debloat.found_on_this_pc_2", ("count", all.Count.ToString("N0", L.Culture))) : "";
 
     public string TabNote => tab switch
     {
@@ -253,7 +273,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
             checkedAt = L.Format("debloat.checked", ("now", DateTime.Now.ToString("h:mm tt", L.Culture)));
             ApplyFilter(keepPosition: true);
             RefreshRemoved();
-            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText), nameof(Summary) }) Changed(name);
+            foreach (var name in new[] { nameof(FooterNote), nameof(CheckedText) }) Changed(name);
             SelectionChanged();
             log.Write(ActivityLevel.Info, ActivityArea.App, "Apps scan finished", $"{all.Count} removable items found on this PC.");
             if (!listening) { IconService.DarkChanged += ReloadIcons; listening = true; }
@@ -283,7 +303,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]
         {
-            nameof(MicrosoftCount), nameof(PromotedCount), nameof(AiCount), nameof(ManufacturerCount), nameof(ComponentsCount), nameof(TabNote), nameof(TabTitle), nameof(Summary),
+            nameof(MicrosoftCount), nameof(PromotedCount), nameof(AiCount), nameof(ManufacturerCount), nameof(ComponentsCount), nameof(TabNote), nameof(TabTitle),
             nameof(ListVisibility), nameof(RemovedVisibility), nameof(EmptyVisibility), nameof(EmptyTitle), nameof(EmptyText), nameof(Scene)
         }) Changed(name);
     }
@@ -309,6 +329,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         foreach (var row in rows)
             if (iconQueries.TryGetValue(row.Id, out var query) && icons.TryGet(query, out var cached) && cached is not null) row.SetIcon(cached);
         Removed.Reset(rows);
+        FilterRemoved();
         foreach (var name in new[] { nameof(RemovedCount), nameof(NoRemovedVisibility), nameof(CanPutAllBack) }) Changed(name);
     }
 

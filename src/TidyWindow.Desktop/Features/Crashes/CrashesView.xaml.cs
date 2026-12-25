@@ -67,6 +67,20 @@ public sealed partial class CrashesView : UserControl
     private void RangeChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashRange>(tag, out var next)) model.Range = next; }
     private void FilterChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashFilter>(tag, out var next)) model.Filter = next; }
     private void SortChecked(object sender, RoutedEventArgs e) { if (Model is { } model && TagOf(sender) is { } tag && Enum.TryParse<CrashSort>(tag, out var next)) model.Sort = next; }
+    // The popup sits outside the page's tree, so it is handed the page's data context each time it opens, and its choices are set from what the page shows now.
+    private void FilterOpening(object? sender, object e) { FilterPanel.DataContext = DataContext; ShowChoices(); }
+    private void FilterOpened(object? sender, object e) => FocusRange();
+    private void ResetFiltersClick(object sender, RoutedEventArgs e) { Model?.ResetFilters(); ShowChoices(); FocusRange(); }
+    // Without this the focus lands on the first time range, or is lost when Reset hides itself.
+    private void FocusRange() => RangeOptions.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Focus(FocusState.Programmatic);
+    private void ShowChoices()
+    {
+        if (Model is not { } model) return;
+        Choose(RangeOptions, model.Range.ToString());
+        Choose(KindOptions, model.Filter.ToString());
+        Choose(SortOptions, model.Sort.ToString());
+    }
+    private static void Choose(Panel options, string tag) { foreach (var option in options.Children.OfType<RadioButton>()) option.IsChecked = TagOf(option) == tag; }
     private static string? TagOf(object sender) => (sender as RadioButton)?.Tag as string;
 
     private static T? Row<T>(object sender) where T : class => (sender as FrameworkElement)?.DataContext as T;

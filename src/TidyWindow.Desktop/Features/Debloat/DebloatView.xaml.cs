@@ -15,6 +15,9 @@ public sealed partial class DebloatView : UserControl
 
     private async void ScanClick(object sender, RoutedEventArgs e) { if (Model is { } model) await model.ScanAsync(); }
     private void QueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.Query = ((TextBox)sender).Text; }
+    private void RemovedQueryChanged(object sender, TextChangedEventArgs e) { if (Model is { } model) model.RemovedQuery = ((TextBox)sender).Text; }
+    // The popup sits outside the row's tree, so it is handed the row each time it opens; the list reuses its rows as it scrolls.
+    private void NoticeOpening(object? sender, object e) { if (sender is Flyout { Content: FrameworkElement panel, Target: { } button }) panel.DataContext = button.DataContext; }
     private void SuggestClick(object sender, RoutedEventArgs e) => Model?.SelectSuggested();
     private void ClearClick(object sender, RoutedEventArgs e) => Model?.ClearSelection();
     private void RowToggled(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is DebloatRow row) row.ToggleDetails(); }
