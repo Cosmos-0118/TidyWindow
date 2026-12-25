@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         if (openDialog is { } dialog) DialogChrome.ApplyDirection(dialog);
     }
 
-    private const double TitleBarStartPadding = 20, CaptionButtonsWidth = 140;
+    private const double TitleBarStartPadding = 10, CaptionButtonsWidth = 140;
 
     private static void FillScoutChoices(Microsoft.UI.Xaml.Controls.ComboBox box, IEnumerable<string> labels)
     {
