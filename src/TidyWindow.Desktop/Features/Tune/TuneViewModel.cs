@@ -49,22 +49,33 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LockVisibility => current.Lock is not null && !current.CanChange ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToggleVisibility => current.Lock is not null && !current.CanChange ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility CarefulVisibility => current.Item.Risk == TuneRisk.Careful ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AdminVisibility => current.Item.Scope == TuneScope.Machine ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CarefulVisibility => Careful ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PartlyVisibility => current.Partly ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RevertedVisibility => reverted && !current.Applied && !current.Partly ? Visibility.Visible : Visibility.Collapsed;
-    public string TakesText => Takes(current.Item.Takes);
-    public Visibility TakesVisibility => current.Item.Takes == TuneEffect.Now ? Visibility.Collapsed : Visibility.Visible;
+
+    // ---- The button beside the switch, and the popup it opens ----
+    // Three weights, so a glance down the column finds the rows to read first: amber for a trade-off, the accent for something to know (a wait, administrator permission, a lock), grey for neither.
+    private bool Careful => current.Item.Risk == TuneRisk.Careful;
+    private bool Notable => current.Item.Takes != TuneEffect.Now || current.Item.Scope == TuneScope.Machine || current.Lock is not null;
+    public StateGlyph NoticeGlyph => Careful ? StateGlyph.Warning : StateGlyph.Info;
+    public StateTone NoticeTone => Careful ? StateTone.Warn : Notable ? StateTone.Accent : StateTone.Muted;
+    public string NoticeHeaderTone => Careful ? "Warn" : Notable ? "Info" : "Good";
+    public string NoticeTitle => Careful ? L.Get("tune.has_a_trade_off") : Notable ? L.Get("tune.good_to_know") : L.Get("tune.nothing_to_watch_out_for");
+    public string NoticeName => $"{NoticeTitle}: {Name}";
+    public string Effect => current.Item.DisplayEffect();
+    public string TakesIcon => current.Item.Takes == TuneEffect.Now ? "Clock" : "Restart";
+    public string TakesText => current.Item.Takes switch
+    {
+        TuneEffect.Explorer => L.Get("tune.when_file_explorer_restarts_tidywindow"),
+        TuneEffect.SignOut => L.Get("tune.the_next_time_you_sign_in"),
+        TuneEffect.Restart => L.Get("tune.the_next_time_you_restart_windows"),
+        _ => L.Get("tune.straight_away")
+    };
+    public string ScopeText => current.Item.Scope == TuneScope.Machine ? L.Get("tune.settings_for_every_user_needs") : L.Get("tune.settings_for_your_account_only");
+    public string LockText => current.Lock ?? "";
+    public Visibility LockTextVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public string AutomationName => L.Format("tune.is_on", ("name", Name));
     public string DetailsName => L.Format("tune.details_for", ("name", Name));
-
-    private static string Takes(TuneEffect effect) => effect switch
-    {
-        TuneEffect.Explorer => L.Get("tune.restarts_explorer"),
-        TuneEffect.SignOut => L.Get("tune.after_sign_in"),
-        TuneEffect.Restart => L.Get("tune.after_restart"),
-        _ => L.Get("tune.at_once")
-    };
 
     /// <summary>TidyWindow changed this earlier and something has put it back, as a Windows update or a policy sometimes does.</summary>
     public bool Reverted { get => reverted; set { if (Set(ref reverted, value)) Changed(nameof(RevertedVisibility)); } }
@@ -81,16 +92,10 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
         Add(L.Get("tune.what_you_notice"), item.DisplaySummary());
-        Add(L.Get("tune.what_you_give_up"), item.DisplayEffect());
+        Add(L.Get("tune.what_you_give_up"), Effect);
         Add(L.Get("tune.right_now"), current.Applied ? L.Get("tune.on") : current.Partly ? L.Get("tune.partly_on") : L.Get("tune.off"));
-        Add(L.Get("tune.takes_effect"), item.Takes switch
-        {
-            TuneEffect.Explorer => L.Get("tune.when_file_explorer_restarts_tidywindow"),
-            TuneEffect.SignOut => L.Get("tune.the_next_time_you_sign_in"),
-            TuneEffect.Restart => L.Get("tune.the_next_time_you_restart_windows"),
-            _ => L.Get("tune.straight_away")
-        });
-        Add(L.Get("tune.changes"), item.Scope == TuneScope.Machine ? L.Get("tune.settings_for_every_user_needs") : L.Get("tune.settings_for_your_account_only"));
+        Add(L.Get("tune.takes_effect"), TakesText);
+        Add(L.Get("tune.changes"), ScopeText);
         var width = current.Targets.Select(x => NameOf(x.Target).Length).DefaultIfEmpty(0).Max();
         Add(L.Get("tune.includes"), string.Join("\n", current.Targets.Select(x => Describe(x, width))), true);
         Add(L.Get("tune.source"), string.Join(", ", item.Sources));
@@ -114,7 +119,8 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         current = updated; facts = null;
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Dim), nameof(CanToggle), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility)
+            nameof(Enabled), nameof(Entry), nameof(Dim), nameof(CanToggle), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility),
+            nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(LockText), nameof(LockTextVisibility)
         }) Changed(name);
     }
 }

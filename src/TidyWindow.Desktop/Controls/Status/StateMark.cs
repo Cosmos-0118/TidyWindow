@@ -8,7 +8,7 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>Which picture a <see cref="StateMark"/> draws.</summary>
-public enum StateGlyph { Bolt, Lock, Warning, ShieldCheck, ShieldWarn, Comeback, Wake, Partly }
+public enum StateGlyph { Bolt, Lock, Warning, ShieldCheck, ShieldWarn, Comeback, Wake, Partly, Info }
 
 /// <summary>The colour family of a <see cref="StateMark"/>. Colour only ever backs up the picture, never replaces it.</summary>
 public enum StateTone { Good, Warn, Accent, Muted }
@@ -44,6 +44,7 @@ public sealed class StateMark : UserControl
         StateGlyph.Wake => (Sun, Sun + " M9,1.75 V2.75 M9,15.25 V16.25 M1.75,9 H2.75 M15.25,9 H16.25 M3.87,3.87 L4.6,4.6 M13.4,13.4 L14.13,14.13 M3.87,14.13 L4.6,13.4 M13.4,4.6 L14.13,3.87", ""),
         // Half full: some of it is on.
         StateGlyph.Partly => (Disc, Disc, "M9,5 A4,4 0 0 0 9,13 Z"),
+        StateGlyph.Info => (Disc, Disc + " M9,8.75 V12", "M8.05,6.1 A0.95,0.95 0 1 1 9.95,6.1 A0.95,0.95 0 1 1 8.05,6.1 Z"),
         _ => ("", BoltShape, BoltShape)
     };
 

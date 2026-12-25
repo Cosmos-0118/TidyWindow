@@ -5,7 +5,27 @@
  HorizontalContentAlignment="Stretch">
  <UserControl.Resources>
   <ResourceDictionary>
-
+   <!-- The button beside the switch: the 30px ghost button every list uses, with a soft amber plate of its own on a tweak that has a trade-off. -->
+   <Style x:Key="NoticeButton" TargetType="Button" BasedOn="{StaticResource GhostIcon}">
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid Background="Transparent">
+        <Border Background="{ThemeResource WarnSoftBrush}" CornerRadius="{TemplateBinding CornerRadius}" Visibility="{Binding CarefulVisibility}" IsHitTestVisible="False" />
+        <Border x:Name="Wash" Background="{ThemeResource ActiveBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.55" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="1" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
    <!-- One row for each tweak. The line says what you will notice and has the switch; the small print opens underneath. -->
    <DataTemplate x:Key="TuneRowTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
@@ -22,26 +42,50 @@
        </Border>
 
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
+        <Grid HorizontalAlignment="Left" ColumnSpacing="8" Opacity="{Binding Dim}">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
+         <local:StateMark Grid.Column="1" Glyph="Partly" Tone="Muted" Visibility="{Binding PartlyVisibility}" local:Loc.ToolTip="tune.partly_on_some_of_its_settings_are_on_and" local:Loc.AutomationName="tune.partly_on" />
+        </Grid>
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
         <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <TextBlock local:Loc.Text="tune.something_changed_this_back_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
-       <!-- Fixed 16px cue slots so each icon keeps its own vertical rail whether or not its neighbours show. -->
-       <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
-        <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" /><ColumnDefinition Width="16" />
-        </Grid.ColumnDefinitions>
-        <Grid Grid.Column="0" Visibility="{Binding PartlyVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.partly_on_some_of_its_settings_are_on_and" local:Loc.AutomationName="tune.partly_on"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Partly" /></Viewbox></Grid>
-        <Grid Grid.Column="1" Visibility="{Binding TakesVisibility}" Background="Transparent" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding TakesText}" AutomationProperties.Name="{Binding TakesText}"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Restart" /></Viewbox></Grid>
-        <Grid Grid.Column="2" Visibility="{Binding CarefulVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.careful_this_has_a_trade_off_you_will_be" local:Loc.AutomationName="common.careful"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox></Grid>
-        <Grid Grid.Column="3" Visibility="{Binding AdminVisibility}" Background="Transparent" VerticalAlignment="Center" local:Loc.ToolTip="tune.admin_changing_this_needs_administrator" local:Loc.AutomationName="tune.needs_administrator_permission"><Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" Opacity="0.8" local:FixIcon.Kind="Shield" /></Viewbox></Grid>
-       </Grid>
+       <!-- One button on every row, so the column is a straight line. Its colour says how much there is to know; the popup says what. -->
+       <Button Grid.Column="2" Style="{StaticResource NoticeButton}" ToolTipService.ToolTip="{Binding NoticeTitle}" AutomationProperties.Name="{Binding NoticeName}">
+        <local:StateMark Glyph="{Binding NoticeGlyph}" Tone="{Binding NoticeTone}" HorizontalAlignment="Center" />
+        <Button.Flyout>
+         <Flyout Placement="BottomEdgeAlignedRight" Opening="NoticeOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">
+          <StackPanel>
+           <local:PopoverHeader Tone="{Binding NoticeHeaderTone}" Title="{Binding NoticeTitle}" Subtitle="{Binding Effect}" />
+           <Border Style="{StaticResource PopoverBand}" Padding="16,12,16,14">
+            <StackPanel Spacing="12">
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="{Binding TakesIcon}" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.takes_effect" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding TakesText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Shield" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.changes" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding ScopeText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+             <Grid ColumnSpacing="10" Visibility="{Binding LockTextVisibility}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top"><Path Style="{StaticResource PopoverIconStroke}" local:FixIcon.Kind="Lock" /></Viewbox>
+              <StackPanel Grid.Column="1" Spacing="1"><TextBlock local:Loc.Text="tune.why_it_is_locked" Style="{StaticResource PopoverSectionLabel}" /><TextBlock Text="{Binding LockText}" Style="{StaticResource PopoverBody}" /></StackPanel>
+             </Grid>
+            </StackPanel>
+           </Border>
+          </StackPanel>
+         </Flyout>
+        </Button.Flyout>
+       </Button>
 
-       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
+       <Grid Grid.Column="3" Width="44" VerticalAlignment="Center">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" />
-        <FontIcon Glyph="&#xE72E;" FontSize="14" Visibility="{Binding LockVisibility}" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" local:Loc.ToolTip="tune.this_cannot_be_changed_on_this_pc" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" local:Loc.ToolTip="tune.this_cannot_be_changed_on_this_pc" local:Loc.AutomationName="tune.this_cannot_be_changed_on_this_pc" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
