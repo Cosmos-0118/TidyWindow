@@ -153,11 +153,13 @@ public static partial class InstallRepair
     private static readonly string[] UpdateTypes = ["Update", "Hotfix", "Security Update", "Update Rollup", "Service Pack"];
 
     /// <param name="shortcuts">Also look through the Start menu, desktops, taskbar and Send to menu for shortcuts that lead nowhere; a caller that only wants the install records leaves it out.</param>
-    public static RepairScan Scan(IInstallSystem system, bool shortcuts = true)
+    /// <param name="listed">Told the programs and products as soon as they are read, on the scanning thread, before the slower checks.</param>
+    public static RepairScan Scan(IInstallSystem system, bool shortcuts = true, Action<IReadOnlyList<UninstallEntry>, IReadOnlyList<MsiProduct>>? listed = null)
     {
         system.BeginScan();
         var entries = system.Entries();
         var products = system.Products();
+        listed?.Invoke(entries, products);
         var findings = new List<RepairFinding>();
         findings.AddRange(BrokenEntries(system, entries));
         findings.AddRange(BrokenRecords(system, products, entries));

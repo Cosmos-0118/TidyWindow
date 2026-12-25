@@ -114,7 +114,9 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     private IReadOnlyList<MsiProduct> scanProducts = [];
     private bool restartNeeded, allowDownload = true, removeProgramFolders;
     private readonly List<string> installerFolders = [];
-    private bool scanning, fixing, scanned, listening;
+    private bool scanning, fixing, scanned, listening, stale;
+    /// <summary>The read of the PC that is running now: a change waits for it, so the two never use the installer records at once.</summary>
+    private Task? reading;
     private int selectedCount;
     private string query = "";
 
@@ -180,6 +182,10 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>The titles of the findings ticked on the Problems tab, for the confirmation before they are fixed.</summary>
     public IReadOnlyList<string> SelectedTitles => SelectedRows().Select(x => x.Title).ToList();
     public bool CanScan => !scanning && !fixing && !(leftovers?.Sweeping ?? false);
+    /// <summary>The Undo and Quarantine lists stay usable during a scan.</summary>
+    public bool CanChange => !fixing && !(leftovers?.Sweeping ?? false);
+    /// <summary>What stops a change from starting. A scan does not: the change waits for it.</summary>
+    private bool Working => fixing || (leftovers?.Busy ?? false);
     public bool CanFix => !Busy && selectedCount > 0;
     public string ScanLabel => scanning ? L.Get("repair.scanning") : scanned ? L.Get("repair.scan_again") : L.Get("common.scan");
     public string FixLabel => fixing ? L.Get("repair.fixing") : selectedCount > 0 ? L.Plural("repair.fix_issues_2", selectedCount) : L.Get("repair.fix");
@@ -208,8 +214,18 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     {
         operation?.Dispose();
         operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        stale = scanning;
         stoppable = canStop; stopRequested = false;
         return operation.Token;
+    }
+
+    /// <summary>Holds a change back until the running scan has finished reading.</summary>
+    private async Task WaitForScanAsync(CancellationToken token)
+    {
+        if (reading is not { IsCompleted: false } running) return;
+        progressText = L.Get("repair.finishing_the_scan"); Changed(nameof(ProgressText));
+        await Task.WhenAny(running).WaitAsync(token);
+        progressText = L.Get("repair.getting_started"); Changed(nameof(ProgressText));
     }
 
     private void EndOperation()
@@ -250,7 +266,6 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         Changed(nameof(ProgressHeading)); Changed(nameof(ProgressCounter)); Changed(nameof(ProgressText));
     }
     public Visibility EmptyVisibility => scanned && !scanning && Groups.Count == 0 && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string ProgramCount => L.Plural("repair.programs", allPrograms.Count, ("count", allPrograms.Count.ToString("N0", L.Culture)));
     public Visibility IdleVisibility => !scanned && !scanning && Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool WaitingHero => scanned && OnlyWaitingOnWindows;
     private bool OnlyWaitingOnWindows => Results.Count == 0 && Groups.Count > 0 && Groups.All(group => group.Rows.All(row => row.Finding.Kind == RepairKind.PendingRestart));
@@ -270,7 +285,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ProblemsScanOverlay), nameof(ProgramsScanOverlay), nameof(FixOverlay), nameof(CancelLabel), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(WaitingTitle), nameof(WaitingDetail), nameof(WaitingEvidence), nameof(WaitingEvidenceVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
+        foreach (var name in new[] { nameof(Busy), nameof(CanScan), nameof(CanChange), nameof(CanFix), nameof(ScanLabel), nameof(FixLabel), nameof(ProblemsScanOverlay), nameof(ProgramsScanOverlay), nameof(FixOverlay), nameof(CancelLabel), nameof(EmptyVisibility), nameof(IdleVisibility), nameof(WaitingVisibility), nameof(FindingsVisibility), nameof(WaitingTitle), nameof(WaitingDetail), nameof(WaitingEvidence), nameof(WaitingEvidenceVisibility), nameof(NoProgramsVisibility), nameof(NoProgramsTitle), nameof(NoProgramsDetail) }) Changed(name);
     }
 
     private IEnumerable<RepairRow> SelectedRows() => Groups.SelectMany(x => x.Rows).Where(x => x.IsSelected && x.Finding.CanFix);
@@ -289,9 +304,28 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         if (clearResults) ShowResults([], false);
         scanning = true;
         Notify(); RowChanged();
+        RefreshHistory();
         try
         {
-            var scan = await Task.Run(() => InstallRepair.Scan(system), lifetime.Token);
+            // The first scan lists the programs as soon as they are read, so All programs does not wait for the checks.
+            IProgress<(List<ProgramRow> Rows, IReadOnlyList<MsiProduct> Products)> early = new Progress<(List<ProgramRow> Rows, IReadOnlyList<MsiProduct> Products)>(found =>
+            {
+                if (everyProgram.Count > 0) return;
+                (everyProgram, scanProducts) = (found.Rows, found.Products);
+                Relist();
+            });
+            var first = everyProgram.Count == 0;
+            RepairScan scan;
+            do
+            {
+                while (fixing) await Task.Delay(100, lifetime.Token);
+                stale = false;
+                var read = Task.Run(() => InstallRepair.Scan(system, listed: first ? (entries, products) => early.Report((ListRows(entries, products), products)) : null), lifetime.Token);
+                reading = read;
+                scan = await read;
+            }
+            // Something was changed while this was being read: what it found is out of date.
+            while (stale || fixing);
             Show(scan);
             scanned = true;
             var fixable = scan.Findings.Count(x => x.CanFix);
@@ -333,13 +367,15 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             group.Rows.Add(new RepairRow(finding, RowChanged));
         }
         scanProducts = scan.Products;
-        everyProgram = scan.Entries
-            .Where(x => x.Name.Trim().Length > 0 && !x.IsUpdate)
-            .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(x => NewRow(x, scan.Products)).ToList();
+        everyProgram = ListRows(scan.Entries, scan.Products);
         if (!listening) { IconService.DarkChanged += ReloadIcons; listening = true; }
         Relist();
     }
+
+    private List<ProgramRow> ListRows(IReadOnlyList<UninstallEntry> entries, IReadOnlyList<MsiProduct> products) => entries
+        .Where(x => x.Name.Trim().Length > 0 && !x.IsUpdate)
+        .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+        .Select(x => NewRow(x, products)).ToList();
 
     private ProgramRow NewRow(UninstallEntry entry, IReadOnlyList<MsiProduct> products)
     {
@@ -362,7 +398,6 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         allPrograms = showHidden ? everyProgram : everyProgram.Where(x => !x.Hidden).ToList();
         foreach (var row in allPrograms) if (row.Icon is null && icons.TryGet(row.IconQuery, out var cached) && cached is not null) row.SetIcon(cached);
         ApplyFilter(keepPosition: true);
-        Changed(nameof(ProgramCount));
         _ = LoadIconsAsync(allPrograms);
     }
 
@@ -398,7 +433,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>Takes one program off the list by hand, with Windows Installer's record when it has one.</summary>
     public async Task RemoveProgramAsync(ProgramRow row)
     {
-        if (Busy) return;
+        if (Working) return;
         var id = "manual:" + row.Entry.Key;
         var code = InstallRepair.ProductCode(row.Entry);
         var products = code is null ? [] : scanProducts.Where(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -420,12 +455,13 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>Repairs a working program from the saved copy of its own installer, the way Windows' Repair does. Nothing is removed.</summary>
     public async Task RepairProgramAsync(ProgramRow row)
     {
-        if (Busy || row.RepairProduct is not { } product) return;
+        if (Working || row.RepairProduct is not { } product) return;
         ResetProgress();
         var token = BeginOperation();
         fixing = true; Notify();
         try
         {
+            await WaitForScanAsync(token);
             // Whether the program's own folder may be removed is a choice about removing a record, which a repair in place never does: it is not passed on.
             var result = await service.RepairProgramAsync(product, row.Name, token, new Progress<RepairProgress>(OnProgress), new RepairOptions(allowDownload, installerFolders.ToList()));
             ShowResults([result], result.Status == RepairStatus.FixedAfterRestart);
@@ -452,6 +488,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         fixing = true; Notify();
         try
         {
+            await WaitForScanAsync(token);
             var outcome = await service.FixAsync(findings, title, token, new RepairOptions(allowDownload, installerFolders.ToList(), RemoveProgramFolders: removeProgramFolders), new Progress<RepairProgress>(OnProgress));
             var batch = outcome.Batch;
             var results = outcome.Results ?? [];
@@ -500,13 +537,14 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>Puts back everything one earlier repair removed. Works for any repair still in the Undo tab, not only the last.</summary>
     public async Task UndoAsync(RepairBatch batch)
     {
-        if (Busy) return;
+        if (Working) return;
         ResetProgress();
         // An undo puts everything back or nothing, so there is no Stop for it once it runs; its token only ends the wait for the permission prompt.
         var token = BeginOperation(canStop: false);
         fixing = true; Notify();
         try
         {
+            await WaitForScanAsync(token);
             var outcome = await service.UndoAsync(batch, token, new Progress<RepairProgress>(OnProgress));
             if (outcome.Complete)
             {
@@ -669,13 +707,14 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     /// <summary>Keeps (puts back where it was) or removes for good the chosen things from the quarantine.</summary>
     public async Task ResolveAsync(IReadOnlyList<QuarantineRow> rows, bool keep)
     {
-        if (Busy || rows.Count == 0) return;
+        if (Working || rows.Count == 0) return;
         ResetProgress();
         var token = BeginOperation();
         fixing = true; Notify();
         var verb = keep ? L.Get("repair.put_back_3") : L.Get("repair.removed_2");
         try
         {
+            await WaitForScanAsync(token);
             var outcome = await service.ResolveAsync(rows.Select(x => x.Item).ToList(), keep, token, new Progress<RepairProgress>(OnProgress));
             if (outcome.Problems.Count == 0)
                 toasts.Show("repair", ToastKind.Success, keep ? L.Get("repair.put_back") : L.Get("repair.removed_for_good"), rows.Count == 1 ? L.Format("repair.was", ("name", rows[0].Name), ("verb", verb)) : L.Plural("repair.items_were", outcome.Done, ("verb", verb)));
