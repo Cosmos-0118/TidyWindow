@@ -45,10 +45,9 @@ public sealed class LanguageViewModel : ObservableState
     }
     public Visibility StatusVisibility => Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    public string Attribution => L.Current.Active is { Code: not Bcp47Fallback.English, Authors.Count: > 0 } active
-        ? L.Format("settings.language.translated_by", ("authors", string.Join(", ", active.Authors)))
-        : "";
-    public Visibility AttributionVisibility => Attribution.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Who translated the language in use; empty for English.</summary>
+    public IReadOnlyList<string> Authors => L.Current.Active is { Code: not Bcp47Fallback.English } active ? [.. active.Authors] : [];
+    public string Attribution => Authors.Count > 0 ? L.Format("settings.language.translated_by", ("authors", string.Join(", ", Authors))) : "";
 
     public void SetFollowSystem(bool follow)
     {
