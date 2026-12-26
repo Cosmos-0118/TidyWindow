@@ -2660,7 +2660,6 @@
   "repair.things_repairs_removed_and_kept": "Удалённое и сохранённое при ремонте",
   "repair.this_takes_the_program_off_windows_list": "Программа будет убрана из списка Windows вместе с её записью в Windows Installer, если она есть, чтобы её можно было установить снова. ",
   "repair.tick_or_clear_every_fixable_item_in_this": "Отметьте или снимите отметку со всех исправимых элементов в этой группе",
-  "repair.tick_or_clear_every_leftover_of_this_app": "Отметьте или снимите отметку со всех остатков этого приложения",
   "repair.try_fewer_words_another_date_range_or": "Сократите запрос, измените диапазон дат или ищите по изменениям.",
   "repair.try_fewer_words_another_date_range_or_2": "Сократите запрос, измените диапазон дат или ищите по пути.",
   "repair.try_fewer_words_or_tick_show_hidden_sub": "Сократите запрос или отметьте «Показать скрытые подпакеты».",

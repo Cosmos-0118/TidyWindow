@@ -2560,7 +2560,6 @@
   "repair.things_repairs_removed_and_kept": "Things repairs removed and kept",
   "repair.this_takes_the_program_off_windows_list": "This takes the program off Windows' list, along with Windows Installer's record of it if there is one, so it can be installed again. ",
   "repair.tick_or_clear_every_fixable_item_in_this": "Tick or clear every fixable item in this group",
-  "repair.tick_or_clear_every_leftover_of_this_app": "Tick or clear every leftover of this app",
   "repair.try_fewer_words_another_date_range_or": "Try fewer words, another date range, or search by what was changed.",
   "repair.try_fewer_words_another_date_range_or_2": "Try fewer words, another date range, or search by path.",
   "repair.try_fewer_words_or_tick_show_hidden_sub": "Try fewer words, or tick Show hidden sub-packages.",
