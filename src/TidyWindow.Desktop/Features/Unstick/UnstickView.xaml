@@ -8,7 +8,7 @@
 
    <!-- One row for each action: the symptom it is for, a button that runs it at once, and what it did the last time. The details open underneath. -->
    <DataTemplate x:Key="RowTemplate">
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" local:Loc.ChevronToolTip="unstick.what_it_does" HeaderMinHeight="72">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" local:Loc.ChevronToolTip="unstick.what_it_does" DrawerPadding="0">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
@@ -19,9 +19,9 @@
         <FontIcon Glyph="{Binding Glyph}" FontSize="16" Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
        </Border>
 
-       <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding When}" Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Symptom}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
 
        <!-- Group pill (search only) on the left, then two fixed 16px cue slots; Active and Idle never show together, so they share the last one. -->
@@ -41,7 +41,7 @@
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
-      <local:FactList ItemsSource="{Binding Facts}" />
+      <local:RowDrawer Lines="{Binding Lines}" />
      </local:ExpandableRow.Details>
     </local:ExpandableRow>
    </DataTemplate>

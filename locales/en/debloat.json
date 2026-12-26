@@ -32,512 +32,671 @@
     "clipchamp": {
       "name": "Clipchamp",
       "summary": "Microsoft's video editor, installed on every new Windows 11 account.",
-      "effect": "You lose the built-in video editor. Videos you already made stay where they are."
+      "effect": "You lose the built-in video editor. Videos you already made stay where they are.",
+      "lose": "the built-in video editor",
+      "keep": "the videos you already made"
     },
     "bing-news-weather": {
       "name": "News, Weather and Bing apps",
       "summary": "News, Weather, Finance, Sports, Travel, Health and Food apps that open as web feeds full of ads and suggestions.",
-      "effect": "The News and Weather apps go. The Weather and News tiles of the Widgets board are separate and stay. Putting them back installs the Bing News and Bing Weather apps from the Store."
+      "effect": "The News and Weather apps go. The Weather and News tiles of the Widgets board are separate and stay. Putting them back installs the Bing News and Bing Weather apps from the Store.",
+      "lose": "the News, Weather and other Bing apps",
+      "keep": "the Weather and News tiles in Widgets"
     },
     "bing-search": {
       "name": "Bing Search app",
       "summary": "A background helper that sends what you type in Start to Bing.",
-      "effect": "Typing in Start still finds your apps and files. Web results from Bing no longer appear."
+      "effect": "Typing in Start still finds your apps and files. Web results from Bing no longer appear.",
+      "lose": "Bing web results in Start",
+      "keep": "search for your apps and files"
     },
     "get-help-tips": {
       "name": "Get Help and Tips",
       "summary": "Two apps that open Microsoft support pages and show first-run tips.",
-      "effect": "Nothing you use stops working. Windows Settings still has its own links to help."
+      "effect": "Nothing you use stops working. Windows Settings still has its own links to help.",
+      "lose": "the Get Help and Tips apps",
+      "keep": "help links in Windows Settings"
     },
     "feedback-hub": {
       "name": "Feedback Hub",
       "summary": "Sends problem reports and suggestions to Microsoft.",
-      "effect": "You can no longer file feedback from this PC, and Windows Insider builds cannot be reported on."
+      "effect": "You can no longer file feedback from this PC, and Windows Insider builds cannot be reported on.",
+      "lose": "feedback and Insider problem reports from this PC"
     },
     "solitaire": {
       "name": "Microsoft Solitaire Collection",
       "summary": "A card-game bundle that shows video ads unless you pay.",
-      "effect": "The games go, along with their saved progress on this PC."
+      "effect": "The games go, along with their saved progress on this PC.",
+      "lose": "the games and their progress on this PC"
     },
     "maps": {
       "name": "Windows Maps",
       "summary": "An offline maps app that few people open.",
-      "effect": "You lose the Maps app and any offline maps downloaded for it."
+      "effect": "You lose the Maps app and any offline maps downloaded for it.",
+      "lose": "the Maps app and its offline maps"
     },
     "office-hub": {
       "name": "Microsoft 365 (Office) hub",
       "summary": "A launcher and advert for Microsoft 365 and Copilot. It is not Word or Excel.",
-      "effect": "The launcher goes. Word, Excel and the rest keep working and can still be started from Start."
+      "effect": "The launcher goes. Word, Excel and the rest keep working and can still be started from Start.",
+      "lose": "the Microsoft 365 launcher",
+      "keep": "Word, Excel and the other Office apps"
     },
     "onenote-store": {
       "name": "OneNote for Windows 10",
       "summary": "The older Store version of OneNote.",
-      "effect": "Notes kept in your Microsoft account stay online and can be opened with another OneNote."
+      "effect": "Notes kept in your Microsoft account stay online and can be opened with another OneNote.",
+      "lose": "the old OneNote for Windows 10 app",
+      "keep": "notes saved in your Microsoft account"
     },
     "mail-calendar": {
       "name": "Mail and Calendar (old)",
       "summary": "The older Mail and Calendar apps. Microsoft ended support for them in favour of the new Outlook.",
-      "effect": "Mail and Calendar stop working. Make sure you use another mail app first. Your mail itself stays with your mail provider."
+      "effect": "Mail and Calendar stop working. Make sure you use another mail app first. Your mail itself stays with your mail provider.",
+      "lose": "the old Mail and Calendar apps",
+      "keep": "your mail with your mail provider"
     },
     "outlook-new": {
       "name": "Outlook (new)",
       "summary": "Microsoft's web-based Outlook, installed for you and set to take over from Mail.",
-      "effect": "You lose this mail app. Classic Outlook that comes with Microsoft 365 is not touched."
+      "effect": "You lose this mail app. Classic Outlook that comes with Microsoft 365 is not touched.",
+      "lose": "the new web-based Outlook app",
+      "keep": "classic Outlook from Microsoft 365"
     },
     "people-skype": {
       "name": "People and Skype",
       "summary": "Old contact and calling apps that Microsoft no longer develops.",
-      "effect": "Nothing current stops working. Skype itself shut down in 2025."
+      "effect": "Nothing current stops working. Skype itself shut down in 2025.",
+      "lose": "retired contact and calling apps"
     },
     "teams-consumer": {
       "name": "Microsoft Teams (personal, old)",
       "summary": "The older Teams chat app that Windows 11 pinned to the taskbar for personal accounts.",
-      "effect": "You lose the old Teams chat for personal accounts. The current Teams app, which serves work, school and personal accounts alike, is a separate item and is not touched. Put back installs the current Teams app from the Store."
+      "effect": "You lose the old Teams chat for personal accounts. The current Teams app, which serves work, school and personal accounts alike, is a separate item and is not touched. Put back installs the current Teams app from the Store.",
+      "lose": "the old personal Teams chat",
+      "keep": "the current Teams app"
     },
     "teams": {
       "name": "Microsoft Teams",
       "summary": "The current Teams app. It serves work and school accounts as well as personal ones, and an organisation can install it for you.",
-      "effect": "Teams stops working for every account on this PC, including work or school sign-ins, and Windows is told not to install it again for new accounts. Keep it if anyone on this PC uses Teams for work or school."
+      "effect": "Teams stops working for every account on this PC, including work or school sign-ins, and Windows is told not to install it again for new accounts. Keep it if anyone on this PC uses Teams for work or school.",
+      "lose": "Teams for every account, including work or school"
     },
     "todo": {
       "name": "Microsoft To Do",
       "summary": "A task list app that syncs with your Microsoft account.",
-      "effect": "Your tasks stay in your account and can be opened on the web."
+      "effect": "Your tasks stay in your account and can be opened on the web.",
+      "lose": "the To Do app on this PC",
+      "keep": "tasks in your account, also on the web"
     },
     "sticky-notes": {
       "name": "Sticky Notes",
       "summary": "Notes pinned to the desktop.",
-      "effect": "Notes that only exist on this PC are lost with the app. Sign in to Sticky Notes and let it sync first if you use it."
+      "effect": "Notes that only exist on this PC are lost with the app. Sign in to Sticky Notes and let it sync first if you use it.",
+      "lose": "any notes saved only on this PC"
     },
     "power-automate": {
       "name": "Power Automate",
       "summary": "A workflow tool most people never open.",
-      "effect": "Flows you built in it on this PC stop running."
+      "effect": "Flows you built in it on this PC stop running.",
+      "lose": "flows built on this PC, which stop running"
     },
     "mixed-reality-3d": {
       "name": "3D Viewer, Paint 3D and Mixed Reality",
       "summary": "Older 3D and headset apps. Microsoft has retired them.",
-      "effect": "You lose the 3D viewer and headset portal. Regular Paint is a different app and stays."
+      "effect": "You lose the 3D viewer and headset portal. Regular Paint is a different app and stays.",
+      "lose": "the 3D viewer and headset portal",
+      "keep": "regular Paint"
     },
     "cortana-wallet": {
       "name": "Cortana and Microsoft Wallet",
       "summary": "A retired assistant and a payments app that no longer works.",
-      "effect": "Nothing that works today."
+      "effect": "Nothing that works today.",
+      "lose": "two retired apps that no longer work",
+      "keep": "everything that works today"
     },
     "media-player-old": {
       "name": "Media Player and Movies & TV",
       "summary": "The apps that play your music and videos. The package named ZuneMusic is the Windows 11 Media Player itself (it was called Groove Music before), and ZuneVideo is Movies & TV.",
-      "effect": "You lose Media Player, which is the default player for music files on Windows 11, and Movies & TV. Windows Media Player Legacy is a separate component and stays. Movies you bought from the Microsoft Store can still be played in the Store app. Your files are not touched."
+      "effect": "You lose Media Player, which is the default player for music files on Windows 11, and Movies & TV. Windows Media Player Legacy is a separate component and stays. Movies you bought from the Microsoft Store can still be played in the Store app. Your files are not touched.",
+      "lose": "Media Player and Movies & TV",
+      "keep": "your files and Windows Media Player Legacy"
     },
     "phone-link": {
       "name": "Phone Link",
       "summary": "Mirrors your phone's calls, texts and photos onto this PC.",
-      "effect": "You lose the connection to your phone. Nothing on the phone changes."
+      "effect": "You lose the connection to your phone. Nothing on the phone changes.",
+      "lose": "the link to your phone's calls, texts and photos",
+      "keep": "everything on the phone itself"
     },
     "dev-home": {
       "name": "Dev Home",
       "summary": "A developer dashboard Microsoft has discontinued. On Windows 11 25H2 and later the same package slot is used for Windows Advanced Settings (System > Advanced).",
-      "effect": "On older builds nothing that works today is lost. On Windows 11 25H2 and later, check System > Advanced in Settings first: if that page is the one you use, keep this item. Putting it back installs Dev Home from the Store."
+      "effect": "On older builds nothing that works today is lost. On Windows 11 25H2 and later, check System > Advanced in Settings first: if that page is the one you use, keep this item. Putting it back installs Dev Home from the Store.",
+      "lose": "Dev Home, or Advanced Settings on newer builds"
     },
     "quick-assist-family": {
       "name": "Quick Assist and Microsoft Family",
       "summary": "Remote-help and parental-controls apps.",
-      "effect": "You can no longer give or receive remote help with Quick Assist from this PC, and family settings are managed on the web only."
+      "effect": "You can no longer give or receive remote help with Quick Assist from this PC, and family settings are managed on the web only.",
+      "lose": "Quick Assist help and local family settings",
+      "keep": "family settings on the web"
     },
     "xbox-app": {
       "name": "Xbox app and Game Bar",
       "summary": "The Xbox app, the Game Bar overlay (Win+G) and its helpers.",
-      "effect": "Win+G, game captures and the Xbox app stop working. Games from the Store and Steam still run, but Game Pass games cannot be installed or updated without the Xbox app. On AMD Ryzen X3D processors, Game Bar is also what tells Windows which games should run on the V-Cache cores, so those games may run slower. The sign-in components that games need are kept."
+      "effect": "Win+G, game captures and the Xbox app stop working. Games from the Store and Steam still run, but Game Pass games cannot be installed or updated without the Xbox app. On AMD Ryzen X3D processors, Game Bar is also what tells Windows which games should run on the V-Cache cores, so those games may run slower. The sign-in components that games need are kept.",
+      "lose": "Game Bar, captures and Game Pass installs",
+      "keep": "Store and Steam games and game sign-in parts"
     },
     "pc-manager": {
       "name": "Microsoft PC Manager",
       "summary": "A cleaner and booster app from Microsoft that stays in the tray and keeps suggesting Bing and Edge as your defaults.",
-      "effect": "You lose its one-click cleanup and its tray icon. TidyWindow does the same jobs without a background app."
+      "effect": "You lose its one-click cleanup and its tray icon. TidyWindow does the same jobs without a background app.",
+      "lose": "one-click cleanup and its tray icon",
+      "keep": "the same jobs in TidyWindow"
     },
     "widgets-experiences": {
       "name": "Widgets and Start feed",
       "summary": "The Widgets board and button, the runtime behind it, and the MSN feed behind Start suggestions.",
-      "effect": "The Widgets button and board go, and so does the feed in Start. The Windows Web Experience Pack holds only Widgets, so Snipping Tool, the emoji panel, clipboard history and Search keep working. Putting it back installs the Widgets runtime, the Start Experiences App (the weather, finance and other widgets and the feed) and the Windows Web Experience Pack from the Store, then restarts Widgets."
+      "effect": "The Widgets button and board go, and so does the feed in Start. The Windows Web Experience Pack holds only Widgets, so Snipping Tool, the emoji panel, clipboard history and Search keep working. Putting it back installs the Widgets runtime, the Start Experiences App (the weather, finance and other widgets and the feed) and the Windows Web Experience Pack from the Store, then restarts Widgets.",
+      "lose": "the Widgets board and the Start feed",
+      "keep": "Snipping Tool, clipboard history and Search"
     },
     "m365-companions": {
       "name": "Microsoft 365 Companions",
       "summary": "Small People, Files and Calendar helpers that Microsoft adds to the taskbar and starts with Windows.",
-      "effect": "The taskbar companions go. Microsoft 365 apps such as Word and Teams keep working."
+      "effect": "The taskbar companions go. Microsoft 365 apps such as Word and Teams keep working.",
+      "lose": "the taskbar People, Files and Calendar helpers",
+      "keep": "Microsoft 365 apps such as Word and Teams"
     },
     "whiteboard-journal": {
       "name": "Whiteboard, Sway, Journal and Power BI",
       "summary": "Office extras that Microsoft pre-installs or promotes and almost nobody opens.",
-      "effect": "You lose these four apps. Boards, sways and journal pages kept in your Microsoft account stay online."
+      "effect": "You lose these four apps. Boards, sways and journal pages kept in your Microsoft account stay online.",
+      "lose": "Whiteboard, Sway, Journal and Power BI",
+      "keep": "boards, sways and journals saved online"
     },
     "mobile-plans": {
       "name": "Mobile Plans and Operator Messages",
       "summary": "Apps for buying a mobile data plan and reading messages from a mobile operator. Installed even on PCs with no SIM slot.",
-      "effect": "Nothing changes on a PC without mobile data. On a PC with a SIM, you manage the plan in Settings or with your operator's own app."
+      "effect": "Nothing changes on a PC without mobile data. On a PC with a SIM, you manage the plan in Settings or with your operator's own app.",
+      "lose": "apps for data plans and operator messages",
+      "keep": "plan management in Settings or operator apps"
     },
     "remote-desktop-apps": {
       "name": "Windows App and Remote Desktop (Store)",
       "summary": "The Windows 365 and Azure Virtual Desktop client, and the older Store version of Remote Desktop. The Remote Desktop Connection that comes with Windows is a different program.",
-      "effect": "You can no longer connect to a Cloud PC or work desktop with these apps. Remote Desktop Connection (mstsc) keeps working."
+      "effect": "You can no longer connect to a Cloud PC or work desktop with these apps. Remote Desktop Connection (mstsc) keeps working.",
+      "lose": "these apps for Cloud PCs and work desktops",
+      "keep": "Remote Desktop Connection (mstsc)"
     },
     "calculator": {
       "name": "Calculator",
       "summary": "The built-in calculator.",
-      "effect": "You lose the calculator, and the Win+R shortcut \"calc\" stops opening one. Put back installs it again from the Microsoft Store."
+      "effect": "You lose the calculator, and the Win+R shortcut \"calc\" stops opening one. Put back installs it again from the Microsoft Store.",
+      "lose": "the calculator, including Win+R calc"
     },
     "notepad": {
       "name": "Notepad",
       "summary": "The Store version of Notepad that Windows 11 opens for text files.",
-      "effect": "Text files no longer open in Notepad. The older Notepad that Windows keeps as a capability (see Components) may open instead. Put back installs it again from the Microsoft Store."
+      "effect": "Text files no longer open in Notepad. The older Notepad that Windows keeps as a capability (see Components) may open instead. Put back installs it again from the Microsoft Store.",
+      "lose": "Notepad as the app for text files"
     },
     "paint": {
       "name": "Paint",
       "summary": "The built-in Paint app, with its newer layers and AI tools.",
-      "effect": "You lose Paint and the \"Edit in Paint\" entries. Put back installs it again from the Microsoft Store."
+      "effect": "You lose Paint and the \"Edit in Paint\" entries. Put back installs it again from the Microsoft Store.",
+      "lose": "Paint and Edit in Paint"
     },
     "snipping-tool": {
       "name": "Snipping Tool",
       "summary": "The screenshot and screen recording tool behind Win+Shift+S.",
-      "effect": "Win+Shift+S and the Print Screen shortcut stop taking screenshots, and screen recording goes. Put back installs it again from the Microsoft Store."
+      "effect": "Win+Shift+S and the Print Screen shortcut stop taking screenshots, and screen recording goes. Put back installs it again from the Microsoft Store.",
+      "lose": "Win+Shift+S, Print Screen shots and screen recording"
     },
     "photos": {
       "name": "Photos",
       "summary": "The built-in image viewer and editor, with the OneDrive photo gallery.",
-      "effect": "Pictures no longer open in Photos, and you need another image viewer first. The picture codecs that other apps use are kept. Put back installs it again from the Microsoft Store."
+      "effect": "Pictures no longer open in Photos, and you need another image viewer first. The picture codecs that other apps use are kept. Put back installs it again from the Microsoft Store.",
+      "lose": "the image viewer for your pictures",
+      "keep": "picture codecs used by other apps"
     },
     "camera": {
       "name": "Camera",
       "summary": "The built-in camera app.",
-      "effect": "The Camera app goes. Video calls in other apps and the camera privacy switch in Settings are not affected. Put back installs it again from the Microsoft Store."
+      "effect": "The Camera app goes. Video calls in other apps and the camera privacy switch in Settings are not affected. Put back installs it again from the Microsoft Store.",
+      "lose": "the built-in Camera app",
+      "keep": "video calls and the camera privacy switch"
     },
     "windows-terminal": {
       "name": "Windows Terminal",
       "summary": "The tabbed terminal that Windows 11 opens for PowerShell, Command Prompt and WSL.",
-      "effect": "Command Prompt and PowerShell open in the older console window instead. Anything you set up in Terminal (profiles, themes) is lost with the app. Put back installs it again from the Microsoft Store."
+      "effect": "Command Prompt and PowerShell open in the older console window instead. Anything you set up in Terminal (profiles, themes) is lost with the app. Put back installs it again from the Microsoft Store.",
+      "lose": "tabbed Terminal and your profiles and themes",
+      "keep": "Command Prompt and PowerShell"
     },
     "clock": {
       "name": "Clock (Alarms and Timers)",
       "summary": "The alarm, timer, stopwatch and world clock app.",
-      "effect": "Alarms and timers you set in it stop going off. Put back installs it again from the Microsoft Store."
+      "effect": "Alarms and timers you set in it stop going off. Put back installs it again from the Microsoft Store.",
+      "lose": "alarms and timers set in this app"
     },
     "sound-recorder": {
       "name": "Sound Recorder",
       "summary": "A simple voice recorder.",
-      "effect": "You lose the recorder. Recordings you already made stay where they are. Put back installs it again from the Microsoft Store."
+      "effect": "You lose the recorder. Recordings you already made stay where they are. Put back installs it again from the Microsoft Store.",
+      "lose": "the voice recorder",
+      "keep": "recordings you already made"
     },
     "network-speed-test": {
       "name": "Network Speed Test",
       "summary": "A speed-test app that Microsoft installs on some Windows 11 builds.",
-      "effect": "Nothing that works without it. Any speed-test website does the same job."
+      "effect": "Nothing that works without it. Any speed-test website does the same job.",
+      "lose": "a speed test app",
+      "keep": "speed tests on any website"
     },
     "legacy-windows-apps": {
       "name": "Old Windows 8 and 10 leftovers",
       "summary": "Retired Windows Phone, reading-list, feedback and advertising packages that old upgrades leave behind.",
-      "effect": "Nothing that works today. These packages no longer do anything on Windows 11."
+      "effect": "Nothing that works today. These packages no longer do anything on Windows 11.",
+      "lose": "retired packages that do nothing",
+      "keep": "everything that works today"
     },
     "onedrive-sync-app": {
       "name": "OneDrive sync app (Store)",
       "summary": "A Store package that OneDrive's setup adds beside the main OneDrive program. OneDrive itself is the separate item on the Components tab.",
-      "effect": "OneDrive's Store companion goes. If OneDrive misbehaves afterwards, reinstall OneDrive from the Components tab. Your files are not touched."
+      "effect": "OneDrive's Store companion goes. If OneDrive misbehaves afterwards, reinstall OneDrive from the Components tab. Your files are not touched.",
+      "lose": "OneDrive's Store companion",
+      "keep": "your files"
     },
     "wsl-store": {
       "name": "Windows Subsystem for Linux (Store)",
       "summary": "The Store version of WSL, which runs Linux programs on Windows.",
-      "effect": "WSL stops working and the Linux distributions you installed cannot start. Their files stay on disk. Put back installs WSL again from the Microsoft Store."
+      "effect": "WSL stops working and the Linux distributions you installed cannot start. Their files stay on disk. Put back installs WSL again from the Microsoft Store.",
+      "lose": "WSL, so your Linux distros cannot start",
+      "keep": "the Linux files on disk"
     },
     "candy-crush": {
       "name": "Candy Crush and promoted games",
       "summary": "Games Windows installs and pins to Start for you after setup or a feature update.",
-      "effect": "The games go, along with their progress on this PC."
+      "effect": "The games go, along with their progress on this PC.",
+      "lose": "the games and their progress on this PC"
     },
     "streaming-social": {
       "name": "Streaming and social apps",
       "summary": "Spotify, Netflix, Disney+, Prime Video, TikTok, Facebook, Instagram, X and similar apps that come pinned to Start.",
-      "effect": "The pinned app goes. The same service still works in your browser, and you can install the real app again whenever you want."
+      "effect": "The pinned app goes. The same service still works in your browser, and you can install the real app again whenever you want.",
+      "lose": "the pinned streaming and social apps",
+      "keep": "the same services in your browser"
     },
     "preinstalled-trials": {
       "name": "Antivirus and shopping trials",
       "summary": "McAfee, Norton, Avast and other antivirus trials, a Dropbox offer, a VPN and shopping links (Booking.com, eBay, Amazon, Agoda) that new laptops ship with.",
-      "effect": "The trial and offer apps go. If one of these antivirus apps is your active antivirus, uninstall that antivirus itself from Installed apps first so that Windows Security takes over."
+      "effect": "The trial and offer apps go. If one of these antivirus apps is your active antivirus, uninstall that antivirus itself from Installed apps first so that Windows Security takes over.",
+      "lose": "antivirus trials and shopping offers"
     },
     "promoted-media-tools": {
       "name": "Photo and video trial apps",
       "summary": "Trial editors and tools that PC makers or Windows pin to Start: CyberLink, PicsArt, Photoshop Express, WinZip, Drawboard and similar.",
-      "effect": "The trial apps go. Files you made with them stay where they are, and you can install the full app again whenever you want."
+      "effect": "The trial apps go. Files you made with them stay where they are, and you can install the full app again whenever you want.",
+      "lose": "photo, video and tool trial apps",
+      "keep": "files you made with them"
     },
     "copilot-app": {
       "name": "Copilot app",
       "summary": "The Copilot assistant app and the pieces that put it on the taskbar.",
-      "effect": "The Copilot button and app go. Copilot on the web in your browser keeps working."
+      "effect": "The Copilot button and app go. Copilot on the web in your browser keeps working.",
+      "lose": "the Copilot app and taskbar button",
+      "keep": "Copilot on the web"
     },
     "ai-hub": {
       "name": "Copilot+ AI Hub",
       "summary": "A Windows 11 app that advertises Copilot+ PC features and AI apps.",
-      "effect": "The promotional hub goes. Nothing you use stops working."
+      "effect": "The promotional hub goes. Nothing you use stops working.",
+      "lose": "an app promoting Copilot+ features",
+      "keep": "everything you use"
     },
     "edge-game-assist": {
       "name": "Edge Game Assist",
       "summary": "An Edge browser overlay that opens inside games from the Game Bar, with Copilot help.",
-      "effect": "The in-game browser overlay goes. Game Bar and Edge itself are not touched."
+      "effect": "The in-game browser overlay goes. Game Bar and Edge itself are not touched.",
+      "lose": "the in-game Edge browser overlay",
+      "keep": "Game Bar and Edge"
     },
     "recall": {
       "name": "Recall",
       "summary": "Takes screenshots of what you do so you can search them later. Needs a Copilot+ PC.",
-      "effect": "Recall is switched off as a Windows feature, so it cannot take snapshots or be turned back on from Settings. Snapshots it already took are not deleted by this. You can put it back from the Removed tab."
+      "effect": "Recall is switched off as a Windows feature, so it cannot take snapshots or be turned back on from Settings. Snapshots it already took are not deleted by this. You can put it back from the Removed tab.",
+      "lose": "Recall and the option to switch it on in Settings",
+      "keep": "snapshots already taken, which are not deleted"
     },
     "ai-manager": {
       "name": "Local AI Manager for Microsoft 365",
       "summary": "A background service of Microsoft 365 that manages on-device AI models for Office.",
-      "effect": "Office loses the helper that downloads and updates local AI models. Word, Excel and the rest keep working; AI features that run on this PC may stop."
+      "effect": "Office loses the helper that downloads and updates local AI models. Word, Excel and the rest keep working; AI features that run on this PC may stop.",
+      "lose": "Office's local AI models and maybe some AI features",
+      "keep": "Word, Excel and the other Office apps"
     },
     "ai-workloads": {
       "name": "Windows on-device AI workloads",
       "summary": "The packages that hold the AI models Windows runs on a Copilot+ PC (image search, Click to Do, text recognition).",
-      "effect": "On-device AI features that depend on these models stop working, such as Click to Do, semantic search and Live Captions translation. They come back when Windows installs the models again."
+      "effect": "On-device AI features that depend on these models stop working, such as Click to Do, semantic search and Live Captions translation. They come back when Windows installs the models again.",
+      "lose": "Click to Do, semantic search and caption translation"
     },
     "copilot-plus-ai": {
       "name": "Copilot+ PC AI packages",
       "summary": "The inbox packages behind Copilot+ PC features: voice access, Live Captions, Click to Do, Cocreator and the AI filters of the camera.",
-      "effect": "Those features stop working on a Copilot+ PC. On any other PC there is nothing of these installed. Windows may stage them again with a later update."
+      "effect": "Those features stop working on a Copilot+ PC. On any other PC there is nothing of these installed. Windows may stage them again with a later update.",
+      "lose": "voice access, Live Captions and other Copilot+ features"
     },
     "oem-hp": {
       "name": "HP pre-installed apps",
       "summary": "HP Support Assistant, myHP, Smart, Jump Starts, Privacy Settings and other HP extras.",
-      "effect": "HP's support and update tools go, and so does HP Smart, the printer app: keep this item if you print from this PC. Drivers are not part of these apps and stay. HP System Event Utility (the Fn keys), HP Audio Control and OMEN Gaming Hub are kept."
+      "effect": "HP's support and update tools go, and so does HP Smart, the printer app: keep this item if you print from this PC. Drivers are not part of these apps and stay. HP System Event Utility (the Fn keys), HP Audio Control and OMEN Gaming Hub are kept.",
+      "lose": "HP support, updates and the HP Smart printer app",
+      "keep": "drivers, Fn keys, HP audio and OMEN Gaming Hub"
     },
     "oem-dell": {
       "name": "Dell pre-installed apps",
       "summary": "Dell Update, SupportAssist, Digital Delivery, Optimizer and other Dell extras.",
-      "effect": "Dell's update and support tools go. Keep them if you want Dell to deliver BIOS and driver updates for you. Dell Digital Delivery (which delivers software bought with the PC), Dell Power Manager and Alienware Command Center are kept."
+      "effect": "Dell's update and support tools go. Keep them if you want Dell to deliver BIOS and driver updates for you. Dell Digital Delivery (which delivers software bought with the PC), Dell Power Manager and Alienware Command Center are kept.",
+      "lose": "Dell's update and support tools",
+      "keep": "Digital Delivery, Power Manager and Alienware tools"
     },
     "oem-lenovo": {
       "name": "Lenovo pre-installed apps",
       "summary": "Lenovo Vantage, Smart Experience, Welcome and other Lenovo extras. Motorola's apps, which Lenovo owns, are included.",
-      "effect": "Vantage's hardware settings (battery limit, performance mode) and Lenovo's update tool go. Keep them if you use those. Glance, which uses the camera to notice when you look away, goes too. Lenovo Utility, which shows the on-screen display for the Fn keys, is kept."
+      "effect": "Vantage's hardware settings (battery limit, performance mode) and Lenovo's update tool go. Keep them if you use those. Glance, which uses the camera to notice when you look away, goes too. Lenovo Utility, which shows the on-screen display for the Fn keys, is kept.",
+      "lose": "Vantage battery and performance settings and updates",
+      "keep": "Lenovo Utility for the Fn key display"
     },
     "oem-asus": {
       "name": "ASUS pre-installed apps",
       "summary": "MyASUS and other ASUS extras.",
-      "effect": "MyASUS settings such as battery care and fan modes go. Keep it if you use them. Armoury Crate, which controls fans, lighting and performance on ROG and TUF PCs, is kept."
+      "effect": "MyASUS settings such as battery care and fan modes go. Keep it if you use them. Armoury Crate, which controls fans, lighting and performance on ROG and TUF PCs, is kept.",
+      "lose": "MyASUS battery care and fan modes",
+      "keep": "Armoury Crate"
     },
     "oem-acer": {
       "name": "Acer pre-installed apps",
       "summary": "Acer Care Center, Quick Access and other Acer extras.",
-      "effect": "Acer's care and update tools go."
+      "effect": "Acer's care and update tools go.",
+      "lose": "Acer's care and update tools"
     },
     "oem-msi": {
       "name": "MSI pre-installed apps",
       "summary": "MSI Center and its helpers.",
-      "effect": "MSI Center's fan, performance and RGB controls go. Keep it if you use them."
+      "effect": "MSI Center's fan, performance and RGB controls go. Keep it if you use them.",
+      "lose": "MSI fan, performance and RGB controls"
     },
     "oem-samsung": {
       "name": "Samsung and LG pre-installed apps",
       "summary": "Samsung Settings, Galaxy apps, LG Smart Share and other extras.",
-      "effect": "The manufacturer's settings and update apps go."
+      "effect": "The manufacturer's settings and update apps go.",
+      "lose": "Samsung and LG settings and update apps"
     },
     "oem-network-throttling": {
       "name": "SmartByte and Killer network apps",
       "summary": "Rivet Networks' SmartByte and Killer Control Center, which prioritise some traffic and are known for slowing down fast connections.",
-      "effect": "The apps and their settings panels go. Killer Control Center users lose the per-app bandwidth rules. If SmartByte still runs afterwards, remove its driver service under Installed apps."
+      "effect": "The apps and their settings panels go. Killer Control Center users lose the per-app bandwidth rules. If SmartByte still runs afterwards, remove its driver service under Installed apps.",
+      "lose": "traffic priority rules and their control panels"
     },
     "oem-surface": {
       "name": "Surface Hub app",
       "summary": "The management app for Surface Hub conference-room devices. It sometimes lingers on other PCs.",
-      "effect": "On a Surface Hub the device can no longer be managed with this app. On any other PC nothing changes."
+      "effect": "On a Surface Hub the device can no longer be managed with this app. On any other PC nothing changes.",
+      "lose": "Surface Hub device management"
     },
     "oem-audio": {
       "name": "Audio enhancer apps",
       "summary": "Dolby Access, Waves MaxxAudio, Nahimic, DTS, THX and Dirac companions that PC makers add for equalizers and spatial sound.",
-      "effect": "The equalizer and spatial audio controls go. Sound itself keeps working through the normal Windows driver. Keep these if you use those effects. The Realtek audio console is kept."
+      "effect": "The equalizer and spatial audio controls go. Sound itself keeps working through the normal Windows driver. Keep these if you use those effects. The Realtek audio console is kept.",
+      "lose": "equalizer and spatial audio controls",
+      "keep": "normal sound and the Realtek audio console"
     },
     "oem-gigabyte": {
       "name": "GIGABYTE pre-installed apps",
       "summary": "GIGABYTE Control Center and other GIGABYTE and AORUS extras.",
-      "effect": "GIGABYTE's fan, lighting and update controls go. Keep this if you use them."
+      "effect": "GIGABYTE's fan, lighting and update controls go. Keep this if you use them.",
+      "lose": "GIGABYTE fan, lighting and update controls"
     },
     "oem-razer": {
       "name": "Razer pre-installed apps",
       "summary": "Razer Synapse and other Razer extras.",
-      "effect": "Lighting, key and mouse settings stored in Razer's app go. Keep this if you use them."
+      "effect": "Lighting, key and mouse settings stored in Razer's app go. Keep this if you use them.",
+      "lose": "lighting, key and mouse settings in Razer's app"
     },
     "oem-toshiba": {
       "name": "Toshiba and Dynabook pre-installed apps",
       "summary": "Toshiba and Dynabook service and support apps.",
-      "effect": "The maker's support and update tools go."
+      "effect": "The maker's support and update tools go.",
+      "lose": "Toshiba and Dynabook support and update tools"
     },
     "oem-fujitsu": {
       "name": "Fujitsu pre-installed apps",
       "summary": "Fujitsu service and support apps.",
-      "effect": "The maker's support and update tools go."
+      "effect": "The maker's support and update tools go.",
+      "lose": "Fujitsu support and update tools"
     },
     "oem-huawei": {
       "name": "Huawei and Honor pre-installed apps",
       "summary": "Huawei PC Manager, Honor and other extras that come with their laptops.",
-      "effect": "Features that need the maker's app, such as Multi-Screen Collaboration and Share, go."
+      "effect": "Features that need the maker's app, such as Multi-Screen Collaboration and Share, go.",
+      "lose": "maker features such as Multi-Screen Collaboration"
     },
     "oem-xiaomi": {
       "name": "Xiaomi pre-installed apps",
       "summary": "Xiaomi PC Manager and other extras that come with their laptops.",
-      "effect": "Features that need the maker's app, such as sharing with a Xiaomi phone, go."
+      "effect": "Features that need the maker's app, such as sharing with a Xiaomi phone, go.",
+      "lose": "maker features such as Xiaomi phone sharing"
     },
     "oem-sony": {
       "name": "Sony and VAIO pre-installed apps",
       "summary": "Sony and VAIO support and utility apps.",
-      "effect": "The maker's support and update tools go."
+      "effect": "The maker's support and update tools go.",
+      "lose": "Sony and VAIO support and update tools"
     },
     "oem-panasonic": {
       "name": "Panasonic pre-installed apps",
       "summary": "Panasonic Toughbook utilities.",
-      "effect": "The maker's utilities go. Check what each does before removing it on a Toughbook."
+      "effect": "The maker's utilities go. Check what each does before removing it on a Toughbook.",
+      "lose": "Panasonic's Toughbook utilities"
     },
     "oem-medion": {
       "name": "MEDION pre-installed apps",
       "summary": "MEDION support and utility apps.",
-      "effect": "The maker's support and update tools go."
+      "effect": "The maker's support and update tools go.",
+      "lose": "MEDION support and update tools"
     },
     "oem-display-peripherals": {
       "name": "Display and eye-tracking apps",
       "summary": "Portrait Displays' Display Manager and Tobii's eye-tracking apps that come with monitors and gaming laptops.",
-      "effect": "Monitor colour profiles managed by these apps and eye-tracking features go. Keep them if you use those."
+      "effect": "Monitor colour profiles managed by these apps and eye-tracking features go. Keep them if you use those.",
+      "lose": "monitor colour profiles and eye tracking"
     },
     "onedrive": {
       "name": "OneDrive",
       "summary": "Cloud storage that is built into Windows and starts with every new account.",
-      "effect": "Files stop syncing with the cloud. Your files are never deleted from this PC, and the app refuses to go while Desktop, Documents or Pictures are backed up to OneDrive."
+      "effect": "Files stop syncing with the cloud. Your files are never deleted from this PC, and the app refuses to go while Desktop, Documents or Pictures are backed up to OneDrive.",
+      "lose": "OneDrive cloud sync",
+      "keep": "your files on this PC"
     },
     "edge": {
       "name": "Microsoft Edge",
       "summary": "The browser built into Windows. Removing it is blocked by default in some regions.",
-      "effect": "Edge is removed for every user. It only goes if another browser is installed, and the web components (WebView2) that many apps need are always kept. Windows Update may bring Edge back; TidyWindow tells the updater not to."
+      "effect": "Edge is removed for every user. It only goes if another browser is installed, and the web components (WebView2) that many apps need are always kept. Windows Update may bring Edge back; TidyWindow tells the updater not to.",
+      "lose": "the Edge browser for every user",
+      "keep": "WebView2, which many apps need"
     },
     "cap-steps-recorder": {
       "name": "Steps Recorder",
       "summary": "A recorder that Microsoft is retiring. It captures screenshots of the steps you take, to send to someone helping you.",
-      "effect": "You lose Steps Recorder. Windows can add it back from the Removed tab."
+      "effect": "You lose Steps Recorder. Windows can add it back from the Removed tab.",
+      "lose": "Steps Recorder"
     },
     "cap-internet-explorer": {
       "name": "Internet Explorer mode",
       "summary": "The Internet Explorer engine that Edge's IE mode and some old programs use. The old browser itself no longer opens.",
-      "effect": "Old company pages that only work in IE mode stop loading in Edge. Nothing else changes."
+      "effect": "Old company pages that only work in IE mode stop loading in Edge. Nothing else changes.",
+      "lose": "old pages that need IE mode in Edge"
     },
     "cap-math-recognizer": {
       "name": "Math Input Panel",
       "summary": "A panel that turns handwritten maths into text for programs that accept it.",
-      "effect": "You lose handwritten maths input. Nothing else depends on it."
+      "effect": "You lose handwritten maths input. Nothing else depends on it.",
+      "lose": "handwritten maths input"
     },
     "cap-media-player-legacy": {
       "name": "Windows Media Player Legacy",
       "summary": "The classic Windows Media Player from older versions of Windows. The Media Player app of Windows 11 is a different program.",
-      "effect": "Programs and files that expect the classic player (some CD and DVD tools, old codecs and web pages) stop working with it. The new Media Player app is not touched."
+      "effect": "Programs and files that expect the classic player (some CD and DVD tools, old codecs and web pages) stop working with it. The new Media Player app is not touched.",
+      "lose": "the classic player and support for what needs it",
+      "keep": "the new Media Player app"
     },
     "cap-powershell-ise": {
       "name": "PowerShell ISE",
       "summary": "The older script editor for Windows PowerShell. PowerShell itself is not touched.",
-      "effect": "You lose the ISE editor. Scripts keep running, and Windows Terminal or Visual Studio Code can edit them instead."
+      "effect": "You lose the ISE editor. Scripts keep running, and Windows Terminal or Visual Studio Code can edit them instead.",
+      "lose": "the ISE script editor",
+      "keep": "PowerShell and your scripts"
     },
     "cap-wordpad": {
       "name": "WordPad",
       "summary": "The simple word processor that Microsoft has retired. Windows 11 24H2 removes it itself.",
-      "effect": "Rich Text (.rtf) files no longer open in WordPad. Word or another editor can open them."
+      "effect": "Rich Text (.rtf) files no longer open in WordPad. Word or another editor can open them.",
+      "lose": "opening .rtf files in WordPad"
     },
     "cap-quick-assist-legacy": {
       "name": "Quick Assist (old capability)",
       "summary": "The older copy of Quick Assist that Windows keeps as a capability. The Store app of Quick Assist is a separate item.",
-      "effect": "The old Quick Assist goes. The Store version, if you have it, is not touched."
+      "effect": "The old Quick Assist goes. The Store version, if you have it, is not touched.",
+      "lose": "the old copy of Quick Assist",
+      "keep": "the Store version, if you have it"
     },
     "cap-fax-scan": {
       "name": "Windows Fax and Scan",
       "summary": "The old fax and scanner program from Windows 7.",
-      "effect": "You lose Windows Fax and Scan. Scanners still work with the Windows Scan app and with the maker's own software."
+      "effect": "You lose Windows Fax and Scan. Scanners still work with the Windows Scan app and with the maker's own software.",
+      "lose": "Windows Fax and Scan",
+      "keep": "scanning with Windows Scan or maker software"
     },
     "cap-print-management": {
       "name": "Print Management console",
       "summary": "The administrator console for managing printers, drivers and print servers (printmanagement.msc).",
-      "effect": "You lose the console. Printing itself and the Printers page in Settings keep working. Keep it if you manage print servers."
+      "effect": "You lose the console. Printing itself and the Printers page in Settings keep working. Keep it if you manage print servers.",
+      "lose": "the printer management console",
+      "keep": "printing and the Printers page in Settings"
     },
     "cap-vbscript": {
       "name": "VBScript",
       "summary": "The old Visual Basic scripting language. Microsoft is removing it from Windows.",
-      "effect": "Scripts and installers written in VBScript (.vbs files, some company logon scripts and old setup programs) stop running. Check that you do not rely on any first."
+      "effect": "Scripts and installers written in VBScript (.vbs files, some company logon scripts and old setup programs) stop running. Check that you do not rely on any first.",
+      "lose": "VBScript scripts, logon scripts and old installers"
     },
     "cap-extended-wallpapers": {
       "name": "Extended theme wallpapers",
       "summary": "Extra desktop pictures for Windows themes.",
-      "effect": "The extra theme pictures go. The default wallpapers and your own pictures are not touched."
+      "effect": "The extra theme pictures go. The default wallpapers and your own pictures are not touched.",
+      "lose": "the extra theme pictures",
+      "keep": "default wallpapers and your own pictures"
     },
     "cap-hello-face": {
       "name": "Windows Hello Face",
       "summary": "Face sign-in with an infrared camera.",
-      "effect": "You can no longer sign in to Windows with your face, and the face data Windows Hello holds for it stops working. PIN and fingerprint sign-in are not touched."
+      "effect": "You can no longer sign in to Windows with your face, and the face data Windows Hello holds for it stops working. PIN and fingerprint sign-in are not touched.",
+      "lose": "face sign-in",
+      "keep": "PIN and fingerprint sign-in"
     },
     "cap-openssh-client": {
       "name": "OpenSSH Client",
       "summary": "The ssh, scp and sftp programs that come with Windows.",
-      "effect": "Commands such as ssh and scp stop working in Terminal, and so do tools that call them (Git over SSH, VS Code Remote). Keep it if you use any of those."
+      "effect": "Commands such as ssh and scp stop working in Terminal, and so do tools that call them (Git over SSH, VS Code Remote). Keep it if you use any of those.",
+      "lose": "ssh, scp, Git over SSH and VS Code Remote"
     },
     "cap-openssh-server": {
       "name": "OpenSSH Server",
       "summary": "Lets other computers connect to this PC over SSH.",
-      "effect": "Other computers can no longer connect to this PC over SSH. Nothing else changes."
+      "effect": "Other computers can no longer connect to this PC over SSH. Nothing else changes.",
+      "lose": "SSH connections into this PC"
     },
     "cap-notepad-legacy": {
       "name": "Notepad (system copy)",
       "summary": "The system copy of Notepad that Windows keeps as a capability, apart from the Store version.",
-      "effect": "Windows opens the Store version of Notepad only. If you also remove that on the Microsoft tab, text files have no default editor until you pick one."
+      "effect": "Windows opens the Store version of Notepad only. If you also remove that on the Microsoft tab, text files have no default editor until you pick one.",
+      "lose": "the system copy of Notepad",
+      "keep": "the Store version of Notepad"
     },
     "cap-paint-legacy": {
       "name": "Paint (system copy)",
       "summary": "The system copy of Paint that Windows keeps as a capability, apart from the Store version.",
-      "effect": "Windows opens the Store version of Paint only. If you also remove that on the Microsoft tab, \"Edit in Paint\" has nothing to open."
+      "effect": "Windows opens the Store version of Paint only. If you also remove that on the Microsoft tab, \"Edit in Paint\" has nothing to open.",
+      "lose": "the system copy of Paint",
+      "keep": "the Store version of Paint"
     },
     "feat-work-folders": {
       "name": "Work Folders client",
       "summary": "Syncs files from a company file server to this PC. Only some organisations use it.",
-      "effect": "Files synced from a company Work Folders server stop syncing. Nothing else changes."
+      "effect": "Files synced from a company Work Folders server stop syncing. Nothing else changes.",
+      "lose": "syncing with company Work Folders"
     },
     "feat-msrdc": {
       "name": "Remote Differential Compression",
       "summary": "A small library that speeds up copying large files that change a little. Few programs use it today.",
-      "effect": "Programs that call it for file sync fall back to a plain copy. Nothing that most people use depends on it."
+      "effect": "Programs that call it for file sync fall back to a plain copy. Nothing that most people use depends on it.",
+      "lose": "faster syncing of slightly changed large files"
     },
     "feat-xps-services": {
       "name": "XPS Services and Viewer",
       "summary": "Opens and prints .xps documents, an old document format. The Microsoft XPS Document Writer printer belongs to it.",
-      "effect": "XPS files no longer open, and \"Microsoft XPS Document Writer\" disappears from the printer list. PDF printing is not affected."
+      "effect": "XPS files no longer open, and \"Microsoft XPS Document Writer\" disappears from the printer list. PDF printing is not affected.",
+      "lose": "XPS files and the XPS Document Writer printer",
+      "keep": "PDF printing"
     },
     "feat-internet-printing": {
       "name": "Internet Printing Client",
       "summary": "Lets Windows print to printers shared over a web address (IPP).",
-      "effect": "Printers added by a web address, such as company or shared IPP printers, stop printing. Printers on USB and ordinary Wi-Fi are not touched. Check how your printers connect before removing it."
+      "effect": "Printers added by a web address, such as company or shared IPP printers, stop printing. Printers on USB and ordinary Wi-Fi are not touched. Check how your printers connect before removing it.",
+      "lose": "printing to printers added by web address",
+      "keep": "USB and ordinary Wi-Fi printers"
     },
     "feat-fax-services": {
       "name": "Fax services",
       "summary": "The client that sends and receives faxes through a fax modem.",
-      "effect": "You can no longer send or receive faxes from this PC."
+      "effect": "You can no longer send or receive faxes from this PC.",
+      "lose": "sending and receiving faxes"
     },
     "feat-telnet": {
       "name": "Telnet client",
       "summary": "An old, unencrypted way to connect to other computers. It is off by default, so it is only here if someone switched it on.",
-      "effect": "The telnet command stops working."
+      "effect": "The telnet command stops working.",
+      "lose": "the telnet command"
     },
     "feat-tftp": {
       "name": "TFTP client",
       "summary": "A simple file-transfer tool used to load files onto routers and network devices. Off by default.",
-      "effect": "The tftp command stops working."
+      "effect": "The tftp command stops working.",
+      "lose": "the tftp command"
     },
     "feat-windows-sandbox": {
       "name": "Windows Sandbox",
       "summary": "A throw-away virtual desktop for trying programs safely.",
-      "effect": "Windows Sandbox stops opening, and so do sandbox configuration files. Nothing is kept in a sandbox anyway."
+      "effect": "Windows Sandbox stops opening, and so do sandbox configuration files. Nothing is kept in a sandbox anyway.",
+      "lose": "Windows Sandbox and its configuration files"
     },
     "feat-hyper-v": {
       "name": "Hyper-V",
       "summary": "Microsoft's virtual machine platform, with its manager and virtual networking.",
-      "effect": "Virtual machines made with Hyper-V stop starting, and so do tools that rely on it, such as Windows Sandbox and the Android subsystem. The virtual disks stay on disk. Windows needs a restart to finish."
+      "effect": "Virtual machines made with Hyper-V stop starting, and so do tools that rely on it, such as Windows Sandbox and the Android subsystem. The virtual disks stay on disk. Windows needs a restart to finish.",
+      "lose": "Hyper-V machines, Sandbox and the Android subsystem",
+      "keep": "virtual disks on disk"
     },
     "feat-wsl-legacy": {
       "name": "Windows Subsystem for Linux (feature)",
       "summary": "The Windows feature that older WSL versions are built on.",
-      "effect": "Linux distributions installed in WSL stop starting. Their files stay on disk. Switch it on again from the Removed tab."
+      "effect": "Linux distributions installed in WSL stop starting. Their files stay on disk. Switch it on again from the Removed tab.",
+      "lose": "the ability to start WSL Linux distros",
+      "keep": "the Linux files on disk"
     }
   }
 }

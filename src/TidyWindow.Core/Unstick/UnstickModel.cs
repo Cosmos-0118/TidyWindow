@@ -15,6 +15,10 @@ public sealed record UnstickAction(
     string? FixId = null)
 {
     public bool Admin => FixId is not null;
+    /// <summary>The symptom in one short sentence, for the row itself. <see cref="When"/> says it in full.</summary>
+    public string WhenBrief { get; init; } = "";
+    /// <summary>Finishes "You will see ...".</summary>
+    public string NoticeBrief { get; init; } = "";
 }
 
 /// <summary>
@@ -31,105 +35,165 @@ public static class UnstickCatalog
             "The taskbar is frozen or will not respond, tray icons are missing, or taskbar previews are stuck.",
             "Closes File Explorer (explorer.exe) for your account and lets Windows start it again.",
             "The taskbar disappears for about two seconds and open folder windows close. Your other apps stay open.",
-            "About 2 seconds", ["explorer"]),
+            "About 2 seconds", ["explorer"])
+        {
+            WhenBrief = "The taskbar or tray icons are stuck or missing", NoticeBrief = "the taskbar blink and open folders close"
+        },
         new("restart-start-menu", UnstickGroup.Desktop, "Restart Start and taskbar flyouts", "Restart", "E8FC",
             "Start does nothing when you click it, or Quick Settings, the calendar and the volume and Wi-Fi pop-ups will not open.",
             "Closes StartMenuExperienceHost.exe and ShellExperienceHost.exe for your account. Windows starts fresh ones.",
             "Nothing else changes. Open folder windows and the taskbar stay as they are.",
-            "Under 1 second", ["StartMenuExperienceHost", "ShellExperienceHost"]),
+            "Under 1 second", ["StartMenuExperienceHost", "ShellExperienceHost"])
+        {
+            WhenBrief = "Start or the taskbar pop-ups will not open", NoticeBrief = "no change to your windows or taskbar"
+        },
         new("restart-search-ui", UnstickGroup.Desktop, "Restart Windows search", "Restart", "E721",
             "The search box opens blank or black, spins forever, or ignores what you type, even though searching itself works.",
             "Closes SearchHost.exe (SearchApp.exe and SearchUI.exe on older Windows) for your account. Windows starts it again.",
             "Nothing changes. The search index is not touched or rebuilt.",
-            "Under 1 second", ["SearchHost", "SearchApp", "SearchUI"]),
+            "Under 1 second", ["SearchHost", "SearchApp", "SearchUI"])
+        {
+            WhenBrief = "The search box is blank, spinning or ignoring typing", NoticeBrief = "no change, and the search index is kept"
+        },
         new("refresh-display", UnstickGroup.Desktop, "Refresh the display", "Refresh", "E7F4",
             "An app window is black or blank, the screen flickers after sleep or a full-screen game, or a monitor will not redraw.",
             "Presses Win+Ctrl+Shift+B for you, which asks the Desktop Window Manager to start a fresh picture of the desktop.",
             "The screen blinks once and Windows plays a short beep. No windows close.",
-            "About 1 second", None),
+            "About 1 second", None)
+        {
+            WhenBrief = "A window or monitor is black or will not redraw", NoticeBrief = "one screen blink and a short beep"
+        },
         new("unstick-previews", UnstickGroup.Desktop, "Unstick folder previews", "Unstick", "E8B9",
             "A folder of photos, videos or PDFs shows a green bar that never finishes, or a file cannot be moved or deleted because it is open in COM Surrogate or Preview Host.",
             "Closes prevhost.exe and only the dllhost.exe that makes thumbnails (the one started with {AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}). Other dllhost.exe programs are left alone.",
             "The locked file is released and thumbnails load again. File Explorer stays open.",
-            "Under 1 second", ["prevhost"]),
+            "Under 1 second", ["prevhost"])
+        {
+            WhenBrief = "Folder previews never finish or a file stays locked", NoticeBrief = "thumbnails load again"
+        },
         new("refresh-associations", UnstickGroup.Desktop, "Refresh icons and variables", "Refresh", "E72C",
             "Icons did not update after you changed a default app, or you changed an environment variable or PATH and want running programs to notice.",
             "Tells Windows that file associations changed (SHChangeNotify) and that the environment changed (WM_SETTINGCHANGE).",
             "Icons may flicker once. Nothing closes.",
-            "Under 1 second", None),
+            "Under 1 second", None)
+        {
+            WhenBrief = "Icons or PATH changes have not taken effect", NoticeBrief = "possibly one icon flicker"
+        },
 
         new("unstick-input", UnstickGroup.Input, "Unstick the emoji panel and typing", "Unstick", "E765",
             "Win+. , Win+V or Win+H leaves a frozen pop-up that blocks clicks, or you cannot type into Start, Search or Settings.",
             "Closes TextInputHost.exe and TabTip.exe for your account, and starts ctfmon.exe if it is not running.",
             "A frozen panel disappears at once and typing comes back.",
-            "Under 1 second", ["TextInputHost", "TabTip"]),
+            "Under 1 second", ["TextInputHost", "TabTip"])
+        {
+            WhenBrief = "A frozen emoji or clipboard panel blocks typing", NoticeBrief = "the frozen panel disappear and typing return"
+        },
         new("restart-clipboard", UnstickGroup.Input, "Restart the clipboard", "Restart", "E8C8",
             "Copy and paste stop working, apps hang when you copy, Win+V stops recording, or copying between Remote Desktop and this PC fails.",
             "Checks that the clipboard is free, closes TextInputHost.exe (which draws Win+V), restarts rdpclip.exe if it is running, and restarts your Clipboard User Service by closing its own svchost.exe.",
             "Pinned Win+V items stay. Unpinned history may reset.",
-            "About 3 seconds", ["rdpclip"]),
+            "About 3 seconds", ["rdpclip"])
+        {
+            WhenBrief = "Copy and paste or clipboard history stop working", NoticeBrief = "unpinned clipboard history possibly reset"
+        },
         new("unstick-snipping", UnstickGroup.Input, "Unstick screenshots", "Unstick", "E7C3",
             "Win+Shift+S or Print Screen works once, then stops dimming the screen or never shows the screenshot.",
             "Closes ScreenClippingHost.exe and SnippingTool.exe for your account.",
             "An open Snipping Tool window closes. The next Win+Shift+S works.",
-            "Under 1 second", ["ScreenClippingHost", "SnippingTool"]),
+            "Under 1 second", ["ScreenClippingHost", "SnippingTool"])
+        {
+            WhenBrief = "Screenshot shortcuts stop working after one use", NoticeBrief = "any open Snipping Tool window close"
+        },
         new("restart-notifications", UnstickGroup.Input, "Restart notifications", "Restart", "E7E7",
             "Pop-up notifications stopped appearing, or apps freeze for a few seconds whenever they try to show one.",
             "Stops and starts your Windows Push Notifications User Service (WpnUserService). Windows allows a signed-in user to do this.",
             "A notification on screen closes. New ones appear normally.",
-            "About 1 second", None),
+            "About 1 second", None)
+        {
+            WhenBrief = "Pop-up notifications stop or make apps freeze", NoticeBrief = "any notification on screen close"
+        },
         new("unstick-media", UnstickGroup.Input, "Unstick media keys", "Unstick", "E8D6",
             "Play, Pause and Next keys stop controlling your music or video, or Quick Settings keeps showing a tab you closed.",
             "Restarts your Now Playing Session Manager (NPSMSvc) by closing its own svchost.exe, which Windows starts again.",
             "Old media cards disappear. Players show up again when they next play.",
-            "About 3 seconds", None),
+            "About 3 seconds", None)
+        {
+            WhenBrief = "Media keys stop working or closed tabs linger", NoticeBrief = "old media cards disappear until replayed"
+        },
         new("restart-widgets", UnstickGroup.Input, "Restart Widgets", "Restart", "E71D",
             "The Widgets board opens blank or stays stuck on screen, or Widgets.exe is using a lot of memory or processor time.",
             "Closes Widgets.exe and WidgetService.exe for your account. Windows starts them when you next open Widgets.",
             "Nothing else changes.",
-            "Under 1 second", ["Widgets", "WidgetService"]),
+            "Under 1 second", ["Widgets", "WidgetService"])
+        {
+            WhenBrief = "Widgets are blank, stuck or using lots of resources", NoticeBrief = "no change to anything else"
+        },
         new("clear-sign-in", UnstickGroup.Input, "Clear stuck sign-in prompts", "Clear", "E8D7",
             "A Windows Hello, passkey or work or school sign-in says a remote procedure call is already in progress, or its window never appears.",
             "Closes CredentialUIBroker.exe and Microsoft.AAD.BrokerPlugin.exe for your account. Windows starts them on the next sign-in.",
             "A sign-in prompt that is open closes. Start it again afterwards.",
-            "Under 1 second", ["CredentialUIBroker", "Microsoft.AAD.BrokerPlugin"]),
+            "Under 1 second", ["CredentialUIBroker", "Microsoft.AAD.BrokerPlugin"])
+        {
+            WhenBrief = "A Windows Hello, passkey or work sign-in is stuck", NoticeBrief = "any open sign-in prompt close"
+        },
 
         new("flush-dns", UnstickGroup.Network, "Flush the DNS cache", "Flush", "E774",
             "A website will not load or opens an old address after you changed Wi-Fi or turned a VPN on or off, while other sites work.",
             "Asks the DNS Client service to forget its cached addresses. This needs no administrator permission, unlike ipconfig /flushdns on current Windows.",
             "Nothing visible. Downloads and connections carry on.",
-            "Under 1 second", None),
+            "Under 1 second", None)
+        {
+            WhenBrief = "A website will not load or shows an old address", NoticeBrief = "no change, and downloads carry on"
+        },
         new("restart-wsl", UnstickGroup.Network, "Restart WSL", "Restart", "E756",
             "vmmemWSL is holding gigabytes of memory, a Linux terminal will not open, or localhost ports stopped forwarding.",
             "Runs wsl.exe --shutdown. Only shown when WSL is installed.",
             "Linux distributions and containers running in WSL stop. The next terminal starts a fresh one.",
-            "About 2 seconds", ["wslservice", "vmmemWSL"]),
+            "About 2 seconds", ["wslservice", "vmmemWSL"])
+        {
+            WhenBrief = "WSL uses too much memory, hangs or loses ports", NoticeBrief = "running Linux distributions and containers stop"
+        },
 
         new("restart-audio", UnstickGroup.Hardware, "Restart sound", "Restart", "E767",
             "There is no sound, it crackles, or a speaker or headset that worked has disappeared from the list.",
             "Stops and starts the Windows Audio and Windows Audio Endpoint Builder services.",
             "Sound stops for a few seconds. Apps that were playing audio may need to be reopened.",
-            "A few seconds", [], "restart-audio"),
+            "A few seconds", [], "restart-audio")
+        {
+            WhenBrief = "Sound is missing, crackling or a device vanished", NoticeBrief = "sound stop briefly, and some apps may need reopening"
+        },
         new("restart-bluetooth", UnstickGroup.Hardware, "Restart Bluetooth", "Restart", "E702",
             "Headphones, a mouse or a keyboard shows as connected but does nothing, or will not pair.",
             "Stops and starts the Bluetooth Support service (bthserv).",
             "Bluetooth devices drop for a moment and reconnect by themselves. Nothing is unpaired.",
-            "A few seconds", [], "restart-bluetooth"),
+            "A few seconds", [], "restart-bluetooth")
+        {
+            WhenBrief = "A Bluetooth device does nothing or will not pair", NoticeBrief = "Bluetooth devices drop briefly and reconnect"
+        },
         new("restart-camera", UnstickGroup.Hardware, "Restart the camera", "Restart", "E722",
             "The webcam says it is in use by another app, or no camera is found, often after a video call ended badly.",
             "Stops and starts the Windows Camera Frame Server, then asks Windows to look for hardware changes.",
             "An app using the camera loses it and may need to be reopened.",
-            "A few seconds", [], "restart-camera"),
+            "A few seconds", [], "restart-camera")
+        {
+            WhenBrief = "The camera is missing or says it is in use", NoticeBrief = "apps using the camera lose it, maybe until reopened"
+        },
         new("clear-print-queue", UnstickGroup.Hardware, "Clear stuck print jobs", "Clear", "E749",
             "A printer says Printing or Deleting forever, or a document cannot be cancelled.",
             "Stops the print service, empties the print queue folder and starts the service again. Printers and drivers are not touched.",
             "Every waiting print job is cancelled.",
-            "A few seconds", [], "fix-printing"),
+            "A few seconds", [], "fix-printing")
+        {
+            WhenBrief = "A print job is stuck or will not cancel", NoticeBrief = "every waiting print job cancelled"
+        },
         new("rescan-hardware", UnstickGroup.Hardware, "Rescan hardware", "Rescan", "E772",
             "A USB drive, dock or monitor was plugged in but does not show up.",
             "Asks Windows to look for hardware changes with pnputil /scan-devices, like Scan in Device Manager.",
             "Devices Windows finds are set up as usual. Nothing is removed.",
             "A few seconds", [], "rescan-devices")
+        {
+            WhenBrief = "A plugged-in drive, dock or monitor is missing", NoticeBrief = "found devices set up, with nothing removed"
+        }
     ];
 
     public static UnstickAction? Find(string id) => All.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));

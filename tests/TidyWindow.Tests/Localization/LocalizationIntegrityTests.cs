@@ -204,6 +204,19 @@ public sealed partial class LocalizationIntegrityTests
         Assert.Equal(tables.OrderBy(x => x.Key, StringComparer.Ordinal), English.Ui.Where(x => x.Key.StartsWith("crashes.code.", StringComparison.Ordinal)).OrderBy(x => x.Key, StringComparer.Ordinal));
     }
 
+    /// <summary>An opened row shows these on one line each, so every item needs them and none may grow into a paragraph.</summary>
+    [Fact]
+    public void Every_item_has_short_lines_for_its_opened_row()
+    {
+        var lines = BackgroundCatalog.Load().SelectMany(x => new[] { (x.Id, Text: x.Brief), (x.Id, Text: x.EffectBrief) })
+            .Concat(TuneCatalog.Load().SelectMany(x => new[] { (x.Id, Text: x.Gain), (x.Id, Text: x.Cost) }))
+            .Concat(DebloatCatalog.Load().Select(x => (x.Id, Text: x.Lose)))
+            .Concat(UnstickCatalog.All.SelectMany(x => new[] { (x.Id, Text: x.WhenBrief), (x.Id, Text: x.NoticeBrief) })).ToList();
+        Assert.Empty(lines.Where(x => string.IsNullOrWhiteSpace(x.Text)).Select(x => x.Id));
+        lines.AddRange(DebloatCatalog.Load().Select(x => (x.Id, Text: x.Keep)));
+        Assert.Empty(lines.Where(x => x.Text.Length > 60 || x.Text.EndsWith('.') || x.Text.Contains("**", StringComparison.Ordinal)).Select(x => $"{x.Id}: {x.Text}"));
+    }
+
     [Fact]
     public void The_english_overlays_match_the_catalogs()
     {
@@ -226,9 +239,24 @@ public sealed partial class LocalizationIntegrityTests
             Entry(expected[catalog], $"items.{id}.summary", summary);
             Entry(expected[catalog], $"items.{id}.effect", effect);
         }
-        foreach (var x in BackgroundCatalog.Load()) Item("background", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
-        foreach (var x in TuneCatalog.Load()) Item("tune", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
-        foreach (var x in DebloatCatalog.Load()) Item("debloat", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
+        foreach (var x in BackgroundCatalog.Load())
+        {
+            Item("background", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
+            Entry(expected["background"], $"items.{x.Id}.brief", x.Brief);
+            Entry(expected["background"], $"items.{x.Id}.effectBrief", x.EffectBrief);
+        }
+        foreach (var x in TuneCatalog.Load())
+        {
+            Item("tune", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
+            Entry(expected["tune"], $"items.{x.Id}.gain", x.Gain);
+            Entry(expected["tune"], $"items.{x.Id}.cost", x.Cost);
+        }
+        foreach (var x in DebloatCatalog.Load())
+        {
+            Item("debloat", x.Id, x.Topic, x.Name, x.Summary, x.Effect);
+            Entry(expected["debloat"], $"items.{x.Id}.lose", x.Lose);
+            Entry(expected["debloat"], $"items.{x.Id}.keep", x.Keep);
+        }
         foreach (var fix in FixCatalog.Load())
         {
             Item("fixes", fix.Id, "", fix.Name, fix.Summary, fix.Effect);
@@ -266,6 +294,8 @@ public sealed partial class LocalizationIntegrityTests
             Entry(expected["unstick"], $"items.{x.Id}.does", x.Does);
             Entry(expected["unstick"], $"items.{x.Id}.notice", x.Notice);
             Entry(expected["unstick"], $"items.{x.Id}.speed", x.Speed);
+            Entry(expected["unstick"], $"items.{x.Id}.whenBrief", x.WhenBrief);
+            Entry(expected["unstick"], $"items.{x.Id}.noticeBrief", x.NoticeBrief);
         }
 
         foreach (var (catalog, values) in expected)

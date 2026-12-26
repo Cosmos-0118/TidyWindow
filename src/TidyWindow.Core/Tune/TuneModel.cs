@@ -44,6 +44,10 @@ public sealed class TuneItem
     public required string Summary { get; init; }
     /// <summary>What you give up, or that you give up nothing.</summary>
     public required string Effect { get; init; }
+    /// <summary>Finishes "You get ...". <see cref="Summary"/> says it in full.</summary>
+    public string Gain { get; init; } = "";
+    /// <summary>Finishes "You give up ...": "nothing" when there is no loss.</summary>
+    public string Cost { get; init; } = "";
     public TuneRisk Risk { get; init; } = TuneRisk.Safe;
     public TuneEffect Takes { get; init; } = TuneEffect.Now;
     /// <summary>The first Windows build that has this setting.</summary>

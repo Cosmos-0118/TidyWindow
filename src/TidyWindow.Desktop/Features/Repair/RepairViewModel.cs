@@ -30,7 +30,41 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
         RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles => L.Get("repair.location"),
         _ => L.Get("common.details")
     };
-    public string EvidenceDisplay => string.IsNullOrWhiteSpace(Evidence) ? L.Get("repair.no_additional_technical_details") : Evidence;
+
+    /// <summary>What is wrong, then what the repair does about it.</summary>
+    public IReadOnlyList<DrawerLine> Lines =>
+    [
+        new("AlertCircle", Finding.CanFix ? DrawerTone.Bad : DrawerTone.Warn, FixText.FirstSentence(Detail), Detail),
+        new("Wrench", DrawerTone.Muted, Fix)
+    ];
+
+    /// <summary>The key, file or product behind the finding.</summary>
+    public IReadOnlyList<DrawerPart> Parts
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Evidence)) return [];
+            // One path is shown by its last name; several, or a sentence, are shown as they are.
+            var (name, where) = Evidence.Contains('\\') && !Evidence.Contains(", ", StringComparison.Ordinal) ? DrawerPart.SplitPath(Evidence) : (Evidence, "");
+            return [new("FileText", name, EvidenceLabel, where, Copy: Evidence)];
+        }
+    }
+
+    private string Fix => Finding switch
+    {
+        { Kind: RepairKind.PendingRestart } => L.Get("repair.fix_restart"),
+        { ProcessId: not null } => L.Get("repair.fix_process"),
+        { ServiceDisabled: true } => L.Get("repair.fix_disabled"),
+        { ServiceStuck: true } => L.Get("repair.fix_stuck"),
+        { Kind: RepairKind.EmptyFolder } => L.Get("repair.fix_empty_folder"),
+        { Shortcuts.Count: > 0 } => L.Get("repair.fix_shortcuts"),
+        { Folders.Count: > 0 } => L.Get("repair.fix_folders"),
+        { Kind: RepairKind.BrokenEntry or RepairKind.BundleRecord } => Finding.Alive ? L.Get("repair.fix_entry_alive") : L.Get("repair.fix_entry"),
+        { Kind: RepairKind.InstallerRecord } => Finding.Alive ? L.Get("repair.fix_record_alive") : L.Get("repair.fix_record"),
+        { Kind: RepairKind.MissingPatch } => L.Get("repair.fix_patch"),
+        { Kind: RepairKind.DanglingLinks } => L.Get("repair.fix_links"),
+        _ => L.Get("repair.fix_lock")
+    };
 }
 
 /// <summary>What happened to one thing in the last repair, with every step that was tried on the way.</summary>

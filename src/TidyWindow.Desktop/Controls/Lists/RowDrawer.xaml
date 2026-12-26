@@ -1,0 +1,53 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.RowDrawer"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ IsTabStop="False" HorizontalContentAlignment="Stretch">
+ <!-- What opens under a list row. From the top: a picture of the answer when the page has one (Visual), the few sentences a person opened the row for, a hairline, the things it
+      is made of, and a bar with what can be done. Icons sit under the row's own icon and words under its name, so the drawer reads as part of the row.
+      It is edge to edge: the row that holds it has no drawer padding. -->
+ <UserControl.Resources>
+  <!-- A word that acts, such as "Full description": the accent colour, no plate, and a step back when pressed. -->
+  <Style x:Key="WordButton" TargetType="Button">
+   <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}" /><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="0" /><Setter Property="MinHeight" Value="20" />
+   <Setter Property="CornerRadius" Value="4" /><Setter Property="UseSystemFocusVisuals" Value="True" /><Setter Property="FocusVisualMargin" Value="-4,-1" />
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Grid x:Name="Root" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+       <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+       <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+         <VisualState x:Name="Normal" />
+         <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState>
+         <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState>
+        </VisualStateGroup>
+       </VisualStateManager.VisualStateGroups>
+      </Grid>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <StackPanel>
+  <Border x:Name="Top" Height="12" />
+  <ContentPresenter x:Name="VisualHost" Content="{x:Bind Visual, Mode=OneWay}" HorizontalContentAlignment="Stretch" />
+  <Grid x:Name="LinesArea" ColumnSpacing="16">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <StackPanel x:Name="LinesHost" Spacing="8" />
+   <Button x:Name="FullButton" Grid.Column="1" Style="{StaticResource WordButton}" Click="FullClicked" VerticalAlignment="Top" Visibility="Collapsed">
+    <StackPanel Orientation="Horizontal" Spacing="6">
+     <TextBlock x:Name="FullText" />
+     <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path x:Name="FullChevron" Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2" local:FixIcon.Kind="ChevronDown" /></Viewbox>
+    </StackPanel>
+   </Button>
+  </Grid>
+  <Border x:Name="Rule" Height="1" Background="{ThemeResource LineSubtleBrush}" />
+  <StackPanel x:Name="PartsHost" />
+  <Button x:Name="MoreButton" Style="{StaticResource WordButton}" Click="MoreClicked" Visibility="Collapsed" />
+  <Border Height="10" />
+  <Border x:Name="FooterBar" Background="{ThemeResource RowExpandedBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed">
+   <ContentPresenter Content="{x:Bind Footer, Mode=OneWay}" HorizontalContentAlignment="Stretch" />
+  </Border>
+ </StackPanel>
+</UserControl>

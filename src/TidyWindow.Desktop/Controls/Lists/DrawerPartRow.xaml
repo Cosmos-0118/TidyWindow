@@ -1,0 +1,27 @@
+<UserControl x:Class="TidyWindow.Next.Desktop.DrawerPartRow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="using:TidyWindow.Next.Desktop"
+ IsTabStop="False" HorizontalContentAlignment="Stretch">
+ <Grid x:Name="Root" Background="Transparent" MinHeight="30" PointerEntered="Entered" PointerExited="Exited" PointerCanceled="Exited" GotFocus="Focused" LostFocus="Unfocused">
+  <Border x:Name="Wash" Background="{ThemeResource RowHoverBrush}" Opacity="0" IsHitTestVisible="False"><Border.OpacityTransition><ScalarTransition Duration="0:0:0.1" /></Border.OpacityTransition></Border>
+  <Grid x:Name="Layout">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="IconColumn" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,3,0,0"><Path x:Name="Glyph" /></Viewbox>
+   <!-- The name, then in the quiet colour what it is. While the row is pointed at, the place it lives in stands there instead. -->
+   <TextBlock x:Name="Words" Grid.Column="1" FontSize="12.5" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap"><Run x:Name="NameRun" Foreground="{ThemeResource InkBrush}" /><Run x:Name="Aside" FontSize="12" /></TextBlock>
+   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+    <Button x:Name="CopyButton" Click="CopyClicked" Style="{StaticResource GhostIcon}" Width="24" Height="20" CornerRadius="4" Opacity="0" Visibility="Collapsed">
+     <Viewbox Style="{StaticResource CueBox}" Width="13" Height="13"><Path x:Name="CopyGlyph" Style="{StaticResource CueStroke}" local:FixIcon.Kind="Copy" /></Viewbox>
+    </Button>
+    <StackPanel x:Name="Change" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+     <TextBlock x:Name="BeforeText" FontSize="12" LineHeight="20" LineStackingStrategy="BlockLineHeight" MinWidth="52" MaxWidth="150" Foreground="{ThemeResource MutedBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" local:TrimTip.Enabled="True" />
+     <Viewbox Style="{StaticResource CueBox}" Width="13" Height="13"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="ArrowRight" /></Viewbox>
+    </StackPanel>
+    <TextBlock x:Name="ValueText" FontSize="12" LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxWidth="180" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" Visibility="Collapsed" local:TrimTip.Enabled="True" />
+    <TextBlock x:Name="GoodText" FontSize="12" LineHeight="20" LineStackingStrategy="BlockLineHeight" FontWeight="SemiBold" Foreground="{ThemeResource GoodBrush}" Visibility="Collapsed" />
+    <TextBlock x:Name="StateText" FontSize="12" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{ThemeResource MutedBrush}" Typography.NumeralAlignment="Tabular" Visibility="Collapsed" />
+   </StackPanel>
+  </Grid>
+ </Grid>
+</UserControl>

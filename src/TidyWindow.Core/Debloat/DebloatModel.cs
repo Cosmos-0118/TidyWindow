@@ -20,6 +20,10 @@ public sealed class DebloatItem
     public string Icon { get; init; } = "";
     public required string Summary { get; init; }
     public required string Effect { get; init; }
+    /// <summary>Finishes "You lose ...". Empty for an app the catalog does not describe.</summary>
+    public string Lose { get; init; } = "";
+    /// <summary>Finishes "You keep ...". Empty when there is nothing worth saying.</summary>
+    public string Keep { get; init; } = "";
     public DebloatRisk Risk { get; init; } = DebloatRisk.Safe;
     /// <summary>Offered first, and picked by "Select recommended". Only ever items that nobody misses.</summary>
     public bool Recommended { get; init; }

@@ -29,6 +29,11 @@ public sealed class LeftoverRow : ObservableState
         _ => LastSegment(Finding.Path)
     };
 
+    /// <summary>Why it is thought to be a leftover: the one thing to weigh before ticking it.</summary>
+    public IReadOnlyList<DrawerLine> Lines => Why.Length > 0 ? [new("Info", DrawerTone.Muted, L.Format("drawer.label", ("label", L.Get("repair.why")), ("text", Why)))] : [];
+    /// <summary>The folder, shortcut or key itself.</summary>
+    public IReadOnlyList<DrawerPart> Parts => [DrawerPart.SplitPath(PathText) is var (name, where) ? new("FileText", name, Kind, where) : new("FileText", PathText)];
+
     private static string LastSegment(string text) => text.TrimEnd('\\')[(text.TrimEnd('\\').LastIndexOf('\\') + 1)..];
 
     public string Kind => Finding.Kind switch

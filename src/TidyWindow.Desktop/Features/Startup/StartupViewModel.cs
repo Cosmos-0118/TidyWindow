@@ -5,14 +5,6 @@ using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
 
-public sealed record StartupFact(string Label, string Value, bool Mono)
-{
-    public Visibility MonoVisibility => Mono ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility PlainVisibility => Mono ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility InlineVisibility => Mono && !FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility BlockVisibility => Mono && FactList.IsBlock(Value) ? Visibility.Visible : Visibility.Collapsed;
-}
-
 public enum StartupTab { Apps, Background, Protected, Changes }
 public enum StartupFilter { All, Running, On, Off }
 
@@ -22,7 +14,8 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     private StartupEntry current = entry;
     private bool busy, expanded, reverted;
     private ImageSource? icon;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<DrawerLine>? lines;
+    private IReadOnlyList<DrawerPart>? parts;
     private StartupLockRule? rule;
     private StartupLockStatus? lockStatus;
 
@@ -98,10 +91,11 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     private bool WindowsOwnSetting => current.Kind == StartupKind.WindowsSetting && !current.CanChange;
     private string Publisher => current.Publisher.Length > 0 ? current.Publisher : WindowsOwnSetting ? "Windows" : L.Get("startup.unknown_publisher");
     public string Sub => $"{Publisher} · {Kind}";
-    // Locked items say why right on the row, so nobody has to guess why there is no switch.
+    /// <summary>The whole reason, for the tooltip.</summary>
     public string Note => current.Reason;
-    // Items with no switch say why (and what to do instead) right on the row too.
-    public Visibility NoteVisibility => current.CanToggle ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>The reason in a few words. An item with no switch shows it where the switch would be, so nobody has to guess.</summary>
+    public string Brief => StartupReasons.Brief(current.Reason) ?? FixText.FirstSentence(current.Reason);
+    public Visibility BriefVisibility => current.CanToggle ? Visibility.Collapsed : Visibility.Visible;
     /// <summary>Something is wrong with this one: its program is gone, or it looks suspicious. The reason is on hover. An item that is merely Careful has no mark, since turning it off asks first.</summary>
     public Visibility AttentionVisibility => AttentionText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string AttentionText => string.Join("\n", new[]
@@ -145,29 +139,64 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
-    /// <summary>The small print, kept out of sight until the row is opened.</summary>
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
+    /// <summary>What the opened row says: whether its maker can be trusted, whether it can go, and when it starts.</summary>
+    public IReadOnlyList<DrawerLine> Lines => lines ??= BuildLines();
+    /// <summary>The command it runs, by the program's own name; the folder shows when it is pointed at.</summary>
+    public IReadOnlyList<DrawerPart> Parts => parts ??= BuildParts();
 
-    private List<StartupFact> BuildFacts()
+    // The lines are kept once they are built, so a new language has to build them again.
+    protected override void Relocalize() { lines = null; parts = null; base.Relocalize(); }
+
+    private List<DrawerPart> BuildParts()
     {
-        var list = new List<StartupFact>();
-        void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
-        if (!string.Equals(current.Description, Name, StringComparison.OrdinalIgnoreCase)) Add(L.Get("startup.about"), current.Description);
-        Add(L.Get("startup.safety"), current.Reason);
-        Add(L.Get("common.publisher"), PublisherFact());
-        Add(L.Get("startup.runs"), current.Command, true);
-        Add(L.Get("startup.where"), current.Location);
-        if (current.Kind != StartupKind.StoreApp) Add(L.Get("startup.applies_to"), current.Scope == StartupScope.User ? L.Get("startup.just_you") : L.Get("startup.everyone_who_uses_this_pc"));
+        if (current.Command.Length == 0) return [];
+        var (program, arguments) = IconCommand.Split(current.Command);
+        var (name, folder) = DrawerPart.SplitPath(program);
+        // A command that is not a program and its arguments (a script, a shell address) is shown as it is.
+        return [folder.Length > 0 ? new("Terminal", $"{name} {arguments}".TrimEnd(), "", folder, Copy: current.Command) : new("Terminal", current.Command, Copy: current.Command)];
+    }
+
+    private List<DrawerLine> BuildLines()
+    {
+        static string Label(string label, string text) => L.Format("drawer.label", ("label", label), ("text", text));
+        var list = new List<DrawerLine>();
+        if (current.Description.Length > 0 && !string.Equals(current.Description, Name, StringComparison.OrdinalIgnoreCase)) list.Add(new("Info", DrawerTone.Muted, "", Label(L.Get("startup.about"), current.Description)));
+
         // The Store re-signs a package as a whole, and not every helper program inside it carries a signature of its own, so a Store app is vouched for by its package.
-        Add(L.Get("startup.signature"), current.Kind == StartupKind.StoreApp && current.PublisherFrom == PublisherSource.Package && current.Trust != StartupTrust.Verified ? L.Get("startup.verified_by_its_microsoft_store_package") : current.Trust switch
+        if (current.Kind == StartupKind.StoreApp && current.PublisherFrom == PublisherSource.Package && current.Trust != StartupTrust.Verified)
+            list.Add(new("ShieldCheck", DrawerTone.Good, L.Get("startup.line_store"), Label(L.Get("startup.signature"), L.Get("startup.verified_by_its_microsoft_store_package"))));
+        else if (current.Trust == StartupTrust.Verified)
+            // Only a name read from the signature is what the signature vouches for; any other is just what the program says of itself.
+            list.Add(new("ShieldCheck", DrawerTone.Good, current.Publisher.Length == 0 ? L.Get("startup.line_signed")
+                : current.PublisherFrom == PublisherSource.Signature ? L.Format("startup.line_signed_by", ("publisher", current.Publisher)) : L.Format("startup.line_signed_listed", ("publisher", current.Publisher)),
+                Label(L.Get("startup.signature"), L.Get("startup.signed_and_the_signature_checks_out"))));
+        else if (current.Trust == StartupTrust.Unsigned)
+            list.Add(new("Shield", DrawerTone.Warn, L.Get("startup.line_unsigned"), Label(L.Get("startup.signature"), L.Get("startup.not_signed"))));
+        else if (current.Trust == StartupTrust.Invalid)
+            list.Add(new("Shield", DrawerTone.Bad, L.Get("startup.line_bad_signature"), Label(L.Get("startup.signature"), L.Get("startup.the_signature_does_not_check_out"))));
+        if (PublisherFact() is { Length: > 0 } publisher) list.Add(new("FileText", DrawerTone.Muted, "", Label(L.Get("common.publisher"), publisher)));
+
+        var (icon, tone) = !current.CanChange ? ("Lock", DrawerTone.Muted) : !current.CanToggle ? ("CircleMinus", DrawerTone.Muted) : !current.Enabled ? ("Power", DrawerTone.Muted)
+            : current.Risk == StartupRisk.Careful || AttentionText.Length > 0 ? ("Warning", DrawerTone.Warn) : ("CircleCheck", DrawerTone.Good);
+        list.Add(new(icon, tone, Verdict(Brief), Verdict(current.Reason)));
+
+        var forYou = current.Scope == StartupScope.User;
+        var starts = !current.Enabled ? "" : current.Kind switch
         {
-            StartupTrust.Verified => L.Get("startup.signed_and_the_signature_checks_out"),
-            StartupTrust.Unsigned => L.Get("startup.not_signed"),
-            StartupTrust.Invalid => L.Get("startup.the_signature_does_not_check_out"),
-            _ => ""
-        });
+            StartupKind.Service => L.Get("startup.line_starts_service"),
+            StartupKind.ScheduledTask => L.Get("startup.line_starts_task"),
+            StartupKind.WindowsSetting => "",
+            _ => forYou ? L.Get("startup.line_starts_you") : L.Get("startup.line_starts_all")
+        };
+        list.Add(new("Clock", DrawerTone.Muted, starts, current.Location.Length > 0 ? Label(L.Get("startup.where"), current.Location) : ""));
+        if (current.Kind != StartupKind.StoreApp) list.Add(new("Monitor", DrawerTone.Muted, "", Label(L.Get("startup.applies_to"), forYou ? L.Get("startup.just_you") : L.Get("startup.everyone_who_uses_this_pc"))));
         return list;
     }
+
+    private string Verdict(string text) => !current.CanChange ? L.Format("drawer.locked", ("text", text))
+        : !current.CanToggle ? L.Format("startup.line_remove_only", ("text", text))
+        : !current.Enabled ? L.Format("drawer.is_off", ("text", text))
+        : current.Risk == StartupRisk.Careful || AttentionText.Length > 0 ? L.Format("drawer.care", ("text", text)) : L.Format("drawer.safe", ("text", text));
 
     // Says where the name came from, so a person can tell a signed company from a guess, and admits it when nothing could name the publisher.
     private string PublisherFact() => WindowsOwnSetting ? "" : current.PublisherFrom switch
@@ -183,14 +212,14 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
     public void Update(StartupEntry updated)
     {
         current = updated;
-        // An open drawer rebuilds its table when the facts are raised, so they are only raised when one of them differs.
-        var before = facts;
-        facts = null;
-        if (before is not null && before.SequenceEqual(BuildFacts())) facts = before;
-        else Changed(nameof(Facts));
+        // An open drawer rebuilds itself when the lines are raised, so they are only raised when one of them differs.
+        var (oldLines, oldParts) = (lines, parts);
+        lines = null; parts = null;
+        if (oldLines is not null && oldLines.SequenceEqual(BuildLines())) lines = oldLines; else Changed(nameof(Lines));
+        if (oldParts is not null && oldParts.SequenceEqual(BuildParts())) parts = oldParts; else Changed(nameof(Parts));
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(NoteVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim),
+            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(Brief), nameof(BriefVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim),
             nameof(RevealPath), nameof(FolderVisibility), nameof(AttentionVisibility), nameof(AttentionText), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
             nameof(LockVisibility), nameof(ToggleTip), nameof(ToggleHelp), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
         }) Changed(name);

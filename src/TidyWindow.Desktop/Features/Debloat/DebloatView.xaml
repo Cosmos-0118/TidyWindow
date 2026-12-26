@@ -10,7 +10,7 @@
    <DataTemplate x:Key="DebloatRowTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
     <Grid>
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" DrawerPadding="0">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
@@ -19,7 +19,7 @@
 
        <Grid VerticalAlignment="Center">
         <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}" Visibility="{Binding CheckVisibility}" MinWidth="0" Padding="0" AutomationProperties.Name="{Binding AutomationName}" />
-        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Center" local:Loc.ToolTip="debloat.this_cannot_be_removed_right_now" local:Loc.AutomationName="debloat.this_cannot_be_removed_right_now" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" local:Loc.AutomationName="debloat.this_cannot_be_removed_right_now" />
        </Grid>
 
        <local:AppIcon Grid.Column="1" Source="{Binding Icon}" Glyph="{Binding Glyph}" />
@@ -27,7 +27,6 @@
        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
        </StackPanel>
 
        <!-- One button on every row, so the column is a straight line. Its colour says how much there is to know; the popup says what. -->
@@ -63,7 +62,7 @@
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
-      <local:FactList ItemsSource="{Binding Facts}" />
+      <local:RowDrawer Lines="{Binding Lines}" Parts="{Binding Parts}" Inset="60" />
      </local:ExpandableRow.Details>
     </local:ExpandableRow>
     </Grid>

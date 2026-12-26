@@ -12,7 +12,8 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
 {
     private BackgroundEntry current = entry;
     private bool busy, expanded, reverted;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<DrawerLine>? lines;
+    private IReadOnlyList<DrawerPart>? parts;
 
     public BackgroundEntry Entry => current;
     public string Id => current.Id;
@@ -40,9 +41,9 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         _ => 0xE713
     });
 
-    public string Sub => current.Item.Topic.Length > 0 ? $"{CatalogLocalization.BackgroundTopic(current.Item.Topic)} · {Parts}" : Parts;
+    public string Sub => current.Item.Topic.Length > 0 ? $"{CatalogLocalization.BackgroundTopic(current.Item.Topic)} · {Contents}" : Contents;
 
-    private string Parts
+    private string Contents
     {
         get
         {
@@ -57,8 +58,7 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     }
 
     public string Note => current.On ? current.Lock ?? "" : "";
-    public Visibility NoteVisibility => current.On && current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LockVisibility => NoteVisibility;
+    public Visibility LockVisibility => current.On && current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToggleVisibility => current.On && current.Lock is not null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility RunningVisibility => current.Running ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WakeVisibility => current.WakesPc ? Visibility.Visible : Visibility.Collapsed;
@@ -73,52 +73,65 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
-    /// <summary>The small print, kept out of sight until the row is opened.</summary>
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
+    /// <summary>What the opened row says: what it is, whether it can go, and anything unusual.</summary>
+    public IReadOnlyList<DrawerLine> Lines => lines ??= BuildLines();
+    /// <summary>The services, tasks and settings it is made of, and how each one stands.</summary>
+    public IReadOnlyList<DrawerPart> Parts => parts ??= current.Targets.Where(x => x.Present).Select(Part).ToList();
 
-    private List<StartupFact> BuildFacts()
+    // The lines are kept once they are built, so a new language has to build them again.
+    protected override void Relocalize() { lines = null; parts = null; base.Relocalize(); }
+
+    private List<DrawerLine> BuildLines()
     {
-        var list = new List<StartupFact>();
-        void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add(L.Get("quiet.what_it_does"), item.DisplaySummary());
-        Add(L.Get("quiet.if_you_turn_it_off"), item.DisplayEffect());
-        Add(L.Get("quiet.right_now"), current.Running ? RunningText() : current.On ? (current.FullyOn ? L.Get("quiet.allowed_but_not_running") : L.Get("quiet.partly_turned_off")) : L.Get("quiet.turned_off"));
-        Add(L.Get("quiet.changes"), L.Get("quiet.settings_for_every_user_of_this_pc_needs"));
-        if (current.WakesPc) Add(L.Get("quiet.wakes_the_pc"), L.Get("quiet.a_scheduled_task_here_is_set_to_wake_this"));
-        Add(L.Get("quiet.seen_as"), string.Join(", ", item.Processes));
-        var present = current.Targets.Where(x => x.Present).ToList();
-        // Pad the kind to the widest one in this row so the target names line up in a column (a lone target gets no extra spaces).
-        var kindWidth = present.Count == 0 ? 0 : present.Max(x => KindName(x).Length);
-        Add(L.Get("quiet.includes"), string.Join("\n", present.Select(x => Describe(x, kindWidth))), true);
-        if (current.Lock is { } rule && current.On) Add(L.Get("quiet.why_it_is_locked"), rule);
+        var careful = item.Risk == BackgroundRisk.Careful;
+        var list = new List<DrawerLine> { new("Info", DrawerTone.Muted, item.DisplayBrief(), item.DisplaySummary()) };
+        if (current.On && current.Lock is { } rule)
+        {
+            list.Add(new("Lock", DrawerTone.Muted, L.Format("drawer.locked", ("text", FixText.FirstSentence(rule))), L.Format("drawer.locked", ("text", rule))));
+            list.Add(new("Info", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("quiet.if_you_turn_it_off")), ("text", item.DisplayEffect()))));
+        }
+        else
+        {
+            var (icon, tone) = !current.On ? ("Power", DrawerTone.Muted) : !current.FullyOn ? ("Partly", careful ? DrawerTone.Warn : DrawerTone.Good) : careful ? ("Warning", DrawerTone.Warn) : ("CircleCheck", DrawerTone.Good);
+            list.Add(new(icon, tone, Verdict(item.DisplayEffectBrief(), careful), Verdict(item.DisplayEffect(), careful)));
+        }
+        if (current.WakesPc) list.Add(new("Zap", DrawerTone.Warn, L.Get("quiet.line_wakes")));
+        if (item.Processes.Length > 0) list.Add(new("Monitor", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("quiet.seen_as")), ("text", string.Join(", ", item.Processes)))));
+        list.Add(new("Shield", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("quiet.changes")), ("text", L.Get("quiet.settings_for_every_user_of_this_pc_needs")))));
         return list;
     }
 
+    private string Verdict(string text, bool careful) => !current.On ? L.Format("drawer.is_off", ("text", text))
+        : !current.FullyOn ? L.Format("drawer.partly", ("text", text))
+        : careful ? L.Format("drawer.care", ("text", text)) : L.Format("drawer.safe", ("text", text));
+
     // The process id is what Task Manager's Details tab shows, so a person can find exactly what is running. Services often share one process.
-    private string RunningText() => current.ProcessIds switch
+    private static DrawerPart Part(BackgroundTargetState state)
     {
-        [] => L.Get("quiet.running"),
-        [var one] => L.Format("quiet.running_pid_2", ("one", one)),
-        var many => L.Format("quiet.running_pid_3", ("value", string.Join(", ", many)))
-    };
-
-    private static string KindName(BackgroundTargetState state) => state.Target.Kind switch
-    {
-        BackgroundTargetKind.Service => L.Get("quiet.service"),
-        BackgroundTargetKind.Task => L.Get("quiet.task"),
-        _ => L.Get("quiet.setting")
-    };
-
-    private static string Describe(BackgroundTargetState state, int kindWidth) =>
-        $"{KindName(state).PadRight(kindWidth)}  {state.Target.Name}{(state.On ? "" : state.Target.Kind is BackgroundTargetKind.Service or BackgroundTargetKind.Task ? "  (off)" : "  (set)")}";
+        var target = state.Target;
+        var (icon, kind) = target.Kind switch
+        {
+            BackgroundTargetKind.Service => ("Server", L.Get("quiet.service")),
+            BackgroundTargetKind.Task => ("Clock", L.Get("quiet.task")),
+            _ => ("Sliders", L.Get("quiet.setting"))
+        };
+        var (name, where) = target.Kind switch
+        {
+            BackgroundTargetKind.Task => DrawerPart.SplitPath(target.Name),
+            BackgroundTargetKind.Policy => (target.Name, @"HKLM\" + target.Key),
+            _ => (target.Name, state.Running && state.ProcessId > 0 ? $"PID {state.ProcessId}" : "")
+        };
+        var copy = target.Kind == BackgroundTargetKind.Policy ? $@"HKLM\{target.Key}\{target.Name}" : target.Name;
+        return new(icon, name, kind, where, !state.On ? L.Get("quiet.off") : state.Running ? L.Get("quiet.running") : "", Good: state.On && state.Running, Copy: copy);
+    }
 
     public void Update(BackgroundEntry updated)
     {
-        current = updated; facts = null;
+        current = updated; lines = null; parts = null;
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Sub), nameof(RunningVisibility), nameof(WakeVisibility), nameof(CanToggle), nameof(CanCustomize), nameof(CustomizeVisibility), nameof(Dim), nameof(Facts), nameof(Note), nameof(NoteVisibility),
+            nameof(Enabled), nameof(Entry), nameof(Sub), nameof(RunningVisibility), nameof(WakeVisibility), nameof(CanToggle), nameof(CanCustomize), nameof(CustomizeVisibility), nameof(Dim), nameof(Lines), nameof(Parts), nameof(Note),
             nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility)
         }) Changed(name);
     }

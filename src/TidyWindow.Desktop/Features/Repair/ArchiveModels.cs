@@ -10,31 +10,6 @@ public sealed record ArchiveHeader(string Label, int Count, string Size)
     public string Right => (L.Plural("repair.items", Count, ("count", Count.ToString("N0", L.Culture)))) + (Size.Length > 0 ? " · " + Size : "");
 }
 
-/// <summary>The colour of a label in an opened row. One colour per kind of thing, so a long list can be read at a glance.</summary>
-public enum Tone { None, Blue, Violet, Green, Amber }
-
-/// <summary>One line of an opened row: a coloured label ("Registry key") and what it is about (the path).</summary>
-public sealed record DetailLine(string Label, string Text, Tone Tone)
-{
-    public const string Down = "";
-    public const string Up = "";
-}
-
-/// <summary>Picks the colours of an opened row's line from its tone.</summary>
-public sealed class DetailTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate? Plain { get; set; }
-    public DataTemplate? Blue { get; set; }
-    public DataTemplate? Violet { get; set; }
-    public DataTemplate? Green { get; set; }
-    public DataTemplate? Amber { get; set; }
-
-    protected override DataTemplate? SelectTemplateCore(object item) => item is DetailLine line
-        ? line.Tone switch { Tone.Blue => Blue, Tone.Violet => Violet, Tone.Green => Green, Tone.Amber => Amber, _ => Plain }
-        : Plain;
-    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
-}
-
 /// <summary>One finished repair, kept so it can be undone later.</summary>
 public sealed class HistoryRow : ObservableState
 {
@@ -70,20 +45,23 @@ public sealed class HistoryRow : ObservableState
     public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
     public string ToggleName => open ? L.Format("repair.hide_what_changed", ("title", Title)) : L.Format("repair.show_what_changed", ("title", Title));
 
-    /// <summary>What the repair changed, one line each (the first sixty), each kind in its own colour. Built only when the row is opened.</summary>
-    public IReadOnlyList<DetailLine> Lines => lines ??= BuildLines();
-    private IReadOnlyList<DetailLine>? lines;
+    /// <summary>What the repair changed, one line each (the first sixty): what it took away, what it put back, and what it set aside. Built only when the row is opened.</summary>
+    public IReadOnlyList<DrawerPart> Parts => parts ??= BuildParts();
+    private IReadOnlyList<DrawerPart>? parts;
 
-    private List<DetailLine> BuildLines()
+    protected override void Relocalize() { parts = null; base.Relocalize(); }
+
+    private List<DrawerPart> BuildParts()
     {
-        var all = new List<DetailLine>();
-        all.AddRange(Batch.Keys.Select(x => new DetailLine(L.Get("repair.registry_key"), x.Path, Tone.Blue)));
-        all.AddRange(Batch.PutBack.Select(x => new DetailLine(L.Get("repair.setup_program"), x, Tone.Violet)));
-        all.AddRange(Batch.Shortcuts.Where(x => x.Data is not null).Select(x => new DetailLine(L.Get("repair.shortcut"), x.Path, Tone.Green)));
-        all.AddRange(Batch.Shortcuts.Where(x => x.Data is null).Select(x => new DetailLine(L.Get("repair.empty_folder"), x.Path, Tone.Amber)));
-        all.AddRange(Batch.SetAside.Select(x => new DetailLine(L.Get("repair.kept_folder"), x.Original, Tone.Amber)));
+        static DrawerPart Part(string icon, DrawerTone tone, string kind, string path, bool parent = false) => DrawerPart.SplitPath(path, parent) is var (name, where) ? new(icon, name, kind, where, Copy: path, Tone: tone) : new(icon, path);
+        var all = new List<DrawerPart>();
+        all.AddRange(Batch.Keys.Select(x => Part("Minus", DrawerTone.Bad, L.Get("repair.registry_key"), x.Path, parent: true)));
+        all.AddRange(Batch.PutBack.Select(x => Part("Plus", DrawerTone.Good, L.Get("repair.setup_program"), x)));
+        all.AddRange(Batch.Shortcuts.Where(x => x.Data is not null).Select(x => Part("Minus", DrawerTone.Bad, L.Get("repair.shortcut"), x.Path)));
+        all.AddRange(Batch.Shortcuts.Where(x => x.Data is null).Select(x => Part("Minus", DrawerTone.Bad, L.Get("repair.empty_folder"), x.Path)));
+        all.AddRange(Batch.SetAside.Select(x => Part("ArrowRight", DrawerTone.Muted, L.Get("repair.kept_folder"), x.Original)));
         var shown = all.Take(60).ToList();
-        if (all.Count > 60) shown.Add(new DetailLine("", L.Format("repair.and_more", ("count", (all.Count - 60).ToString("N0", L.Culture))), Tone.None));
+        if (all.Count > 60) shown.Add(new DrawerPart("List", L.Format("repair.and_more", ("count", (all.Count - 60).ToString("N0", L.Culture)))));
         return shown;
     }
 
@@ -151,27 +129,27 @@ public sealed class QuarantineRow : ObservableState
     public bool IsOpen { get => open; set { if (Set(ref open, value)) Changed(nameof(ToggleName)); } }
     public string ToggleName => open ? L.Format("repair.hide_details_of", ("name", Name)) : L.Format("repair.show_details_of", ("name", Name));
 
-    /// <summary>Where it was, when and by which repair it was set aside, how big it is and when it goes. Built when the row is opened, so a size that was measured meanwhile is included.</summary>
-    public IReadOnlyList<DetailLine> Lines
+    /// <summary>How long it is still kept, when it was taken and by which repair. The row itself has its name, size and place, so none of that is said again.</summary>
+    public IReadOnlyList<DrawerLine> Lines
     {
         get
         {
-            var lines = new List<DetailLine>
+            var until = RepairHistory.ExpiresAt(Item.Created);
+            var list = new List<DrawerLine>
             {
-                new(L.Get("repair.was_at"), Item.Original, Tone.Blue),
-                new(L.Get("repair.removed"), L.Format("repair.by", ("when", When), ("title", Item.Title)), Tone.Violet),
+                Item.Folder is null ? new("Undo", DrawerTone.Muted, L.Get("repair.line_waits_in_undo"))
+                    : DrawerLine.Countdown(L.Format("repair.until", ("date", until.ToLocalTime().ToString("d MMM yyyy", L.Culture))), Item.Created, until, DateTimeOffset.Now),
+                new("Wrench", DrawerTone.Muted, L.Format("repair.time_removed", ("when", When), ("title", Item.Title)))
             };
-            if (bytes > 0) lines.Add(new(L.Get("common.size"), Format(bytes), Tone.Green));
-            lines.Add(Item.Folder is null
-                ? new(L.Get("repair.kept_in"), L.Get("repair.this_repairs_undo_put_back_here_or_undo"), Tone.Amber)
-                : new(L.Get("repair.deleted"), L.Format("repair.unless_you_put_it_back_first", ("toLocalTime", (RepairHistory.ExpiresAt(Item.Created).ToLocalTime()).ToString("d MMM yyyy", L.Culture))), Tone.Amber));
-            return lines;
+            // Only a place that was too long for the row needs to be spelled out.
+            if (CompactOriginal != Item.Original) list.Add(new("FolderOpen", DrawerTone.Muted, L.Format("drawer.label", ("label", L.Get("repair.location")), ("text", Item.Original))));
+            return list;
         }
     }
 
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) changed?.Invoke(); } }
 
-    public void SetBytes(long value) { bytes = value; Entry = BuildEntry(); Changed(nameof(Size)); Changed(nameof(SizeVisibility)); Changed(nameof(Bytes)); Changed(nameof(Lines)); }
+    public void SetBytes(long value) { bytes = value; Entry = BuildEntry(); Changed(nameof(Size)); Changed(nameof(SizeVisibility)); Changed(nameof(Bytes)); }
 
     private ArchiveEntry BuildEntry() => new(Item.Title, Item.Name, Item.Original, Item.Created, Item.Kind == QuarantineKind.Folder ? ArchiveKinds.Folder : ArchiveKinds.Shortcut, bytes, Machine);
 

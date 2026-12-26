@@ -23,7 +23,7 @@
        <Button Click="StopGroupClick" IsEnabled="{Binding CanActOnGroup}" Padding="10,5" FontSize="12" local:Loc.Content="startup.stop_keeping_off" />
       </StackPanel>
      </Grid>
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" DrawerPadding="0">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
@@ -41,12 +41,11 @@
           <local:RunningBolt Visibility="{Binding RunningVisibility}" />
           <local:StateMark Glyph="Lock" Tone="Accent" Visibility="{Binding KeptBadgeVisibility}" ToolTipService.ToolTip="{Binding KeptTip}" AutomationProperties.Name="{Binding KeptBadge}" />
           <local:StateMark Glyph="Comeback" Tone="Warn" Visibility="{Binding PausedVisibility}" ToolTipService.ToolTip="{Binding PausedText}" AutomationProperties.Name="{Binding PausedText}" />
+          <local:StateMark Glyph="Comeback" Tone="Warn" Visibility="{Binding RevertedVisibility}" local:Loc.ToolTip="startup.turned_back_on_after_you_turned_it_off" local:Loc.AutomationName="startup.turned_back_on_after_you_turned_it_off" />
           <local:StateMark Glyph="Warning" Tone="Warn" Visibility="{Binding AttentionVisibility}" ToolTipService.ToolTip="{Binding AttentionText}" AutomationProperties.Name="{Binding AttentionText}" />
          </StackPanel>
         </Grid>
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-        <TextBlock local:Loc.Text="startup.turned_back_on_after_you_turned_it_off" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
        <!-- Only for an item that kept turning itself back on until TidyWindow stopped fighting it; the mark's tooltip says why. -->
@@ -54,37 +53,38 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
        </Button>
 
-       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44">
-        <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" AutomationProperties.HelpText="{Binding ToggleHelp}" ToolTipService.ToolTip="{Binding ToggleTip}" />
-        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" local:Loc.ToolTip="startup.windows_needs_this_so_it_cannot_be" local:Loc.AutomationName="startup.protected" />
-        <Button Click="RemoveClick" IsEnabled="{Binding CanRemove}" Visibility="{Binding InlineRemoveVisibility}" Padding="10,5" FontSize="12" HorizontalAlignment="Right" local:Loc.Content="common.remove" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="startup.windows_has_no_switch_for_this_so_it_can" />
+       <!-- An item with no switch says why in a few words where the switch would be; the whole reason is the tooltip, and in the opened row. -->
+       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44" ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Brief}" Visibility="{Binding BriefVisibility}" Style="{StaticResource RowSub}" MaxWidth="260" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" />
+        <ToggleSwitch Grid.Column="1" IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" AutomationProperties.HelpText="{Binding ToggleHelp}" ToolTipService.ToolTip="{Binding ToggleTip}" />
+        <local:StateMark Grid.Column="1" Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" ToolTipService.ToolTip="{Binding Note}" local:Loc.AutomationName="startup.protected" />
+        <Button Grid.Column="1" Click="RemoveClick" IsEnabled="{Binding CanRemove}" Visibility="{Binding InlineRemoveVisibility}" Padding="10,5" FontSize="12" HorizontalAlignment="Right" local:Loc.Content="common.remove" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="startup.windows_has_no_switch_for_this_so_it_can" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
-      <StackPanel>
-       <local:FactList ItemsSource="{Binding Facts}" />
-       <!-- The actions sit under the facts, set apart by a hairline. -->
-       <Border Margin="0,10,0,0" Padding="0,10,0,0" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-         <Button Click="ShowFolderClick" Visibility="{Binding FolderVisibility}" Padding="10,6" FontSize="12">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="12" /><TextBlock local:Loc.Text="startup.show_in_folder" FontSize="12" /></StackPanel>
-         </Button>
-         <Button Click="CopyCommandClick" Padding="10,6" FontSize="12" local:Loc.ToolTip="startup.copies_the_command_this_item_runs">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8C8;" FontSize="12" /><TextBlock local:Loc.Text="startup.copy_command" FontSize="12" /></StackPanel>
-         </Button>
-         <Button Click="KeepOffClick" IsEnabled="{Binding CanKeepOff}" Visibility="{Binding KeepOffVisibility}" Padding="10,6" FontSize="12" AutomationProperties.Name="{Binding KeepOffName}" local:Loc.ToolTip="startup.if_an_app_switches_this_back_on_by_itself">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72E;" FontSize="12" /><TextBlock local:Loc.Text="startup.keep_off" FontSize="12" /></StackPanel>
-         </Button>
-         <Button Click="StopKeepingClick" IsEnabled="{Binding CanStopKeeping}" Visibility="{Binding StopKeepingVisibility}" Padding="10,6" FontSize="12" AutomationProperties.Name="{Binding StopKeepingName}" local:Loc.ToolTip="startup.stops_switching_it_off_again_it_stays_off">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE785;" FontSize="12" /><TextBlock local:Loc.Text="startup.stop_keeping_off" FontSize="12" /></StackPanel>
-         </Button>
-         <Button Click="RemoveClick" IsEnabled="{Binding CanRemove}" Visibility="{Binding RemoveVisibility}" Padding="10,6" FontSize="12" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="startup.takes_it_out_of_startup_for_good_a_copy">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE74D;" FontSize="12" /><TextBlock local:Loc.Text="startup.remove_from_startup" FontSize="12" /></StackPanel>
-         </Button>
-        </StackPanel>
-       </Border>
-      </StackPanel>
+      <local:RowDrawer Lines="{Binding Lines}" Parts="{Binding Parts}">
+       <local:RowDrawer.Footer>
+        <local:ActionRow>
+          <Button Click="ShowFolderClick" Style="{StaticResource DrawerButton}" Visibility="{Binding FolderVisibility}">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource DrawerButtonIcon}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="FolderOpen" /></Viewbox><TextBlock local:Loc.Text="startup.show_in_folder" /></StackPanel>
+          </Button>
+          <Button Click="CopyCommandClick" Style="{StaticResource DrawerButton}" local:Loc.ToolTip="startup.copies_the_command_this_item_runs">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource DrawerButtonIcon}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="Copy" /></Viewbox><TextBlock local:Loc.Text="startup.copy_command" /></StackPanel>
+          </Button>
+          <Button Click="KeepOffClick" Style="{StaticResource DrawerButton}" IsEnabled="{Binding CanKeepOff}" Visibility="{Binding KeepOffVisibility}" AutomationProperties.Name="{Binding KeepOffName}" local:Loc.ToolTip="startup.if_an_app_switches_this_back_on_by_itself">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource DrawerButtonIcon}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="Lock" /></Viewbox><TextBlock local:Loc.Text="startup.keep_off" /></StackPanel>
+          </Button>
+          <Button Click="StopKeepingClick" Style="{StaticResource DrawerButton}" IsEnabled="{Binding CanStopKeeping}" Visibility="{Binding StopKeepingVisibility}" AutomationProperties.Name="{Binding StopKeepingName}" local:Loc.ToolTip="startup.stops_switching_it_off_again_it_stays_off">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource DrawerButtonIcon}"><Path Style="{StaticResource AccentStroke}" local:FixIcon.Kind="Lock" /></Viewbox><TextBlock local:Loc.Text="startup.stop_keeping_off" /></StackPanel>
+          </Button>
+          <Button Click="RemoveClick" Style="{StaticResource DrawerDangerButton}" IsEnabled="{Binding CanRemove}" Visibility="{Binding RemoveVisibility}" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="startup.takes_it_out_of_startup_for_good_a_copy">
+           <StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Style="{StaticResource DrawerButtonIcon}"><Path Style="{StaticResource ErrorStroke}" local:StorageIcon.Kind="Trash" /></Viewbox><TextBlock local:Loc.Text="common.remove" /></StackPanel>
+          </Button>
+        </local:ActionRow>
+       </local:RowDrawer.Footer>
+      </local:RowDrawer>
      </local:ExpandableRow.Details>
     </local:ExpandableRow>
     </StackPanel>

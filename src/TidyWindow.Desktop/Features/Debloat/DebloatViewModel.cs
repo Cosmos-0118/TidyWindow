@@ -12,7 +12,8 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
 {
     private DebloatEntry current = entry;
     private bool selected, expanded;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<DrawerLine>? lines;
+    private IReadOnlyList<DrawerPart>? parts;
 
     public DebloatEntry Entry => current;
     public string Id => current.Id;
@@ -61,7 +62,6 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
 
     public string Summary => current.Item.DisplaySummary();
     public string Note => current.Lock ?? "";
-    public Visibility NoteVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LockVisibility => current.Lock is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckVisibility => current.Lock is null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CarefulVisibility => Careful ? Visibility.Visible : Visibility.Collapsed;
@@ -96,30 +96,38 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
-    /// <summary>The small print, kept out of sight until the row is opened.</summary>
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
+    /// <summary>What the opened row says: what goes, what stays, and how it comes back.</summary>
+    public IReadOnlyList<DrawerLine> Lines => lines ??= BuildLines();
+    /// <summary>The packages that are removed.</summary>
+    public IReadOnlyList<DrawerPart> Parts => parts ??= current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)
+        .Select(x => new DrawerPart("Package", x, L.Get("debloat.package"), Copy: x)).ToList();
 
-    private List<StartupFact> BuildFacts()
+    // The lines are kept once they are built, so a new language has to build them again.
+    protected override void Relocalize() { lines = null; parts = null; base.Relocalize(); }
+
+    private List<DrawerLine> BuildLines()
     {
-        var list = new List<StartupFact>();
-        void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add(L.Get("debloat.what_it_is"), item.DisplaySummary());
-        Add(L.Get("debloat.what_you_give_up"), Effect);
-        Add(L.Get("debloat.how_it_is_removed"), HowText);
-        if (item.Dynamic) Add(L.Get("debloat.found_on_this_pc"), L.Get("debloat.tidywindow_has_no_notes_on_this_app_it"));
-        Add(L.Get("debloat.can_be_put_back"), PutBackText);
-        Add(L.Get("debloat.packages"), string.Join("\n", current.Packages.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)), mono: true);
-        Add(L.Get("debloat.source"), string.Join(", ", item.Sources));
-        if (current.Lock is { } rule) Add(L.Get("debloat.why_it_is_locked"), rule);
+        var list = new List<DrawerLine>();
+        if (current.Lock is { } rule) list.Add(new("Lock", DrawerTone.Muted, L.Format("debloat.line_locked", ("text", FixText.FirstSentence(rule))), L.Format("debloat.line_locked", ("text", rule))));
+        list.Add(new("Info", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("debloat.what_it_is")), ("text", item.DisplaySummary()))));
+        var loses = L.Format("drawer.label", ("label", L.Get("debloat.what_you_give_up")), ("text", Effect));
+        if (item.Dynamic) list.Add(new("Info", DrawerTone.Muted, L.Get("debloat.line_unknown"), L.Format("drawer.label", ("label", L.Get("debloat.found_on_this_pc")), ("text", L.Get("debloat.tidywindow_has_no_notes_on_this_app_it")))));
+        list.Add(new(Careful ? "Warning" : "Minus", Careful ? DrawerTone.Warn : DrawerTone.Bad, item.DisplayLose() is { Length: > 0 } lose ? L.Format("debloat.line_lose", ("text", lose)) : "", loses));
+        if (item.DisplayKeep() is { Length: > 0 } keep) list.Add(new("CircleCheck", DrawerTone.Good, L.Format("debloat.line_keep", ("text", keep)), ""));
+        list.Add(new("Undo", DrawerTone.Muted, item.RestoreIds.Count > 0 ? L.Get("debloat.line_back_store")
+            : item.Kind is DebloatKind.Recall or DebloatKind.Capability or DebloatKind.OptionalFeature ? L.Get("debloat.line_back_removed") : L.Get("debloat.line_back_none"),
+            L.Format("drawer.label", ("label", L.Get("debloat.can_be_put_back")), ("text", PutBackText))));
+        if (HowText.Length > 0) list.Add(new("Wrench", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("debloat.how_it_is_removed")), ("text", HowText))));
+        if (item.Sources.Length > 0) list.Add(new("FileText", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("debloat.source")), ("text", string.Join(", ", item.Sources)))));
         return list;
     }
 
     public void Update(DebloatEntry updated)
     {
-        current = updated; facts = null;
+        current = updated; lines = null; parts = null;
         if (!updated.CanRemove && selected) { selected = false; Changed(nameof(Selected)); selectionChanged(); }
-        foreach (var name in new[] { nameof(Entry), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(NoticeGlyph), nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(PutBackText) }) Changed(name);
+        foreach (var name in new[] { nameof(Entry), nameof(Lines), nameof(Parts), nameof(Note), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(NoticeGlyph), nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(PutBackText) }) Changed(name);
     }
 }
 

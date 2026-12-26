@@ -11,7 +11,8 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
 {
     private TuneEntry current = entry;
     private bool busy, expanded, reverted;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<DrawerLine>? lines;
+    private IReadOnlyList<DrawerPart>? parts;
 
     public TuneEntry Entry => current;
     public string Id => current.Id;
@@ -45,8 +46,6 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         }
     }
 
-    public string Note => current.Lock is { } rule && !current.Applied ? rule : "";
-    public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LockVisibility => current.Lock is not null && !current.CanChange ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToggleVisibility => current.Lock is not null && !current.CanChange ? Visibility.Collapsed : Visibility.Visible;
     public Visibility CarefulVisibility => Careful ? Visibility.Visible : Visibility.Collapsed;
@@ -83,43 +82,47 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
-    /// <summary>The small print, kept out of sight until the row is opened.</summary>
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
+    /// <summary>What the opened row says: what you get, what it costs, and when it shows.</summary>
+    public IReadOnlyList<DrawerLine> Lines => lines ??= BuildLines();
+    /// <summary>Every setting it changes, from what it is now to what it would be.</summary>
+    public IReadOnlyList<DrawerPart> Parts => parts ??= current.Targets.Select(Part).ToList();
 
-    private List<StartupFact> BuildFacts()
+    // The lines are kept once they are built, so a new language has to build them again.
+    protected override void Relocalize() { lines = null; parts = null; base.Relocalize(); }
+
+    private List<DrawerLine> BuildLines()
     {
-        var list = new List<StartupFact>();
-        void Add(string label, string value, bool mono = false) { if (value.Length > 0) list.Add(new(label, value, mono)); }
         var item = current.Item;
-        Add(L.Get("tune.what_you_notice"), item.DisplaySummary());
-        Add(L.Get("tune.what_you_give_up"), Effect);
-        Add(L.Get("tune.right_now"), current.Applied ? L.Get("tune.on") : current.Partly ? L.Get("tune.partly_on") : L.Get("tune.off"));
-        Add(L.Get("tune.takes_effect"), TakesText);
-        Add(L.Get("tune.changes"), ScopeText);
-        var width = current.Targets.Select(x => NameOf(x.Target).Length).DefaultIfEmpty(0).Max();
-        Add(L.Get("tune.includes"), string.Join("\n", current.Targets.Select(x => Describe(x, width))), true);
-        Add(L.Get("tune.source"), string.Join(", ", item.Sources));
-        if (current.Lock is { } rule) Add(L.Get("tune.why_it_is_locked"), rule);
+        var list = new List<DrawerLine>
+        {
+            new("Plus", DrawerTone.Good, L.Format("tune.line_gain", ("text", item.DisplayGain())), L.Format("drawer.label", ("label", L.Get("tune.what_you_notice")), ("text", item.DisplaySummary()))),
+            new(Careful ? "Warning" : "Minus", Careful ? DrawerTone.Warn : DrawerTone.Muted, L.Format("tune.line_give_up", ("text", item.DisplayCost())), L.Format("drawer.label", ("label", L.Get("tune.what_you_give_up")), ("text", Effect)))
+        };
+        var takes = item.Takes switch { TuneEffect.Explorer => L.Get("tune.line_explorer"), TuneEffect.SignOut => L.Get("tune.line_sign_out"), TuneEffect.Restart => L.Get("tune.line_restart"), _ => "" };
+        list.Add(new("Clock", item.Takes == TuneEffect.Now ? DrawerTone.Muted : DrawerTone.Warn, takes, L.Format("drawer.label", ("label", L.Get("tune.takes_effect")), ("text", TakesText))));
+        if (current.Lock is { } rule) list.Add(new("Lock", DrawerTone.Muted, L.Format("tune.line_locked", ("text", FixText.FirstSentence(rule))), L.Format("tune.line_locked", ("text", rule))));
+        list.Add(new("Shield", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("tune.changes")), ("text", ScopeText))));
+        if (item.Sources.Length > 0) list.Add(new("FileText", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("tune.source")), ("text", string.Join(", ", item.Sources)))));
         return list;
     }
 
-    private static string NameOf(TuneTarget target) => target.Name.Length > 0 ? target.Name : "(Default)";
-
-    /// <summary>One line per setting; names are padded to a shared width so the values line up in the monospace well.</summary>
-    private static string Describe(TuneTargetState state, int width)
+    private DrawerPart Part(TuneTargetState state)
     {
         var target = state.Target;
-        var name = NameOf(target).PadRight(width);
+        var name = target.Name.Length > 0 ? target.Name : "(Default)";
+        var key = (current.Item.Scope == TuneScope.Machine ? @"HKLM\" : @"HKCU\") + target.Key;
         var now = state.Current is { Kind: not TuneKind.Other } value ? (value.Text.Length > 0 ? value.Text : L.Get("tune.empty")) : state.Current is null ? L.Get("tune.not_set") : L.Get("tune.other");
-        return state.Applied ? L.Format("tune.set", ("name", name), ("now", now)) : $"{name}  {now} → {(TuneRules.Wanted(target, state.Current) is { Length: > 0 } wanted ? wanted : L.Get("tune.empty"))}";
+        if (state.Applied) return new("Sliders", name, "", key, now, Copy: $@"{key}\{name}");
+        var wanted = TuneRules.Wanted(target, state.Current) is { Length: > 0 } text ? text : L.Get("tune.empty");
+        return new("Sliders", name, "", key, wanted, now, Copy: $@"{key}\{name}");
     }
 
     public void Update(TuneEntry updated)
     {
-        current = updated; facts = null;
+        current = updated; lines = null; parts = null;
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Dim), nameof(CanToggle), nameof(Facts), nameof(Note), nameof(NoteVisibility), nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility),
+            nameof(Enabled), nameof(Entry), nameof(Dim), nameof(CanToggle), nameof(Lines), nameof(Parts), nameof(LockVisibility), nameof(ToggleVisibility), nameof(PartlyVisibility), nameof(RevertedVisibility),
             nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(LockText), nameof(LockTextVisibility)
         }) Changed(name);
     }
