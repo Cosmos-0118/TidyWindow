@@ -36,15 +36,10 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         _ => 0xE713
     });
 
-    public string Sub
-    {
-        get
-        {
-            var count = current.Targets.Count;
-            var parts = L.Plural("tune.settings", count);
-            return current.Item.Topic.Length > 0 ? $"{CatalogLocalization.TuneTopic(current.Item.Topic)} · {parts}" : parts;
-        }
-    }
+    /// <summary>What it gives, in a few words. The catalog writes it to follow "You get", so here it gets its own capital.</summary>
+    public string Sub => current.Item.DisplayGain() is { Length: > 0 } gain ? char.ToUpper(gain[0], L.Culture) + gain[1..] : "";
+    /// <summary>The part of Windows it belongs to, in a column of its own.</summary>
+    public string Area => current.Item.Topic.Length > 0 ? CatalogLocalization.TuneTopic(current.Item.Topic) : "";
 
     public Visibility LockVisibility => current.Lock is not null && !current.CanChange ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToggleVisibility => current.Lock is not null && !current.CanChange ? Visibility.Collapsed : Visibility.Visible;
@@ -95,7 +90,8 @@ public sealed class TuneRow(TuneEntry entry, Func<bool>? pageBusy = null) : Obse
         var item = current.Item;
         var list = new List<DrawerLine>
         {
-            new("Plus", DrawerTone.Good, L.Format("tune.line_gain", ("text", item.DisplayGain())), L.Format("drawer.label", ("label", L.Get("tune.what_you_notice")), ("text", item.DisplaySummary()))),
+            // The row itself already says what it gives in a few words, so only the whole explanation is added here.
+            new("Plus", DrawerTone.Good, "", L.Format("drawer.label", ("label", L.Get("tune.what_you_notice")), ("text", item.DisplaySummary()))),
             new(Careful ? "Warning" : "Minus", Careful ? DrawerTone.Warn : DrawerTone.Muted, L.Format("tune.line_give_up", ("text", item.DisplayCost())), L.Format("drawer.label", ("label", L.Get("tune.what_you_give_up")), ("text", Effect)))
         };
         var takes = item.Takes switch { TuneEffect.Explorer => L.Get("tune.line_explorer"), TuneEffect.SignOut => L.Get("tune.line_sign_out"), TuneEffect.Restart => L.Get("tune.line_restart"), _ => "" };

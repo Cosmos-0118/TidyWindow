@@ -86,11 +86,20 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
         StartupKind.StoreApp => L.Get("startup.store_app"),
         _ => L.Get("startup.windows_setting")
     };
+    /// <summary>The line icon beside <see cref="Kind"/>, a name in <see cref="FixIconPaths"/>.</summary>
+    public string KindIcon => current.Kind switch
+    {
+        StartupKind.RunKey => "LogIn",
+        StartupKind.StartupFolder => "Folder",
+        StartupKind.ScheduledTask => "Clock",
+        StartupKind.Service => "Server",
+        StartupKind.StoreApp => "ShoppingBag",
+        _ => "Sliders"
+    };
 
     // A setting of this user that can be cleared is not Windows' own, so it is not credited to Windows.
     private bool WindowsOwnSetting => current.Kind == StartupKind.WindowsSetting && !current.CanChange;
-    private string Publisher => current.Publisher.Length > 0 ? current.Publisher : WindowsOwnSetting ? "Windows" : L.Get("startup.unknown_publisher");
-    public string Sub => $"{Publisher} · {Kind}";
+    public string Publisher => current.Publisher.Length > 0 ? current.Publisher : WindowsOwnSetting ? "Windows" : L.Get("startup.unknown_publisher");
     /// <summary>The whole reason, for the tooltip.</summary>
     public string Note => current.Reason;
     /// <summary>The reason in a few words. An item with no switch shows it where the switch would be, so nobody has to guess.</summary>
@@ -219,7 +228,7 @@ public sealed class StartupRow(StartupEntry entry, Func<bool>? pageBusy = null) 
         if (oldParts is not null && oldParts.SequenceEqual(BuildParts())) parts = oldParts; else Changed(nameof(Parts));
         foreach (var name in new[]
         {
-            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Sub), nameof(Note), nameof(Brief), nameof(BriefVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim),
+            nameof(Enabled), nameof(Entry), nameof(Name), nameof(Publisher), nameof(Kind), nameof(KindIcon), nameof(Note), nameof(Brief), nameof(BriefVisibility), nameof(RunningVisibility), nameof(CanToggle), nameof(CanRemove), nameof(Dim),
             nameof(RevealPath), nameof(FolderVisibility), nameof(AttentionVisibility), nameof(AttentionText), nameof(ToggleVisibility), nameof(InlineRemoveVisibility), nameof(RemoveVisibility),
             nameof(LockVisibility), nameof(ToggleTip), nameof(ToggleHelp), nameof(RevertedVisibility), nameof(KeepOffVisibility), nameof(CanKeepOff)
         }) Changed(name);
@@ -530,7 +539,7 @@ public sealed class StartupViewModel(IStartupSystem system, StartupService servi
         // What still starts comes first, running before idle, then A to Z.
         // A search then puts the best match first and leaves ties in that order. Names of programs, so words that merely mean the same are not used.
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query,
-            x => [new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Command, 1)], related: false);
+            x => [new(x.Name, 4), new(x.Publisher, 2), new(x.Kind, 2), new(x.Entry.Command, 1)], related: false);
         shown = Grouped(shown);
         if (keepPosition) Rows.Sync(shown, x => x.Id); else Rows.Reset(shown);
         foreach (var name in new[]

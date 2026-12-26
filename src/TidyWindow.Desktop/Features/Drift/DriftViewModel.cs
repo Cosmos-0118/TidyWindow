@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using TidyWindow.Next.Core;
 
 namespace TidyWindow.Next.Desktop;
@@ -14,10 +15,15 @@ public sealed class DriftRow(DriftItem item) : ObservableState
 
     public DriftItem Item { get; } = item;
     public string Name => Item.Name;
-    public string Sub => $"{Item.DomainName} · {Item.Detail}";
+    public string Sub => Item.Detail;
+    /// <summary>The page the change was made on, in a column of its own.</summary>
+    public string Page => Item.DomainName;
     public string Glyph => Item.Domain switch { DriftDomain.Quiet => "\uE708", DriftDomain.Debloat => "\uE738", DriftDomain.Startup => "\uE7E8", _ => "\uE9E9" };
-    public string Note => Item.Note ?? "";
-    public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Why it cannot be put back. Only an item that cannot be has one.</summary>
+    public string Note => Item.CanReapply ? "" : Item.Note is { Length: > 0 } reason ? reason : L.Get("tune.this_cannot_be_changed_on_this_pc");
+    public Visibility LockVisibility => Item.CanReapply ? Visibility.Collapsed : Visibility.Visible;
+    public double ReapplyOpacity => Item.CanReapply ? 1 : 0;
+    public AccessibilityView ReapplyAccess => Item.CanReapply ? AccessibilityView.Content : AccessibilityView.Raw;
     public bool Working { get => working; set { if (Set(ref working, value)) { Changed(nameof(CanReapply)); Changed(nameof(CanDismiss)); } } }
     public bool CanReapply => !working && Item.CanReapply;
     public bool CanDismiss => !working;

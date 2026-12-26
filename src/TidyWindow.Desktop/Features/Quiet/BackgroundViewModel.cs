@@ -41,9 +41,13 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
         _ => 0xE713
     });
 
-    public string Sub => current.Item.Topic.Length > 0 ? $"{CatalogLocalization.BackgroundTopic(current.Item.Topic)} · {Contents}" : Contents;
+    /// <summary>What it does, in a few words.</summary>
+    public string Sub => current.Item.DisplayBrief();
+    /// <summary>The part of Windows it belongs to, in a column of its own.</summary>
+    public string Area => current.Item.Topic.Length > 0 ? CatalogLocalization.BackgroundTopic(current.Item.Topic) : "";
 
-    private string Contents
+    /// <summary>What it is made of ("2 services, 1 scheduled task"), so a search for a kind still finds it. The opened row lists the parts themselves.</summary>
+    public string Contents
     {
         get
         {
@@ -81,11 +85,12 @@ public sealed class BackgroundRow(BackgroundEntry entry, Func<bool>? pageBusy = 
     // The lines are kept once they are built, so a new language has to build them again.
     protected override void Relocalize() { lines = null; parts = null; base.Relocalize(); }
 
+    // The row itself already says what the item does in a few words, so the opened row adds the whole explanation, and the short version leaves it out.
     private List<DrawerLine> BuildLines()
     {
         var item = current.Item;
         var careful = item.Risk == BackgroundRisk.Careful;
-        var list = new List<DrawerLine> { new("Info", DrawerTone.Muted, item.DisplayBrief(), item.DisplaySummary()) };
+        var list = new List<DrawerLine> { new("Info", DrawerTone.Muted, "", item.DisplaySummary()) };
         if (current.On && current.Lock is { } rule)
         {
             list.Add(new("Lock", DrawerTone.Muted, L.Format("drawer.locked", ("text", FixText.FirstSentence(rule))), L.Format("drawer.locked", ("text", rule))));
@@ -410,7 +415,7 @@ public sealed class BackgroundViewModel(IBackgroundSystem system, IReadOnlyList<
         // A search then puts the best match first and leaves ties in that order.
         var shown = SmartSearch.Rank(inTab.Where(Wanted).OrderByDescending(x => x.Enabled).ThenByDescending(x => x.Entry.Running).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query, x =>
         {
-            var fields = new List<SearchField> { new(x.Name, 4), new(x.Sub, 2), new(x.Entry.Item.DisplaySummary(), 1.5) };
+            var fields = new List<SearchField> { new(x.Name, 4), new(x.Area, 2), new(x.Contents, 2), new(x.Sub, 1.5), new(x.Entry.Item.DisplaySummary(), 1.5) };
             fields.AddRange(x.Entry.Item.Processes.Select(p => new SearchField(p, 1.5)));
             fields.AddRange(x.Entry.Targets.Select(t => new SearchField(t.Target.Name, 1)));
             return fields;
