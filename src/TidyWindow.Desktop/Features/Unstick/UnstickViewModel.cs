@@ -11,11 +11,13 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     private bool busy, active, expanded, good, showGroup;
     private string result = "", took = "", lastDetail = "";
     private LocalizableText? resultKey;
-    private IReadOnlyList<StartupFact>? facts;
+    private IReadOnlyList<DrawerLine>? lines;
     private IReadOnlyList<SearchField>? searchFields;
 
     public UnstickAction Action { get; } = action;
     public string Name => Action.DisplayName();
+    /// <summary>The symptom in one line, so a person can find their problem without opening anything.</summary>
+    public string Symptom => Action.DisplayWhenBrief();
     public string When => Action.DisplayWhen();
     public string Glyph => char.ConvertFromUtf32(int.Parse(Action.Glyph, System.Globalization.NumberStyles.HexNumber));
     public bool Admin => Action.Admin;
@@ -58,14 +60,14 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
         took = (outcome.Ok ? L.Get("unstick.done_in") : L.Get("unstick.stopped_after")) + (elapsed.TotalSeconds < 0.1 ? L.Get("unstick.under_0_1_s") : $"{elapsed.TotalSeconds:0.0} s") + $" · {when:h:mm tt}";
         // What the run did is kept with the row, so opening it shows the same account that went to Logs.
         lastDetail = outcome.Detail;
-        facts = null;
-        foreach (var name in new[] { nameof(Result), nameof(Took), nameof(ResultVisibility), nameof(GoodVisibility), nameof(WarnVisibility), nameof(Facts) }) Changed(name);
+        lines = null;
+        foreach (var name in new[] { nameof(Result), nameof(Took), nameof(ResultVisibility), nameof(GoodVisibility), nameof(WarnVisibility), nameof(Lines) }) Changed(name);
     }
 
-    // The facts and search text are built once, so a new language has to build them again.
+    // The lines and search text are built once, so a new language has to build them again.
     protected override void Relocalize()
     {
-        facts = null;
+        lines = null;
         searchFields = null;
         base.Relocalize();
     }
@@ -73,22 +75,28 @@ public sealed class UnstickRow(UnstickAction action, bool hasHint, FixItem? fix 
     public bool Expanded => expanded;
     public void ToggleDetails() { expanded = !expanded; Changed(nameof(Expanded)); }
 
-    public IReadOnlyList<StartupFact> Facts => facts ??= BuildFacts();
+    /// <summary>What the opened row says: what you will see when it runs, how long it takes, and how the last run went. Everything it does is in the full version.</summary>
+    public IReadOnlyList<DrawerLine> Lines => lines ??= BuildLines();
 
-    private List<StartupFact> BuildFacts()
+    private List<DrawerLine> BuildLines()
     {
-        var list = new List<StartupFact>
+        var list = new List<DrawerLine>
         {
-            new(L.Get("unstick.when"), Action.DisplayWhen(), false),
-            new(L.Get("unstick.what_it_does"), Action.DisplayDoes(), false),
-            new(L.Get("unstick.you_will_notice"), Action.DisplayNotice(), false),
-            new(L.Get("unstick.how_long"), Action.DisplaySpeed(), false)
+            new("Eye", DrawerTone.Muted, L.Format("unstick.line_notice", ("text", Action.DisplayNoticeBrief())), L.Format("drawer.label", ("label", L.Get("unstick.you_will_notice")), ("text", Action.DisplayNotice()))),
+            new("Clock", DrawerTone.Muted, L.Format("drawer.label", ("label", L.Get("unstick.how_long")), ("text", Action.DisplaySpeed()))),
+            new("Magnifier", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("unstick.when")), ("text", Action.DisplayWhen()))),
+            new("Wrench", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("unstick.what_it_does")), ("text", Action.DisplayDoes())))
         };
+        list.Add(new("Shield", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("unstick.needs")), ("text", Admin ? L.Get("unstick.administrator_permission_once_granted_the") : L.Get("unstick.nothing_special_it_runs_as_you_and_never")))));
+        if (result.Length > 0)
+        {
+            string Ran(string text) => good ? L.Format("unstick.line_worked", ("text", text)) : L.Format("unstick.line_failed", ("text", text));
+            list.Add(new(good ? "CircleCheck" : "Warning", good ? DrawerTone.Good : DrawerTone.Warn, Ran(good ? took : Result), Ran(string.Join("\n", new[] { took, Result, lastDetail }.Where(x => x.Length > 0)))));
+        }
         // A fix-backed action runs reviewed commands from the Fixes catalog; they are shown whole, so nothing runs that the page did not say.
         if (fix is not null)
-            list.Add(new(L.Get("unstick.commands"), string.Join("\n", FixPlan.Build(fix, FixPlan.DefaultOptions(fix)).Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")), true));
-        list.Add(new(L.Get("unstick.needs"), Admin ? L.Get("unstick.administrator_permission_once_granted_the") : L.Get("unstick.nothing_special_it_runs_as_you_and_never"), false));
-        if (lastDetail.Length > 0) list.Add(new(L.Get("unstick.last_run"), $"{took}\n{lastDetail}", true));
+            list.Add(new("Terminal", DrawerTone.Muted, "", L.Format("drawer.label", ("label", L.Get("unstick.commands")),
+                ("text", "\n" + string.Join("\n", FixPlan.Build(fix, FixPlan.DefaultOptions(fix)).Select((step, i) => $"{i + 1}. {FixPlan.Describe(step)}")))), Code: true));
         return list;
     }
 }

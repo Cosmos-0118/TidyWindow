@@ -14,6 +14,8 @@ namespace TidyWindow.Next.Desktop;
 /// their new place together, never flying in or hopping one after another. Set <c>local:RowMotion.Enabled="True"</c> on any ListView, ItemsControl or
 /// ItemsRepeater. With Windows animations off, rows change place at once.
 ///
+/// A whole new list (another tab, a new search) is not a change under the person: the page eases that in as one piece, so the rows themselves stay still.
+///
 /// Motion starts from a change of content only. Layout on its own (a row opening its details, a resize) moves rows straight to where they belong:
 /// the XAML theme transitions animate those moves too and trail behind a drawer, so none are used.
 /// </summary>
@@ -40,15 +42,38 @@ public static class RowMotion
         lists.Add(list, null);
         // Empty rather than unset: a ListView's own style would otherwise supply its transitions.
         list.ItemContainerTransitions = new TransitionCollection();
-        list.Items.VectorChanged += (_, _) => Changed(list);
+        list.Items.VectorChanged += (_, e) =>
+        {
+            if (e.CollectionChange == Windows.Foundation.Collections.CollectionChange.Reset) StandStill(list);
+            Changed(list, e.CollectionChange == Windows.Foundation.Collections.CollectionChange.Reset);
+        };
     }
 
     // A change in an inner list also moves the rows of the lists around it (the groups below), so those are noted too.
-    private static void Changed(ItemsControl list)
+    private static void Changed(ItemsControl list, bool replaced)
     {
         if (!SystemUi.AnimationsEnabled) return;
         for (DependencyObject? at = list; at is not null; at = VisualTreeHelper.GetParent(at))
-            if (at is ItemsControl around && lists.TryGetValue(around, out _)) Note(around);
+            if (at is ItemsControl around && lists.TryGetValue(around, out _) && !(replaced && ReferenceEquals(around, list))) Note(around);
+    }
+
+    // A list that gets new content all at once hands its rows straight on to the new items. A row still set to fade when it leaves would carry that fade
+    // with it: the old words linger over the new ones and the row dims and snaps back, which reads as a flash. So the fades are taken off first, and
+    // anything still running is put to rest. The next ordinary change sets them again.
+    private static void StandStill(ItemsControl list)
+    {
+        if (list.ItemsPanelRoot is not { } panel) return;
+        foreach (var row in panel.Children)
+        {
+            ElementCompositionPreview.SetImplicitHideAnimation(row, null);
+            ElementCompositionPreview.SetImplicitShowAnimation(row, null);
+            var visual = ElementCompositionPreview.GetElementVisual(row);
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            if (visual.Properties.TryGetVector3("Translation", out _) != CompositionGetValueStatus.Succeeded) continue;
+            visual.Properties.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+        }
     }
 
     // Runs before the change is laid out, so the rows still report where they are on screen. A burst of changes is noted once.
@@ -58,6 +83,9 @@ public static class RowMotion
         var before = new Dictionary<UIElement, Vector3>();
         foreach (var row in Rows(list))
             if (row.ActualSize.Y > 0) before[row] = row.ActualOffset;
+        // The row that is leaving is no longer among the items, but it is still in the panel, and it needs its fade before the layout that takes it away.
+        if (list.ItemsPanelRoot is { } panel)
+            foreach (var row in panel.Children) FadeWhenRemoved(row, ElementCompositionPreview.GetElementVisual(row));
         var settledOnce = list.IsLoaded && before.Count > 0;
         EventHandler<object>? laidOut = null;
         laidOut = (_, _) =>

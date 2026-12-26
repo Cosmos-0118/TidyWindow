@@ -216,6 +216,31 @@ public sealed class DiskRow(VhdxDisk disk, Func<bool>? canMutate = null) : Obser
     public bool Expanded { get => expanded; set => Set(ref expanded, value); }
     public IReadOnlyList<DiskFact> Facts => facts ??= BuildFacts();
 
+    /// <summary>What the opened row says under the bar. The short version is the state and anything to know; the full one is every fact.</summary>
+    public IReadOnlyList<DrawerLine> Lines
+    {
+        get
+        {
+            var list = new List<DrawerLine>();
+            if (Disk.Kind == VhdxKind.Custom) list.Add(new("HardDrive", DrawerTone.Muted, L.Get("storage.custom_virtual_disk"), ""));
+            else list.Add(new(IsRunning ? "Play" : "Power", IsRunning ? DrawerTone.Good : DrawerTone.Muted, IsRunning ? L.Get("storage.running") : L.Get("storage.stopped"), ""));
+            if (Note.Length > 0) list.Add(new("Warning", DrawerTone.Warn, Note, ""));
+            list.AddRange(Facts.Select(x => new DrawerLine("Info", DrawerTone.Muted, "", L.Format("drawer.label", ("label", x.Label), ("text", x.Value)))));
+            return list;
+        }
+    }
+
+    /// <summary>The disk file, by name; its folder shows when it is pointed at.</summary>
+    public IReadOnlyList<DrawerPart> Parts => [DrawerPart.SplitPath(Disk.Path) is var (name, where) ? new("HardDrive", name, "", where, Copy: Disk.Path) : new("HardDrive", Disk.Path)];
+
+    /// <summary>The bar needs both sizes, and only makes sense while what is used fits in what the file takes. A big file system counts space it merely set aside, which can be more.</summary>
+    public Visibility SpaceVisibility => Disk.GuestUsedBytes is { } used && Disk.HostOnDiskBytes > 0 && used <= Disk.HostOnDiskBytes ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>What can be freed is the figure compacting is judged by, so the bar's end is that much and the rest counts as used.</summary>
+    public double KeptPercent => Disk.HostOnDiskBytes > 0 ? Math.Clamp(100 - Disk.EstimatedReclaimableBytes * 100d / Disk.HostOnDiskBytes, 0, 100) : 0;
+    public string UsedText => StorageText.Size(Disk.GuestUsedBytes ?? 0);
+    public string FreeableText => StorageText.Size(Disk.EstimatedReclaimableBytes);
+    public string LimitText => Disk.VirtualBytes > 0 ? L.Format("storage.can_grow_to", ("size", StorageText.Size(Disk.VirtualBytes))) : "";
+
     /// <summary>Tells the line to look again at whether it may be compacted or deleted, after the page started or finished something.</summary>
     public void RefreshState()
     {
@@ -277,13 +302,18 @@ public sealed class FolderChip(string path, string label, bool custom, Action? c
     public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
 }
 
-public sealed class DuplicateFileRow(DuplicateFile file, Action changed) : ObservableState
+/// <param name="groupName">What the group is called, so a copy that has another name says so.</param>
+public sealed class DuplicateFileRow(DuplicateFile file, Action changed, string groupName = "") : ObservableState
 {
     private bool selected;
     public DuplicateFile File { get; } = file;
     public string Path => File.Path;
     public string Folder => System.IO.Path.GetDirectoryName(File.Path) ?? "";
     public string Name => System.IO.Path.GetFileName(File.Path);
+    /// <summary>The copies are told apart by where they are, so the folder comes first, shortened in the middle.</summary>
+    public string Place => PathText.Compact(Folder, 64);
+    /// <summary>The copy's own name, only when it is not the group's ("photo (1).jpg").</summary>
+    public string OtherName => groupName.Length > 0 && !string.Equals(Name, groupName, StringComparison.OrdinalIgnoreCase) ? "   " + Name : "";
     public string DateText => File.Modified.ToLocalTime().ToString("d MMM yyyy");
     /// <summary>Ticked copies are the ones that will be moved to the undo folder. An unticked copy is a kept one.</summary>
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) { Changed(nameof(KeepVisibility)); changed(); } } }
@@ -298,7 +328,7 @@ public sealed class DuplicateGroupRow : ObservableState
     public DuplicateGroupRow(DuplicateGroup group, Action changed)
     {
         Group = group;
-        Files = group.Files.Select(x => new DuplicateFileRow(x, () => { Changed(nameof(WholeGroupVisibility)); changed(); })).ToList();
+        Files = group.Files.Select(x => new DuplicateFileRow(x, () => { Changed(nameof(WholeGroupVisibility)); changed(); }, group.Name)).ToList();
     }
 
     public DuplicateGroup Group { get; }
@@ -392,7 +422,22 @@ public sealed class HeldBatchRow : ObservableState
         }
     }
 
-    public string DeletedText => L.Format("storage.deleted_unless_you_put_them_back_first", ("toLocalTime", ((Created + CleanupQuarantine.Retention).ToLocalTime()).ToString("d MMM yyyy", L.Culture)));
+    /// <summary>How long the files are still kept, and when they were moved.</summary>
+    public IReadOnlyList<DrawerLine> Lines
+    {
+        get
+        {
+            var until = Created + CleanupQuarantine.Retention;
+            return
+            [
+                DrawerLine.Countdown(L.Format("repair.until", ("date", until.ToLocalTime().ToString("d MMM yyyy", L.Culture))), Created, until, DateTimeOffset.Now),
+                new("ArrowRight", DrawerTone.Muted, L.Format("storage.time_moved", ("when", When)))
+            ];
+        }
+    }
+
+    /// <summary>The files, by name and size; the folder each came from shows when it is pointed at.</summary>
+    public IReadOnlyList<DrawerPart> Parts => Files.Select(x => new DrawerPart(StorageIconPaths.ForCategory(StorageCategories.Classify(System.IO.Path.GetExtension(x.Name))), x.Name, "", x.Folder, x.Size, Copy: x.Path)).ToList();
     public string UndoName => L.Format("storage.undo_put_it_back_where_it_was", ("title", Title));
     public string RemoveName => L.Format("storage.delete_for_good", ("title", Title));
     public string ToggleName => open ? L.Format("storage.hide_the_files_in", ("title", Title)) : L.Format("storage.show_the_files_in", ("title", Title));

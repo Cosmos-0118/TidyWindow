@@ -16,7 +16,14 @@
     <ApplicationIcon>Assets/Brand/tidywindow.ico</ApplicationIcon>
     <ScoutRuntimeMode Condition="'$(SelfContained)' == 'true'">self-contained</ScoutRuntimeMode>
     <ScoutRuntimeMode Condition="'$(ScoutRuntimeMode)' == ''">framework-dependent</ScoutRuntimeMode>
+    <!-- Release code is compiled ahead of time, so the first visit to a page, tab or row does not stall while it is compiled. Set in every
+         configuration because restore (which fetches the compiler) does not know which one will be built; only Release uses it. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
+  <!-- The app ships `dotnet build` output (publish leaves out the compiled pages), so the precompiled assemblies are made and copied over here. -->
+  <Target Name="PrecompileBuildOutput" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'" DependsOnTargets="ComputeResolvedFilesToPublishList;CreateReadyToRunImages">
+    <Copy SourceFiles="@(_ReadyToRunCompileList->'%(OutputR2RImage)')" DestinationFolder="$(OutDir)" />
+  </Target>
   <ItemGroup>
     <Content Include="Assets/Managers/*"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="Assets/Brand/*" Exclude="Assets/Brand/logo-512.png"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>

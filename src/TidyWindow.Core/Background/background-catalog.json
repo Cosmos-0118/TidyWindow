@@ -8,6 +8,8 @@
       "icon": "E774",
       "summary": "Collects diagnostic and usage data about this PC and sends it to Microsoft.",
       "effect": "Microsoft receives less data about how this PC is used. Nothing you use stops working, though Feedback Hub and Windows Insider builds may not be able to report problems.",
+      "brief": "Sends usage data about this PC to Microsoft",
+      "effectBrief": "Feedback Hub and Insider builds may fail to report",
       "processes": [
         "Connected User Experiences and Telemetry",
         "AggregatorHost.exe"
@@ -30,6 +32,8 @@
       "icon": "E7BA",
       "summary": "Offers to send details to Microsoft when an app crashes or stops responding.",
       "effect": "Windows stops offering to send crash details after an app fails. Apps still close and restart as before.",
+      "brief": "Offers to send crash details to Microsoft",
+      "effectBrief": "Windows stops offering to send crash details",
       "processes": [
         "Windows Error Reporting Service",
         "WerFault.exe",
@@ -63,6 +67,8 @@
       "icon": "E774",
       "summary": "Scans the programs installed on this PC and reports compatibility information to Microsoft, using the Inventory and Compatibility Appraisal service and a few scheduled tasks.",
       "effect": "Windows stops scanning your programs for compatibility data: the appraisal service is set to start only when asked, and its scheduled tasks are turned off. Updates still install; Microsoft just gets less warning about apps that may not suit a new version, so a feature update may be offered to this PC later than to others.",
+      "brief": "Scans your programs and reports compatibility to Microsoft",
+      "effectBrief": "Feature updates may reach this PC later",
       "processes": [
         "CompatTelRunner.exe",
         "Microsoft Compatibility Telemetry",
@@ -99,6 +105,8 @@
       "icon": "E774",
       "summary": "Gathers usage statistics for Microsoft's improvement program, if you joined it.",
       "effect": "Usage statistics are no longer gathered. If you never joined the program, these tasks already do nothing.",
+      "brief": "Gathers usage statistics if you joined the program",
+      "effectBrief": "Usage statistics are no longer gathered",
       "targets": [
         {
           "kind": "task",
@@ -127,6 +135,8 @@
       "icon": "E774",
       "summary": "Sends general disk and system information to Microsoft for the improvement program.",
       "effect": "Disk information is no longer sent to Microsoft. Your drives are not affected.",
+      "brief": "Sends disk and system information to Microsoft",
+      "effectBrief": "Your drives are not affected",
       "targets": [
         {
           "kind": "task",
@@ -143,6 +153,8 @@
       "icon": "E774",
       "summary": "Prepares the feedback questions and surveys Windows sometimes shows.",
       "effect": "Windows stops asking for feedback. The Feedback Hub app still works when you open it yourself.",
+      "brief": "Prepares the surveys Windows sometimes shows",
+      "effectBrief": "Feedback Hub still works when you open it",
       "targets": [
         {
           "kind": "task",
@@ -163,6 +175,8 @@
       "icon": "E774",
       "summary": "Makes a list of your installed desktop apps so Windows Backup can offer them on a new PC.",
       "effect": "Windows Backup may not know which desktop apps to suggest when you set up another PC.",
+      "brief": "Lists your desktop apps so backup can suggest them",
+      "effectBrief": "A new PC may not suggest your desktop apps",
       "targets": [
         {
           "kind": "task",
@@ -187,6 +201,8 @@
       "icon": "E774",
       "summary": "Collects Office usage and error data for Microsoft's telemetry dashboard, mostly used by IT teams.",
       "effect": "Office stops gathering that data. Office itself works the same.",
+      "brief": "Collects Office usage and error data",
+      "effectBrief": "Office itself works the same",
       "processes": [
         "msoia.exe",
         "operfmon.exe"
@@ -224,6 +240,8 @@
       "risk": "careful",
       "summary": "Recall can save snapshots of your screen every few seconds so you can search what you saw. It stays off unless you turn it on in Settings, and it only exists on Copilot+ PCs.",
       "effect": "Switches on the Windows setting “Turn off saving snapshots for use with Recall”, which Settings then shows as managed by your organization. Recall can no longer save snapshots, and Windows deletes any it saved before.",
+      "brief": "Saves screen snapshots for search, if you turn it on",
+      "effectBrief": "Saved Recall snapshots get deleted",
       "minBuild": 26100,
       "targets": [
         {
@@ -243,6 +261,8 @@
       "icon": "E7B3",
       "summary": "Takes a screenshot when you use it and analyzes it on your PC to suggest actions. It does nothing until you open it.",
       "effect": "Click to Do is no longer available. Nothing else changes.",
+      "brief": "Suggests actions from a screenshot when you use it",
+      "effectBrief": "Click to Do is no longer available",
       "minBuild": 26100,
       "targets": [
         {
@@ -264,6 +284,8 @@
       "risk": "careful",
       "summary": "Hosts the AI components built into Windows so apps can use them on your PC.",
       "effect": "AI features in Windows apps may not work until you turn this back on. It stays available, so Windows can still start it for anything that asks.",
+      "brief": "Lets apps use the AI built into Windows",
+      "effectBrief": "AI features in Windows apps may not work",
       "targets": [
         {
           "kind": "service",
@@ -282,6 +304,8 @@
       "risk": "careful",
       "summary": "Xbox sign-in, cloud game saves, networking and accessory support.",
       "effect": "Xbox app and Game Pass games, Microsoft Store games and Xbox accessories may stop signing in or saving to the cloud. Games from other stores that sign in to Xbox, such as Sea of Thieves, Halo or Minecraft on Steam, are affected too; other games are not.",
+      "brief": "Handles Xbox sign-in, cloud saves and accessories",
+      "effectBrief": "Xbox sign-in, cloud saves and accessories may fail",
       "targets": [
         {
           "kind": "service",
@@ -326,6 +350,8 @@
       "risk": "careful",
       "summary": "Connects this PC with your phone and nearby devices.",
       "effect": "Phone Link, Nearby Sharing and casting to a wireless display may stop working until you turn this back on.",
+      "brief": "Connects this PC to your phone and nearby devices",
+      "effectBrief": "Phone Link, Nearby Sharing and casting may stop",
       "targets": [
         {
           "kind": "service",
@@ -351,6 +377,8 @@
       "risk": "careful",
       "summary": "Works out where this PC is for apps and Windows features.",
       "effect": "Weather, maps, Find My Device and automatic time zone can't find your location until you turn this back on.",
+      "brief": "Finds where this PC is for apps and Windows",
+      "effectBrief": "Weather, maps and Find My Device lose your location",
       "targets": [
         {
           "kind": "service",
@@ -376,6 +404,8 @@
       "icon": "E707",
       "summary": "Keeps maps you downloaded for offline use up to date.",
       "effect": "Downloaded offline maps are no longer updated by themselves. Online maps are not affected.",
+      "brief": "Keeps downloaded offline maps up to date",
+      "effectBrief": "Downloaded maps no longer update by themselves",
       "targets": [
         {
           "kind": "service",
@@ -404,6 +434,8 @@
       "risk": "careful",
       "summary": "Supports tap-to-pay and other NFC features that use a secure chip.",
       "effect": "Tap-to-pay and NFC features that use a secure chip stop working. Most PCs don't have this hardware.",
+      "brief": "Supports tap-to-pay and secure NFC features",
+      "effectBrief": "Tap-to-pay and secure NFC stop working",
       "targets": [
         {
           "kind": "service",
@@ -427,6 +459,8 @@
       "icon": "E719",
       "summary": "Runs the demo mode used on display PCs in shops.",
       "effect": "Nothing changes on a normal PC.",
+      "brief": "Runs the demo mode on shop display PCs",
+      "effectBrief": "Nothing changes on a normal PC",
       "targets": [
         {
           "kind": "service",
@@ -446,6 +480,8 @@
       "risk": "careful",
       "summary": "Lets this PC share its internet connection with other devices.",
       "effect": "Mobile hotspot and internet connection sharing stop working until you turn this back on. WSL 2, Windows Sandbox and Hyper-V virtual machines get their networking through the same service, so it is locked while any of them is set up on this PC.",
+      "brief": "Shares this PC's internet with other devices",
+      "effectBrief": "Mobile hotspot and connection sharing stop working",
       "targets": [
         {
           "kind": "service",
@@ -473,6 +509,8 @@
       "icon": "E714",
       "summary": "Shares your music, pictures and videos with TVs and other devices on your network.",
       "effect": "Your media library is no longer shared with other devices on your network.",
+      "brief": "Shares music, pictures and videos on your network",
+      "effectBrief": "Other devices can no longer see your media library",
       "targets": [
         {
           "kind": "service",
@@ -497,6 +535,8 @@
       "risk": "careful",
       "summary": "Learns which apps you use and loads them into memory ahead of time.",
       "effect": "Apps may take a little longer to open, mostly on older hard drives. On a PC with an SSD you may not notice any difference.",
+      "brief": "Preloads the apps you use into memory",
+      "effectBrief": "Apps may open slower, mostly on older hard drives",
       "targets": [
         {
           "kind": "service",
@@ -530,6 +570,8 @@
       "icon": "E7E8",
       "summary": "Shows a notice when you have a lot of startup apps.",
       "effect": "Windows stops reminding you about startup apps. The Startup page in TidyWindow still lists them.",
+      "brief": "Warns when you have many startup apps",
+      "effectBrief": "TidyWindow's Startup page still lists them",
       "targets": [
         {
           "kind": "task",
@@ -546,6 +588,8 @@
       "icon": "E774",
       "summary": "Collects details about this PC's hardware and settings (using devicecensus.exe) and sends them to Microsoft.",
       "effect": "Microsoft receives fewer details about this PC. Nothing you use depends on it.",
+      "brief": "Sends hardware and settings details to Microsoft",
+      "effectBrief": "Nothing you use depends on it",
       "processes": [
         "DeviceCensus.exe"
       ],
@@ -570,6 +614,8 @@
       "risk": "careful",
       "summary": "Watches for older programs that have trouble running and offers compatibility fixes, and keeps its list of known problems up to date.",
       "effect": "Windows stops offering to fix older programs and games that fail to start or install. Programs you already run are not affected.",
+      "brief": "Offers fixes for older programs that struggle",
+      "effectBrief": "Failing old programs get no fix offers",
       "processes": [
         "pcalua.exe"
       ],
@@ -607,6 +653,8 @@
       "risk": "careful",
       "summary": "Finds and connects Bluetooth devices such as headphones, keyboards, mice, speakers and phones.",
       "effect": "Every Bluetooth device stops working, including a Bluetooth keyboard or mouse, until you turn this back on. Only turn it off if this PC has no Bluetooth devices you use.",
+      "brief": "Connects headphones, keyboards, mice and phones",
+      "effectBrief": "All Bluetooth devices stop, keyboards and mice too",
       "targets": [
         {
           "kind": "service",
@@ -637,6 +685,8 @@
       "risk": "careful",
       "summary": "Lets this PC find smart TVs, media players and other gadgets on your network, and lets them find it.",
       "effect": "Apps may not find TVs or media devices on your network for casting or streaming, and some routers' automatic port setup stops working. Normal internet, file sharing and printing are not affected.",
+      "brief": "Finds TVs and media devices on your network",
+      "effectBrief": "TVs may not appear and router port setup may break",
       "targets": [
         {
           "kind": "service",
@@ -670,6 +720,8 @@
       "icon": "E968",
       "summary": "Lets other computers run PowerShell commands and manage this PC over the network.",
       "effect": "Nobody can manage this PC remotely with PowerShell remoting or similar tools. PowerShell on this PC works as before.",
+      "brief": "Lets other computers manage this PC remotely",
+      "effectBrief": "PowerShell on this PC works as before",
       "targets": [
         {
           "kind": "service",
@@ -688,6 +740,8 @@
       "icon": "E968",
       "summary": "Lets other computers read and change this PC's registry over the network. Windows ships it turned off.",
       "effect": "Nothing changes on a normal PC. Keep it off unless an IT tool you use needs it.",
+      "brief": "Lets other computers edit this PC's registry",
+      "effectBrief": "Nothing changes on a normal PC",
       "targets": [
         {
           "kind": "service",
@@ -707,6 +761,8 @@
       "risk": "careful",
       "summary": "Runs scanners and lets Windows import photos from cameras and phones (Windows Image Acquisition).",
       "effect": "Scanners, and importing photos from some cameras, stop working until you turn this back on. Printing is not affected.",
+      "brief": "Runs scanners and imports camera photos",
+      "effectBrief": "Scanners and some camera imports stop working",
       "targets": [
         {
           "kind": "service",
@@ -731,6 +787,8 @@
       "risk": "careful",
       "summary": "Reads the sensors in laptops and tablets, such as auto-rotate, ambient light and orientation.",
       "effect": "Auto-rotate, automatic brightness and other sensor features may stop working. A desktop PC without sensors won't notice.",
+      "brief": "Reads rotation, light and other device sensors",
+      "effectBrief": "Auto-rotate and auto brightness may stop",
       "targets": [
         {
           "kind": "service",
@@ -761,6 +819,8 @@
       "risk": "careful",
       "summary": "Supports smart card readers and some security keys, such as work ID cards and certificate-based sign-in.",
       "effect": "Smart card readers and the security keys that use them stop working for sign-in until you turn this back on. Passwords, PINs and Windows Hello are not affected.",
+      "brief": "Supports smart card readers and some security keys",
+      "effectBrief": "Smart card and some security key sign-ins stop",
       "targets": [
         {
           "kind": "service",
@@ -791,6 +851,8 @@
       "risk": "careful",
       "summary": "Keeps copies of network folders and Work Folders on this PC so you can use them offline.",
       "effect": "Files from network shares marked “always available offline”, and Work Folders from an employer or school, stop syncing. Most home PCs don't use either.",
+      "brief": "Keeps network folders available offline",
+      "effectBrief": "Offline network files and Work Folders stop syncing",
       "targets": [
         {
           "kind": "service",
@@ -831,6 +893,8 @@
       "risk": "careful",
       "summary": "Applies Microsoft Family time limits, app limits and web filtering to child accounts on this PC.",
       "effect": "Screen-time limits and web filtering stop being applied to child accounts on this PC. Only turn this off if nobody here is managed with Microsoft Family.",
+      "brief": "Applies time limits and filters to child accounts",
+      "effectBrief": "Child screen-time limits and web filters stop",
       "targets": [
         {
           "kind": "service",
@@ -857,6 +921,8 @@
       "risk": "careful",
       "summary": "Receives test builds of Windows if you joined the Insider Program.",
       "effect": "This PC stops receiving Insider preview builds and can't join the program. Normal Windows updates are not affected.",
+      "brief": "Receives Windows test builds if you joined",
+      "effectBrief": "Insider preview builds stop arriving",
       "targets": [
         {
           "kind": "service",
@@ -874,6 +940,8 @@
       "icon": "E714",
       "summary": "Lets Windows record your screen in the background while you play (Game Bar clips and “record what happened”) and broadcast it.",
       "effect": "Game Bar can't record or broadcast, and its capture settings show as managed by your organization. Other screen recorders, such as OBS, are not affected.",
+      "brief": "Records and broadcasts your gameplay",
+      "effectBrief": "Game Bar cannot record or broadcast",
       "processes": [
         "GameBar.exe",
         "GameBarFTServer.exe"
@@ -896,6 +964,8 @@
       "icon": "E7BA",
       "summary": "Scans this PC in the background and quietly applies fixes that Microsoft recommends for problems it finds.",
       "effect": "Windows stops scanning for problems and applying fixes by itself. Troubleshooters you start from Settings still work.",
+      "brief": "Finds problems and applies fixes in the background",
+      "effectBrief": "Troubleshooters in Settings still work",
       "processes": [
         "Recommended Troubleshooting Service"
       ],
@@ -925,6 +995,8 @@
       "icon": "E774",
       "summary": "Produces summary facts about usage and quality of experience on this PC for automated self-healing and optional workflows such as personalized offers.",
       "effect": "Windows stops collecting these usage insights. Your apps and normal Windows updates are not affected.",
+      "brief": "Summarizes usage for self-healing and offers",
+      "effectBrief": "Apps and updates are not affected",
       "processes": [
         "Microsoft Usage and Quality Insights"
       ],
@@ -946,6 +1018,8 @@
       "icon": "E7BA",
       "summary": "Monitors local stability and performance traces to help decide gradual Windows feature rollouts and power optimizations such as Adaptive Energy Saver.",
       "effect": "Stops it from running at startup while keeping it available when Windows asks for it. Gradual feature rollouts and Adaptive Energy Saver may wait or not adjust automatically.",
+      "brief": "Checks PC health to time new features",
+      "effectBrief": "New features and Adaptive Energy Saver may wait",
       "processes": [
         "Windows Health and Optimized Experiences"
       ],
@@ -976,6 +1050,8 @@
       "icon": "E774",
       "summary": "Saves and periodically logs reports on how rolled-out Windows features are used.",
       "effect": "Feature-usage reports stop being logged. Windows features and updates themselves continue working as before.",
+      "brief": "Logs how newly rolled-out features are used",
+      "effectBrief": "Windows features and updates work as before",
       "targets": [
         {
           "kind": "task",
@@ -1004,6 +1080,8 @@
       "icon": "E774",
       "summary": "Periodically checks this PC for high-energy-use conditions and logs sustainability telemetry events.",
       "effect": "Those background diagnostic checks stop running. Sleep, power plans and battery settings are not affected.",
+      "brief": "Checks and logs high energy use",
+      "effectBrief": "Sleep, power and battery settings are unchanged",
       "targets": [
         {
           "kind": "task",
@@ -1024,6 +1102,8 @@
       "icon": "E774",
       "summary": "Uses Windows policies to stop feedback prompts, leave this PC's name out of diagnostic data, block extra diagnostic logs, limit crash dumps to small triage dumps, and turn off Application Impact Telemetry.",
       "effect": "Microsoft receives less identifying and diagnostic detail, and Diagnostics & feedback in Settings shows as managed by your organization.",
+      "brief": "Allows extra diagnostic data and feedback prompts",
+      "effectBrief": "Settings shows diagnostics as managed",
       "targets": [
         {
           "kind": "policy",
@@ -1091,6 +1171,8 @@
       "icon": "E774",
       "summary": "Stops Microsoft Edge from sending browser diagnostic data, using your browsing history to personalize ads and news, and showing feedback tools.",
       "effect": "Edge hides its Send Feedback option and shows “managed by your organization”, which is how Edge shows any policy. Applies the next time Edge starts.",
+      "brief": "Sends Edge diagnostics and personalizes ads",
+      "effectBrief": "Edge hides Send Feedback and shows as managed",
       "processes": [
         "msedge.exe"
       ],
@@ -1137,6 +1219,8 @@
       "icon": "E70F",
       "summary": "The AI rewrite, summarize and write features built into Notepad.",
       "effect": "The AI buttons and menus disappear from Notepad. Notepad opens, edits and saves files exactly as before.",
+      "brief": "Adds AI rewrite, summarize and write to Notepad",
+      "effectBrief": "Notepad edits and saves files as before",
       "minBuild": 22621,
       "targets": [
         {
@@ -1156,6 +1240,8 @@
       "icon": "E790",
       "summary": "Cocreator, Generative Fill and Image Creator in Paint.",
       "effect": "Paint no longer offers Cocreator, Generative Fill or Image Creator. Drawing and editing in Paint are not affected.",
+      "brief": "Adds Cocreator, Generative Fill and Image Creator",
+      "effectBrief": "Normal drawing and editing still work",
       "minBuild": 22621,
       "targets": [
         {
@@ -1190,6 +1276,8 @@
       "icon": "E7B3",
       "summary": "Turns off the Edge Sidebar (Copilot pane), stops Edge from downloading on-device AI models, disables built-in browser AI APIs, turns off AI theme generation, and switches history search back to exact matching.",
       "effect": "The whole Edge Sidebar is hidden (not only Copilot), any local Edge AI model files are removed, and Edge shows “managed by your organization”. Applies the next time Edge starts.",
+      "brief": "Runs Copilot and other AI features in Edge",
+      "effectBrief": "The whole Edge Sidebar is hidden, not just Copilot",
       "processes": [
         "msedge.exe"
       ],
@@ -1255,6 +1343,8 @@
       "icon": "E896",
       "summary": "Lets Windows use your internet connection and disk to send pieces of updates and Store apps to other PCs (Delivery Optimization peer-to-peer).",
       "effect": "Windows Update and the Store still download as normal, straight from Microsoft. Updates may arrive a little slower on a network where several PCs would have shared them. Settings shows this as managed.",
+      "brief": "Sends update pieces from this PC to other PCs",
+      "effectBrief": "Updates still download, maybe slightly slower",
       "targets": [
         {
           "kind": "policy",
@@ -1283,6 +1373,8 @@
       "risk": "careful",
       "summary": "On laptops and other PCs with Modern Standby, Windows keeps Wi-Fi connected while the PC sleeps, which wakes it for background traffic and drains the battery.",
       "effect": "Wi-Fi may disconnect while the PC sleeps, so email, messages and downloads wait until you wake it. Sleep itself is not affected. This only changes PCs that use Modern Standby, and the power setting then shows as managed by your organization.",
+      "brief": "Keeps Wi-Fi connected while the PC sleeps",
+      "effectBrief": "Email and downloads may wait until you wake the PC",
       "targets": [
         {
           "kind": "policy",
@@ -1308,6 +1400,8 @@
       "icon": "E721",
       "summary": "Downloads the daily pictures, holidays and trending topics shown in the search box and Start menu search.",
       "effect": "Search stops showing daily pictures and trending topics, and Settings shows the search highlights switch as managed by your organization. Searching for your files and apps works as before.",
+      "brief": "Downloads daily pictures and trends for search",
+      "effectBrief": "Searching your files and apps still works",
       "processes": [
         "SearchHost.exe"
       ],
@@ -1330,6 +1424,8 @@
       "icon": "E945",
       "summary": "Runs the Windows System Assessment Tool, a benchmark that stresses the processor, graphics, memory and disk while the PC is idle.",
       "effect": "Windows stops running its hardware benchmark by itself. A few programs that read its scores may show out-of-date ones.",
+      "brief": "Benchmarks your hardware while the PC is idle",
+      "effectBrief": "Some programs may show outdated hardware scores",
       "processes": [
         "WinSAT.exe"
       ],
@@ -1349,6 +1445,8 @@
       "icon": "E720",
       "summary": "Checks for and downloads speech recognition models in the background, even if you never use voice typing.",
       "effect": "Speech models are no longer downloaded or updated by themselves. Voice typing and speech recognition may need a manual download the next time you use them.",
+      "brief": "Downloads speech recognition models in the background",
+      "effectBrief": "Voice typing may need a manual model download",
       "processes": [
         "SpeechModelDownload.exe"
       ],
@@ -1368,6 +1466,8 @@
       "icon": "E896",
       "summary": "Lets the Microsoft Store website install apps on this PC when you choose “Install on my devices”.",
       "effect": "“Install on my devices” on the Store website can no longer install apps on this PC. Installing from the Store app on this PC is not affected.",
+      "brief": "Lets the Store website install apps on this PC",
+      "effectBrief": "Installing from the Store app still works",
       "targets": [
         {
           "kind": "service",
@@ -1395,6 +1495,8 @@
       "risk": "careful",
       "summary": "Registers this PC and its location with your Microsoft account so you can find it if it is lost or stolen.",
       "effect": "You can't locate this PC from your Microsoft account, and it stops sending its location there; Settings shows Find My Device as managed by your organization. Apps that use location on this PC are not affected.",
+      "brief": "Saves this PC's location to help you find it",
+      "effectBrief": "You cannot locate this PC if lost or stolen",
       "targets": [
         {
           "kind": "policy",
@@ -1414,6 +1516,8 @@
       "risk": "careful",
       "summary": "Fax, and the service that lets printer apps show notices such as low ink or a paper jam, plus a task for school print setup.",
       "effect": "Fax stops working, and printer apps may not show ink or paper notices. Printing itself is not affected.",
+      "brief": "Runs fax and printer app notices",
+      "effectBrief": "Fax stops and ink or paper notices may not show",
       "targets": [
         {
           "kind": "service",
@@ -1442,6 +1546,8 @@
       "risk": "careful",
       "summary": "Supports the GameInput interface that some games and apps use to read controllers and other game devices. Newer Windows builds include it; some games install their own copy under Program Files (x86).",
       "effect": "Games and apps that use GameInput may not see your controller or other game devices until you turn this back on. Most games use other ways to read controllers.",
+      "brief": "Lets some games and apps read controllers",
+      "effectBrief": "Some games may not see your controller",
       "targets": [
         {
           "kind": "service",
@@ -1467,6 +1573,8 @@
       "icon": "E701",
       "summary": "Supports built-in SIM/eSIM cellular modems, mobile data profiles, cellular network time, and SMS routing.",
       "effect": "Cellular data, eSIM profiles and mobile broadband stop working until you turn this back on. Wi-Fi and Ethernet are not affected.",
+      "brief": "Supports built-in SIM and eSIM modems",
+      "effectBrief": "Mobile data and eSIM stop working",
       "targets": [
         {
           "kind": "service",
@@ -1521,6 +1629,8 @@
       "icon": "E839",
       "summary": "Automatically finds and installs network-connected printers, scanners and smart devices when you join a network.",
       "effect": "Windows stops adding network devices on its own. Devices already installed keep working, and you can still add new ones manually in Settings.",
+      "brief": "Adds network printers and devices automatically",
+      "effectBrief": "New network devices must be added by hand",
       "targets": [
         {
           "kind": "service",
@@ -1539,6 +1649,8 @@
       "icon": "E81C",
       "summary": "The older Windows File History feature that periodically copies your folders to an external or network drive.",
       "effect": "File History stops running automatic backups. Files already backed up are kept, and other backup tools are not affected.",
+      "brief": "Copies your folders to an external or network drive",
+      "effectBrief": "Automatic backups stop, existing copies are kept",
       "targets": [
         {
           "kind": "service",
@@ -1561,6 +1673,8 @@
       "icon": "E72E",
       "summary": "Uses paired Bluetooth and proximity signals to lock this PC automatically when you step away.",
       "effect": "Dynamic Lock stops locking your PC when your phone leaves Bluetooth range. Normal screen lock, PIN, password and Windows Hello are not affected.",
+      "brief": "Locks the PC when your phone moves away",
+      "effectBrief": "Your PC no longer locks when you walk away",
       "targets": [
         {
           "kind": "service",
@@ -1579,6 +1693,8 @@
       "icon": "E7F4",
       "summary": "Manages Miracast wireless screen casting and Wi-Fi Direct docking connections.",
       "effect": "Wireless display casting (Miracast) and Wi-Fi Direct docking stop working until you turn this back on. Normal Wi-Fi, Bluetooth and wired monitors are not affected.",
+      "brief": "Runs wireless screen casting and docking",
+      "effectBrief": "Miracast casting and Wi-Fi Direct docking stop",
       "targets": [
         {
           "kind": "service",
@@ -1597,6 +1713,8 @@
       "icon": "E701",
       "summary": "Supports older push-button WPS router setup (Windows Connect Now).",
       "effect": "Push-button WPS pairing stops working. Connecting to Wi-Fi normally with a password is not affected.",
+      "brief": "Supports push-button router setup",
+      "effectBrief": "Push-button WPS pairing stops working",
       "targets": [
         {
           "kind": "service",
@@ -1615,6 +1733,8 @@
       "icon": "E719",
       "summary": "Supports single-app kiosk accounts used on public terminals and display PCs.",
       "effect": "Nothing changes on a normal personal PC.",
+      "brief": "Runs single-app kiosk accounts on public PCs",
+      "effectBrief": "Nothing changes on a normal personal PC",
       "targets": [
         {
           "kind": "service",
@@ -1633,6 +1753,8 @@
       "icon": "E753",
       "summary": "Caches corporate network files from other PCs on the same office subnet to save WAN bandwidth.",
       "effect": "Nothing changes on a home PC. Only corporate networks configured for BranchCache use it.",
+      "brief": "Shares cached company files between office PCs",
+      "effectBrief": "Nothing changes on a home PC",
       "targets": [
         {
           "kind": "service",
@@ -1651,6 +1773,8 @@
       "icon": "EDA2",
       "summary": "Connects this PC to remote iSCSI storage targets such as enterprise SANs or NAS iSCSI drives.",
       "effect": "Remote iSCSI drives cannot connect until you turn this back on. Local drives, USB drives and normal SMB network folders are not affected.",
+      "brief": "Connects to remote iSCSI network storage",
+      "effectBrief": "Remote iSCSI drives cannot connect",
       "targets": [
         {
           "kind": "service",
@@ -1669,6 +1793,8 @@
       "icon": "E968",
       "summary": "Receives Event Logs forwarded from other computers and SNMP trap alerts from network gear.",
       "effect": "This PC stops accepting forwarded remote logs and SNMP trap messages. Local Event Viewer and normal networking are not affected.",
+      "brief": "Receives logs and alerts from other devices",
+      "effectBrief": "Forwarded logs and SNMP traps are not received",
       "targets": [
         {
           "kind": "service",
@@ -1693,6 +1819,8 @@
       "icon": "E753",
       "summary": "Backs up and restores Windows settings with your Microsoft account in the background.",
       "effect": "Windows stops syncing settings backups with the cloud in the background. Your local files and OneDrive file sync are not affected.",
+      "brief": "Backs up Windows settings to your Microsoft account",
+      "effectBrief": "Settings backups stop syncing to the cloud",
       "targets": [
         {
           "kind": "task",

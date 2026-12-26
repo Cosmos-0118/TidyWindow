@@ -52,6 +52,10 @@ public sealed class BackgroundItem
     public required string Summary { get; init; }
     /// <summary>What a person gives up by turning it off.</summary>
     public required string Effect { get; init; }
+    /// <summary>What it does, in one short sentence. <see cref="Summary"/> says it in full.</summary>
+    public string Brief { get; init; } = "";
+    /// <summary>What turning it off changes, in one short sentence that follows "Safe to turn off." and the like.</summary>
+    public string EffectBrief { get; init; } = "";
     public BackgroundRisk Risk { get; init; } = BackgroundRisk.Safe;
     /// <summary>
     /// The first Windows build that has this feature. A policy value can always be written, so without this an item made only of policies would

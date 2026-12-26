@@ -17,14 +17,29 @@ public sealed partial class AppIcon : UserControl
     public AppIcon()
     {
         InitializeComponent();
+        // A list hands this tile from one item to the next, emptying it on the way. The next item's icon is usually loaded already, and fading it in over the
+        // placeholder each time made the icons of a whole tab blink. So a new item's icon is simply there; only one that arrives later fades in.
+        DataContextChanged += (_, _) =>
+        {
+            settling = true;
+            var turn = ++handOver;
+            // The bindings bring the new item's icon during this same turn.
+            DispatcherQueue.TryEnqueue(() => { if (turn == handOver) settling = false; });
+        };
         Refresh();
     }
+
+    private bool settling;
+    private int handOver;
 
     private void Refresh()
     {
         if (Placeholder is null) return;
         Placeholder.Glyph = string.IsNullOrEmpty(Glyph) ? DefaultGlyph : Glyph;
         Picture.Source = Source;
+        var fade = settling || !IsLoaded ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) };
+        Picture.OpacityTransition = fade;
+        Placeholder.OpacityTransition = fade is null ? null : new ScalarTransition { Duration = fade.Duration };
         var shown = Source is not null;
         Picture.Opacity = shown ? 1 : 0;
         Placeholder.Opacity = shown ? 0 : 1;

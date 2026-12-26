@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace TidyWindow.Next.Desktop;
 
 /// <summary>
-/// The key and value table inside an opened row: items with Label, Value, PlainVisibility, InlineVisibility and BlockVisibility (<c>StartupFact</c>, <c>CrashFact</c>).
+/// The key and value table inside an opened row: items with Label, Value, PlainVisibility, InlineVisibility and BlockVisibility (<c>CrashFact</c>).
 /// There is no hairline above the first row and the first and last rows do not pad the outside of the table, so it sits flush in whatever holds it.
 /// </summary>
 public sealed partial class FactList : UserControl

@@ -9,7 +9,7 @@
    <DataTemplate x:Key="BackgroundRowTemplate">
     <!-- ItemsRepeater hands the item to the template's root only when that root is not a UserControl, so the row sits in a plain Grid. -->
     <Grid>
-    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}">
+    <local:ExpandableRow IsExpanded="{Binding Expanded}" Toggled="RowToggled" ToggleAutomationName="{Binding DetailsName}" DrawerPadding="0">
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
@@ -28,12 +28,11 @@
          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <local:RunningBolt Visibility="{Binding RunningVisibility}" />
           <local:StateMark Glyph="Partly" Tone="Muted" Visibility="{Binding PartlyVisibility}" local:Loc.ToolTip="quiet.partly_off_some_parts_of_this_are_off_and" local:Loc.AutomationName="quiet.partly_off" />
+          <local:StateMark Glyph="Comeback" Tone="Warn" Visibility="{Binding RevertedVisibility}" local:Loc.ToolTip="quiet.windows_turned_this_back_on_after_you" local:Loc.AutomationName="quiet.windows_turned_this_back_on_after_you" />
           <local:StateMark Glyph="Wake" Tone="Muted" Visibility="{Binding WakeVisibility}" local:Loc.ToolTip="quiet.can_wake_pc_a_scheduled_task_here_can" local:Loc.AutomationName="quiet.can_wake_pc" />
          </StackPanel>
         </Grid>
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
-        <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-        <TextBlock local:Loc.Text="quiet.windows_turned_this_back_on_after_you" Visibility="{Binding RevertedVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
        </StackPanel>
 
        <!-- Beside the switch, and only on an item made of several parts. The switch has its own column, so it stays on one line either way. -->
@@ -43,12 +42,12 @@
 
        <Grid Grid.Column="3" Width="44" VerticalAlignment="Center">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="quiet.admin_changing_this_asks_for" />
-        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" local:Loc.ToolTip="quiet.other_things_rely_on_this_so_it_cannot_be" local:Loc.AutomationName="quiet.locked" />
+        <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" ToolTipService.ToolTip="{Binding Note}" local:Loc.AutomationName="quiet.locked" />
        </Grid>
       </Grid>
      </local:ExpandableRow.Header>
      <local:ExpandableRow.Details>
-      <local:FactList ItemsSource="{Binding Facts}" />
+      <local:RowDrawer Lines="{Binding Lines}" Parts="{Binding Parts}" />
      </local:ExpandableRow.Details>
     </local:ExpandableRow>
     </Grid>

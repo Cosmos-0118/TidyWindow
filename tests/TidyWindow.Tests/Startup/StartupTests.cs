@@ -1395,6 +1395,23 @@ public sealed class StartupFindTests
         Assert.DoesNotContain(pc.TaskList, x => x.Path == @"\Sync");
     }
 
+    /// <summary>A row has room for a few words, so every reason the scan can give needs its own short form. The reasons are read from the source, so a new one cannot be missed.</summary>
+    [Fact]
+    public void EveryReasonTheScanGivesHasAShortForm()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder!.FullName, "TidyWindow.slnx"))) folder = folder.Parent;
+        var source = File.ReadAllText(Path.Combine(folder.FullName, "src", "TidyWindow.Core", "Startup", "Startup.cs"));
+        var judge = source[source.IndexOf(" Judge(", StringComparison.Ordinal)..source.IndexOf("Regex UpdaterWords()", StringComparison.Ordinal)];
+        var clearable = source[source.IndexOf("private static string ClearableReason(", StringComparison.Ordinal)..];
+        clearable = clearable[..clearable.IndexOf("};", StringComparison.Ordinal)];
+        const string sentence = "\\$?\"([A-Z][^\"]{25,}\\.)\"";
+        var reasons = System.Text.RegularExpressions.Regex.Matches(judge, sentence).Concat(System.Text.RegularExpressions.Regex.Matches(clearable, sentence))
+            .Concat(System.Text.RegularExpressions.Regex.Matches(source, "Reason = " + sentence)).Select(x => x.Groups[1].Value).Distinct().ToList();
+        Assert.True(reasons.Count >= 24, $"Only {reasons.Count} reasons were found; the pattern no longer matches the source.");
+        Assert.All(reasons, x => Assert.True(StartupReasons.Brief(x) is { Length: > 0 and <= 48 }, x));
+    }
+
     [Fact]
     public void RemovingAndTogglingStillWorkOnEveryKindNowThatTheyCheckOneItem()
     {

@@ -948,6 +948,22 @@ public sealed class StorageViewModelTests : IDisposable
     }
 
     [Fact]
+    public void AnOpenedDiskShowsItsStateAndBarAndKeepsEveryFactInTheFullVersion()
+    {
+        var row = new DiskRow(Plain("Ubuntu", distro: "Ubuntu"));
+        Assert.Equal(["Stopped"], row.Lines.Select(x => x.Shown(false)).Where(x => x.Length > 0));
+        Assert.Equal(row.Facts.Select(x => $"**{x.Label}:** {x.Value}"), row.Lines.Select(x => x.Shown(true)).Where(x => x.Length > 0));
+        Assert.Equal(("Ubuntu.vhdx", @"C:\x\", @"C:\x\Ubuntu.vhdx"), (row.Parts[0].Name, row.Parts[0].Where, row.Parts[0].Copy));
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, row.SpaceVisibility);
+        Assert.InRange(row.KeptPercent, 40, 46);
+
+        // Nothing read from inside, or more counted as used than the file takes: a bar would lie.
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, new DiskRow(Plain("Ubuntu", used: null, reclaim: 0)).SpaceVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, new DiskRow(Plain("Ubuntu", used: 20_000_000_000, reclaim: 0)).SpaceVisibility);
+        Assert.Contains("Another program has this file open.", new DiskRow(Plain("Ubuntu", used: null, reclaim: 0, note: "Another program has this file open.")).Lines.Select(x => x.Text));
+    }
+
+    [Fact]
     public void ADiskThatCouldNotBeReadSaysWhyWhereTheInsideWouldBeAndAnythingElseIsANote()
     {
         var unreadable = new DiskRow(Plain("Ubuntu", used: null, reclaim: 0, note: "Another program has this file open.", virtualBytes: 0));

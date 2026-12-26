@@ -101,6 +101,8 @@ public sealed partial class ExpandableRow : UserControl
     {
         if (Drawer is null) return;
         var open = IsExpanded;
+        // The drawer fills itself now, before it is measured for the slide.
+        if (Details is RowDrawer details) { if (open) details.Open(); else details.Close(); }
         if (animate) Drawer.IsExpanded = open; else Drawer.Snap(open);
         Fade(ExpandedTint, open ? 1f : 0f, 140, animate);
         Fade(Rail, open ? 1f : 0f, 160, animate);

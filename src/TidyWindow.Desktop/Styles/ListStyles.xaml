@@ -208,4 +208,42 @@
      </Setter.Value>
     </Setter>
    </Style>
+
+   <!-- The buttons in the bar at the bottom of an opened row: a filled plate, so they are plainly buttons on the tinted bar, with an icon and a word. The wash on hover is the
+        button's own text colour, which suits the plain, the main and the red one alike. -->
+   <Style x:Key="DrawerButton" TargetType="Button">
+    <Setter Property="Background" Value="{ThemeResource ActiveBrush}" /><Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+    <Setter Property="Height" Value="32" /><Setter Property="Padding" Value="12,0" /><Setter Property="CornerRadius" Value="6" /><Setter Property="FontSize" Value="12.5" /><Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+        <Border x:Name="Wash" Background="{TemplateBinding Foreground}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
+        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" Padding="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.08" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Wash.Opacity" Value="0.16" /></VisualState.Setters></VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="DrawerPrimaryButton" TargetType="Button" BasedOn="{StaticResource DrawerButton}">
+    <Setter Property="Background" Value="{ThemeResource PrimaryFillBrush}" /><Setter Property="Foreground" Value="{ThemeResource PrimaryTextBrush}" />
+   </Style>
+   <!-- The one that takes something away: no plate, at the far end of the bar. Its margin lines the word up with the values above it. -->
+   <Style x:Key="DrawerDangerButton" TargetType="Button" BasedOn="{StaticResource DrawerButton}">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{ThemeResource ErrorBrush}" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="Margin" Value="0,0,-12,0" />
+   </Style>
+   <Style x:Key="DrawerButtonIcon" TargetType="Viewbox" BasedOn="{StaticResource CueBox}">
+    <Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" />
+   </Style>
+   <Style x:Key="AccentStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource AccentTextBrush}" />
+   </Style>
 </ResourceDictionary>
