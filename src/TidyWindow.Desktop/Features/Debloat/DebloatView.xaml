@@ -14,7 +14,7 @@
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <Grid VerticalAlignment="Center">
@@ -29,8 +29,10 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
 
+       <local:RowKind Grid.Column="3" Icon="{Binding KindIcon}" Text="{Binding Kind}" />
+
        <!-- One button on every row, so the column is a straight line. Its colour says how much there is to know; the popup says what. -->
-       <Button Grid.Column="3" Style="{StaticResource NoticeButton}" ToolTipService.ToolTip="{Binding NoticeTitle}" AutomationProperties.Name="{Binding NoticeName}">
+       <Button Grid.Column="4" Style="{StaticResource NoticeButton}" ToolTipService.ToolTip="{Binding NoticeTitle}" AutomationProperties.Name="{Binding NoticeName}">
         <local:StateMark Glyph="{Binding NoticeGlyph}" Tone="{Binding NoticeTone}" HorizontalAlignment="Center" />
         <Button.Flyout>
          <Flyout Placement="BottomEdgeAlignedRight" Opening="NoticeOpening" FlyoutPresenterStyle="{StaticResource PopoverPresenterStyle}">

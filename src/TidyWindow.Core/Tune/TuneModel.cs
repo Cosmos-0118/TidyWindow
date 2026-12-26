@@ -355,7 +355,7 @@ public static class TuneSearch
     public static IReadOnlyList<SearchField> Fields(TuneEntry entry)
     {
         var item = entry.Item;
-        var fields = new List<SearchField>(4 + entry.Targets.Count * 2) { new(item.Name, 4), new(item.Topic, 2), new(item.Summary, 1.5), new(item.Effect, 1) };
+        var fields = new List<SearchField>(5 + entry.Targets.Count * 2) { new(item.Name, 4), new(item.Topic, 2), new(item.Summary, 1.5), new(item.Gain, 1.5), new(item.Effect, 1) };
         foreach (var t in entry.Targets) { fields.Add(new(t.Target.Name, 1)); fields.Add(new(t.Target.Key, 1)); }
         return fields;
     }

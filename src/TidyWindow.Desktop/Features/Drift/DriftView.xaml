@@ -7,19 +7,24 @@
   <ResourceDictionary>
    <!-- One drifted item: its page icon in a tile, what it is and what happened, and what can be done. -->
    <DataTemplate x:Key="DriftRowTemplate">
-    <Grid Padding="20,14" ColumnSpacing="14" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+    <Grid local:RowLane.IsRow="True" Padding="20,14" ColumnSpacing="14" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,0,0,1">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+     <!-- The page is named on hover too, for a narrow window where its column is hidden. -->
+     <Border ToolTipService.ToolTip="{Binding Page}" Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
       <FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
      </Border>
      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
       <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
       <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
-      <TextBlock Text="{Binding Note}" Visibility="{Binding NoteVisibility}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
      </StackPanel>
-     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+     <local:RowKind Grid.Column="2" Text="{Binding Page}" />
+     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
       <Button local:Loc.Content="common.dismiss" Click="DismissClick" IsEnabled="{Binding CanDismiss}" FontSize="12" Padding="12,6" local:Loc.ToolTip="drift.accept_windows_version_and_stop_watching" AutomationProperties.Name="{Binding DismissName}" />
-      <Button local:Loc.Content="drift.re_apply" Click="ReapplyClick" IsEnabled="{Binding CanReapply}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding ReapplyName}" />
+      <!-- An item that cannot be put back has a lock where its button would be, and the reason is the tooltip. The button still takes its room, so Dismiss stays in line. -->
+      <Grid>
+       <Button local:Loc.Content="drift.re_apply" Click="ReapplyClick" IsEnabled="{Binding CanReapply}" Opacity="{Binding ReapplyOpacity}" AutomationProperties.AccessibilityView="{Binding ReapplyAccess}" FontSize="12" Padding="12,6" AutomationProperties.Name="{Binding ReapplyName}" />
+       <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" AutomationProperties.Name="{Binding Note}" />
+      </Grid>
      </StackPanel>
     </Grid>
    </DataTemplate>

@@ -27,7 +27,7 @@
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <local:AppIcon Source="{Binding Icon}" Glyph="{Binding Glyph}" Opacity="{Binding Dim}" />
@@ -45,7 +45,7 @@
           <local:StateMark Glyph="Warning" Tone="Warn" Visibility="{Binding AttentionVisibility}" ToolTipService.ToolTip="{Binding AttentionText}" AutomationProperties.Name="{Binding AttentionText}" />
          </StackPanel>
         </Grid>
-        <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
+        <TextBlock Text="{Binding Publisher}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" />
        </StackPanel>
 
        <!-- Only for an item that kept turning itself back on until TidyWindow stopped fighting it; the mark's tooltip says why. -->
@@ -53,10 +53,13 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock local:Loc.Text="startup.resume" FontSize="12" /></StackPanel>
        </Button>
 
+       <!-- After the Resume button, so the types stay in line down the list whether or not a row has one. -->
+       <local:RowKind Grid.Column="3" Icon="{Binding KindIcon}" Text="{Binding Kind}" Opacity="{Binding Dim}" />
+
        <!-- An item with no switch says why in a few words where the switch would be; the whole reason is the tooltip, and in the opened row. -->
-       <Grid Grid.Column="3" VerticalAlignment="Center" MinWidth="44" ColumnSpacing="12">
+       <Grid Grid.Column="4" VerticalAlignment="Center" MinWidth="44" ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <TextBlock Text="{Binding Brief}" Visibility="{Binding BriefVisibility}" Style="{StaticResource RowSub}" MaxWidth="260" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" />
+        <TextBlock Text="{Binding Brief}" Visibility="{Binding BriefVisibility}" Style="{StaticResource RowSub}" MaxWidth="260" local:RowLane.WideWidth="220" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Note}" />
         <ToggleSwitch Grid.Column="1" IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" AutomationProperties.HelpText="{Binding ToggleHelp}" ToolTipService.ToolTip="{Binding ToggleTip}" />
         <local:StateMark Grid.Column="1" Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" ToolTipService.ToolTip="{Binding Note}" local:Loc.AutomationName="startup.protected" />
         <Button Grid.Column="1" Click="RemoveClick" IsEnabled="{Binding CanRemove}" Visibility="{Binding InlineRemoveVisibility}" Padding="10,5" FontSize="12" HorizontalAlignment="Right" local:Loc.Content="common.remove" AutomationProperties.Name="{Binding RemoveName}" local:Loc.ToolTip="startup.windows_has_no_switch_for_this_so_it_can" />

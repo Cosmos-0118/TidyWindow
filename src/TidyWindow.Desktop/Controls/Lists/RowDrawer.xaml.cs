@@ -39,17 +39,20 @@ public sealed partial class RowDrawer : UserControl
     public double IconGap { get => (double)GetValue(IconGapProperty); set => SetValue(IconGapProperty, value); }
 
     private object? shownFor;
-    private bool opened, full, all, compact;
+    private bool opened, all, compact;
+    /// <summary>A row opens with the whole explanation; the short one is a click away for whoever wants less.</summary>
+    private bool full = true;
 
     public RowDrawer()
     {
         InitializeComponent();
         DataContextChanged += (_, e) =>
         {
-            // A row reused for another item starts with that item's short version.
+            // A row reused for another item starts the way a new one does.
             if (ReferenceEquals(e.NewValue, shownFor)) return;
             shownFor = e.NewValue;
-            full = all = false;
+            full = true;
+            all = false;
             ContentChanged();
         };
         SizeChanged += (_, e) =>

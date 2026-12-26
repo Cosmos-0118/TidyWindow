@@ -43,22 +43,27 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
 
     public bool CanSelect => current.CanRemove;
 
-    public string Sub
+    /// <summary>What it is, in one sentence. The opened row has the rest.</summary>
+    public string Sub => FixText.FirstSentence(Summary).TrimEnd('.');
+    /// <summary>What kind of thing goes, or how many apps, in a column of its own. "1 app" says little, so a single app names its group instead when it has one.</summary>
+    public string Kind => current.Item.Kind switch
     {
-        get
-        {
-            var item = current.Item;
-            var what = item.Kind switch
-            {
-                DebloatKind.Appx => L.Plural("debloat.apps_2", current.AppCount),
-                DebloatKind.Recall => L.Get("debloat.windows_feature"),
-                DebloatKind.Capability => L.Get("debloat.feature_on_demand"),
-                DebloatKind.OptionalFeature => L.Get("debloat.optional_feature"),
-                _ => L.Get("debloat.built_into_windows")
-            };
-            return item.Topic.Length > 0 ? $"{CatalogLocalization.DebloatTopic(item.Topic)} · {what}" : what;
-        }
-    }
+        DebloatKind.Appx when current.AppCount == 1 && Topic.Length > 0 => Topic,
+        DebloatKind.Appx => L.Plural("debloat.apps_2", current.AppCount),
+        DebloatKind.Recall => L.Get("debloat.windows_feature"),
+        DebloatKind.Capability => L.Get("debloat.feature_on_demand"),
+        DebloatKind.OptionalFeature => L.Get("debloat.optional_feature"),
+        _ => L.Get("debloat.built_into_windows")
+    };
+    /// <summary>The line icon beside <see cref="Kind"/>, a name in <see cref="FixIconPaths"/>.</summary>
+    public string KindIcon => current.Item.Kind switch
+    {
+        DebloatKind.Appx => "Package",
+        DebloatKind.Capability or DebloatKind.OptionalFeature or DebloatKind.Recall => "Sliders",
+        _ => "AppWindow"
+    };
+    /// <summary>The group it belongs to, for the few that name one.</summary>
+    public string Topic => current.Item.Topic.Length > 0 ? CatalogLocalization.DebloatTopic(current.Item.Topic) : "";
 
     public string Summary => current.Item.DisplaySummary();
     public string Note => current.Lock ?? "";
@@ -127,7 +132,7 @@ public sealed class DebloatRow(DebloatEntry entry, Action selectionChanged) : Ob
     {
         current = updated; lines = null; parts = null;
         if (!updated.CanRemove && selected) { selected = false; Changed(nameof(Selected)); selectionChanged(); }
-        foreach (var name in new[] { nameof(Entry), nameof(Lines), nameof(Parts), nameof(Note), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(NoticeGlyph), nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(PutBackText) }) Changed(name);
+        foreach (var name in new[] { nameof(Entry), nameof(Kind), nameof(Lines), nameof(Parts), nameof(Note), nameof(LockVisibility), nameof(CheckVisibility), nameof(CanSelect), nameof(NoticeGlyph), nameof(NoticeTone), nameof(NoticeHeaderTone), nameof(NoticeTitle), nameof(NoticeName), nameof(PutBackText) }) Changed(name);
     }
 }
 
@@ -304,7 +309,7 @@ public sealed class DebloatViewModel(IDebloatSystem system, IReadOnlyList<Debloa
         // A search then puts the best match first and leaves ties in that order.
         var shown = SmartSearch.Rank(inTab.OrderBy(x => x.Entry.CanRemove ? 0 : 1).ThenByDescending(x => x.Entry.Item.Recommended).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), query, x =>
         {
-            var fields = new List<SearchField> { new(x.Name, 4), new(x.Sub, 2), new(x.Summary, 1.5) };
+            var fields = new List<SearchField> { new(x.Name, 4), new(x.Topic, 2), new(x.Kind, 2), new(x.Summary, 1.5) };
             fields.AddRange(x.Entry.Packages.Select(p => new SearchField(p.Name, 1)));
             return fields;
         });

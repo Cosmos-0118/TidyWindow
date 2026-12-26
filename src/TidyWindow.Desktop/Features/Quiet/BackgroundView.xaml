@@ -13,7 +13,7 @@
      <local:ExpandableRow.Header>
       <Grid ColumnSpacing="14">
        <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
        </Grid.ColumnDefinitions>
 
        <Border Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" Opacity="{Binding Dim}">
@@ -35,12 +35,16 @@
         <TextBlock Text="{Binding Sub}" Style="{StaticResource RowSub}" local:TrimTip.Enabled="True" Opacity="{Binding Dim}" />
        </StackPanel>
 
-       <!-- Beside the switch, and only on an item made of several parts. The switch has its own column, so it stays on one line either way. -->
-       <Button Grid.Column="2" Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="quiet.choose_individual_services_tasks_or" AutomationProperties.Name="{Binding CustomizeName}">
-        <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
-       </Button>
+       <local:RowKind Grid.Column="2" Text="{Binding Area}" Opacity="{Binding Dim}" />
 
-       <Grid Grid.Column="3" Width="44" VerticalAlignment="Center">
+       <!-- Beside the switch, and only on an item made of several parts. Its place is kept on the other rows, so the areas and the switches stay in line. -->
+       <Grid Grid.Column="3" local:RowLane.WideWidth="30" VerticalAlignment="Center">
+        <Button Click="CustomizeClick" Visibility="{Binding CustomizeVisibility}" IsEnabled="{Binding CanCustomize}" Style="{StaticResource GhostIcon}" local:Loc.ToolTip="quiet.choose_individual_services_tasks_or" AutomationProperties.Name="{Binding CustomizeName}">
+         <Viewbox Style="{StaticResource CueBox}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="Wrench" /></Viewbox>
+        </Button>
+       </Grid>
+
+       <Grid Grid.Column="4" Width="44" VerticalAlignment="Center">
         <ToggleSwitch IsOn="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" Visibility="{Binding ToggleVisibility}" Toggled="ToggleChanged" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0" AutomationProperties.Name="{Binding AutomationName}" local:Loc.ToolTip="quiet.admin_changing_this_asks_for" />
         <local:StateMark Glyph="Lock" Tone="Muted" Visibility="{Binding LockVisibility}" HorizontalAlignment="Right" Margin="0,0,8,0" ToolTipService.ToolTip="{Binding Note}" local:Loc.AutomationName="quiet.locked" />
        </Grid>

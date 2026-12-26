@@ -127,6 +127,7 @@ public sealed partial class RepairView : UserControl
         Model?.ClearRecentUninstalls();
     }
     private void DismissSummaryClick(object sender, RoutedEventArgs e) => Model?.Leftovers.DismissSummary();
+    private void SelectAllLeftoversClick(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is LeftoverGroup group) group.AllSelected = !group.AllSelected; }
 
     private void OpenLeftoverClick(object sender, RoutedEventArgs e)
     {

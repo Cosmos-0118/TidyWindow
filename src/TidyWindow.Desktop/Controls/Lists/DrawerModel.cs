@@ -4,7 +4,7 @@ namespace TidyWindow.Next.Desktop;
 public enum DrawerTone { Muted, Good, Warn, Bad }
 
 /// <summary>
-/// One line of an opened row: an icon and a short sentence, with a longer version behind "Full description". A <c>**lead**</c> at the start of either is shown bold.
+/// One line of an opened row: an icon and a sentence, shown in full, with a shorter version behind "Short description". A <c>**lead**</c> at the start of either is shown bold.
 /// </summary>
 /// <param name="Icon">A name from <c>FixIconPaths</c> or <c>StorageIconPaths</c>.</param>
 /// <param name="Text">The short version. Empty for a line that only the full description has.</param>
