@@ -117,7 +117,7 @@
     <Button x:Name="BackButton" Click="BackClick" Style="{StaticResource GhostIcon}" Margin="-9,0,-4,0" Visibility="Collapsed" local:Loc.AutomationName="fixes.back" local:Loc.ToolTip="fixes.back">
      <FontIcon Glyph="&#xE76B;" Style="{StaticResource Chevron}" FontSize="12" Foreground="{ThemeResource InkBrush}" />
     </Button>
-    <FontIcon x:Name="FixGlyph" Glyph="{Binding Glyph}" FontSize="17" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+    <FontIcon x:Name="FixGlyph" Glyph="{Binding Glyph}" FontSize="17" Foreground="{ThemeResource AccentIconBrush}" VerticalAlignment="Center" />
     <Grid Grid.Column="1" ColumnSpacing="9" VerticalAlignment="Center">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
      <TextBlock x:Name="PageTitle" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" AutomationProperties.HeadingLevel="Level1" />
@@ -300,7 +300,7 @@
      </Grid>
      <Grid Visibility="{Binding ChangesVisibility}" ColumnSpacing="14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="104" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,-5,0"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{ThemeResource AccentTextBrush}" local:FixIcon.Kind="Wrench" /></Viewbox>
+      <Viewbox Style="{StaticResource CueBox}" VerticalAlignment="Top" Margin="0,2,-5,0"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Wrench" /></Viewbox>
       <TextBlock Grid.Column="1" local:Loc.Text="fixes.changes" Style="{StaticResource SheetLabel}" AutomationProperties.HeadingLevel="Level2" />
       <ItemsControl Grid.Column="2" ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource PointTemplate}" IsTabStop="False" Margin="0,0,0,-11" />
      </Grid>

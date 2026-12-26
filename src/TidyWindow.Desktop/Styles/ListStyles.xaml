@@ -95,14 +95,18 @@
     <Setter Property="StrokeThickness" Value="1.5" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" />
     <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
    </Style>
+   <!-- An icon that explains rather than acts or warns: the theme's accent. Buttons and chevrons stay in CueStroke's quiet grey. -->
+   <Style x:Key="NeutralStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
+    <Setter Property="Stroke" Value="{ThemeResource NeutralIconBrush}" />
+   </Style>
    <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource WarnIconBrush}" />
    </Style>
    <Style x:Key="ErrorStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource ErrorBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource ErrorIconBrush}" />
    </Style>
    <Style x:Key="GoodStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource GoodBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource GoodIconBrush}" />
    </Style>
    <Style x:Key="CueBox" TargetType="Viewbox">
     <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
@@ -244,6 +248,6 @@
     <Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" />
    </Style>
    <Style x:Key="AccentStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource AccentTextBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource AccentIconBrush}" />
    </Style>
 </ResourceDictionary>

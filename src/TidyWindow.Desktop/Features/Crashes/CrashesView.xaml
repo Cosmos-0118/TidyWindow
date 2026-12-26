@@ -20,7 +20,7 @@
          <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /></Grid.ColumnDefinitions>
          <Viewbox x:Name="Mark" Width="16" Height="16" VerticalAlignment="Center" Opacity="0.6"><Grid Width="24" Height="24"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.7" Stroke="{ThemeResource InkBrush}" local:FixIcon.Kind="{TemplateBinding CommandParameter}" /></Grid></Viewbox>
          <ContentPresenter x:Name="Content" Grid.Column="1" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
-         <Viewbox x:Name="Tick" Grid.Column="2" Style="{StaticResource CueBox}" Opacity="0"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2.25" local:FixIcon.Kind="Check" /></Viewbox>
+         <Viewbox x:Name="Tick" Grid.Column="2" Style="{StaticResource CueBox}" Opacity="0"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" StrokeThickness="2.25" local:FixIcon.Kind="Check" /></Viewbox>
         </Grid>
         <VisualStateManager.VisualStateGroups>
          <VisualStateGroup x:Name="CommonStates">
@@ -153,7 +153,7 @@
     <Border Style="{StaticResource Card}" Background="{ThemeResource InfoSoftBrush}" Padding="14,12" Margin="0,0,0,8">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-      <FontIcon Glyph="&#xE946;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+      <FontIcon Glyph="&#xE946;" FontSize="16" Foreground="{ThemeResource AccentIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
       <StackPanel Grid.Column="1" Spacing="3">
        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" IsTextSelectionEnabled="True" />
@@ -215,7 +215,7 @@
   <!-- Warnings: a log Windows would not let us read, or history that cannot be saved -->
    <Border Style="{StaticResource Card}" Background="{ThemeResource WarnSoftBrush}" Padding="14,10" Visibility="{Binding ProblemVisibility}">
     <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+     <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
      <TextBlock Grid.Column="1" Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" /></Grid>
    </Border>
    <Border Style="{StaticResource Card}" Background="{ThemeResource WarnSoftBrush}" Padding="14,10" Visibility="{Binding StorageWarningVisibility}">
@@ -237,7 +237,7 @@
      <StackPanel Orientation="Horizontal" Spacing="8">
       <Grid Width="14" Height="14" VerticalAlignment="Center">
        <Viewbox><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InkBrush}" StrokeThickness="2" local:FixIcon.Kind="Filter" /></Viewbox>
-       <Viewbox Visibility="{Binding FilterChangedVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2.75" local:FixIcon.Kind="Filter" /></Viewbox>
+       <Viewbox Visibility="{Binding FilterChangedVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" StrokeThickness="2.75" local:FixIcon.Kind="Filter" /></Viewbox>
       </Grid>
       <TextBlock local:Loc.Text="crashes.filter" FontSize="12" />
       <TextBlock Text="{Binding FilterSummary}" FontSize="12" Foreground="{ThemeResource MutedBrush}" />

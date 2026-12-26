@@ -125,7 +125,7 @@
      <Border Visibility="{Binding RevertedVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="16,12">
       <Grid ColumnSpacing="12">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-       <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+       <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Center" />
        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding RevertedTitle}" FontSize="13" FontWeight="SemiBold" />
         <TextBlock local:Loc.Text="quiet.something_such_as_a_windows_update" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />

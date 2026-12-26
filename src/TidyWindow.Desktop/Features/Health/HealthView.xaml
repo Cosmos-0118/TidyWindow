@@ -77,8 +77,8 @@
    <!-- ===== State: one pixel-snapped icon (check = fine, triangle = needs a look, info = nothing to judge). The word is the tooltip, and the row's own name already says it. ===== -->
    <DataTemplate x:Key="StatusText">
     <Grid Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Right" Background="Transparent" UseLayoutRounding="True" ToolTipService.ToolTip="{Binding StatusWord}">
-     <Viewbox Width="18" Height="18" Visibility="{Binding GoodVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource GoodBrush}" local:HealthIcon.Kind="CircleCheck" /></Viewbox>
-     <Viewbox Width="18" Height="18" Visibility="{Binding WarnVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
+     <Viewbox Width="18" Height="18" Visibility="{Binding GoodVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource GoodIconBrush}" local:HealthIcon.Kind="CircleCheck" /></Viewbox>
+     <Viewbox Width="18" Height="18" Visibility="{Binding WarnVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
      <Viewbox Width="18" Height="18" Visibility="{Binding MutedVisibility}"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource MutedBrush}" local:HealthIcon.Kind="Info" /></Viewbox>
     </Grid>
    </DataTemplate>
@@ -132,7 +132,7 @@
     <Border Visibility="{Binding WarnVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
+      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
       <TextBlock Grid.Column="1" Text="{Binding Subline}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
      </Grid>
     </Border>
@@ -240,7 +240,7 @@
     <Border Visibility="{Binding FailureVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
+      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
       <TextBlock Grid.Column="1" Text="{Binding FailureText}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
      </Grid>
     </Border>
@@ -275,7 +275,7 @@
     <Border Visibility="{Binding Battery.FailedVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
      <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
+      <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource IconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:HealthIcon.Kind="Warning" /></Viewbox>
       <TextBlock Grid.Column="1" Text="{Binding Battery.FailureText}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
      </Grid>
     </Border>

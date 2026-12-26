@@ -69,6 +69,28 @@ public sealed class ThemeCatalogTests
     }
 
     [Theory, MemberData(nameof(Ids))]
+    public void IconsStandOutAndSafeIsNotMistakenForCareful(string id)
+    {
+        var t = ThemeCatalog.Find(id)!;
+        foreach (var (name, icon) in new[] { ("good", t.GoodIcon), ("warn", t.WarnIcon), ("error", t.ErrorIcon), ("accent", t.AccentIcon), ("neutral", t.NeutralIcon) })
+            foreach (var surface in new[] { t.Canvas, t.Panel, t.Elevated, t.Tray, t.RowExpanded })
+                Assert.True(ThemeColor.Contrast(icon, surface) >= 3, $"{id}: {name} icon {icon} on {surface}");
+        Assert.True(ThemeColor.Contrast(t.GoodIcon, t.GoodSoft) >= 3, $"{id}: good icon on its own fill");
+        Assert.True(ThemeColor.Contrast(t.WarnIcon, t.WarnSoft) >= 3, $"{id}: warn icon on its own fill");
+        Assert.True(ThemeColor.Contrast(t.ErrorIcon, t.ErrorSoft) >= 3, $"{id}: error icon on its own fill");
+        Assert.True(AppTheme.Distance(t.GoodIcon, t.WarnIcon) >= 0.10, $"{id}: good {t.GoodIcon} and warn {t.WarnIcon} look alike");
+        Assert.True(AppTheme.Distance(t.WarnIcon, t.ErrorIcon) >= 0.08, $"{id}: warn {t.WarnIcon} and error {t.ErrorIcon} look alike");
+        Assert.True(AppTheme.Distance(t.NeutralIcon, t.WarnIcon) >= 0.08, $"{id}: neutral {t.NeutralIcon} and warn {t.WarnIcon} look alike");
+    }
+
+    [Fact]
+    public void AnAmberThatAlreadyStandsOutIsLeftAsTheThemeHasIt()
+    {
+        Assert.Equal(ThemeColor.Parse("#e0af68"), ThemeCatalog.Find("tokyo-night")!.WarnIcon);
+        Assert.Equal(ThemeColor.Parse("#b06d00"), ThemeCatalog.Find("risograph")!.WarnIcon);
+    }
+
+    [Theory, MemberData(nameof(Ids))]
     public void CardsAndTilesStandOffTheCanvas(string id)
     {
         var t = ThemeCatalog.Find(id)!;

@@ -53,6 +53,8 @@ internal static class ThemeResourceMap
         Brush(t.Error, "ErrorBrush"); Brush(t.ErrorSoft, "ErrorSoftBrush");
         Brush(t.Info, "InfoBrush"); Brush(t.InfoSoft, "InfoSoftBrush");
         Brush(t.Violet, "VioletBrush"); Brush(t.VioletSoft, "VioletSoftBrush");
+        Brush(t.GoodIcon, "GoodIconBrush"); Brush(t.WarnIcon, "WarnIconBrush"); Brush(t.ErrorIcon, "ErrorIconBrush");
+        Brush(t.AccentIcon, "AccentIconBrush"); Brush(t.NeutralIcon, "NeutralIconBrush");
         Brush(t.ScrollThumb, "ScrollThumbBrush");
         Brush(t.ScrollThumbHover, "ScrollThumbHoverBrush");
         Brush(t.HeaderCount, "HeaderCountBrush");

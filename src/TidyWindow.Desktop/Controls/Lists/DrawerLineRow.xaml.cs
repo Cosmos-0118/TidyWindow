@@ -40,7 +40,7 @@ public sealed partial class DrawerLineRow : UserControl
     /// <summary>Puts a named icon in the colour of its tone on a path. The Fixes set is looked in first, then Storage's.</summary>
     internal static void Draw(Path glyph, string icon, DrawerTone tone)
     {
-        glyph.Style = (Style)Application.Current.Resources[tone switch { DrawerTone.Good => "GoodStroke", DrawerTone.Warn => "WarnStroke", DrawerTone.Bad => "ErrorStroke", _ => "CueStroke" }];
+        glyph.Style = (Style)Application.Current.Resources[tone switch { DrawerTone.Good => "GoodStroke", DrawerTone.Warn => "WarnStroke", DrawerTone.Bad => "ErrorStroke", _ => "NeutralStroke" }];
         if (FixIconPaths.All.ContainsKey(icon)) FixIcon.SetKind(glyph, icon); else StorageIcon.SetKind(glyph, icon);
     }
 }

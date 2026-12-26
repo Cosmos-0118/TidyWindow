@@ -207,11 +207,11 @@ public sealed partial class UtilityOrbMenu : UserControl
                 break;
             case UpdatePillState.UpToDate:
                 UpdatesIcon.Glyph = "";
-                UpdatesIcon.Foreground = BrushCache.Of(theme.Good);
+                UpdatesIcon.Foreground = BrushCache.Of(theme.GoodIcon);
                 break;
             case UpdatePillState.Failed:
                 UpdatesIcon.Glyph = "";
-                UpdatesIcon.Foreground = BrushCache.Of(theme.Warn);
+                UpdatesIcon.Foreground = BrushCache.Of(theme.WarnIcon);
                 break;
             default:
                 UpdatesIcon.Glyph = "";

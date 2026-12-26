@@ -53,8 +53,8 @@
        <local:DeltaBar Grid.Column="4" Visibility="{Binding ChangeVisibility}" Percent="{Binding Percent}" Range="{Binding Scale}" Noise="{Binding Noise}" Kind="{Binding Kind}" GoodBrush="{ThemeResource GoodBrush}" BadBrush="{ThemeResource WarnBrush}" NeutralBrush="{ThemeResource MutedBrush}" TrackBrush="{ThemeResource LineBrush}" VerticalAlignment="Center" Height="18" ToolTipService.ToolTip="{Binding Detail}" />
        <StackPanel Grid.Column="5" Visibility="{Binding ChangeVisibility}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Grid VerticalAlignment="Center">
-         <FontIcon Visibility="{Binding BetterVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource GoodBrush}" />
-         <FontIcon Visibility="{Binding WorseVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource WarnBrush}" />
+         <FontIcon Visibility="{Binding BetterVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource GoodIconBrush}" />
+         <FontIcon Visibility="{Binding WorseVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource WarnIconBrush}" />
          <FontIcon Visibility="{Binding SameVisibility}" Glyph="{Binding ChangeGlyph}" FontSize="11" Foreground="{ThemeResource MutedBrush}" />
         </Grid>
         <Grid VerticalAlignment="Center">
@@ -78,7 +78,7 @@
    <DataTemplate x:Key="NoticeTemplate">
     <Grid ColumnSpacing="8" Margin="0,0,0,8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
      <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" />
     </Grid>
    </DataTemplate>
@@ -157,7 +157,7 @@
     <!-- Reasons not to trust the numbers fully: a count up here, the list in a popup, so the page itself stays clean. -->
     <Button Visibility="{Binding AlertsVisibility}" Padding="11,7" VerticalAlignment="Center" local:Loc.ToolTip="lab.why_these_numbers_may_be_off" AutomationProperties.Name="{Binding AlertsLabel}">
      <StackPanel Orientation="Horizontal" Spacing="7">
-      <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+      <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Center" />
       <TextBlock Text="{Binding AlertsCount}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
      </StackPanel>
      <Button.Flyout>
@@ -170,7 +170,7 @@
         <Border Visibility="{Binding NudgeVisibility}" Background="{ThemeResource TrayBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,10,16,11">
          <Grid ColumnSpacing="8">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+          <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource AccentIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
           <TextBlock Grid.Column="1" Text="{Binding Nudge}" Style="{StaticResource PopoverFootnote}" Foreground="{ThemeResource InkBrush}" />
          </Grid>
         </Border>
@@ -280,7 +280,7 @@
        </StackPanel>
        <StackPanel Orientation="Horizontal" Spacing="10">
         <TextBlock Text="{Binding PowerSub}" Style="{StaticResource RowSub}" />
-        <StackPanel Visibility="{Binding PowerWarningVisibility}" Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE83F;" FontSize="11" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding PowerWarning}" FontSize="12" Foreground="{ThemeResource WarnBrush}" /></StackPanel>
+        <StackPanel Visibility="{Binding PowerWarningVisibility}" Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE83F;" FontSize="11" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Center" /><TextBlock Text="{Binding PowerWarning}" FontSize="12" Foreground="{ThemeResource WarnBrush}" /></StackPanel>
        </StackPanel>
       </StackPanel>
       <Grid Grid.Column="2" Width="18" VerticalAlignment="Center" Background="Transparent" ToolTipService.ToolTip="{Binding PowerName}" AutomationProperties.Name="{Binding PowerName}">

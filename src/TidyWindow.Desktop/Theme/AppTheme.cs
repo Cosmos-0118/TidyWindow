@@ -56,6 +56,14 @@ internal sealed record AppTheme
     public required ThemeColor Violet { get; init; }
     public required ThemeColor VioletSoft { get; init; }
 
+    // Icons. A shape needs less contrast than small text, so these stay closer to the theme's own colours than the text colours above.
+    public required ThemeColor GoodIcon { get; init; }
+    public required ThemeColor WarnIcon { get; init; }
+    public required ThemeColor ErrorIcon { get; init; }
+    public required ThemeColor AccentIcon { get; init; }
+    /// <summary>Icons that only explain. The accent, calmed toward the muted text in the few themes whose accent could be taken for a warning.</summary>
+    public required ThemeColor NeutralIcon { get; init; }
+
     // Scrollbars and the loading screen
     public required ThemeColor ScrollThumb { get; init; }
     public required ThemeColor ScrollThumbHover { get; init; }
@@ -159,6 +167,15 @@ internal sealed record AppTheme
         var tint = light ? 0.12 : 0.16;
         ThemeColor Soft(ThemeColor color) => canvasColor.Mix(color, tint);
 
+        // Icons land on the cards, on an opened row and its drawer, on icon tiles and on their own tinted fills.
+        var surfaces = new[] { canvasColor, panelColor, elevatedColor, trayColor, panelColor.Mix(hoverColor, light ? 0.35 : 0.30) };
+        ThemeColor Icon(ThemeColor color, ThemeColor soft) => IconColour(color, light, [.. surfaces, soft]);
+        var (goodIcon, warnIcon) = Apart(ThemeColor.Parse(good), ThemeColor.Parse(warn), c => Icon(c, Soft(goodColor)), c => Icon(c, Soft(warnColor)));
+        var errorIcon = Icon(ThemeColor.Parse(error), Soft(errorColor));
+        var accentIcon = Icon(accentColor, canvasColor);
+        var alarming = Distance(accentIcon, warnIcon) < IconDistance || Distance(accentIcon, errorIcon) < IconDistance;
+        var neutralIcon = alarming ? Icon(accentIcon.MixOklab(mutedColor, 0.55), canvasColor) : accentIcon;
+
         return new AppTheme
         {
             Id = id, Name = name, Tagline = tagline, IsLight = light, Group = group,
@@ -170,10 +187,59 @@ internal sealed record AppTheme
             AccentSoft = accentColor.WithAlpha((byte)(light ? 0x1F : 0x29)),
             Good = goodColor, GoodSoft = Soft(goodColor), Warn = warnColor, WarnSoft = Soft(warnColor), Error = errorColor, ErrorSoft = Soft(errorColor),
             Info = infoColor, InfoSoft = Soft(infoColor), Violet = violetColor, VioletSoft = Soft(violetColor),
+            GoodIcon = goodIcon, WarnIcon = warnIcon, ErrorIcon = errorIcon, AccentIcon = accentIcon, NeutralIcon = neutralIcon,
             ScrollThumb = mutedColor.WithAlpha(0x70), ScrollThumbHover = mutedColor.WithAlpha(0xB8),
             LoadingAccentStart = accentColor, LoadingAccentEnd = violetColor, LoadingGold = warnColor, LoadingQuiet = violetColor.Mix(textColor, 0.35),
             SwatchCanvas = canvasColor, SwatchPrimary = ThemeColor.Parse(keyword), SwatchGood = ThemeColor.Parse(stringColor), SwatchAccent = accentColor
         };
+    }
+
+    /// <summary>What a shape needs to stand out from what is behind it (WCAG 1.4.11).</summary>
+    internal const double IconContrast = 3.0;
+    /// <summary>How far apart "safe" and "careful" have to be in OKLab to be told apart at 16 pixels.</summary>
+    internal const double IconDistance = 0.10;
+
+    /// <summary>The distance between two colours as the eye sees it, in OKLab.</summary>
+    internal static double Distance(ThemeColor first, ThemeColor second)
+    {
+        var (l1, a1, b1) = first.ToOklab();
+        var (l2, a2, b2) = second.ToOklab();
+        return Math.Sqrt((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2));
+    }
+
+    /// <summary>
+    /// <paramref name="color"/> as an icon: untouched when it stands out already, otherwise darker or lighter in small steps. Only the lightness moves, so an amber
+    /// stays amber instead of going brown the way a mix with black does.
+    /// </summary>
+    private static ThemeColor IconColour(ThemeColor color, bool light, ThemeColor[] surfaces)
+    {
+        var (l, c, h) = color.ToOklch();
+        for (var step = 0; step <= 100; step++)
+        {
+            var candidate = step == 0 ? color : ThemeColor.FromOklch(l + (light ? -0.01 : 0.01) * step, c, h);
+            if (surfaces.All(s => ThemeColor.Contrast(candidate, s) >= IconContrast)) return candidate;
+        }
+        return light ? ThemeColor.FromRgb(0x000000) : ThemeColor.FromRgb(0xFFFFFF);
+    }
+
+    /// <summary>
+    /// The safe and careful icon colours. Where a theme's green and amber are nearly the same (Solarized, Everforest), green turns toward a true green and amber
+    /// toward orange, only until they can be told apart.
+    /// </summary>
+    private static (ThemeColor Good, ThemeColor Warn) Apart(ThemeColor good, ThemeColor warn, Func<ThemeColor, ThemeColor> goodIcon, Func<ThemeColor, ThemeColor> warnIcon)
+    {
+        const double trueGreen = 150, orange = 58;
+        static ThemeColor Turn(ThemeColor color, double degrees, double stop)
+        {
+            var (l, c, h) = color.ToOklch();
+            var turned = degrees > 0 ? Math.Max(h, Math.Min(h + degrees, stop)) : Math.Min(h, Math.Max(h + degrees, stop));
+            return turned == h ? color : ThemeColor.FromOklch(l, c, turned);
+        }
+        for (var turn = 0; ; turn += 2)
+        {
+            var pair = (Good: goodIcon(Turn(good, turn, trueGreen)), Warn: warnIcon(Turn(warn, -turn, orange)));
+            if (turn >= 60 || Distance(pair.Good, pair.Warn) >= IconDistance) return pair;
+        }
     }
 
     /// <summary><paramref name="color"/> as text on <paramref name="surface"/>: untouched when it already reads, otherwise nudged only as far as it must.</summary>

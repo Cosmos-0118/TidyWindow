@@ -110,7 +110,7 @@
       <Border Visibility="{Binding JavaNoteVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="8" Padding="18,14">
        <Grid ColumnSpacing="16">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Center" />
+        <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
          <TextBlock local:Loc.Text="paths.java_is_set_up_two_different_ways" Style="{StaticResource ItemTitle}" />
          <TextBlock Text="{Binding JavaNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
@@ -241,7 +241,7 @@
       <Border Style="{StaticResource Card}" Background="{ThemeResource CanvasBrush}" Padding="24,20" Visibility="{Binding MachineLockedVisibility}">
        <Grid ColumnSpacing="16">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource WarnSoftBrush}" VerticalAlignment="Top"><FontIcon Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource WarnBrush}" /></Border>
+        <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource WarnSoftBrush}" VerticalAlignment="Top"><FontIcon Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource WarnIconBrush}" /></Border>
         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
          <TextBlock local:Loc.Text="paths.changing_these_folders_needs" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
          <TextBlock local:Loc.Text="paths.windows_will_ask_for_your_ok_a_small" Style="{StaticResource Muted}" />
@@ -256,7 +256,7 @@
       <Border Style="{StaticResource Card}" Background="{ThemeResource GoodSoftBrush}" Padding="20,12" Visibility="{Binding MachineUnlockedVisibility}">
        <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE785;" FontSize="15" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Center" />
+        <FontIcon Glyph="&#xE785;" FontSize="15" Foreground="{ThemeResource GoodIconBrush}" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" local:Loc.Text="paths.editing_is_unlocked_changes_apply_to" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" />
         <Button Grid.Column="2" Click="MachineFixClick" Visibility="{Binding MachineFixVisibility}" IsEnabled="{Binding CanChange}" Padding="12,6" VerticalAlignment="Center">
          <TextBlock Text="{Binding MachineFixLabel}" FontSize="12" />

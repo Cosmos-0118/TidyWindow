@@ -89,7 +89,7 @@ public sealed class StateMark : UserControl
     private void ApplyTheme()
     {
         var theme = ThemeEngine.Effective;
-        tint.Fill = line.Stroke = solid.Fill = Ink(Tone switch { StateTone.Warn => theme.Warn, StateTone.Accent => theme.Accent, StateTone.Muted => theme.TextMuted, _ => theme.Good });
+        tint.Fill = line.Stroke = solid.Fill = Ink(Tone switch { StateTone.Warn => theme.WarnIcon, StateTone.Accent => theme.AccentIcon, StateTone.Muted => theme.TextMuted, _ => theme.GoodIcon });
         LightFacet(facet);
     }
 
