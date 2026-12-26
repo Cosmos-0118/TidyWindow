@@ -11,10 +11,10 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
   <!-- 16 px tall, centred on the title's 19 px first line. -->
   <Grid x:Name="BadgeHost" Width="16" Height="16" VerticalAlignment="Top" Margin="0,1.5,0,0" Visibility="Collapsed">
-   <Viewbox x:Name="InfoBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
-   <Viewbox x:Name="GoodBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
-   <Viewbox x:Name="WarnBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
-   <Viewbox x:Name="ErrorBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource ErrorBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+   <Viewbox x:Name="InfoBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+   <Viewbox x:Name="GoodBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource GoodIconBrush}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
+   <Viewbox x:Name="WarnBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+   <Viewbox x:Name="ErrorBadge" Visibility="Collapsed"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource ErrorIconBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
   </Grid>
   <TextBlock x:Name="TitleBlock" Grid.Column="1" Style="{StaticResource PopoverTitle}" />
   <TextBlock x:Name="SubtitleBlock" Grid.Column="1" Grid.Row="1" Style="{StaticResource PopoverBody}" Visibility="Collapsed" />

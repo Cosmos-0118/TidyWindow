@@ -50,6 +50,11 @@
      <SolidColorBrush x:Key="InfoSoftBrush" Color="#E1EDF9" />
      <SolidColorBrush x:Key="VioletBrush" Color="#7D4DD6" />
      <SolidColorBrush x:Key="VioletSoftBrush" Color="#EFEAFA" />
+     <SolidColorBrush x:Key="GoodIconBrush" Color="#1A7F37" />
+     <SolidColorBrush x:Key="WarnIconBrush" Color="#9A6700" />
+     <SolidColorBrush x:Key="ErrorIconBrush" Color="#CF222E" />
+     <SolidColorBrush x:Key="AccentIconBrush" Color="#0969DA" />
+     <SolidColorBrush x:Key="NeutralIconBrush" Color="#0969DA" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#7057606A" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B857606A" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="#14000000" />
@@ -310,6 +315,11 @@
      <SolidColorBrush x:Key="InfoSoftBrush" Color="#293147" />
      <SolidColorBrush x:Key="VioletBrush" Color="#BB9AF7" />
      <SolidColorBrush x:Key="VioletSoftBrush" Color="#342F47" />
+     <SolidColorBrush x:Key="GoodIconBrush" Color="#9ECE6A" />
+     <SolidColorBrush x:Key="WarnIconBrush" Color="#E0AF68" />
+     <SolidColorBrush x:Key="ErrorIconBrush" Color="#F7768E" />
+     <SolidColorBrush x:Key="AccentIconBrush" Color="#7AA2F7" />
+     <SolidColorBrush x:Key="NeutralIconBrush" Color="#7AA2F7" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="#709AA5CE" />
      <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#B89AA5CE" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="#1FFFFFFF" />
@@ -554,6 +564,11 @@
      <SolidColorBrush x:Key="ErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="ErrorSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
      <SolidColorBrush x:Key="InfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="InfoSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
      <SolidColorBrush x:Key="VioletBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="VioletSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+     <SolidColorBrush x:Key="GoodIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+     <SolidColorBrush x:Key="WarnIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+     <SolidColorBrush x:Key="ErrorIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+     <SolidColorBrush x:Key="AccentIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+     <SolidColorBrush x:Key="NeutralIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
      <SolidColorBrush x:Key="NavHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" /><SolidColorBrush x:Key="NavHoverForeground" Color="{ThemeResource SystemColorButtonTextColor}" />
      <SolidColorBrush x:Key="ScrollThumbBrush" Color="{ThemeResource SystemColorWindowTextColor}" /><SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
      <SolidColorBrush x:Key="HeaderCountBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />

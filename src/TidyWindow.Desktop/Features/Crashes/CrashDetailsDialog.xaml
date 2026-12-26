@@ -190,7 +190,7 @@
          <Grid ColumnSpacing="12" Margin="0,0,0,10">
           <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <Border Width="20" Height="20" CornerRadius="10" Background="{ThemeResource GoodSoftBrush}" VerticalAlignment="Top">
-           <Viewbox Width="12" Height="12"><Grid Width="24" Height="24"><Path Style="{StaticResource CueStroke}" StrokeThickness="2.75" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="Check" /></Grid></Viewbox>
+           <Viewbox Width="12" Height="12"><Grid Width="24" Height="24"><Path Style="{StaticResource CueStroke}" StrokeThickness="2.75" Stroke="{ThemeResource GoodIconBrush}" local:FixIcon.Kind="Check" /></Grid></Viewbox>
           </Border>
           <TextBlock Grid.Column="1" Text="{Binding}" FontSize="13" LineHeight="20" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
          </Grid>

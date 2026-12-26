@@ -89,9 +89,9 @@ public sealed partial class ToastCard : UserControl
         var theme = ThemeEngine.Effective;
         var (glyph, colour) = item.Kind switch
         {
-            ToastKind.Success => ("\uEC61", theme.Good),
-            ToastKind.Warning => ("\uE814", theme.Warn),
-            _ => ("\uF167", theme.Info),
+            ToastKind.Success => ("\uEC61", theme.GoodIcon),
+            ToastKind.Warning => ("\uE814", theme.WarnIcon),
+            _ => ("\uF167", theme.AccentIcon),
         };
         Mark.Glyph = glyph;
         Mark.Foreground = BrushCache.Of(colour);

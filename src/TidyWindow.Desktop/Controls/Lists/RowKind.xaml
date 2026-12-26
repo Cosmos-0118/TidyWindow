@@ -6,7 +6,7 @@
  IsTabStop="False" VerticalAlignment="Center">
  <Grid x:Name="Root" ColumnSpacing="8" Background="Transparent">
   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-  <Viewbox x:Name="MarkBox" Visibility="Collapsed" Style="{StaticResource CueBox}"><Path x:Name="Mark" Style="{StaticResource CueStroke}" /></Viewbox>
+  <Viewbox x:Name="MarkBox" Visibility="Collapsed" Style="{StaticResource CueBox}"><Path x:Name="Mark" Style="{StaticResource NeutralStroke}" /></Viewbox>
   <TextBlock x:Name="Label" Grid.Column="1" Style="{StaticResource RowSub}" VerticalAlignment="Center" local:TrimTip.Enabled="True" />
  </Grid>
 </UserControl>

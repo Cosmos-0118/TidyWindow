@@ -14,8 +14,8 @@
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
      <Grid Width="16" Height="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
       <ProgressRing x:Name="Ring" Width="16" Height="16" MinWidth="16" MinHeight="16" IsActive="False" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AccentBrush}" />
-      <FontIcon x:Name="DoneIcon" Glyph="&#xE73E;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource GoodBrush}" SizeChanged="IconResized" />
-      <FontIcon x:Name="UpdatesIcon" Glyph="&#xE74A;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AccentTextBrush}" SizeChanged="IconResized" />
+      <FontIcon x:Name="DoneIcon" Glyph="&#xE73E;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource GoodIconBrush}" SizeChanged="IconResized" />
+      <FontIcon x:Name="UpdatesIcon" Glyph="&#xE74A;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource AccentIconBrush}" SizeChanged="IconResized" />
      </Grid>
      <TextBlock x:Name="Label" FontSize="12.5" FontWeight="Medium" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>

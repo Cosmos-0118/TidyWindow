@@ -439,7 +439,7 @@
      <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green when it went well, amber when it needs a look. Click it for the details. -->
      <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="storage.storage_status" ToolTipService.ToolTip="{Binding StatusTitle}">
       <Grid Width="16" Height="16">
-       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" local:StorageIcon.Kind="Info" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:StorageIcon.Kind="CircleCheck" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:StorageIcon.Kind="Warning" /></Viewbox>
       </Grid>
@@ -532,7 +532,7 @@
       <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap"><Run Text="{Binding DiskActivityVerb}" /><Run Text="{Binding DiskActivityName}" /><Run Text=" · " /><Run Text="{Binding DiskActivityStep}" /></TextBlock>
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-      <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
+      <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource AccentIconBrush}" />
       <TextBlock Text="{Binding DiskActivityElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" local:Loc.AutomationName="storage.time_elapsed" />
      </StackPanel>
     </Grid>

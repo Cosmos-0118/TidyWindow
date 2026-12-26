@@ -50,7 +50,7 @@
   <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="16" />
  </Style>
  <Style x:Key="PopoverIconStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-  <Setter Property="StrokeThickness" Value="1.75" />
+  <Setter Property="StrokeThickness" Value="1.75" /><Setter Property="Stroke" Value="{ThemeResource NeutralIconBrush}" />
  </Style>
 
  <!-- A search example or other literal text a person can type. -->

@@ -11,7 +11,7 @@
      <!-- Status lives behind one quiet icon instead of a banner: blue while working or ready, green after a clean that worked, amber when it needs a look. Click it for the details. -->
      <Button x:Name="StatusButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="cleanup.cleanup_status" ToolTipService.ToolTip="{Binding StatusTitle}">
       <Grid Width="16" Height="16">
-       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Info" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusGoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="CircleCheck" /></Viewbox>
        <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding StatusWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
       </Grid>
@@ -62,7 +62,7 @@
        <TextBlock Text="{Binding CleanStep}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-       <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource InfoBrush}" />
+       <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="{ThemeResource AccentIconBrush}" />
        <TextBlock Text="{Binding CleanElapsed}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource InfoBrush}" local:Loc.AutomationName="cleanup.time_elapsed" />
       </StackPanel>
      </Grid>
@@ -73,7 +73,7 @@
    <Border Visibility="{Binding UndoVisibility}" Background="{ThemeResource InfoSoftBrush}" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,8">
     <Grid ColumnSpacing="12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-     <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource InfoBrush}" VerticalAlignment="Center" />
+     <FontIcon Glyph="&#xE7A7;" FontSize="16" Foreground="{ThemeResource AccentIconBrush}" VerticalAlignment="Center" />
      <TextBlock Grid.Column="1" Text="{Binding UndoText}" FontSize="12" Foreground="{ThemeResource InfoBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
      <Button Grid.Column="2" Click="UndoClick" IsEnabled="{Binding CanScan}" Padding="12,5" FontSize="12" local:Loc.Content="common.undo" local:Loc.AutomationName="cleanup.undo_the_last_clean" />
     </Grid>
@@ -92,8 +92,8 @@
          <Grid Width="28" Height="28">
           <Border Visibility="{Binding InfoTile}" Background="{ThemeResource InfoSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
           <Border Visibility="{Binding VioletTile}" Background="{ThemeResource VioletSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource VioletBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
-          <Border Visibility="{Binding GoodTile}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource GoodBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
-          <Border Visibility="{Binding WarnTile}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding GoodTile}" Background="{ThemeResource GoodSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource GoodIconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
+          <Border Visibility="{Binding WarnTile}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
           <Border Visibility="{Binding NeutralTile}" Background="{ThemeResource BadgeBrush}" CornerRadius="7"><Viewbox Width="16" Height="16" UseLayoutRounding="True"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.75" Stroke="{ThemeResource MutedBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox></Border>
          </Grid>
          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -168,7 +168,7 @@
                   </Button>
                  </Grid>
                  <Grid Grid.Column="1" VerticalAlignment="Center">
-                  <FontIcon Glyph="{Binding Glyph}" Visibility="{Binding FolderIconVisibility}" FontSize="14" Foreground="{ThemeResource WarnBrush}" />
+                  <FontIcon Glyph="{Binding Glyph}" Visibility="{Binding FolderIconVisibility}" FontSize="14" Foreground="{ThemeResource WarnIconBrush}" />
                   <FontIcon Glyph="{Binding Glyph}" Visibility="{Binding InfoIconVisibility}" FontSize="14" Foreground="{ThemeResource MutedBrush}" />
                  </Grid>
                  <Grid Grid.Column="2" VerticalAlignment="Center">

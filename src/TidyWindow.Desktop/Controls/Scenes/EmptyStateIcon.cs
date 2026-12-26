@@ -113,8 +113,8 @@ public sealed class EmptyStateIcon : UserControl
         tile.BorderBrush = BrushCache.Of(theme.Border);
         path.Stroke = BrushCache.Of(EmptySceneArt.ToneOf(Kind) switch
         {
-            EmptyTone.Good => theme.Good,
-            EmptyTone.Warn => theme.Warn,
+            EmptyTone.Good => theme.GoodIcon,
+            EmptyTone.Warn => theme.WarnIcon,
             _ => theme.TextMuted,
         });
     }

@@ -225,7 +225,7 @@
                 <ItemsControl.ItemTemplate><DataTemplate>
                  <Grid ColumnSpacing="10">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                  <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding OkVisibility}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                  <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource GoodIconBrush}" Visibility="{Binding OkVisibility}" VerticalAlignment="Top" Margin="0,2,0,0" />
                   <FontIcon Glyph="&#xE7BA;" FontSize="11" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding ProblemVisibility}" VerticalAlignment="Top" Margin="0,2,0,0" />
                   <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                  </Grid>

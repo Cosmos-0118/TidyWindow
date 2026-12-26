@@ -42,8 +42,8 @@
            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
            <Grid Width="16" Height="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
             <FontIcon Glyph="&#xE710;" FontSize="11" Foreground="{ThemeResource InkBrush}" Visibility="{Binding ApplyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding SetVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <FontIcon Glyph="&#xE7BA;" FontSize="11" Foreground="{ThemeResource WarnBrush}" Visibility="{Binding SkipVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource GoodIconBrush}" Visibility="{Binding SetVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <FontIcon Glyph="&#xE7BA;" FontSize="11" Foreground="{ThemeResource WarnIconBrush}" Visibility="{Binding SkipVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             <FontIcon Glyph="&#xE946;" FontSize="11" Foreground="{ThemeResource MutedBrush}" Visibility="{Binding ManualVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" />
            </Grid>
            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" local:TrimTip.Enabled="True" />

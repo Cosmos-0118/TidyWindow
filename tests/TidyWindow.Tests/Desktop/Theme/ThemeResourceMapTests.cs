@@ -66,7 +66,8 @@ public sealed class ThemeResourceMapTests
         var app = XDocument.Load(Path.Combine(Repository(), "src", "TidyWindow.Desktop", "App.xaml"));
         var declared = Dictionary(app, name).Elements().ToDictionary(e => (string)e.Attribute(X + "Key")!, e => (string?)e.Attribute("Color"));
         foreach (var resource in ThemeResourceMap.For(light ? ThemeCatalog.DefaultLight : ThemeCatalog.DefaultDark).Where(r => r.Key is "TrayBrush" or "RowExpandedBrush" or "LineSubtleBrush" or "CodeWellBrush"
-            or "SegmentTrackBrush" or "SegmentSelectedBrush" or "SegmentSelectedBorderBrush" or "SegmentSelectedForegroundBrush"))
+            or "SegmentTrackBrush" or "SegmentSelectedBrush" or "SegmentSelectedBorderBrush" or "SegmentSelectedForegroundBrush"
+            or "GoodIconBrush" or "WarnIconBrush" or "ErrorIconBrush" or "AccentIconBrush" or "NeutralIconBrush"))
             Assert.Equal(resource.Color.Hex, declared[resource.Key]);
     }
 
@@ -109,7 +110,8 @@ public sealed class ThemeResourceMapTests
             "PrimaryTextBrush", "GoodBrush", "GoodSoftBrush", "WarnBrush", "WarnSoftBrush", "ErrorBrush", "ErrorSoftBrush", "InfoBrush", "InfoSoftBrush", "VioletBrush", "VioletSoftBrush",
             "NavHoverBrush", "NavHoverForeground", "ScrollThumbBrush", "ScrollThumbHoverBrush", "LoadingTintColor", "LoadingFallbackColor", "LoadingAccentStart", "LoadingAccentEnd",
             "LoadingGoldBrush", "LoadingQuietBrush", "ToggleSwitchFillOn", "ToggleSwitchKnobFillOn", "TrayBrush", "RowExpandedBrush", "LineSubtleBrush", "CodeWellBrush",
-            "SegmentTrackBrush", "SegmentSelectedBrush", "SegmentSelectedBorderBrush", "SegmentSelectedForegroundBrush"
+            "SegmentTrackBrush", "SegmentSelectedBrush", "SegmentSelectedBorderBrush", "SegmentSelectedForegroundBrush",
+            "GoodIconBrush", "WarnIconBrush", "ErrorIconBrush", "AccentIconBrush", "NeutralIconBrush"
         ];
         Assert.All(own, k => Assert.Contains(k, contrast));
         // Windows draws stock controls in high contrast itself.

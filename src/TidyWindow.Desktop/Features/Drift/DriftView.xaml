@@ -11,7 +11,7 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
      <!-- The page is named on hover too, for a narrow window where its column is hidden. -->
      <Border ToolTipService.ToolTip="{Binding Page}" Width="36" Height="36" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource ElevatedBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-      <FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource WarnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <FontIcon Glyph="{Binding Glyph}" FontSize="15" Foreground="{ThemeResource WarnIconBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
      </Border>
      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
       <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" local:TrimTip.Enabled="True" />
@@ -41,7 +41,7 @@
     <!-- What the last action did, or what went wrong, lives behind one quiet icon, as on Cleanup: blue for a result, amber when something needs a look. Only there when there is something to say. -->
     <Button x:Name="NoteButton" Visibility="{Binding NoteVisibility}" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="drift.last_result" ToolTipService.ToolTip="{Binding NoteTitle}">
      <Grid Width="16" Height="16">
-      <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+      <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteInfoVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Info" /></Viewbox>
       <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding NoteWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
      </Grid>
      <Button.Flyout>
@@ -51,7 +51,7 @@
         <Border Visibility="{Binding ProblemsVisibility}" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource LineSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,11,16,12">
          <Grid ColumnSpacing="9">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Viewbox Width="14" Height="14" VerticalAlignment="Top" Margin="0,2,0,0" UseLayoutRounding="True"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+          <Viewbox Width="14" Height="14" VerticalAlignment="Top" Margin="0,2,0,0" UseLayoutRounding="True"><Path Style="{StaticResource PopoverIconStroke}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
           <TextBlock Grid.Column="1" Text="{Binding Problems}" FontSize="12" LineHeight="17" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
          </Grid>
         </Border>
@@ -78,7 +78,7 @@
   <Border Grid.Row="1" Visibility="{Binding UpdateVisibility}" Background="{ThemeResource WarnSoftBrush}" CornerRadius="10" Padding="16,12">
    <Grid ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
+    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
     <TextBlock Grid.Column="1" Text="{Binding UpdateNotice}" FontSize="13" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
     <Button Grid.Column="2" local:Loc.Content="drift.got_it" Click="AcknowledgeClick" FontSize="12" Padding="12,5" VerticalAlignment="Center" local:Loc.AutomationName="drift.dismiss_the_windows_update_notice" />
    </Grid>

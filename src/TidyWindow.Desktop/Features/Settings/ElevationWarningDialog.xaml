@@ -67,7 +67,7 @@
   <Grid Padding="22,20,22,14" ColumnSpacing="14">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <Border Width="40" Height="40" CornerRadius="10" Background="{ThemeResource WarnSoftBrush}" BorderBrush="{ThemeResource WarnBrush}" BorderThickness="1" VerticalAlignment="Top">
-    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
+    <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Warning" /></Viewbox>
    </Border>
    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
     <TextBlock local:Loc.Text="settings.security_warning_off_by_default" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WarnBrush}" />
@@ -82,7 +82,7 @@
      <StackPanel>
       <Grid Padding="14,11" ColumnSpacing="12">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Clock" /></Viewbox>
+       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Clock" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
         <TextBlock local:Loc.Text="settings.no_further_uac_prompts" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
         <TextBlock local:Loc.Text="settings.windows_asks_once_at_launch_admin_tools"
@@ -91,7 +91,7 @@
       </Grid>
       <Grid Padding="14,11" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Lock" /></Viewbox>
+       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Lock" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
         <TextBlock local:Loc.Text="settings.higher_risk_if_left_open" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
         <TextBlock local:Loc.Text="settings.anyone_at_an_unlocked_pc_or_other_apps_on"
@@ -100,7 +100,7 @@
       </Grid>
       <Grid Padding="14,11" ColumnSpacing="12" BorderBrush="{ThemeResource LineBrush}" BorderThickness="0,1,0,0">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Shield" /></Viewbox>
+       <Viewbox Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,0,0"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Shield" /></Viewbox>
        <StackPanel Grid.Column="1" Spacing="2">
         <TextBlock local:Loc.Text="settings.scoped_to_tidywindows_helper" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
         <TextBlock local:Loc.Text="settings.the_window_stays_on_your_normal_account"

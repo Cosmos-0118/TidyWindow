@@ -231,8 +231,8 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
              <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource GoodBrush}" Visibility="{Binding GoodVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="common.done" local:Loc.AutomationName="common.done" />
-              <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnBrush}" Visibility="{Binding PendingVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="main.not_done_yet" local:Loc.AutomationName="main.not_done_yet" />
+              <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource GoodIconBrush}" Visibility="{Binding GoodVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="common.done" local:Loc.AutomationName="common.done" />
+              <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource WarnIconBrush}" Visibility="{Binding PendingVisibility}" VerticalAlignment="Center" local:Loc.ToolTip="main.not_done_yet" local:Loc.AutomationName="main.not_done_yet" />
              </StackPanel>
              <TextBlock Text="{Binding Detail}" Style="{StaticResource RowSub}" TextWrapping="Wrap" TextTrimming="None" />
              <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding ProgressIndeterminate}" Visibility="{Binding ProgressVisibility}" Height="4" MinHeight="4" Margin="0,4,0,0" CornerRadius="2" IsTabStop="False" local:Loc.AutomationName="main.progress" />
@@ -383,7 +383,7 @@
              <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
               <local:PixelSprite Art="Failed" Visibility="{Binding FailedVisibility}" />
               <TextBlock local:Loc.Text="main.failed" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource ErrorBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource ErrorIconBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Border>
@@ -396,7 +396,7 @@
              <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.AccessibilityView="Raw">
               <local:PixelSprite Art="Working" Visibility="{Binding WorkingVisibility}" />
               <TextBlock local:Loc.Text="main.working" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
-              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource AccentTextBrush}" VerticalAlignment="Center" />
+              <FontIcon Glyph="&#xE76C;" FontSize="9" Foreground="{ThemeResource AccentIconBrush}" VerticalAlignment="Center" />
              </StackPanel>
              <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.8" /></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Opacity" Value="0.6" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Border>
@@ -469,7 +469,7 @@
         <!-- What ran and how it went lives behind one quiet icon, as on Cleanup: blue normally, amber when results come from a stand-in, the index is not ready, or the ranking only saw the top candidates. -->
         <Button x:Name="ScoutInfoButton" Padding="10,7" VerticalAlignment="Center" local:Loc.AutomationName="main.search_status" ToolTipService.ToolTip="{Binding InfoSummary}">
          <Grid Width="16" Height="16">
-          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource InfoBrush}" local:FixIcon.Kind="Info" /></Viewbox>
+          <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoCalmVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Info" /></Viewbox>
           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding InfoWarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="Warning" /></Viewbox>
          </Grid>
          <Button.Flyout>

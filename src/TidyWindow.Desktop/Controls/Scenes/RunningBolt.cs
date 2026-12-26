@@ -47,7 +47,7 @@ public sealed class RunningBolt : UserControl
 
     private void ApplyTheme()
     {
-        halo.Stroke = body.Fill = body.Stroke = StateMark.Ink(ThemeEngine.Effective.Good);
+        halo.Stroke = body.Fill = body.Stroke = StateMark.Ink(ThemeEngine.Effective.AccentIcon);
         StateMark.LightFacet(facet);
     }
 

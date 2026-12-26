@@ -125,7 +125,7 @@
        <Grid ColumnSpacing="10" RowSpacing="8">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
         <StackPanel Grid.Column="1" Spacing="3">
          <TextBlock local:Loc.Text="settings.work_is_still_running" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
          <TextBlock local:Loc.Text="settings.an_install_update_or_uninstall_in_the" FontSize="12" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
@@ -140,7 +140,7 @@
       <Border x:Name="ErrorBanner" Visibility="Collapsed" Background="{ThemeResource ErrorSoftBrush}" BorderBrush="{ThemeResource WarnBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
        <Grid ColumnSpacing="10">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource WarnIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
         <TextBlock x:Name="ErrorText" Grid.Column="1" FontSize="12.5" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
        </Grid>
       </Border>
@@ -148,7 +148,7 @@
       <Border x:Name="ZipBanner" Visibility="Collapsed" Background="{ThemeResource GoodSoftBrush}" BorderBrush="{ThemeResource GoodBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
        <Grid ColumnSpacing="10">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource GoodBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource GoodIconBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
         <StackPanel Grid.Column="1" Spacing="2">
          <TextBlock local:Loc.Text="settings.portable_zip_downloaded" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" />
          <TextBlock x:Name="ZipPath" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

@@ -17,10 +17,10 @@
     <Setter Property="Stroke" Value="{ThemeResource MutedBrush}" /><Setter Property="UseLayoutRounding" Value="True" /><Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
    </Style>
    <Style x:Key="WarnStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource WarnBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource WarnIconBrush}" />
    </Style>
    <Style x:Key="GoodStroke" TargetType="Path" BasedOn="{StaticResource CueStroke}">
-    <Setter Property="Stroke" Value="{ThemeResource GoodBrush}" />
+    <Setter Property="Stroke" Value="{ThemeResource GoodIconBrush}" />
    </Style>
    <Style x:Key="CueBox" TargetType="Viewbox">
     <Setter Property="Width" Value="14" /><Setter Property="Height" Value="14" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="UseLayoutRounding" Value="True" />
@@ -70,7 +70,7 @@
           <Grid VerticalAlignment="Top" Margin="0,2,0,0">
            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding GoodVisibility}"><Path Style="{StaticResource GoodStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
            <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding WarnVisibility}"><Path Style="{StaticResource WarnStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
-           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding MutedVisibility}"><Path Style="{StaticResource CueStroke}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
+           <Viewbox Style="{StaticResource CueBox}" Visibility="{Binding MutedVisibility}"><Path Style="{StaticResource CueStroke}" Stroke="{ThemeResource NeutralIconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
           </Grid>
           <StackPanel Grid.Column="1" Spacing="1">
            <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />

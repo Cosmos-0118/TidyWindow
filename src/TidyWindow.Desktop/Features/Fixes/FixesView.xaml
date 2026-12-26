@@ -45,10 +45,10 @@
       <Viewbox Width="13" Height="13"><Path Style="{StaticResource ActionStroke}" local:FixIcon.Kind="Play" /></Viewbox>
      </Button>
      <Button Click="WatchClick" Visibility="{Binding BusyVisibility}" Style="{StaticResource CardAction}" AutomationProperties.Name="{Binding WatchName}" local:Loc.ToolTip="fixes.watch_live_output">
-      <Viewbox Width="15" Height="15"><Path Style="{StaticResource ActionStroke}" Stroke="{ThemeResource AccentTextBrush}" local:FixIcon.Kind="Output" /></Viewbox>
+      <Viewbox Width="15" Height="15"><Path Style="{StaticResource ActionStroke}" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="Output" /></Viewbox>
      </Button>
      <Button Click="RestartClick" Visibility="{Binding RestartNowVisibility}" Style="{StaticResource CardAction}" local:Loc.AutomationName="fixes.restart_windows_to_finish_this_fix" local:Loc.ToolTip="fixes.restart_now">
-      <Viewbox Width="15" Height="15"><Path Style="{StaticResource ActionStroke}" Stroke="{ThemeResource WarnBrush}" local:FixIcon.Kind="Restart" /></Viewbox>
+      <Viewbox Width="15" Height="15"><Path Style="{StaticResource ActionStroke}" Stroke="{ThemeResource WarnIconBrush}" local:FixIcon.Kind="Restart" /></Viewbox>
      </Button>
     </Grid>
    </DataTemplate>
@@ -59,7 +59,7 @@
      <Grid ColumnSpacing="10" Padding="2,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <Border Width="28" Height="28" CornerRadius="7" Background="{ThemeResource AccentSoftBrush}">
-       <Viewbox Width="15" Height="15"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{ThemeResource AccentTextBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
+       <Viewbox Width="15" Height="15"><Path Style="{StaticResource CueStroke}" StrokeThickness="1.9" Stroke="{ThemeResource AccentIconBrush}" local:FixIcon.Kind="{Binding Icon}" /></Viewbox>
       </Border>
       <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
       <Border Grid.Column="2" Height="1" Margin="6,1,6,0" Background="{ThemeResource LineBrush}" VerticalAlignment="Center" />

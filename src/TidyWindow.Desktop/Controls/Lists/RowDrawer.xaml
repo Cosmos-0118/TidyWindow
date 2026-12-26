@@ -38,7 +38,7 @@
    <Button x:Name="FullButton" Grid.Column="1" Style="{StaticResource WordButton}" Click="FullClicked" VerticalAlignment="Top" Visibility="Collapsed">
     <StackPanel Orientation="Horizontal" Spacing="6">
      <TextBlock x:Name="FullText" />
-     <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path x:Name="FullChevron" Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentTextBrush}" StrokeThickness="2" local:FixIcon.Kind="ChevronDown" /></Viewbox>
+     <Viewbox Width="12" Height="12" VerticalAlignment="Center"><Path x:Name="FullChevron" Style="{StaticResource CueStroke}" Stroke="{ThemeResource AccentIconBrush}" StrokeThickness="2" local:FixIcon.Kind="ChevronDown" /></Viewbox>
     </StackPanel>
    </Button>
   </Grid>

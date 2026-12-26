@@ -65,7 +65,7 @@
   <Grid Padding="20,20,20,16" ColumnSpacing="14">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
    <Border Width="38" Height="38" CornerRadius="9" Background="{ThemeResource ErrorSoftBrush}" BorderBrush="{ThemeResource ErrorBrush}" BorderThickness="1" VerticalAlignment="Top">
-    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource ErrorBrush}" local:StorageIcon.Kind="Trash" /></Viewbox>
+    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource ErrorIconBrush}" local:StorageIcon.Kind="Trash" /></Viewbox>
    </Border>
    <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
     <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource InkBrush}" TextWrapping="Wrap" />
@@ -95,7 +95,7 @@
    <Border x:Name="RunningBanner" Visibility="Collapsed" Background="{ThemeResource WarnSoftBrush}" CornerRadius="7" Padding="10,8">
     <Grid ColumnSpacing="8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-     <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnBrush}" local:StorageIcon.Kind="Warning" /></Viewbox>
+     <Viewbox Width="14" Height="14" VerticalAlignment="Center"><Path Style="{StaticResource Glyph}" Stroke="{ThemeResource WarnIconBrush}" local:StorageIcon.Kind="Warning" /></Viewbox>
      <TextBlock x:Name="RunningText" Grid.Column="1" FontSize="12" Foreground="{ThemeResource WarnBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
     </Grid>
    </Border>
