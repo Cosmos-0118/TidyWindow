@@ -110,6 +110,29 @@ Second round on the same PC (lab packages again, plus two real programs), each c
 - `ClearStaleRollbackFolders`, which deletes `C:\Config.Msi` before a repair, now also stands down while Windows Installer still lists saved rollback information, as the Repair scan and the Cleanup rule `msi-rollback` (age of a day or more, no install running) already did. It still deletes without an Undo, because a locked `Config.Msi` is what rolls repairs back with 1603.
 - **Programs Visual Studio installed, checked against this PC's real packages.** 203 entries here were installed from `C:\ProgramData\Microsoft\VisualStudio\Packages` (197 hidden), but only "Microsoft .NET SDK 10.0.403 (x64) from Visual Studio" has a launch condition that refuses to run (`NOT Installed OR ALLOWMSIUNINSTALL`, "use the Visual Studio Installer"); IIS Express, Web Deploy, LocalDB, the SQL CLR types and `vs_CoreEditorFonts` have none. The check therefore reads the saved installer's `LaunchCondition` table (`PackageHealth.RefusesWithoutVisualStudio`), with the install source as the pre-filter and the name as the fallback, and `RepairProgramAsync` stops before the administrator prompt. Live test: `OnlyTheProgramsWhoseInstallerRefusesAreCalledVisualStudioOnlyOnThisPc` (six visible programs, one refusing, name and installer agree).
 
+## 4d. Programs that lost files, verified on the developer PC (28 Dec 2026)
+
+Python 3.12.10 (Burn bundle, six per-user MSIs) and LocalSend 1.19.1 (Inno Setup) were installed for the test, broken, repaired with the app's own engine and through the app's window, and uninstalled afterwards with their own uninstallers (exit 0). Exports of the per-user Installer and Uninstall keys before and after are identical. Each scan was compared with a separate script that shares no code with the app: it asks `msi.dll` for every product and component and looks at the disk itself.
+
+| Broken as | Before this change | Now |
+|---|---|---|
+| `python.exe`, `python312.dll` and `localsend_app.exe` deleted | "the program is gone"; the shortcuts were ticked for removal and the programs stayed broken | three damaged programs, naming the files; put back, SHA-256 equal to the originals |
+| The whole `Python312` folder moved away; LocalSend's `unins000.exe` cut to 0 bytes and its program file deleted; a dead list entry; a dead shortcut | not run | 8 findings, 8 fixed in 12 s; the folder equals the original except `pip`, which Python's setup generates and no installer file holds |
+| The same, then Undo | not run | the list entry and the shortcut came back |
+
+On the healthy PC (564 products, 118,373 components) the script lists ten products with a program file missing: nine only miss a helper their installer unpacked in Temp, one (AMD Install Manager) an optional tool it removed itself. The scan reports none of them, on purpose.
+
+Found by doing it, and fixed:
+
+- **Windows Installer's service crashes on some packages, and the order of repairs decides it.** Python's Standard Library, Tcl/Tk and Development packages look for the folder of `python.exe` with two `DrLocator` rows that are each other's parent. With `python.exe` gone the search never ends, `msiexec` answers 1601 and the System log says the service "terminated unexpectedly". Repairing the package that owns the executable first avoids it; a part that still fails is tried once more when another part was repaired after it. A crash is told apart from a service that could not be reached (the log has server lines), and only the latter is retried.
+- A shortcut whose program was repaired earlier in the same run was then removed as a leftover. Each one is looked at again before it goes.
+- A shortcut to `pythonw.exe` with a missing `idle.pyw` was called a leftover while Python was installed. A missing file that an installed product owns is now that product's loss.
+- A shortcut already removed with its program was reported as a "OneDrive placeholder" that could not be saved.
+
+Not run: a Windows-wide program with missing files through the administrator helper (its prompt is on the secure desktop). It uses the same helper call as the repairs in 4c, and unit tests cover the path.
+
+`scripts/live-repair-check.ps1 -Phase BreakFiles` repeats the second case. The script no longer touches a WinSCP, Streamlink or Python that was on the PC before it ran.
+
 ## 5. Read-only checks on any PC
 
 ```powershell

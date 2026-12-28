@@ -730,7 +730,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         if (saved && !guarded)
         {
             var first = RunMsiExec(SavedCopyFlags, full, "/qn", cancellationToken);
-            if (first.ExitCode is 0 or 3010 or 1641 or 1602 || !HasEmbeddedCabinets(full))
+            if (first.ExitCode is 0 or 3010 or 1641 or 1602 or 1601 || !HasEmbeddedCabinets(full))
                 return first;
         }
 
@@ -745,7 +745,33 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         finally { MsiCloseHandle(database); }
     }
 
-    private static RunResult RunMsiExec(string flags, string msiPath, string ui, CancellationToken cancellationToken, params string[] properties)
+    private static RunResult RunMsiExec(string flags, string msiPath, string ui, CancellationToken cancellationToken, params string[] properties) =>
+        Retrying(() => RunMsiExecOnce(flags, msiPath, ui, cancellationToken, properties), wait => cancellationToken.WaitHandle.WaitOne(wait));
+
+    internal const string ServiceCrashed = "Windows Installer's own service stopped while it was working on this program.";
+
+    /// <summary>Whether the install server wrote to the log before it went away: 1601 then means it crashed, not that it could not be reached.</summary>
+    private static bool ServerWasRunning(string log)
+    {
+        try { return MsiLogDiagnosis.Decode(File.ReadAllBytes(log)).Contains("MSI (s)", StringComparison.Ordinal); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Runs Windows Installer again, a few times and a little later each time, when it never got to start: 1601 (its service could not be reached) and 1618 (another install is running). Nothing was changed in
+    /// either case. A service that crashed on this very package (<see cref="ServiceCrashed"/>) would only crash again. <paramref name="stopped"/> waits, and answers whether the repair was stopped meanwhile.
+    /// </summary>
+    internal static RunResult Retrying(Func<RunResult> run, Func<TimeSpan, bool> stopped)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = run();
+            if (result.ExitCode is not (1601 or 1618) || attempt == 4 || result.Output.Contains(ServiceCrashed, StringComparison.Ordinal)) return result;
+            if (stopped(TimeSpan.FromSeconds(attempt * 2))) return new(1602, "The repair was stopped before Windows Installer finished.\n" + result.Output);
+        }
+    }
+
+    private static RunResult RunMsiExecOnce(string flags, string msiPath, string ui, CancellationToken cancellationToken, string[] properties)
     {
         var log = Path.Combine(Path.GetTempPath(), "TidyWindow-repair-" + Guid.NewGuid().ToString("N")[..8] + ".log");
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
@@ -759,6 +785,7 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         if (!process.WaitForExit(TimeSpan.FromMinutes(20))) { End(process); return new(1460, "Windows Installer did not finish in 20 minutes.\nLog: " + log); }
         if (cancellationToken.IsCancellationRequested) return new(1602, "The repair was stopped before Windows Installer finished.\nLog: " + log);
         var result = new RunResult(process.ExitCode, "Log: " + log);
+        if (result.ExitCode == 1601 && ServerWasRunning(log)) return new(1601, result.Output + "\n" + ServiceCrashed);
         if (result.ExitCode is not (0 or 3010 or 1641) && properties.Length == 0 && FailedOnRollbackFolder(log))
         {
             ClearStaleRollbackFolders();

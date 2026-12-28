@@ -101,6 +101,10 @@ public static partial class InstallRepair
         return $"What it runs, {system.Expand(launched[0].Trim().Trim('"'))}, is gone.";
     }
 
+    /// <summary>The files a shortcut cannot work without: what it starts, and the script it hands that (Python's IDLE is pythonw.exe with idle.pyw).</summary>
+    private static IEnumerable<string> NeededBy(IInstallSystem system, ShortcutFile file) =>
+        RootedFiles(file.Arguments, ScriptFiles).Prepend(file.Target.Trim().Trim('"')).Select(system.Expand).Where(x => x.Length > 3 && x[1] == ':');
+
     private static readonly string[] ScriptRuntimes = ["python", "pythonw", "py", "java", "javaw", "node"];
     private static readonly string[] ScriptFiles = [".py", ".pyw", ".jar", ".js", ".mjs", ".cjs", ".ts"];
 
@@ -205,13 +209,15 @@ public static partial class InstallRepair
     private static bool ShortcutPlacesUnder(string path, string root) => ShortcutPlaces.Under(path, root);
 
     // A web page or help link (a .url, or a .lnk whose target is an address and not a file) works on its own; it is a leftover only when the program's own shortcuts are all gone.
-    private static bool Companion(ShortcutFile file) =>
+    internal static bool Companion(ShortcutFile file) =>
         file.IsUrl ? !file.Url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) : !file.Unparsed && file.Target.Length == 0 && file.ShellTarget && file.AppId.Length == 0 && file.Product.Length == 0;
 
-    private static IEnumerable<RepairFinding> StaleShortcutFindings(IInstallSystem system)
+    /// <param name="coming">Files that repairing a damaged program puts back: a shortcut that only waits for one of those is not a leftover.</param>
+    private static IEnumerable<RepairFinding> StaleShortcutFindings(IInstallSystem system, IReadOnlyList<ShortcutGroup> groups, HashSet<string> coming)
     {
-        foreach (var group in StaleShortcuts(system))
+        foreach (var group in groups)
         {
+            if (group.Links.Any(x => NeededBy(system, x.File).Any(coming.Contains))) continue;
             var place = group.Area switch { ShortcutArea.StartMenu => "in the Start menu", ShortcutArea.Desktop => "on the Desktop", ShortcutArea.Taskbar => "on the taskbar", _ => "in the Send to menu" };
             var count = group.Links.Count;
             var onlyFolders = count == 0;

@@ -101,7 +101,19 @@ public sealed class FakePc : IInstallSystem
     public bool SavedCopyDamaged(MsiProduct product) => DamagedCopies.Contains(product.Code);
     public HashSet<string> NeedVisualStudio = new(StringComparer.OrdinalIgnoreCase);
     public bool RefusesWithoutVisualStudio(MsiProduct product) => NeedVisualStudio.Contains(product.Code);
-    public bool InstallerBusy() => false;
+    public bool Busy;
+    public bool InstallerBusy() => Busy;
+    /// <summary>What each product put on the PC: how many program files, and the ones that are gone until a repair adds them to <see cref="Files"/>.</summary>
+    public Dictionary<string, (int Checked, string[] Missing)> Owned = new(StringComparer.OrdinalIgnoreCase);
+    public ProductFiles FilesOf(MsiProduct product) => Owned.TryGetValue(product.Code, out var owned) ? new(owned.Checked, [.. owned.Missing.Where(x => !Files.Contains(x))]) : new(0, []);
+    public (string File, string Code)[] Owners = [];
+    public IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) => [.. Owners.Where(x => files.Contains(x.File))];
+    public HashSet<string> Anywhere = new(StringComparer.OrdinalIgnoreCase);
+    public bool ContainsFile(string folder, string fileName) => Anywhere.Contains(fileName);
+    public IReadOnlyList<ShortcutRoot> LinkRoots = [];
+    public IReadOnlyList<ShortcutFile> LinkFiles = [];
+    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => LinkRoots;
+    public IReadOnlyList<ShortcutFile> Shortcuts() => LinkFiles;
     public IReadOnlyList<RunningInstaller> Installers() => [];
     public IReadOnlyList<string> PendingRestart() => [];
     public bool EndProcess(int id) { Ended.Add(id); return EndWorks; }
@@ -182,7 +194,9 @@ public sealed class FakeOps : IInstallerOps
     public Queue<int> Exits = new();
     public Queue<string> Outputs = new();
     public string Output = "Log: fake.log";
-    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) { Reinstalled.Add(msiPath); OnReinstall?.Invoke(); return new(Exits.Count > 0 ? Exits.Dequeue() : ExitCode, Outputs.Count > 0 ? Outputs.Dequeue() : Output); }
+    /// <summary>Answers for a package by its own file, when a test needs them to differ.</summary>
+    public Func<string, int>? Answer;
+    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) { Reinstalled.Add(msiPath); OnReinstall?.Invoke(); if (Answer is not null) return new(Answer(msiPath), Output); return new(Exits.Count > 0 ? Exits.Dequeue() : ExitCode, Outputs.Count > 0 ? Outputs.Dequeue() : Output); }
     public bool StopInstallerService() { ServiceStopped = true; return StopWorks; }
     // What the helper-only operations do: each records the call, and answers as the test sets it. A restore of a saved installer is refused unless a test lets it through.
     public bool EnableWorks = true, ServiceEnabled, HelperEndWorks = true;

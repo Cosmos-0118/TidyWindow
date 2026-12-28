@@ -27,7 +27,7 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
     public string EvidenceLabel => Finding.Kind switch
     {
         RepairKind.BrokenEntry or RepairKind.BundleRecord => L.Get("repair.registry_key"),
-        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles => L.Get("repair.location"),
+        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles or RepairKind.DamagedProgram => L.Get("repair.location"),
         _ => L.Get("common.details")
     };
 
@@ -56,6 +56,7 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
         { ProcessId: not null } => L.Get("repair.fix_process"),
         { ServiceDisabled: true } => L.Get("repair.fix_disabled"),
         { ServiceStuck: true } => L.Get("repair.fix_stuck"),
+        { Kind: RepairKind.DamagedProgram } => !Finding.CanFix ? L.Get("repair.fix_with_visual_studio") : Finding.Product is null ? L.Get("repair.fix_reinstall") : L.Get("repair.fix_missing_files"),
         { Kind: RepairKind.EmptyFolder } => L.Get("repair.fix_empty_folder"),
         { Shortcuts.Count: > 0 } => L.Get("repair.fix_shortcuts"),
         { Folders.Count: > 0 } => L.Get("repair.fix_folders"),
@@ -138,7 +139,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     LeftoverScanner? leftoverScanner = null, RecentUninstallStore? recentUninstalls = null) : ObservableState, IDisposable
 {
     private readonly IconService icons = iconService ?? IconService.Shared;
-    private static string[] GroupOrder => [L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
+    private static string[] GroupOrder => [L.Get("repair.programs_with_missing_files"), L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
     private readonly CancellationTokenSource lifetime = new();
     // One repair, undo or quarantine change at a time: its own token, linked to the page's, so Stop ends that one and closing the page ends everything.
     private CancellationTokenSource? operation;
@@ -350,17 +351,23 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             });
             var first = everyProgram.Count == 0;
             RepairScan scan;
+            List<ProgramRow> rows;
             do
             {
                 while (fixing) await Task.Delay(100, lifetime.Token);
                 stale = false;
-                var read = Task.Run(() => InstallRepair.Scan(system, listed: first ? (entries, products) => early.Report((ListRows(entries, products), products)) : null), lifetime.Token);
+                // The rows are made here too: telling what can be repaired looks at a file for every program, which is not work for the screen's thread.
+                var read = Task.Run(() =>
+                {
+                    var found = InstallRepair.ScanSettled(system, listed: first ? (entries, products) => early.Report((ListRows(entries, products), products)) : null);
+                    return (Scan: found, Rows: ListRows(found.Entries, found.Products));
+                }, lifetime.Token);
                 reading = read;
-                scan = await read;
+                (scan, rows) = await read;
             }
             // Something was changed while this was being read: what it found is out of date.
             while (stale || fixing);
-            Show(scan);
+            Show(scan, rows);
             scanned = true;
             var fixable = scan.Findings.Count(x => x.CanFix);
             log.Write(ActivityLevel.Info, ActivityArea.App, "Repair scan finished", $"{scan.Entries.Count} programs checked; {fixable} can be repaired, {scan.Findings.Count(x => x.Level == RepairLevel.Recommended)} of them clearly leftover.");
@@ -377,19 +384,20 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         }
     }
 
-    private void Show(RepairScan scan)
+    private void Show(RepairScan scan, List<ProgramRow> rows)
     {
         Groups.Clear();
         foreach (var finding in scan.Findings.OrderBy(x => x.Level).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase))
         {
             var order = finding.Kind switch
             {
-                RepairKind.BrokenEntry => 0,
-                RepairKind.InstallerRecord or RepairKind.BundleRecord or RepairKind.DanglingLinks or RepairKind.MissingPatch => 1,
-                RepairKind.InstallLock or RepairKind.RunningInstaller or RepairKind.InstallerService => 2,
-                RepairKind.BrokenShortcut or RepairKind.EmptyFolder => 3,
-                RepairKind.InstallerFiles => 4,
-                _ => 5
+                RepairKind.DamagedProgram => 0,
+                RepairKind.BrokenEntry => 1,
+                RepairKind.InstallerRecord or RepairKind.BundleRecord or RepairKind.DanglingLinks or RepairKind.MissingPatch => 2,
+                RepairKind.InstallLock or RepairKind.RunningInstaller or RepairKind.InstallerService => 3,
+                RepairKind.BrokenShortcut or RepairKind.EmptyFolder => 4,
+                RepairKind.InstallerFiles => 5,
+                _ => 6
             };
             var group = Groups.FirstOrDefault(x => x.Order == order);
             if (group is null)
@@ -401,7 +409,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
             group.Rows.Add(new RepairRow(finding, RowChanged));
         }
         scanProducts = scan.Products;
-        everyProgram = ListRows(scan.Entries, scan.Products);
+        everyProgram = rows;
         if (!listening) { IconService.DarkChanged += ReloadIcons; listening = true; }
         Relist();
     }
@@ -460,7 +468,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     {
         if (Busy || selectedCount == 0) return;
         var chosen = SelectedRows().Select(x => x.Finding).ToList();
-        var title = chosen.Count == 1 ? L.Format("repair.repaired", ("title", chosen[0].Title)) : L.Plural("repair.repaired_leftovers", chosen.Count);
+        var title = chosen.Count == 1 ? L.Format("repair.repaired", ("title", chosen[0].Title)) : L.Plural("repair.repaired_issues", chosen.Count);
         await RunAsync(chosen, title, rescan: true);
     }
 
@@ -524,6 +532,13 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         {
             await WaitForScanAsync(token);
             var outcome = await service.FixAsync(findings, title, token, new RepairOptions(allowDownload, installerFolders.ToList(), RemoveProgramFolders: removeProgramFolders), new Progress<RepairProgress>(OnProgress));
+            // Nothing is called fixed on a repair's own word: the PC is looked at again first.
+            if (outcome.Fixed > 0 && rescan)
+            {
+                progressText = L.Get("repair.checking_the_result"); Changed(nameof(ProgressText));
+                var repaired = outcome;
+                outcome = await Task.Run(() => InstallRepair.Verify(system, repaired), CancellationToken.None);
+            }
             var batch = outcome.Batch;
             var results = outcome.Results ?? [];
             // A repair that stopped or reported a problem without a failed item still has to say so on the page.

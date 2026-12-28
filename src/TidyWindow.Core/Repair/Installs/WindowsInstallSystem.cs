@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -186,52 +187,80 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
 
     // ---- The component lists, read once per scan ----
 
-    // A machine has tens of thousands of component keys, so each account's list is read once and every check after that is a lookup.
-    private sealed class ComponentLists
+    // One index per account. Scans of the Problems and Leftovers tabs and the uninstall recovery share them, and may run at the same time.
+    private readonly ConcurrentDictionary<string, Lazy<ComponentIndex>> components = new(StringComparer.OrdinalIgnoreCase);
+    private ConcurrentDictionary<string, bool> orphans = new(StringComparer.OrdinalIgnoreCase);
+    private ConcurrentDictionary<string, string> onPath = new(StringComparer.OrdinalIgnoreCase);
+
+    public void BeginScan()
     {
-        /// <summary>Each product's packed code, with the components that name it and the path each one points at.</summary>
-        public readonly Dictionary<string, List<(string Component, string Path)>> ByProduct = new(StringComparer.OrdinalIgnoreCase);
+        // The registry says when a list changed; one that did not is as good as read again.
+        foreach (var entry in components)
+            if (entry.Value.IsValueCreated && entry.Value.Value.Changed && components.TryRemove(entry)) entry.Value.Value.Dispose();
+        orphans = new(StringComparer.OrdinalIgnoreCase); onPath = new(StringComparer.OrdinalIgnoreCase);
+        lock (studioGate) { studioRead = false; studioRecords = null; }
     }
 
-    private Dictionary<string, ComponentLists> components = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, bool> orphans = new(StringComparer.OrdinalIgnoreCase);
+    private ComponentIndex ComponentsOf(string sid) =>
+        components.GetOrAdd(sid, static name => new(() => ComponentIndex.Read(Registry.LocalMachine, $@"{Installer}\UserData\{name}\Components"))).Value;
 
-    public void BeginScan() { components = new(StringComparer.OrdinalIgnoreCase); orphans = new(StringComparer.OrdinalIgnoreCase); studioRead = false; studioRecords = null; }
-
-    private ComponentLists ComponentsOf(string sid)
-    {
-        if (components.TryGetValue(sid, out var cached)) return cached;
-        var lists = new ComponentLists();
-        try
-        {
-            using var list = Registry.LocalMachine.OpenSubKey($@"{Installer}\UserData\{sid}\Components");
-            foreach (var component in list?.GetSubKeyNames() ?? [])
-            {
-                using var key = list!.OpenSubKey(component);
-                foreach (var name in key?.GetValueNames() ?? [])
-                {
-                    if (name.Length != 32) continue;
-                    if (!lists.ByProduct.TryGetValue(name, out var entries)) lists.ByProduct[name] = entries = [];
-                    entries.Add((component, key!.GetValue(name) as string ?? ""));
-                }
-            }
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
-        components[sid] = lists;
-        return lists;
-    }
+    private static string AccountOf(MsiProduct product) => string.Equals(product.Context, "Machine", StringComparison.OrdinalIgnoreCase) || product.Sid.Length == 0 ? MachineSid : product.Sid;
 
     public bool ProductFilesPresent(MsiProduct product)
     {
         // Windows Installer's own answer first: it is one call, against a registry walk.
         if (Info(product.Code, product.Sid, ContextOf(product.Context), "InstallLocation") is { Length: > 0 } location && Directory.Exists(location)) return true;
-        var packed = InstallRepair.Pack(product.Code);
-        var sid = string.Equals(product.Context, "Machine", StringComparison.OrdinalIgnoreCase) || product.Sid.Length == 0 ? MachineSid : product.Sid;
-        foreach (var (_, path) in ComponentsOf(sid).ByProduct.GetValueOrDefault(packed) ?? [])
+        foreach (var path in ComponentsOf(AccountOf(product)).PathsOf(InstallRepair.Pack(product.Code)))
             // A component's key path is a file or folder, or a registry value ("01:\Software\Vendor\App\Value"). A program whose components all have registry key paths is still there when they are.
-            if (path.Length > 3 && path[1] == ':' && path[2] == '\\' && (File.Exists(path) || Directory.Exists(path))) return true;
-            else if (RegistryValuePresent(path)) return true;
+            if (ComponentIndex.FileOf(path) is { } file ? File.Exists(file) || Directory.Exists(file) : RegistryValuePresent(path)) return true;
         return false;
+    }
+
+    private static readonly string[] BinaryFiles = [".exe", ".dll", ".ocx", ".sys", ".scr", ".cpl"];
+
+    // Installers unpack helpers in a Temp folder and never clean up the record of them, so those are not part of the program.
+    public ProductFiles FilesOf(MsiProduct product)
+    {
+        var all = ComponentsOf(AccountOf(product)).PathsOf(InstallRepair.Pack(product.Code)).Select(ComponentIndex.FileOf).OfType<string>()
+            .Where(x => !x.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var files = all.Where(x => Array.Exists(BinaryFiles, extension => x.EndsWith(extension, StringComparison.OrdinalIgnoreCase))).ToList();
+        // A package of headers, fonts or scripts is judged only as a whole: people do edit and delete those one by one, but one with none of its files left is gone.
+        if (files.Count == 0) return all.Count > 0 && all.All(FileGone) ? new(all.Count, all) : new(0, []);
+        return new(files.Count, [.. files.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase).SelectMany(x => GoneFrom(x.Key, [.. x]))]);
+    }
+
+    // Tens of thousands of files sit in a few thousand folders: listing a folder once answers for all of them in a sixth of the time. A list only ever clears a file; one it does not name is asked about by itself.
+    private IEnumerable<string> GoneFrom(string folder, List<string> files)
+    {
+        if (files.Count >= 4)
+            try
+            {
+                var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var name in new System.IO.Enumeration.FileSystemEnumerable<string>(folder, (ref System.IO.Enumeration.FileSystemEntry x) => x.FileName.ToString(), new EnumerationOptions { AttributesToSkip = 0 })) there.Add(name);
+                files.RemoveAll(x => there.Contains(Path.GetFileName(x)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return files.Where(FileGone);
+    }
+
+    public IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) =>
+        files.Count == 0 ? [] : [.. new[] { MachineSid, CurrentSid() }.Where(x => x.Length > 0).SelectMany(sid => ComponentsOf(sid).OwnersOf(files)).Select(x => (x.File, InstallRepair.Unpack(x.Product))).Distinct()];
+
+    public bool FileGone(string path)
+    {
+        if (File.Exists(path)) return false;
+        // "Exists" also says no when Windows will not answer (no permission, a drive that is not plugged in); only its own "not found" counts.
+        try { File.GetAttributes(path); return false; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return DriveAvailable(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
+    }
+
+    public bool ContainsFile(string folder, string fileName)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        try { return Directory.Exists(folder) && Directory.EnumerateFiles(folder, fileName, options).Any(); }
+        // A folder that cannot be looked through may hold it.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
     }
 
     /// <summary>
@@ -311,11 +340,14 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
 
         // A product ripped out of the registry without its components leaves its code in them, which keeps their files and keys from ever being cleaned up.
         foreach (var sid in new[] { MachineSid, me }.Where(x => x.Length > 0))
-            foreach (var (product, entries) in ComponentsOf(sid).ByProduct)
+        {
+            var index = ComponentsOf(sid);
+            foreach (var product in index.Products)
             {
                 if (product.All(x => x == '0') || !IsOrphan(product)) continue;
-                foreach (var (component, _) in entries) links.Add(new($@"HKLM\{Installer}\UserData\{sid}\Components\{component}", product));
+                foreach (var component in index.ComponentsOf(product)) links.Add(new($@"HKLM\{Installer}\UserData\{sid}\Components\{component}", product));
             }
+        }
         return links;
     }
 
@@ -547,6 +579,7 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
 
     private static bool StudioInstallerRunning() => ProcessSnapshot.CaptureNames() is var running && StudioInstallerProcesses.Any(running.Contains);
 
+    private readonly object studioGate = new();
     private bool studioRead;
     private StudioInstances? studioRecords;
 
@@ -554,7 +587,11 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     /// <summary>The instance records of Visual Studio's installer (default or configured cache), read once per scan; null when they cannot be found or read.</summary>
     public StudioInstances? VisualStudioInstances()
     {
-        if (studioRead) return studioRecords;
+        lock (studioGate) return studioRead ? studioRecords : ReadStudioInstances();
+    }
+
+    private StudioInstances? ReadStudioInstances()
+    {
         var machine = ConfiguredPackageCaches().Prepend(Environment.GetEnvironmentVariable("ProgramData") is { Length: > 0 } data ? Path.Combine(data, "Microsoft", "VisualStudio", "Packages") : "");
         var user = Environment.GetEnvironmentVariable("LocalAppData") is { Length: > 0 } local ? new[] { Path.Combine(local, "Microsoft", "VisualStudio", "Packages") } : [];
         var records = VisualStudioRecords(machine, user);
@@ -690,7 +727,16 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         catch (Exception ex) when (ex is ArgumentException or IOException) { return true; }
     }
 
+    // Many list entries run the same system program (msiexec, rundll32), and every look walks the whole PATH. Only what was found is remembered: a repair may put the rest there.
     public string? FindOnPath(string fileName)
+    {
+        if (onPath.TryGetValue(fileName, out var known)) return known;
+        if (FindInPath(fileName) is not { } found) return null;
+        onPath[fileName] = found;
+        return found;
+    }
+
+    private static string? FindInPath(string fileName)
     {
         foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {

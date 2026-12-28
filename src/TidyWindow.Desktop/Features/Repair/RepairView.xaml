@@ -292,7 +292,7 @@
     </StackPanel>
     <StackPanel Visibility="{Binding EmptyVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">
      <local:EmptyStateIcon Kind="Clear" />
-     <TextBlock local:Loc.Text="repair.no_leftovers_found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
+     <TextBlock local:Loc.Text="repair.no_problems_found" Style="{StaticResource EmptyTitle}" TextWrapping="Wrap" />
      <TextBlock local:Loc.Text="repair.installs_and_uninstalls_should_work" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
     </StackPanel>
     <StackPanel Visibility="{Binding WaitingVisibility}" local:EmptyState.Animate="True" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="8" Padding="24">

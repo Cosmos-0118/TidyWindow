@@ -180,3 +180,30 @@ The Leftovers tab sweeps for what an uninstaller does not remove, and puts every
 **Verified on a real PC (read only)**: with the drive-root bug fixed, a sweep of a Windows 11 development PC with 687 list entries and 565 Windows Installer products takes about 0.6 s and offers four empty folders and one folder of installer preferences left by a removed browser; every folder of Program Files and Local\Programs that belongs to something installed or running is ruled out, with the reason.
 
 A later audit of the same PC compared the sweep with a manual forensic search and found more than 1.1 GB of real leftovers from over 15 removed apps that it missed. With the changes above, a general sweep there finds 59 items (about 770 MB) in about 0.6 s: 21 ticked, 37 for review and one uncertain, with nothing in use or protected among them. Leftovers of Norton, Android Studio, Epic Games and others are now found; the Problems tab now lists three dead Visual Studio entries and one broken Start Menu shortcut group it previously missed. `IsInstalled("Visual Studio Code")`, previously false, is now true.
+
+## Scan speed and programs with missing files (December 2026)
+
+**Where the time went.** On a PC with 564 products a Problems scan took 3.6 to 4.0 s, one check after another. Three quarters of it was one step: reading the 118,000 keys under `Installer\UserData\<sid>\Components` one by one.
+
+| | Before | Now |
+|---|---|---|
+| Problems scan, first | 3.6 to 4.0 s | about 0.9 s |
+| Problems scan, again | 3.6 s | about 0.35 s |
+| Leftovers scan | 0.6 to 0.85 s | about 0.4 s |
+
+- `ComponentIndex` reads the keys with up to six threads of its own and native calls that reuse one buffer each. Threads of its own matter: on the shared pool the checks that wait for the list hold every thread, and one is left to read it. A live test compares every link with a plain read.
+- The registry is asked to say when anything under the list changes (`RegNotifyChangeKeyValue`, set before the read), so the list is read again only after an install, repair or uninstall.
+- The checks only read, so they run at the same time; what they find is listed in the same order as before.
+- When something is found the scan looks again 250 ms later and keeps what is there both times. A scan of the healthy PC once reported a problem that was gone a second later.
+
+**Programs with missing files.** Windows Installer knows the key file of every component, so a program whose files were deleted by hand, by a cleaner or by an antivirus can be told from a healthy one. Rules that keep healthy programs out:
+
+- Only a file Windows says is not there counts; no permission or an unplugged drive does not. Files under a `Temp` folder are ignored, and nothing is judged while an install runs.
+- A missing `.dll` counts. A lone missing `.exe` counts only when a shortcut or the list entry points at it, or when half the program is gone.
+- A package with no program files (headers, fonts) is judged only as a whole.
+- A key path of a shared file has a question mark in it (`C:\?WINDOWS\system32\msvcp140.dll`). It is decoded; read literally, 30 more healthy products here, every Visual C++ runtime among them, would seem to have lost files.
+- A program with its own installer is judged by the program file its list entry shows, unless a file of that name is elsewhere in its folder (a program that updates itself moves it).
+
+The fix is Windows Installer's own repair from the saved copy, or WinGet installing the same version over the program. Nothing is removed, and each file is looked for afterwards: an installer that answers 0 without the files being back has not fixed it. After every repair on the Problems tab the PC is scanned again, and what the scan still finds is shown as not fixed.
+
+**Left out:** services whose program is gone. One was found on this PC (`NEProtect`, an anti-cheat driver of a removed game). Removing it means letting the administrator helper delete, and Undo write back, keys under `SYSTEM\CurrentControlSet\Services`, which run programs as SYSTEM; that needs its own design.

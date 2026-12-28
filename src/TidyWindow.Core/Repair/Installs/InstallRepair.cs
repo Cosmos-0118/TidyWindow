@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace TidyWindow.Next.Core;
 
-public enum RepairKind { BrokenEntry, InstallerRecord, InstallLock, RunningInstaller, PendingRestart, BundleRecord, DanglingLinks, InstallerService, MissingPatch, BrokenShortcut, EmptyFolder, InstallerFiles }
+public enum RepairKind { BrokenEntry, InstallerRecord, InstallLock, RunningInstaller, PendingRestart, BundleRecord, DanglingLinks, InstallerService, MissingPatch, BrokenShortcut, EmptyFolder, InstallerFiles, DamagedProgram }
 public enum RepairLevel { Recommended, Review, Info }
 
 /// <summary>One program as Windows lists it in "Installed apps", read from the registry.</summary>
@@ -34,15 +34,18 @@ public sealed record RunningInstaller(int Id, string Name, DateTimeOffset? Start
 /// </summary>
 public sealed record DeadPatch(string Patch, string File, IReadOnlyList<string> Programs, IReadOnlyList<string> Keys, bool Damaged = false, IReadOnlyList<ValueRef>? TransformValues = null, IReadOnlyList<ValueRef>? MultiStringValues = null);
 
-/// <summary>Something wrong that a repair can fix, with exactly the registry keys that fixing it removes.</summary>
+/// <summary>Something wrong that a repair can fix, with exactly the registry keys that fixing it removes. <see cref="Missing"/> are the files an installed program has lost, which fixing it puts back.</summary>
 public sealed record RepairFinding(string Id, RepairKind Kind, string Title, string Detail, string Evidence, RepairLevel Level, IReadOnlyList<string> Keys, int? ProcessId = null,
     FootprintRequest? Footprint = null, IReadOnlyList<ValueRef>? Links = null, MsiProduct? Product = null, bool Alive = false, bool ServiceStuck = false, UninstallEntry? Entry = null,
-    IReadOnlyList<string>? Shortcuts = null, bool MachineShortcuts = false, IReadOnlyList<string>? Folders = null, bool MachineFolders = false, DeadPatch? Patch = null, bool ServiceDisabled = false)
+    IReadOnlyList<string>? Shortcuts = null, bool MachineShortcuts = false, IReadOnlyList<string>? Folders = null, bool MachineFolders = false, DeadPatch? Patch = null, bool ServiceDisabled = false,
+    IReadOnlyList<string>? Missing = null)
 {
     // A product's record always reaches Windows-wide keys, even a per-user one, because Windows Installer keeps its bookkeeping under UserData.
     // A Burn bundle's record is only its list entry and its dependency records, which sit in the same hive as the entry: a per-user bundle never reaches Windows-wide keys.
-    public bool NeedsAdmin => (Footprint is not null && (Footprint.Kind != "bundle" || Keys.Any(InstallRepair.IsMachine))) || ServiceStuck || ServiceDisabled || MachineShortcuts || MachineFolders || Keys.Any(InstallRepair.IsMachine) || (Links?.Any(x => InstallRepair.IsMachine(x.Path)) ?? false);
-    public bool CanFix => Keys.Count > 0 || ProcessId is not null || Footprint is not null || Links is { Count: > 0 } || ServiceStuck || ServiceDisabled || Shortcuts is { Count: > 0 } || Folders is { Count: > 0 };
+    public bool NeedsAdmin => (Footprint is not null && (Footprint.Kind != "bundle" || Keys.Any(InstallRepair.IsMachine))) || ServiceStuck || ServiceDisabled || MachineShortcuts || MachineFolders || Keys.Any(InstallRepair.IsMachine) || (Links?.Any(x => InstallRepair.IsMachine(x.Path)) ?? false)
+        || (Kind == RepairKind.DamagedProgram && Product is { Context: not "User" });
+    public bool CanFix => Keys.Count > 0 || ProcessId is not null || Footprint is not null || Links is { Count: > 0 } || ServiceStuck || ServiceDisabled || Shortcuts is { Count: > 0 } || Folders is { Count: > 0 }
+        || (Kind == RepairKind.DamagedProgram && Level != RepairLevel.Info);
 }
 
 public sealed record RepairScan(IReadOnlyList<UninstallEntry> Entries, IReadOnlyList<MsiProduct> Products, IReadOnlyList<RepairFinding> Findings);
@@ -70,6 +73,14 @@ public interface IInstallSystem
     IReadOnlyList<ValueRef> DanglingLinks() => [];
     /// <summary>Whether any file or folder Windows Installer recorded for the product is still on the PC: a program with no install folder in its list entry can still be installed.</summary>
     bool ProductFilesPresent(MsiProduct product) => false;
+    /// <summary>The program and library files Windows Installer put on the PC for a product, and which of them are certainly gone.</summary>
+    ProductFiles FilesOf(MsiProduct product) => new(0, []);
+    /// <summary>The products Windows Installer put each of these files on the PC for, by product code.</summary>
+    IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) => [];
+    /// <summary>Whether Windows says this file is not there. One it will not answer about (no permission, a drive that is not plugged in) is not called gone.</summary>
+    bool FileGone(string path) => !FileExists(path) && !FolderExists(path) && DriveAvailable(path);
+    /// <summary>Whether a file of this name is in the folder or a few levels below it.</summary>
+    bool ContainsFile(string folder, string fileName) => false;
     /// <summary>A Burn bundle (by its own id) that still has installed Windows Installer products listing it as their dependent: its program is still on the PC.</summary>
     bool BundleHasChildren(string bundleId) => false;
     /// <summary>The Windows Installer service is stuck starting or stopping, with nothing installing.</summary>
@@ -153,27 +164,47 @@ public static partial class InstallRepair
     private static readonly string[] UpdateTypes = ["Update", "Hotfix", "Security Update", "Update Rollup", "Service Pack"];
 
     /// <param name="shortcuts">Also look through the Start menu, desktops, taskbar and Send to menu for shortcuts that lead nowhere; a caller that only wants the install records leaves it out.</param>
-    /// <param name="listed">Told the programs and products as soon as they are read, on the scanning thread, before the slower checks.</param>
+    /// <param name="listed">Told the programs and products as soon as they are read, on a thread of its own, while the checks run.</param>
+    /// <remarks>Nothing here changes the PC, so the checks run at the same time; what they find is still listed in one fixed order.</remarks>
     public static RepairScan Scan(IInstallSystem system, bool shortcuts = true, Action<IReadOnlyList<UninstallEntry>, IReadOnlyList<MsiProduct>>? listed = null)
     {
         system.BeginScan();
-        var entries = system.Entries();
-        var products = system.Products();
-        listed?.Invoke(entries, products);
-        var findings = new List<RepairFinding>();
-        findings.AddRange(BrokenEntries(system, entries));
-        findings.AddRange(BrokenRecords(system, products, entries));
-        findings.AddRange(Ghosts(system, products));
-        findings.AddRange(DeadPatches(system));
-        findings.AddRange(DanglingLinks(system));
-        findings.AddRange(StuckInstalls(system));
-        if (shortcuts)
-        {
-            findings.AddRange(StaleShortcutFindings(system));
-            findings.AddRange(OrphanedInstallerFindings(system));
-            findings.AddRange(OrphanedProgramFindings(system));
-        }
-        return new(entries, products, findings);
+        IReadOnlyList<UninstallEntry> entries = [];
+        IReadOnlyList<MsiProduct> products = [];
+        Together(() => entries = system.Entries(), () => products = system.Products());
+
+        IReadOnlyList<ShortcutGroup> stale = [];
+        List<(MsiProduct Product, ProductFiles Files)> lost = [];
+        Func<IEnumerable<RepairFinding>>[] checks =
+        [
+            () => BrokenEntries(system, entries),
+            () => BrokenRecords(system, products, entries),
+            () => Ghosts(system, products),
+            () => DeadPatches(system),
+            () => DanglingLinks(system),
+            () => StuckInstalls(system),
+            () => DamagedEntries(system, entries),
+            () => shortcuts ? OrphanedInstallerFindings(system) : [],
+            () => shortcuts ? OrphanedProgramFindings(system) : []
+        ];
+        var found = new List<RepairFinding>[checks.Length];
+        Together([
+            .. checks.Select((check, at) => (Action)(() => found[at] = [.. check()])),
+            () => lost = LostFiles(system, products),
+            () => { if (shortcuts) stale = StaleShortcuts(system); },
+            () => listed?.Invoke(entries, products)
+        ]);
+
+        // A program with nothing left to repair it from is already reported as that, and a shortcut that is dead only because its program lost the file works again once the program is repaired.
+        var recorded = found[1].Select(x => x.Evidence).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var dead = stale.SelectMany(x => x.Links).SelectMany(x => NeededBy(system, x.File)).Where(system.FileGone).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        AddOwned(system, lost, products, dead);
+        var damaged = DamagedProducts(system, [.. lost.Where(x => !recorded.Contains(x.Product.Code))], entries, dead).Concat(found[6]).ToList();
+        var coming = damaged.Where(x => x.CanFix).SelectMany(x => x.Missing ?? [])
+            // A program that also lost its uninstaller is reported for that, and is just as much still here.
+            .Concat(found[0].Where(x => x is { Alive: true, Entry: not null }).Select(x => MainFile(system, x.Entry!)).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        found[6] = [.. damaged, .. StaleShortcutFindings(system, stale, coming)];
+        return new(entries, products, [.. found.SelectMany(x => x)]);
     }
 
     // ---- Programs that Windows still lists but that cannot be removed or reinstalled ----
@@ -364,28 +395,29 @@ public static partial class InstallRepair
 
     // ---- Windows Installer records whose saved installer file is gone ----
 
-    private static IEnumerable<RepairFinding> BrokenRecords(IInstallSystem system, IReadOnlyList<MsiProduct> products, IReadOnlyList<UninstallEntry> entries)
+    // Every saved copy is opened and checked against its product, which is worth several threads on a PC with hundreds of them.
+    private static IEnumerable<RepairFinding> BrokenRecords(IInstallSystem system, IReadOnlyList<MsiProduct> products, IReadOnlyList<UninstallEntry> entries) =>
+        products.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers).Select(x => BrokenRecord(system, x, entries)).OfType<RepairFinding>();
+
+    private static RepairFinding? BrokenRecord(IInstallSystem system, MsiProduct product, IReadOnlyList<UninstallEntry> entries)
     {
-        foreach (var product in products)
-        {
-            // A record with no saved copy named at all is as broken as one naming a file that is gone, but only when Windows Installer says the program is installed:
-            // a program that is only advertised has no saved copy yet.
-            var unnamed = string.IsNullOrWhiteSpace(product.LocalPackage);
-            var damaged = false;
-            if (unnamed ? system.ProductState(product.Code) != InstalledState : system.FileExists(product.LocalPackage!) && !(damaged = system.SavedCopyDamaged(product))) continue;
-            var arp = entries.Where(x => string.Equals(x.KeyName, product.Code, StringComparison.OrdinalIgnoreCase)).ToList();
-            var alive = arp.Any(x => StillThere(system, x)) || system.ProductFilesPresent(product);
-            var name = string.IsNullOrWhiteSpace(product.Name) ? arp.FirstOrDefault()?.Name ?? product.Code : product.Name;
-            var keys = RecordKeys(product).Concat(arp.Select(x => x.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var lost = unnamed ? "Windows Installer has no saved copy recorded that it needs to repair or uninstall this program"
-                : damaged ? "Windows Installer's saved copy of this program's installer is damaged (empty, cut short or not its installer), so it cannot repair or uninstall the program"
-                : "Windows Installer lost the saved copy it needs to repair or uninstall this program";
-            yield return new($"record:{product.Code}", RepairKind.InstallerRecord, name,
-                alive ? $"{lost}, and the program is still on this PC. TidyWindow first tries to restore the copy from the program's own installer files; if it cannot, it removes the record so the program can be installed again."
-                      : $"{lost}, and the program is gone. Its leftover record blocks installing it again.",
-                product.Code, alive ? RepairLevel.Review : RepairLevel.Recommended, keys,
-                Footprint: new("product", product.Code, product.Context, product.Sid, arp.Select(x => x.Key).ToList()), Product: product, Alive: alive);
-        }
+        // A record with no saved copy named at all is as broken as one naming a file that is gone, but only when Windows Installer says the program is installed:
+        // a program that is only advertised has no saved copy yet.
+        var unnamed = string.IsNullOrWhiteSpace(product.LocalPackage);
+        var damaged = false;
+        if (unnamed ? system.ProductState(product.Code) != InstalledState : system.FileExists(product.LocalPackage!) && !(damaged = system.SavedCopyDamaged(product))) return null;
+        var arp = entries.Where(x => string.Equals(x.KeyName, product.Code, StringComparison.OrdinalIgnoreCase)).ToList();
+        var alive = arp.Any(x => StillThere(system, x)) || system.ProductFilesPresent(product);
+        var name = string.IsNullOrWhiteSpace(product.Name) ? arp.FirstOrDefault()?.Name ?? product.Code : product.Name;
+        var keys = RecordKeys(product).Concat(arp.Select(x => x.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var lost = unnamed ? "Windows Installer has no saved copy recorded that it needs to repair or uninstall this program"
+            : damaged ? "Windows Installer's saved copy of this program's installer is damaged (empty, cut short or not its installer), so it cannot repair or uninstall the program"
+            : "Windows Installer lost the saved copy it needs to repair or uninstall this program";
+        return new($"record:{product.Code}", RepairKind.InstallerRecord, name,
+            alive ? $"{lost}, and the program is still on this PC. TidyWindow first tries to restore the copy from the program's own installer files; if it cannot, it removes the record so the program can be installed again."
+                  : $"{lost}, and the program is gone. Its leftover record blocks installing it again.",
+            product.Code, alive ? RepairLevel.Review : RepairLevel.Recommended, keys,
+            Footprint: new("product", product.Code, product.Context, product.Sid, arp.Select(x => x.Key).ToList()), Product: product, Alive: alive);
     }
 
     /// <summary>Programs whose record Windows Installer holds only half of, as an interrupted repair or a half-finished undo leaves them.</summary>
