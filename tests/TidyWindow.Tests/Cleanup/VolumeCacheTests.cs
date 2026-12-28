@@ -586,21 +586,23 @@ public sealed class VolumeCacheTests : IDisposable
     public async Task ARunHoldsAChildProcessLeaseFromBeforeTheProgramStartsUntilItIsOver()
     {
         if (!OperatingSystem.IsWindows()) return;
-        var before = ChildProcesses.Active;
-        var run = SupervisedTool.RunAsync(Cmd, ["/c", "ping", "-n", "3", "127.0.0.1", ">nul"], TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan, lockWindows: false, endWithUs: true, CancellationToken.None);
+        // A tracker of its own: the shared count moves with whatever programs other tests are running at the same time.
+        var processes = new ChildProcessTracker();
+        var run = SupervisedTool.RunAsync(Cmd, ["/c", "ping", "-n", "3", "127.0.0.1", ">nul"], TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan, lockWindows: false, endWithUs: true, CancellationToken.None, processes: processes);
         // The lease is taken synchronously, before the first await in the run.
-        Assert.True(ChildProcesses.Active >= before + 1);
+        Assert.Equal(1, processes.Active);
         await run;
-        Assert.True(await ChildProcesses.WaitIdleAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(0, processes.Active);
     }
 
     [Fact]
     public async Task TheLeaseIsReleasedWhenTheProgramCannotBeStarted()
     {
         if (!OperatingSystem.IsWindows()) return;
+        var processes = new ChildProcessTracker();
         await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() =>
-            SupervisedTool.RunAsync(Path.Combine(root, "nothing.exe"), [], TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan, lockWindows: false, endWithUs: true, CancellationToken.None));
-        Assert.True(await ChildProcesses.WaitIdleAsync(TimeSpan.FromSeconds(60)));
+            SupervisedTool.RunAsync(Path.Combine(root, "nothing.exe"), [], TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan, lockWindows: false, endWithUs: true, CancellationToken.None, processes: processes));
+        Assert.Equal(0, processes.Active);
     }
 
     [Fact]
