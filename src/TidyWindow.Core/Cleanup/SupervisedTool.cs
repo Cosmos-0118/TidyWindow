@@ -140,11 +140,11 @@ internal static class SupervisedTool
     /// <param name="alsoWatch">Names of Windows services (without .exe) that do work on the program's behalf outside its own processes, such as the servicing worker behind Disk Cleanup. Their activity counts as the program being busy.</param>
     /// <param name="channel">For our own workers: gives the program a redirected input and output to talk over. Without it the program runs with no redirection.</param>
     /// <exception cref="OperationCanceledException">A stop was requested; the program has been ended.</exception>
-    public static async Task<ToolOutcome> RunAsync(string fileName, string[] arguments, TimeSpan timeout, TimeSpan stallLimit, bool lockWindows, bool endWithUs, CancellationToken cancellationToken, string[]? alsoWatch = null, ToolChannel? channel = null)
+    public static async Task<ToolOutcome> RunAsync(string fileName, string[] arguments, TimeSpan timeout, TimeSpan stallLimit, bool lockWindows, bool endWithUs, CancellationToken cancellationToken, string[]? alsoWatch = null, ToolChannel? channel = null, ChildProcessTracker? processes = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Supervised programs run on Windows only.");
         // Held from before the program starts until it has ended and been cleaned up after, so closing the app waits for the end to finish.
-        using var lease = ChildProcesses.Begin();
+        using var lease = (processes ?? ChildProcesses.Shared).Begin();
         var job = CreateJob(endWithUs);
         AnonymousPipeServerStream? output = null, input = null;
         Started? process = null;

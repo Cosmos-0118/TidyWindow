@@ -204,8 +204,16 @@ public partial class VsCodeUpdater(ICommandRunner runner, IUninstallHost host)
         Say(progress, $"Asking {product.Service} for the latest {name}…");
         var (latest, url, hash, metadataProblem) = await ReadLatestAsync(client, install, timeout.Token).ConfigureAwait(false);
         if (latest is null) return Failed(name, metadataProblem!);
+        // The service can trail WinGet (Cursor's still answered 3.36.4 when WinGet had 3.36.16). Installing its build, or calling the app current, would leave the version the person was offered out of reach.
+        // Only the number counts: the Insiders service writes 1.151.0-insider for what WinGet lists as 1.151.0.
+        if (PackageVersionComparer.IsNewer(app.Version, app.AvailableVersion) && PackageVersionComparer.IsNewer(latest.Split('-', '+')[0], app.AvailableVersion))
+        {
+            var behind = $"{product.Service} has {latest}, but WinGet already lists {app.AvailableVersion}, so TidyWindow used WinGet.";
+            Say(progress, behind);
+            return new(0, behind, "") { LeaveToWinget = true };
+        }
         if (ManagedPackage.UsableVersion(app.Version) is not null && !PackageVersionComparer.IsNewer(app.Version, latest))
-            return new(0, $"{name} is already up to date ({app.Version}).", "");
+            return new(0, $"{name} is already up to date ({app.Version}).", "") { NoUpdateOffered = true };
 
         // 2. Download into a folder of its own, then hold the file open so it cannot change between being checked and being run.
         var folder = Path.Combine(TempRoot, Guid.NewGuid().ToString("N"));

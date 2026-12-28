@@ -378,7 +378,7 @@ public partial class VendorFeedUpdater(ICommandRunner runner, IUninstallHost hos
     }
 
     /// <summary>The value of a top-level <c>key:</c> line, without quotes or a trailing comment; null when there is none.</summary>
-    private static string? TopLevel(string yml, string key)
+    internal static string? TopLevel(string yml, string key)
     {
         foreach (var raw in yml.TrimStart('\uFEFF').Split('\n'))
         {
@@ -448,7 +448,7 @@ public partial class VendorFeedUpdater(ICommandRunner runner, IUninstallHost hos
 
     private static bool Names(string details, string program) => OperatingSystem.IsWindows() && InstallerTrust.Names(details, program, wholeName: false);
 
-    private static string Why(InstallerSignature signature) => signature switch
+    internal static string Why(InstallerSignature signature) => signature switch
     {
         InstallerSignature.Unsigned => "is not signed",
         InstallerSignature.Revoked => "was signed with a certificate that has since been revoked",
@@ -470,7 +470,7 @@ public partial class VendorFeedUpdater(ICommandRunner runner, IUninstallHost hos
         catch { /* A display failure must not stop the update. */ }
     }
 
-    private static ushort? DefaultReadMachine(string path)
+    internal static ushort? DefaultReadMachine(string path)
     {
         try
         {
@@ -487,7 +487,7 @@ public partial class VendorFeedUpdater(ICommandRunner runner, IUninstallHost hos
     }
 
     /// <summary>The setup program's own product, description, name and company: not its file name, which is TidyWindow's own and would name the app whatever it holds.</summary>
-    private static string? DefaultDetails(string path)
+    internal static string? DefaultDetails(string path)
     {
         try
         {

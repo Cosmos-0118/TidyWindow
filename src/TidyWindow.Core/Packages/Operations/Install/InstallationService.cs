@@ -21,7 +21,11 @@ public enum PackageNoteKind
     /// <summary>A pre-release build that is not offered the older stable release.</summary>
     PreRelease,
     /// <summary>An update WinGet cannot apply: the app has to update itself.</summary>
-    UpdateInApp
+    UpdateInApp,
+    /// <summary>The person turned off updates for the app (<see cref="UpdateChoices"/>).</summary>
+    UpdatesOff,
+    /// <summary>The person skipped the version that is offered.</summary>
+    Skipped
 }
 public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name, string Version,
     string? AvailableVersion = null, bool Global = false, bool Held = false, string Note = "", string Source = "", string? StoreVersion = null,
@@ -29,7 +33,7 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     string? CatalogId = null, string? InstallLocation = null, string? Publisher = null, string? UninstallString = null, string? UpdateUrl = null, string? ProductCode = null, bool VersionUnknown = false,
     string? ExternalVersion = null, string? ExternalReleaseUrl = null, PackageNoteKind NoteKind = PackageNoteKind.None,
     string? DisplayIcon = null, string? PackageFamilyName = null, IReadOnlyList<string>? Companions = null,
-    IReadOnlyList<string>? MergedIds = null)
+    IReadOnlyList<string>? MergedIds = null, ReleaseOffer? Release = null, long SizeKb = 0, DateOnly? InstalledOn = null)
 {
     /// <summary>The distinct ids (case-insensitive, never <paramref name="exclude"/>) in <paramref name="ids"/>, or null when there are none: what a row remembers of the other ids it was folded together from (an <c>ARP\…</c> or <c>MSIX\…</c> row and the package WinGet correlated it to).</summary>
     public static IReadOnlyList<string>? MergeIds(string exclude, IEnumerable<string?> ids)
@@ -71,8 +75,15 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
         : Id.StartsWith(@"MSIX\", StringComparison.OrdinalIgnoreCase) && Id[5..].Split('_') is { Length: >= 5 } parts && parts[0].Length > 0 && parts[4].Length > 0 ? parts[0] + "_" + parts[4] : null;
     /// <summary>Something newer exists, whether TidyWindow can install it or only point to where it can be installed.</summary>
     public bool HasUpdateInfo => AvailableVersion is not null && !Held || HasStoreUpdate || HasExternalUpdate;
-    /// <summary>A newer release the app's own vendor page announces (a GitHub release) that no package manager offers. It is shown with a link to the release; TidyWindow never runs a download it cannot verify.</summary>
+    /// <summary>A newer release the app's own vendor announces (a GitHub release, the feed inside the app) that no package manager offers. TidyWindow installs it when it can (<see cref="CanUpdateFromRelease"/>); otherwise it is shown with a link.</summary>
     public bool HasExternalUpdate => ExternalVersion is { Length: > 0 } && AvailableVersion is null && !Held && !HasStoreUpdate;
+    /// <summary>The release has a file that fits the installed copy, so <see cref="ReleaseUpdater"/> can install it.</summary>
+    public bool CanUpdateFromRelease => Release is not null && HasExternalUpdate;
+    /// <summary>The app is not signed, so the person has to say once that they trust where its releases come from before the update runs.</summary>
+    public bool NeedsReleaseApproval => CanUpdateFromRelease && Release!.NeedsApproval;
+    /// <summary>The app with nothing offered: no update from any source, and no note about one.</summary>
+    public ManagedPackage WithoutUpdates() =>
+        this with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Release = null, Note = "", NoteKind = PackageNoteKind.None };
     /// <summary>The release page of <see cref="ExternalVersion"/>, only when it is a web address.</summary>
     public string? ExternalLink => HasExternalUpdate && ExternalReleaseUrl is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? url : null;
     public string Key => $"{Manager}:{Id}:{Global}";
@@ -85,8 +96,8 @@ public sealed record ManagedPackage(ManagerKind Manager, string Id, string Name,
     /// <remarks>A program Windows lists whose own updater TidyWindow runs (Roblox) counts, though WinGet's catalog was never matched to it: the updater, not WinGet, does the work.</remarks>
     /// <remarks>Never an environment that updates itself (MSYS2, Cygwin, Conda, Rustup, TeX): its installer only works on a fresh machine. See <see cref="SelfManagedEnvironments"/>.</remarks>
     public bool Updatable => (Origin == AppOrigin.Package || IsCorrelated || Origin == AppOrigin.WindowsProgram && HasNativeUpdater) && SelfManagedEnvironments.Find(this) is null;
-    /// <summary>An update can be queued: WinGet lists one, or the Store has one WinGet can install by product id.</summary>
-    public bool CanQueueUpdate => !Held && SelfManagedEnvironments.Find(this) is null && (Updatable && AvailableVersion is not null || CanUpdateFromStore);
+    /// <summary>An update can be queued: WinGet lists one, the Store has one WinGet can install by product id, or the app's own release has a file that fits.</summary>
+    public bool CanQueueUpdate => !Held && SelfManagedEnvironments.Find(this) is null && (Updatable && AvailableVersion is not null || CanUpdateFromStore || CanUpdateFromRelease);
     /// <summary>The version, only when it is a plain version WinGet can match with <c>--version</c>: not "Unknown", not a cut-off cell (…), not a range (&lt; 1.2).</summary>
     public static string? UsableVersion(string? version) =>
         version?.Trim() is { Length: > 0 and <= 64 } v && !v.Equals("Unknown", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(v, @"^[0-9A-Za-z][0-9A-Za-z._+\-]*$") ? v : null;
@@ -105,16 +116,21 @@ public sealed record PackageActionResult(ActionOutcome Outcome, string Message, 
 /// <param name="chocolatey">Chocolatey's updates asked of its community feed directly. Without it (or when it cannot answer) <c>choco outdated</c> is run.</param>
 /// <param name="disk">WinGet's installed packages and updates read from its own files. Without it (or when it cannot answer) <c>winget list</c> and <c>winget upgrade</c> are run.</param>
 /// <param name="indexSync">Keeps a copy of WinGet's package index fresh in the background, which the disk reader and the page's other catalog reads use when it is newer than WinGet's own.</param>
+/// <param name="releases">Installs an app's own newest release (GitHub, or the feed inside an Electron app) when no package manager has it. Without it such a release is only shown.</param>
+/// <param name="choices">What the person decided about updates: apps to leave alone, versions to skip. Without it everything found is offered.</param>
 /// <param name="storeUpdater">Updates a Store (MSIX) app through Windows' own Store install service, which sees products WinGet's <c>msstore</c> source does not list. Without it (or when it cannot be used) WinGet is asked.</param>
 public sealed class InstallationService(PackageService packages, ICommandRunner runner, IExecutableLocator locator, SkippedUpdates? skipped = null, UninstallRecovery? recovery = null, StoreUpdateCheck? store = null, UpdateRecovery? updateRecovery = null,
     LocalInventory? local = null, UnknownVersionTracker? applied = null, VendorUpdateCheck? vendor = null, WingetWebsiteLookup? websites = null,
-    ChocolateyUpdateCheck? chocolatey = null, WingetDiskInventory? disk = null, WingetIndexSync? indexSync = null, IStoreAppUpdater? storeUpdater = null)
+    ChocolateyUpdateCheck? chocolatey = null, WingetDiskInventory? disk = null, WingetIndexSync? indexSync = null, IStoreAppUpdater? storeUpdater = null,
+    ReleaseUpdater? releases = null, UpdateChoices? choices = null)
 {
     private readonly SkippedUpdates skipped = skipped ?? new();
     private readonly UnknownVersionTracker applied = applied ?? new();
 
     /// <summary>Windows' Store install service is wired in, so a Store (MSIX) update can run even on a PC without WinGet.</summary>
     public bool HasStoreUpdater => storeUpdater is not null;
+    /// <summary>An app's own releases can be installed, which needs no package manager at all.</summary>
+    public bool HasReleaseUpdater => releases is not null;
 
     /// <summary>Scoop and Chocolatey are read from their own files on disk (milliseconds) instead of through their command lines (seconds). Off, they are always asked.</summary>
     public bool UseDiskReaders { get; init; } = true;
@@ -138,6 +154,16 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
     /// <param name="forceNetwork">Asks the live feeds (the Store, Windows Update, the vendors, Chocolatey's) again even when an earlier answer is still fresh: the page's Refresh button.</param>
     public async Task<ManagedInventory> ReadAsync(ManagerStatus manager, bool checkUpdates = true, CancellationToken token = default, IProgress<ManagedInventory>? installedReady = null,
         IProgress<ManagedInventory>? updatesReady = null, bool forceNetwork = false)
+    {
+        if (choices is null || !checkUpdates) return await ReadAllAsync(manager, checkUpdates, token, installedReady, updatesReady, forceNetwork).ConfigureAwait(false);
+        // What the person decided is applied to everything that is told about updates, the early answers too: an update they skipped must not flash by.
+        var early = updatesReady is null ? null : new Relay(x => updatesReady.Report(choices.Apply(x)));
+        return choices.Apply(await ReadAllAsync(manager, checkUpdates, token, installedReady, early, forceNetwork).ConfigureAwait(false));
+    }
+
+    private sealed class Relay(Action<ManagedInventory> report) : IProgress<ManagedInventory> { public void Report(ManagedInventory value) => report(value); }
+
+    private async Task<ManagedInventory> ReadAllAsync(ManagerStatus manager, bool checkUpdates, CancellationToken token, IProgress<ManagedInventory>? installedReady, IProgress<ManagedInventory>? updatesReady, bool forceNetwork)
     {
         var kind = manager.Definition.Kind;
         if (kind == ManagerKind.Winget && local is not null) return await ReadWingetAsync(manager, checkUpdates, token, installedReady, updatesReady, forceNetwork).ConfigureAwait(false);
@@ -252,12 +278,17 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
     private ManagedPackage[] Overlay(ManagedPackage[] reconciled, IReadOnlyDictionary<string, VendorUpdateInfo>? announced, IReadOnlyDictionary<string, StoreUpdateInfo>? newer)
     {
         // A vendor's feed can be ahead of WinGet (Roblox), and a release page covers apps no package manager knows (GitHub). Applied before the Store's answer, which skips what is already settled.
-        if (announced is { Count: > 0 }) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).ToArray();
+        if (announced is { Count: > 0 }) reconciled = reconciled.Select(app => announced.TryGetValue(app.Key, out var info) ? WithVendorUpdate(app, info) : app).Select(WithoutFutileRelease).ToArray();
         // The Store was asked before WinGet and the vendors answered: an app they already have an update for, or that is held, is not offered a second one.
         if (newer is { Count: > 0 }) reconciled = reconciled.Select(app => app.AvailableVersion is null && !app.Held && newer.TryGetValue(app.Key, out var info)
             ? app with { StoreVersion = info.Version, StoreProductId = IsStoreSkipped(app, info) ? null : info.ProductId } : app).ToArray();
         return reconciled;
     }
+
+    /// <summary>A release whose setup ran and changed nothing (its version is not the one the app registers) is not offered as an update again; its page still is.</summary>
+    private ManagedPackage WithoutFutileRelease(ManagedPackage app) => app.CanUpdateFromRelease && skipped.IsSkipped(app, ReleaseSkip(app.ExternalVersion!)) ? app with { Release = null } : app;
+
+    internal static string ReleaseSkip(string version) => "release:" + version;
 
     /// <summary>A skip written after Windows' Store install service itself refused or failed to deliver a version, kept separate from an older WinGet <c>0x8A150014</c> skip so existing PCs get the new Store updater without clearing their skip file.</summary>
     internal static string StoreServiceSkip(string version) => "store:" + version;
@@ -351,7 +382,9 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
     /// <summary>A vendor's own feed puts its version in place of WinGet's older one, for an app TidyWindow can update itself; a release page is only noted, never queued.</summary>
     internal static ManagedPackage WithVendorUpdate(ManagedPackage app, VendorUpdateInfo info)
     {
-        if (!info.Direct) return app.AvailableVersion is null ? app with { ExternalVersion = info.Version, ExternalReleaseUrl = info.ReleaseUrl } : app;
+        // The source the person named goes before a package manager's offer: for a portable app that offer would install a second copy.
+        if (info is { Direct: false, Authoritative: true }) app = app with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, Note = "", NoteKind = PackageNoteKind.None };
+        if (!info.Direct) return app.AvailableVersion is null ? app with { ExternalVersion = info.Version, ExternalReleaseUrl = info.ReleaseUrl, Release = info.Offer } : app;
         if (!app.HasNativeUpdater) return app;
         if (!PackageVersionComparer.IsNewer(app.Version, info.Version))
             // The vendor says the installed client is current: whatever WinGet offered (Roblox Studio's 1.6.x bootstrapper number) is not an update.
@@ -524,8 +557,10 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         // A Store (MSIX) update goes through Windows' own Store install service, which does not need WinGet: a PC without WinGet can still run it.
         var storeOnly = !wingetMissing && action == PackageAction.Update && storeUpdater is not null && app.CanQueueUpdate && ManagedPackage.CanUpdateViaStoreApi(app)
             && (manager.Health != ManagerHealth.Ready || manager.Executable is null) && PackageOutputParser.IsSafeInstalledId(app.Id);
+        // The app's own release is downloaded and installed here, so no package manager is needed for it.
+        var viaRelease = action == PackageAction.Update && releases is not null && app.CanUpdateFromRelease && PackageOutputParser.IsSafeInstalledId(app.Id);
         // Validate before taking the gate, and again against the fresh inventory below.
-        if (!wingetMissing && !storeOnly) ActionCommand(manager, app, action);
+        if (!wingetMissing && !storeOnly && !viaRelease) ActionCommand(manager, app, action);
         if (!await packages.OperationGate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Another package operation is already running.");
         try
         {
@@ -533,7 +568,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             if (before.Error is not null) return new(ActionOutcome.Failed, "Couldn’t verify the installed app", before.Error);
             var current = FindBefore(before.Packages, app);
             if (current is null) return new(ActionOutcome.Unverified, "This app is no longer listed", "Refresh the list before trying again. No command was started.");
-            if (action == PackageAction.Update && app.AvailableVersion is { Length: > 0 } target && (current.Version == target || PackageVersionComparer.Same(current.Version, target)))
+            if (action == PackageAction.Update && (viaRelease ? app.ExternalVersion : app.AvailableVersion) is { Length: > 0 } target && (current.Version == target || PackageVersionComparer.Same(current.Version, target)))
                 return new(ActionOutcome.Completed, $"{app.Name} is already up to date", "The queued target version is already installed. No update was started.");
             // Several installed copies of one package: the person chose which go (see the Installed page), and that decides how WinGet is told.
             string? version = null, productCode = null; var allCopies = false; InstalledCopy? onlyCopy = null;
@@ -561,9 +596,16 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             var trailLines = new List<string>();
             // Tier 1: an app with an updater of its own (Visual Studio, Microsoft 365, Edge, Chrome) is updated by it, when it is installed where it can be trusted.
             CommandResult? nativeResult = null; NativeUpdatePlan? plan = null;
-            if (action == PackageAction.Update && updateRecovery?.Native is { } nativeUpdate)
+            if (viaRelease)
             {
-                var (found, note) = await nativeUpdate.PlanAsync(current, interactive, token).ConfigureAwait(false);
+                var installed = await releases!.RunAsync(current, interactive, updateRecovery is null ? null : updateRecovery.MakeRoomAsync, progress, token).ConfigureAwait(false);
+                trailLines.AddRange(installed.Trail);
+                nativeResult = installed.Result ?? new CommandResult(-1, "", $"{app.Name} was not updated: {installed.Refusal}.");
+            }
+            else if (action == PackageAction.Update && updateRecovery?.Native is { } nativeUpdate)
+            {
+                // The fresh read does not look for updates, so the offered version comes from the queued row: an updater whose own service is behind it leaves the update to WinGet.
+                var (found, note) = await nativeUpdate.PlanAsync(current with { AvailableVersion = app.AvailableVersion }, interactive, token).ConfigureAwait(false);
                 if (note is not null) trailLines.Add(note);
                 if (found is not null)
                 {
@@ -577,7 +619,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                         var direct = found.InProcess is { } inProcess ? await inProcess(progress, token).ConfigureAwait(false) : null;
                         // A refusal before anything started (a negative code, no output, only a reason): the reason says it, and there is no installer exit code to report.
                         var notStarted = direct is { ExitCode: < 0, Output.Length: 0, Error.Length: > 0 };
-                        if (direct is not null)
+                        if (direct is { LeaveToWinget: true }) trailLines.Add(direct.Output);
+                        else if (direct is not null)
                         {
                             nativeResult = direct;
                             plan = found.InProcessWaits ? found with { Background = false } : found;
@@ -637,7 +680,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             // Tier 2: WinGet. With recovery, the ladder owns asking for administrator rights, so the first try is a plain run.
             var ladder = action == PackageAction.Uninstall ? recovery : null;
-            var updateLadder = action == PackageAction.Update && plan is null ? updateRecovery : null;
+            var updateLadder = action == PackageAction.Update && plan is null && !viaRelease ? updateRecovery : null;
             CommandResult result;
             // After `winget upgrade` answers that nothing is installed (WinGet's own matcher never tied this program to the package), `winget install` of the verified package is used for the rest of the operation.
             var useInstall = false;
@@ -783,7 +826,16 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                 ?? (storeProductId is not null ? x.Packages.FirstOrDefault(p => p.Id.Equals(storeProductId, StringComparison.OrdinalIgnoreCase)) : null)
                 ?? (catalogId is not null
                     ? x.Packages.FirstOrDefault(p => p.Id.Equals(catalogId, StringComparison.OrdinalIgnoreCase) || p.CatalogId is not null && p.CatalogId.Equals(catalogId, StringComparison.OrdinalIgnoreCase) && InstalledInventory.NameKey(p.Name) == InstalledInventory.NameKey(current.Name))
-                    : null);
+                    : null)
+                ?? (viaRelease ? Renewed(x) : null);
+            // A Windows Installer package is listed under a new product code after an update, and nothing else ties the two: the one program with the same name (its version aside) that was not there before is it.
+            ManagedPackage? Renewed(ManagedInventory x)
+            {
+                var name = UpdateChoices.PlainName(current.Name);
+                var fresh = x.Packages.Where(p => p.Origin == AppOrigin.WindowsProgram && UpdateChoices.PlainName(p.Name).Equals(name, StringComparison.OrdinalIgnoreCase)
+                    && !before.Packages.Any(old => old.Key.Equals(p.Key, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+                return fresh.Length == 1 ? fresh[0] : null;
+            }
             static bool VersionChanged(string before, string after) => before != after && !PackageVersionComparer.Same(before, after);
             // After one copy of several is removed, the others stay listed under the same id: only the copy that was chosen must be gone.
             bool Gone(ManagedPackage? p) => p is null || onlyCopy is not null
@@ -827,6 +879,15 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             // An updater that hands the work to a background service returns before the new version is installed; saying so is honest, saying it failed is not.
             if (!verified && plan?.Background == true)
                 return new(ActionOutcome.Unverified, $"{app.Name}: {plan.Engine} is still working", detail + $"\n{plan.Engine} updates in the background and may need a few minutes, or for {app.Name} to be closed and opened again. Refresh later to see the new version.");
+            if (!verified && viaRelease)
+            {
+                skipped.Skip(current, ReleaseSkip(app.ExternalVersion!));
+                if (differentKey) skipped.Skip(app, ReleaseSkip(app.ExternalVersion!));
+                // It said it succeeded, the old version is still there, and so is a new entry of the same name: the person has to know there are two now.
+                if (Renewed(after) is { } second)
+                    return new(ActionOutcome.Unverified, $"{app.Name}: version {second.Version} was installed beside the old one", detail + $"\nIts installer added {second.Name} {second.Version} instead of replacing {current.Version}, so both are installed now. Uninstall the one you don’t need.");
+                return new(ActionOutcome.Unverified, $"{app.Name}: no version change detected", detail + $"\nThe installer of {app.ExternalVersion} finished, but Windows still lists {current.Version}. Some apps do not update the version they register. TidyWindow won’t offer this version again; a newer one will be offered.");
+            }
             if (!verified && action == PackageAction.Update && subject.CanUpdateFromStore && app.StoreVersion is { Length: > 0 } undeliveredStore)
             {
                 var marker = usedStoreApi ? StoreServiceSkip(undeliveredStore) : undeliveredStore;
@@ -1002,6 +1063,7 @@ public static partial class InstallationOutput
             Version = version, VersionUnknown = unknown,
             InstallLocation = winget.InstallLocation ?? local.InstallLocation, Publisher = winget.Publisher ?? local.Publisher,
             UninstallString = winget.UninstallString ?? local.UninstallString, UpdateUrl = winget.UpdateUrl ?? local.UpdateUrl, ProductCode = winget.ProductCode ?? local.ProductCode,
+            SizeKb = winget.SizeKb > 0 ? winget.SizeKb : local.SizeKb, InstalledOn = winget.InstalledOn ?? local.InstalledOn,
             DisplayIcon = winget.DisplayIcon ?? local.DisplayIcon, PackageFamilyName = winget.PackageFamilyName ?? local.PackageFamilyName,
             CatalogId = winget.CatalogId ?? (winget.Origin == AppOrigin.Package ? null : local.CatalogId),
             AvailableVersion = carryUpdate ? winget.AvailableVersion ?? local.AvailableVersion : winget.AvailableVersion,

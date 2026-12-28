@@ -29,6 +29,39 @@ Ranking is local: exact IDs and names first, then whole-word, prefix, substring 
 
 Installed status comes from each manager's local inventory plus the Windows uninstall registry. Exact IDs win; fuzzy name matching is deliberately not used, so forks and preview editions are not marked installed by similarity.
 
+## Updates from an app's own releases
+
+An app no package manager keeps current is updated from where it is published (`Packages/Operations/Updates/Releases`). The place is never searched for or guessed from a name. It is, in this order: the GitHub repository the person named, the feed in the app's own `resources\app-update.yml` (electron-builder), or the GitHub repository its installer wrote into Windows' uninstall list. A repository the person named also goes before WinGet's offer; otherwise WinGet's wins, and an app WinGet covers is only told about a release that is ahead of WinGet *and* can be installed.
+
+`ReleaseFinder` reads GitHub's web pages (the redirect of `/releases/latest`, then `/releases/expanded_assets/<tag>`), which have no hourly limit; the API is the fallback. `ReleaseAssetPicker` chooses the one file of the same installer kind, processor and scope as the installed copy. Two equally likely files are not guessed between: the row then offers the release page.
+
+`ReleaseUpdater` looks everything up again and runs nothing until all of this holds:
+
+- The file matches the published checksum (GitHub's SHA-256 or the feed's SHA-512) whenever there is one. It is held open from that check until its setup has ended.
+- A signed app is only replaced by a download signed by the same company. No approval overrides that.
+- An unsigned app has nobody but its project to vouch for it, so the person is asked once per app and source, and a checksum is required.
+- The file's own bytes say it is the same kind of installer (Inno Setup, NSIS, WiX bundle, Windows Installer), and an MSI has the same upgrade code. Otherwise it could add a second copy.
+- An MSI is told which scope to replace, taken from Windows Installer itself. The uninstall entry does not say: a package that supports both can list a per-user copy under the PC-wide key.
+
+A portable app has its files replaced instead. Old files are moved aside first and moved back if anything fails; files the release does not bring, and settings files edited since, are kept. An update whose version does not change afterwards is reported as unverified and not offered again.
+
+What the person decided (skipped versions, updates turned off, sources, approvals) is in `%LOCALAPPDATA%\TidyWindow.Next\update-choices.json`.
+
+Downloads and update checks connect through `RacingConnect`: a host's next address is tried after 300 ms of silence. .NET alone waits about 21 seconds on an address that does not answer, which is longer than the whole update check may take.
+
+### Checked on a real PC (28 Dec 2026)
+
+Older versions were installed, updated by this code and removed again (UniSlot was put back to the version it had).
+
+| App | Kind | Result |
+|---|---|---|
+| WinMerge 2.16.58.2 | Inno Setup, per user, signed | 2.16.60.2 |
+| MarkText 0.22.0 | Electron (NSIS), per user, unsigned | refused without approval; 0.24.0 with it |
+| Notepad++ 8.9.7 | NSIS, PC-wide, signed, folder with a space | 8.9.9.1 (run elevated, so the permission prompt itself was not exercised) |
+| Nushell 0.116.0 | MSI for either scope, PC-wide, unsigned | the first run added a per-user copy beside it, which is why the scope is now passed; then 0.118.0 (also run elevated) |
+| ScreenToGif 2.43 | portable zip, signed | refused while its window was open; then 2.43.2, with a file of the person's own kept |
+| UniSlot 1.0.0 | Tauri (NSIS), per user, unsigned, no address registered | source named in the app, approved, 1.0.1 |
+
 ## Package operations
 
 Installs, updates and uninstalls share one queue across pages. It runs one operation at a time, rejects duplicate or conflicting requests for the same manager, package and scope, and continues after a failure. Output streams as it arrives, and each card keeps the newest 64 KiB.

@@ -750,6 +750,14 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         return RunStagedMsiExec(SourceFlags, full, product, guarded, cancellationToken);
     }
 
+    /// <summary>One entry of a Windows Installer package's own <c>Property</c> table (<c>UpgradeCode</c>), or null when it cannot be read or has none.</summary>
+    internal static string? ReadProperty(string path, string name)
+    {
+        if (MsiOpenDatabase(path, IntPtr.Zero, out var database) != 0) return null;
+        try { return Property(database, name); }
+        finally { MsiCloseHandle(database); }
+    }
+
     /// <summary>Whether the MSI names cabinet files that sit beside it rather than inside it; what those hold is never checked by a signature on the MSI.</summary>
     internal static bool HasExternalCabinets(string path)
     {

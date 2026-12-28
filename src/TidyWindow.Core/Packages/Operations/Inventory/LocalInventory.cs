@@ -65,7 +65,8 @@ public sealed class LocalInventory(IAppxInventory? appx = null, Func<WingetCatal
         foreach (var program in registry.Where(x => x.ArpId is not null && PackageOutputParser.IsWindowsId(x.ArpId)))
         {
             var package = new ManagedPackage(ManagerKind.Winget, program.ArpId!, program.Name, program.Version, Source: "", InstallLocation: program.InstallLocation, Publisher: program.Publisher,
-                UninstallString: program.QuietUninstallString ?? program.UninstallString, UpdateUrl: program.UpdateUrl, ProductCode: program.ProductCode, VersionUnknown: program.Version.Length == 0, DisplayIcon: program.DisplayIcon);
+                UninstallString: program.QuietUninstallString ?? program.UninstallString, UpdateUrl: program.UpdateUrl, ProductCode: program.ProductCode, VersionUnknown: program.Version.Length == 0, DisplayIcon: program.DisplayIcon,
+                SizeKb: program.EstimatedSizeKb, InstalledOn: program.InstalledOn);
             pending.Add((package, new(program.Name, program.Publisher, program.Version, program.ProductCode, program.UpgradeCode, RegistryKey: program.ArpId, InstallLocation: program.InstallLocation, UninstallString: program.QuietUninstallString ?? program.UninstallString)));
         }
 

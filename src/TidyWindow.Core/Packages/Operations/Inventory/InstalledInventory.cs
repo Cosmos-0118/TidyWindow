@@ -10,7 +10,7 @@ namespace TidyWindow.Next.Core;
 public sealed record InstalledApp(ManagerKind? Manager, string? Id, string Name, string Version, string Source = "", IReadOnlyList<InstalledCopy>? Copies = null,
     string? Publisher = null, string? InstallLocation = null, string? UninstallString = null, string? QuietUninstallString = null, string? DisplayIcon = null,
     string? UpdateUrl = null, bool WindowsInstaller = false, string? ProductCode = null, string? UpgradeCode = null, long EstimatedSizeKb = 0, string? ArpId = null,
-    string? CatalogId = null, string? StoreProductId = null, string? PackageFamilyName = null);
+    string? CatalogId = null, string? StoreProductId = null, string? PackageFamilyName = null, DateOnly? InstalledOn = null);
 public sealed record CoverageReport(int Total, int Listed, IReadOnlyList<string> Missing)
 {
     public double Percent => Total == 0 ? 100 : 100.0 * Listed / Total;
@@ -161,7 +161,7 @@ internal static partial class WindowsInstalledApps
                         if (app.GetValue("EstimatedSize") is int kb and > 0) size = kb;
                         apps.Add(new(null, null, name, version, Publisher: Text("Publisher"), InstallLocation: location, UninstallString: Text("UninstallString"),
                             QuietUninstallString: Text("QuietUninstallString"), DisplayIcon: icon, UpdateUrl: update, WindowsInstaller: windowsInstaller,
-                            ProductCode: productCode, EstimatedSizeKb: size, ArpId: $@"ARP\{scope}\{arch}\{key}"));
+                            ProductCode: productCode, EstimatedSizeKb: size, ArpId: $@"ARP\{scope}\{arch}\{key}", InstalledOn: ReadDate(Text("InstallDate"))));
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
                     { errors.Add("Some Windows app entries could not be read."); }
@@ -429,6 +429,14 @@ internal static partial class WindowsInstalledApps
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
+
+    /// <summary>The day an installer wrote as <c>InstallDate</c> (<c>20261228</c>). Any other shape is some installer's own idea of a date and is not guessed at.</summary>
+    internal static DateOnly? ReadDate(string? text) =>
+        DateOnly.TryParseExact(text, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) && day.Year is > 1995 and < 2100 ? day : null;
+
+    /// <summary>The upgrade code Windows Installer keeps for one installed product code, or null.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string? UpgradeCodeOf(string productCode) => ReadUpgradeCodes().GetValueOrDefault(productCode.ToUpperInvariant());
 
     /// <summary>Product code (braced GUID, upper case) → upgrade code, from the Windows Installer's own records, which keep both in a scrambled form.</summary>
     [SupportedOSPlatform("windows")]

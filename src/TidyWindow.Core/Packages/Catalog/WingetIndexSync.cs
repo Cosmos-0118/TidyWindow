@@ -19,7 +19,7 @@ public sealed class WingetIndexSync(string cacheFolder, Func<string?>? wingetsOw
     private const string EntryName = "Public/index.db";
     private sealed record SyncState(DateTimeOffset CheckedAt, string? ETag);
 
-    private readonly HttpClient http = new(handler ?? new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient http = new(handler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AutomaticDecompression = DecompressionMethods.None, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(30) };
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim gate = new(1, 1);
 

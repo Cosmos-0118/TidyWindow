@@ -18,7 +18,7 @@ public sealed partial class ManagerUpdateCheck : IDisposable
     /// <param name="handler">Tests replace the network. The default never follows a redirect: the redirect is the answer.</param>
     public ManagerUpdateCheck(HttpMessageHandler? handler = null)
     {
-        client = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(6) };
+        client = new(handler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(6) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 

@@ -26,7 +26,9 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
             // A program's starting folder is on its DLL search path, so a program that runs as administrator (or that may ask Windows for it) must not start in a folder this account can write to.
             WorkingDirectory = shell ? Environment.SystemDirectory : command.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
-        foreach (var argument in command.Arguments) start.ArgumentList.Add(argument);
+        // The two ways of giving arguments exclude each other, so a line with an unquoted tail is put together here.
+        if (command.RawTail is { } tail) start.Arguments = string.Join(' ', command.Arguments.Select(SupervisedTool.Quote).Append(tail));
+        else foreach (var argument in command.Arguments) start.ArgumentList.Add(argument);
         if (command.Elevate) start.Verb = "runas";
         else if (!shell)
         {

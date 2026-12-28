@@ -20,6 +20,25 @@ internal static partial class MsiInstallLocator
 
     [DllImport("msi.dll", EntryPoint = "MsiGetProductInfoW", CharSet = CharSet.Unicode)]
     private static extern uint MsiGetProductInfo(string product, string property, StringBuilder? value, ref uint length);
+    [DllImport("msi.dll", EntryPoint = "MsiEnumProductsExW", CharSet = CharSet.Unicode)]
+    private static extern uint MsiEnumProductsEx(string productCode, string? userSid, uint context, uint index, StringBuilder installedCode, out uint installedContext, IntPtr sid, IntPtr sidLength);
+
+    /// <summary>
+    /// Whether Windows Installer has the product installed for the whole PC (true) or for this account (false); null when it does not know it, or has it both ways. The product's entry in Windows' list does not say: a package that
+    /// supports both can put a per-user installation's entry under the PC-wide key.
+    /// </summary>
+    internal static bool? IsPerMachine(string productCode)
+    {
+        try
+        {
+            var (user, machine) = (false, false);
+            // 7 is every context: managed and unmanaged per-user (1, 2) and per-machine (4).
+            for (uint i = 0; i < 8 && MsiEnumProductsEx(productCode, null, 7, i, new StringBuilder(39), out var context, IntPtr.Zero, IntPtr.Zero) == 0; i++) { if (context == 4) machine = true; else user = true; }
+            return user == machine ? null : machine;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
     [DllImport("msi.dll", EntryPoint = "MsiOpenDatabaseW", CharSet = CharSet.Unicode)]
     private static extern uint MsiOpenDatabase(string path, IntPtr persist, out IntPtr database);
     [DllImport("msi.dll", EntryPoint = "MsiDatabaseOpenViewW", CharSet = CharSet.Unicode)]

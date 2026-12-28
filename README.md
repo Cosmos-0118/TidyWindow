@@ -81,7 +81,7 @@ Each release also carries `SHA256SUMS.txt` and a build attestation (`gh attestat
 Results keep their package ID, version and source visible, so you always know what you are installing and from where.
 
 - **Install Hub**: search WinGet, Microsoft Store, Chocolatey and Scoop together and review an install before it starts. An optional **Fast WinGet downloads** toggle in Settings switches WinGet to direct downloads instead of Delivery Optimization, and Microsoft Store updates are detected.
-- **Installed**: browse packages, check versions, update, uninstall (including packages installed more than once) or hold. Known blockers are dealt with before an operation starts.
+- **Installed**: browse packages, check versions, update, uninstall (including packages installed more than once) or hold. Apps no package manager covers are updated from their own GitHub releases or built-in update feed, portable ones included, after the download is checked. Read what is new, skip a version, turn updates off per app, or tell TidyWindow which repository an app comes from. Known blockers are dealt with before an operation starts.
 - **Queue**: installs, updates and uninstalls from every page share one queue and run one at a time.
 - **Overview → Terminal**: optionally set up a themed terminal (Catppuccin Mocha, Starship, PowerShell 7 and Windows Terminal), with a backup first and an undo.
 
@@ -197,7 +197,7 @@ The interface stays out of the way:
 | --- | --- |
 | **Overview** | Four tabs: **Package managers** (status and setup help), **Terminal** (themed PowerShell 7 and Windows Terminal, undoable), **System info** (PC overview and hardware health) and **Drift guard** (what got undone, plus `.tidywindow` profiles). |
 | **Install Hub** | Search WinGet, Microsoft Store, Chocolatey and Scoop together and review an install before it starts. |
-| **Installed** | Browse installed packages, check versions, update, uninstall or hold. |
+| **Installed** | Browse installed packages by update, name, size or date, update them (from package managers, vendors or GitHub releases), skip or stop updates, uninstall or hold. |
 | **Scout** | Find files and folders by name or path, filter by type or location, copy a path or open its folder. |
 | **Cleanup** | 88 rules for caches and temporary files, with old installers and unfinished downloads held for 14 days. Add project folders to also clear build output and caches in your code projects. |
 | **Storage Lens** | A map of where a drive's or folder's space went, one-click compaction or removal of WSL 2 and Docker disks, and a safe finder for duplicate files. Duplicates it clears are held for 14 days. |

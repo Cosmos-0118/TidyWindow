@@ -240,7 +240,8 @@ public sealed class AppUpdateService
         EnableMultipleHttp2Connections = true,
         MaxConnectionsPerServer = 16,
         // See FetchAsync: a redirect is only followed once its target has passed the same check as the first address.
-        AllowAutoRedirect = false
+        AllowAutoRedirect = false,
+        ConnectCallback = RacingConnect.ConnectAsync
     })
     { Timeout = Timeout.InfiniteTimeSpan };
 

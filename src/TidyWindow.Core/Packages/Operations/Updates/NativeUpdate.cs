@@ -12,7 +12,8 @@ public sealed record NativeUpdatePlan(string Engine, string FileName, IReadOnlyL
     /// <summary>
     /// A way to do the update in this process that is better than running <see cref="FileName"/> (a browser's on-demand COM interface: it waits for the update and ignores the updater's schedule; VS Code's
     /// official update service, which has no updater program at all and so leaves <see cref="FileName"/> empty). It returns null when it cannot be used, and nothing was started: the caller then runs
-    /// <see cref="FileName"/> with <see cref="Arguments"/>, or, with no <see cref="FileName"/>, goes on with WinGet. A result is final.
+    /// <see cref="FileName"/> with <see cref="Arguments"/>, or, with no <see cref="FileName"/>, goes on with WinGet. A result is final, except one that says
+    /// <see cref="CommandResult.LeaveToWinget"/>: WinGet is used then too.
     /// </summary>
     public Func<IProgress<CommandOutput>?, CancellationToken, Task<CommandResult?>>? InProcess { get; init; }
     /// <summary>How <see cref="InProcess"/> does the work, for the trail ("its COM interface"). Null reads as "its own updater".</summary>

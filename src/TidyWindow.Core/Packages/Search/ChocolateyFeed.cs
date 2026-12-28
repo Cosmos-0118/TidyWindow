@@ -23,7 +23,7 @@ public sealed class ChocolateyFeed : IChocolateyFeed
     private static readonly XNamespace Meta = "http://schemas.microsoft.com/ado/2007/08/dataservices/metadata";
     private static readonly Lazy<HttpClient> Shared = new(() =>
     {
-        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(12) };
+        var client = new HttpClient(new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, PooledConnectionLifetime = TimeSpan.FromMinutes(5), AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow/" + (typeof(ChocolateyFeed).Assembly.GetName().Version?.ToString(3) ?? "0"));
         client.DefaultRequestHeaders.Accept.ParseAdd("application/atom+xml");
         return client;

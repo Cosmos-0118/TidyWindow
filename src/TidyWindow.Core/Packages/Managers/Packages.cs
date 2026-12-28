@@ -51,6 +51,11 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
     /// rights shows the permission prompt with its verified publisher and one that does not simply runs. Output cannot be captured, and the program starts in the system folder.
     /// </summary>
     public bool ShellExecute { get; init; }
+    /// <summary>
+    /// Text put at the very end of the command line exactly as it is, never quoted. Only for a program that reads the rest of its line itself: NSIS takes the folder after <c>/D=</c> that way, spaces and all, and does not
+    /// understand quotes there.
+    /// </summary>
+    public string? RawTail { get; init; }
     /// <summary>Extra environment variables for the program. Applied only when its output is captured (not for <see cref="Elevate"/> or <see cref="ShellExecute"/>).</summary>
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
     /// <summary>Close the program's standard input as soon as it starts, so one that tries to read an answer ends instead of waiting for it. Off by default.</summary>
@@ -76,6 +81,8 @@ public sealed record CommandResult(int ExitCode, string Output, string Error)
 {
     /// <summary>An app's own updater answered, by itself, that no update is offered to this PC (Omaha's NoUpdate): nothing ran, so there is nothing to verify.</summary>
     public bool NoUpdateOffered { get; init; }
+    /// <summary>An app's own updater has only an older version than the one WinGet lists, so it started nothing: <see cref="Output"/> says so, and the caller goes on with WinGet.</summary>
+    public bool LeaveToWinget { get; init; }
     /// <summary>The program wrote more than <see cref="CommandSpec.OutputLimit"/>, so the start of <see cref="Output"/> is missing.</summary>
     public bool OutputTruncated { get; init; }
 }

@@ -44,7 +44,7 @@ public sealed class ChocolateyUpdateCheck : IDisposable
     public ChocolateyUpdateCheck(HttpMessageHandler? handler = null, TimeProvider? clock = null)
     {
         time = clock ?? TimeProvider.System;
-        http = new(handler ?? new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) };
+        http = new(handler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AutomaticDecompression = DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow/" + (typeof(ChocolateyUpdateCheck).Assembly.GetName().Version?.ToString(3) ?? "0"));
         http.DefaultRequestHeaders.Accept.ParseAdd("application/atom+xml");
     }

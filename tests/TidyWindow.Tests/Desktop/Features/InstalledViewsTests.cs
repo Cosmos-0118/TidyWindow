@@ -258,4 +258,55 @@ public sealed class InstalledViewsTests
         foreach (var part in new[] { "Google Chrome", @"ARP\Machine\X86\Google Chrome", "Version: 142.0", "Available: 143.0", "WinGet package: Google.Chrome", "Publisher: Google LLC", @"Folder: C:\Chrome", "Product code: {X}" })
             Assert.Contains(part, text);
     }
+
+    // ---- An app's own release, and what the person decides about updates ----
+
+    private static readonly ManagedPackage FromRelease = Parley with { Release = new("github:o/parley", "github.com/o/Parley", "Parley-setup.exe", NeedsApproval: true) };
+
+    private static string[] Menu(ManagedPackage package) => [.. InstalledViews.Menu(package).Select(x => (x.StartsGroup ? "| " : "") + x.Id)];
+
+    [Fact]
+    public void AReleaseThatCanBeInstalledIsAnUpdateLikeAnyOther()
+    {
+        Assert.True(InstalledViews.Matches(FromRelease, InstalledFilterMode.Updates) && InstalledViews.Matches(FromRelease, InstalledFilterMode.Managed));
+        Assert.Single(InstalledViews.Updatable([FromRelease]));
+        Assert.Contains("github.com/o/Parley", InstalledViews.UpdatePath(FromRelease));
+        Assert.NotEqual(InstalledViews.UpdatePath(FromRelease), InstalledViews.UpdatePath(FromRelease with { Release = FromRelease.Release! with { NeedsApproval = false } }));
+        // Its page is behind "What's new"; only a release that cannot be installed has to be fetched there.
+        Assert.DoesNotContain(Menu(FromRelease), x => x.EndsWith("release"));
+        Assert.Contains(Menu(Parley), x => x.EndsWith("release"));
+        // Neither the saved list nor a finished update keeps offering it; a list being read again does not lose it.
+        Assert.Null(InstalledViews.WithoutUpdates(FromRelease).Release);
+        Assert.Null(InstalledViews.AfterUpdate(FromRelease, null).Release);
+        Assert.Equal(FromRelease.Release, InstalledViews.CarryUpdates(FromRelease, FromRelease.WithoutUpdates()).Release);
+    }
+
+    [Fact]
+    public void TheMenuOffersWhatCanBeDecidedAndTheWayBack()
+    {
+        Assert.Equal(["whats-new", "skip", "ignore", "source", "| website", "copy"], Menu(FromRelease));
+        // A package's source is its package manager, and with nothing offered there is nothing to skip.
+        Assert.Equal(["ignore"], Menu(Current));
+        foreach (var kind in new[] { PackageNoteKind.Skipped, PackageNoteKind.UpdatesOff })
+        {
+            var silenced = Current with { NoteKind = kind, Note = "x" };
+            Assert.Equal(["resume"], Menu(silenced));
+            Assert.True(InstalledViews.Matches(silenced, InstalledFilterMode.Silenced));
+            Assert.NotEqual("Needs attention", InstalledViews.AvailableStatus(silenced));
+        }
+        Assert.False(InstalledViews.Matches(Current, InstalledFilterMode.Silenced));
+        Assert.DoesNotContain(Menu(Winget(@"ARP\Machine\X64\Steam App 730", "Game")), x => x.EndsWith("source"));
+        Assert.Empty(Menu(Current with { Held = true }));
+    }
+
+    [Fact]
+    public void TheListIsOrderedAsAskedAndWhatIsNotKnownComesLast()
+    {
+        ManagedPackage a = Winget("a", "Alpha") with { SizeKb = 10 }, b = Winget("b", "Beta") with { SizeKb = 5_000_000, InstalledOn = new(2025, 1, 1) }, c = Winget("c", "Gamma", "1.0", "2.0") with { InstalledOn = new(2026, 12, 28) };
+        string Order(InstalledSort sort) => string.Concat(InstalledViews.Sort([c, a, b], x => x, sort).Select(x => x.Id));
+        Assert.Equal(("cab", "abc", "bac", "cba"), (Order(InstalledSort.Updates), Order(InstalledSort.Name), Order(InstalledSort.Size), Order(InstalledSort.Installed)));
+        Assert.Equal("", InstalledViews.Footprint(c, InstalledSort.Size));
+        Assert.Equal(InstalledViews.Footprint(b, InstalledSort.Size), InstalledViews.Footprint(b, InstalledSort.Updates));
+        Assert.NotEqual(InstalledViews.Footprint(b, InstalledSort.Size), InstalledViews.Footprint(b, InstalledSort.Installed));
+    }
 }
