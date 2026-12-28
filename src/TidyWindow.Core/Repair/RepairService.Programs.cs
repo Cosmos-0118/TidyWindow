@@ -53,15 +53,16 @@ public sealed partial class RepairService
     /// </summary>
     private RepairResult RestoreFiles(RepairFinding finding, Run run, Steps steps)
     {
+        if (finding.Store is { } app) return RestoreStoreApp(finding, app, run, steps);
         var missing = finding.Lost;
         // A library may also come back in Windows itself, where the program finds it just as well.
-        bool Lost(string file) => system.UninstallerDamaged(file) || (system.FileGone(file) && !(finding.Product is null && system.LibraryElsewhere(file, Path.GetFileName(file))));
+        bool Lost(string file) => system.UninstallerDamaged(file) || system.Altered(file) || (system.FileGone(file) && !(finding.Product is null && finding.Pip is null && system.LibraryElsewhere(file, Path.GetFileName(file))));
         var before = missing.Count(Lost);
         if (before == 0) return Done(finding, "The files are back already.", steps);
         steps.Add($"{Count(before, "program file is", "program files are")} missing or damaged: {string.Join(", ", missing.Take(4).Select(Path.GetFileName))}{(missing.Count > 4 ? "…" : "")}.");
         var result = finding.Product is { } product
             ? ops is null || string.IsNullOrWhiteSpace(product.LocalPackage) ? Failed(finding, "Windows Installer has no saved copy of this program's installer, so it cannot be repaired from here.", steps) : RepairInPlace(finding, product, run, steps)
-            : ReinstallOver(finding, run, steps);
+            : finding.Pip is { } pip ? RestorePip(finding, pip, run, steps) : ReinstallOver(finding, run, steps);
         if (result.Status == RepairStatus.NotFixed) return result;
 
         run.Doing("Checking that the files are back…");
@@ -69,7 +70,7 @@ public sealed partial class RepairService
         if (still.Count == 0)
         {
             steps.Add($"Checked afterwards: {(before == 1 ? "the file is" : $"all {before} files are")} back and whole.");
-            return result with { Summary = $"{(before == 1 ? $"{Path.GetFileName(missing[0])} was" : $"{before} files were")} put back from the program's own installer." };
+            return result with { Summary = $"{(before == 1 ? $"{Path.GetFileName(missing[0])} was" : $"{before} files were")} put back from the program's own {(finding.Pip is null ? "installer" : "copy")}." };
         }
         // A file in use is replaced when Windows restarts; only then can it be judged.
         if (result.Status == RepairStatus.FixedAfterRestart) return result;
@@ -84,7 +85,7 @@ public sealed partial class RepairService
     internal static IReadOnlyList<RepairFinding> ExecutablesFirst(IReadOnlyList<RepairFinding> findings)
     {
         static bool Damaged(RepairFinding x) => x.Kind == RepairKind.DamagedProgram;
-        static double Share(RepairFinding x) => x.Lost is { Count: > 0 } missing ? (double)missing.Count(y => y.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) / missing.Count : 0;
+        static double Share(RepairFinding x) => x.Pip is not null ? -1 : x.Lost is { Count: > 0 } missing ? (double)missing.Count(y => y.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) / missing.Count : 0;
         var ordered = new Queue<RepairFinding>(findings.Where(Damaged).OrderByDescending(Share));
         return [.. findings.Select(x => Damaged(x) ? ordered.Dequeue() : x)];
     }
@@ -111,6 +112,104 @@ public sealed partial class RepairService
         return [.. now.Where(x => InstallRepair.JudgeShortcut(system, x) is not null).Select(x => x.Path)];
     }
 
+    /// <summary>
+    /// Has WinGet run a package's installer over the program that is there: the same kind of copy, in the same place. One installed for everyone needs administrator rights, which the helper has: without them
+    /// WinGet refuses an unpacked program outright, and an installer brings up a second permission prompt.
+    /// </summary>
+    private RunResult InstallOver(UninstallEntry entry, WingetMatch match, Run run)
+    {
+        var everyone = InstallRepair.IsMachine(entry.Key);
+        return Install(match with { Portable = entry.Portable, Machine = everyone }, everyone, run);
+    }
+
+    private RunResult Install(WingetMatch match, bool everyone, Run run)
+    {
+        if (everyone && elevated is not null)
+        {
+            Elevate(run);
+            // 87 is the helper declining to run WinGet at all: an administrator's own account may not have it.
+            if (elevated.InstallPackage(match, run.Token) is { ExitCode: not 87 } done) return done;
+        }
+        return fetcher!.Reinstall(match, run.Token);
+    }
+
+    internal const string DirectX = "Microsoft.DirectX";
+
+    /// <summary>A runtime that programs share and that is not on the PC: the newest build of that very version, from Microsoft, by WinGet.</summary>
+    private RepairResult AddRuntime(RepairFinding finding, RuntimeNeed need, Run run, Steps steps)
+    {
+        if (!run.Options.Download || fetcher is null)
+            return Failed(finding, $"{need.Name} has to be downloaded. Allow downloading, or get it from Microsoft's website yourself.", steps);
+        run.Doing($"Installing {need.Name}. This can take a minute…");
+        RunResult result;
+        // WinGet's DirectX package only serves Store apps. Microsoft's own setup is what other programs need.
+        if (need.Package == DirectX)
+        {
+            if (elevated is null) return Failed(finding, "Installing it needs the administrator helper, which is not available.", steps);
+            Elevate(run);
+            result = elevated.InstallDirectX(run.Token);
+            steps.Add($"Ran Microsoft's own DirectX setup; it returned {result.ExitCode}. {result.Output}".TrimEnd());
+        }
+        else
+        {
+            result = Install(new(need.Package, need.Name, "", Architecture: need.Bits64 ? "x64" : "x86"), everyone: true, run);
+            steps.Add($"Had WinGet install {need.Package}; it returned {result.ExitCode}.");
+        }
+        run.Token.ThrowIfCancellationRequested();
+        var there = need.Package.StartsWith("Microsoft.DotNet.", StringComparison.Ordinal)
+            ? need.Wanted.Split(' ') is [var name, var asked] && Version.TryParse(asked, out var version) && system.DotNetRuntimes(need.Bits64).Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) && x.Version.Major == version.Major)
+            : system.LibraryInWindows(need.Wanted, need.Bits64);
+        if (there) return Done(finding, $"{need.Name} is installed, so the programs that wait for it can start.", steps, restart: result.ExitCode is 3010 or 1641);
+        steps.Add($"Looked for {need.Wanted} afterwards; it is still not there.");
+        return Failed(finding, $"{need.Name} could not be installed. Get it from Microsoft's website and install it yourself.", steps);
+    }
+
+    /// <summary>
+    /// A Store-style app: marked as damaged by the helper, then installed again by this account. Windows would otherwise answer that it is installed already, and say so with success. The package is looked up first, so an
+    /// app that cannot be had again is not marked, and one whose installation fails is unmarked: a marked app does not open at all.
+    /// </summary>
+    private RepairResult RestoreStoreApp(RepairFinding finding, BrokenStoreApp app, Run run, Steps steps)
+    {
+        const string Self = "Uninstall the app and install it again from the Microsoft Store or its website.";
+        if (elevated is null) return Failed(finding, "Repairing an app like this needs the administrator helper, which is not available.", steps);
+        if (!run.Options.Download || fetcher is null) return Failed(finding, $"The app has to be downloaded again. Allow downloading, then try again. {Self}", steps);
+        run.Doing("Asking WinGet where this app comes from…");
+        if (fetcher.MatchStoreApp(app.Title, run.Token) is not { } match) return Failed(finding, $"WinGet does not know where this app comes from. {Self}", steps);
+        steps.Add($"WinGet knows it as {match.Id}{(match.Source == "msstore" ? " in the Microsoft Store" : "")}.");
+        Elevate(run);
+        run.Doing("Telling Windows that the app is damaged…");
+        var marked = elevated.MarkStoreApp(app.FullName, true, run.Token);
+        if (marked.ExitCode != 0) { steps.Add($"Windows would not have the app marked as damaged. {marked.Output}".TrimEnd()); return Failed(finding, $"Windows would not let the app be repaired. {Self}", steps); }
+        steps.Add("Told Windows that the app is damaged, so that it replaces its files.");
+        run.Doing($"Installing {match.Name} again with WinGet. This can take a couple of minutes…");
+        var result = fetcher.Reinstall(match, run.Token);
+        steps.Add($"Had WinGet install it again; it returned {result.ExitCode}.");
+        // An update may have come along with it, in a folder of its own, so the app is looked for by its family.
+        var still = system.BrokenStoreApps().FirstOrDefault(x => string.Equals(x.Family, app.Family, StringComparison.OrdinalIgnoreCase));
+        if (result.ExitCode is 0 or 3010 or 1641 && still is null)
+        {
+            steps.Add("Checked afterwards: every program file the package lists is there and whole.");
+            return Done(finding, "The app's files were put back. Your data in it was kept.", steps, restart: result.ExitCode != 0);
+        }
+        elevated.MarkStoreApp(app.FullName, false, CancellationToken.None);
+        run.Token.ThrowIfCancellationRequested();
+        return Failed(finding, $"WinGet could not put the app's files back. {Self}", steps);
+    }
+
+    /// <summary>pip is made again from the copy its Python carries.</summary>
+    private RepairResult RestorePip(RepairFinding finding, PythonPip pip, Run run, Steps steps)
+    {
+        if (ops is null) return Failed(finding, "pip cannot be put back from here.", steps);
+        run.Doing("Putting pip back from the copy this Python carries…");
+        var result = new RunResult(87, "");
+        if (pip.Machine && elevated is not null) { Elevate(run); result = elevated.RestorePip(pip.Folder, run.Token); }
+        // A Python in a folder everyone can write to needs no administrator rights, and is never started with them.
+        if (result.ExitCode == 87) result = ops.RestorePip(pip.Folder, run.Token);
+        steps.Add($"Had Python install pip from its own copy; it returned {result.ExitCode}. {(result.ExitCode == 0 ? "" : result.Output)}".TrimEnd());
+        run.Token.ThrowIfCancellationRequested();
+        return result.ExitCode == 0 ? Done(finding, "pip was put back.", steps) : Failed(finding, $"Python could not put pip back ({(result.Output.Length > 0 ? result.Output.TrimEnd('.') : $"it returned {result.ExitCode}")}).", steps);
+    }
+
     /// <summary>A program with its own installer: WinGet runs the same version's installer over it. Its record and files are otherwise left as they are, whatever happens.</summary>
     private RepairResult ReinstallOver(RepairFinding finding, Run run, Steps steps)
     {
@@ -124,7 +223,7 @@ public sealed partial class RepairService
             return Failed(finding, $"WinGet does not list {entry.Name} {entry.Version}, so there is no original installer to get. Install the program again from its own website.", steps);
         steps.Add($"WinGet knows it as {match.Id} {match.Version}.");
         run.Doing($"Reinstalling {match.Id} {match.Version} over the program with WinGet. This can take a couple of minutes…");
-        var result = fetcher.Reinstall(match, run.Token);
+        var result = InstallOver(entry, match, run);
         steps.Add($"Ran the original installer over the program with WinGet; it returned {result.ExitCode}.");
         run.Token.ThrowIfCancellationRequested();
         return result.ExitCode is 0 or 3010 or 1641

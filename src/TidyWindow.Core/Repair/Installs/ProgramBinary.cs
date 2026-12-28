@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json;
 
 namespace TidyWindow.Next.Core;
 
@@ -14,7 +15,17 @@ namespace TidyWindow.Next.Core;
 internal static class ProgramBinary
 {
     /// <param name="Imports">The libraries it is linked to; Windows refuses to start a program without any one of them. Libraries it only loads when it needs them are not listed.</param>
-    public sealed record Facts(bool Damaged, IReadOnlyList<string> Imports);
+    public sealed record Facts(bool Damaged, IReadOnlyList<string> Imports)
+    {
+        /// <summary>The kind of processor it is built for, as the file says it.</summary>
+        public ushort Machine { get; init; }
+        /// <summary>It carries its maker's signature, so a change to it can be told.</summary>
+        public bool Signed { get; init; }
+        /// <summary>Its signature is not the last thing in it, or runs past its end: something was stuck on after it was signed, the way a virus does it, or its end was cut off. Windows then no longer sees a signature at all.</summary>
+        public bool Misplaced { get; init; }
+        /// <summary>It was written to after it was put on this PC: installers and updates set the two times together, or the older one to when it was built.</summary>
+        public bool Touched { get; init; }
+    }
 
     private static readonly Facts Fine = new(false, []), Broken = new(true, []);
     private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, Facts Facts)> Known = new(StringComparer.OrdinalIgnoreCase);
@@ -29,12 +40,62 @@ internal static class ProgramBinary
             var (length, written) = (file.Length, file.LastWriteTimeUtc);
             if (Known.TryGetValue(path, out var known) && known.Length == length && known.Written == written) return known.Facts;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
-            var facts = Parse(stream);
+            var facts = Parse(stream) with { Touched = written > file.CreationTimeUtc.AddSeconds(2) };
             // A broken file is always read again: it may be being written right now.
             if (!facts.Damaged) Known[path] = (length, written, facts);
             return facts;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return Fine; }
+    }
+
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written)> Genuine = new(StringComparer.OrdinalIgnoreCase);
+    private static volatile bool learned;
+
+    /// <summary>Takes up what an earlier run of the app found to be genuine. A list that is gone or cannot be read only means those files are read again.</summary>
+    public static void Recall(string path)
+    {
+        try
+        {
+            foreach (var (file, seen) in JsonSerializer.Deserialize<Dictionary<string, long[]>>(File.ReadAllText(path)) ?? [])
+                if (seen is [var length, var written]) Genuine.TryAdd(file, (length, new DateTime(written, DateTimeKind.Utc)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { }
+    }
+
+    /// <summary>Keeps the list for the next run, when this one added to it.</summary>
+    public static void Remember(string path)
+    {
+        if (!learned) return;
+        learned = false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(Genuine.Where(x => File.Exists(x.Key)).ToDictionary(x => x.Key, x => new[] { x.Value.Length, x.Value.Written.Ticks })));
+            File.Move(temporary, path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
+
+    /// <summary>
+    /// Whether the file was changed after it was installed and its maker's signature no longer fits its contents. The whole file has to be read for that, so only files that were written to
+    /// after they were put on the PC are, which is next to none; one that turned out to be genuine is not read again until it changes.
+    /// </summary>
+    public static bool Altered(string path)
+    {
+        if (Read(path) is not { Damaged: false, Touched: true, Signed: true } facts) return false;
+        if (facts.Misplaced) return true;
+        try
+        {
+            var file = new FileInfo(path);
+            var now = (file.Length, file.LastWriteTimeUtc);
+            if (Genuine.TryGetValue(path, out var known) && known == now) return false;
+            if (InstallerTrust.ContentsChanged(path)) return true;
+            Genuine[path] = now;
+            learned = true;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
     internal static Facts Parse(Stream stream)
@@ -86,7 +147,10 @@ internal static class ProgramBinary
                 var library = Encoding.ASCII.GetString(text, 0, end);
                 if (library.IndexOfAny(Path.GetInvalidFileNameChars()) < 0) imports.Add(library);
             }
-        return new(false, imports);
+        // An entry of the header's own list says where the signature is; Windows keeps it after everything else in the file.
+        var (place, amount) = optional >= tables + 40 ? (Number(rest, tables + 32), Number(rest, tables + 36)) : (0u, 0u);
+        var signed = place > 0 && amount > 0;
+        return new(false, imports) { Machine = BinaryPrimitives.ReadUInt16LittleEndian(coff.AsSpan(4)), Signed = signed, Misplaced = signed && Math.Abs(length - ((long)place + amount)) > 8 };
     }
 
     private const uint CodeSection = 0x20;

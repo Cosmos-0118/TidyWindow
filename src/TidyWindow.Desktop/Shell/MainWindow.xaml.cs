@@ -110,7 +110,7 @@ public sealed partial class MainWindow : Window
         packages.Log = log;
         // Repairs to Windows-wide records go through a helper that only runs after the person approves the Windows permission prompt.
         // An uninstall that fails uses the same repair engine, so the helper is shared.
-        var installSystem = new WindowsInstallSystem();
+        var installSystem = new WindowsInstallSystem(PackageCaches.File("genuine-files.json"));
         var repairHistory = new RepairHistory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "RepairBackups"));
         repairSession = new RepairSession(name => elevationBroker.Launch(RepairHost.Command, name));
         var repairService = new RepairService(installSystem, RegistryRepair.User, repairSession, repairSession.OpenAsync, repairSession.Close, repairHistory, new WindowsInstallerOps(), repairSession, new WingetFetcher(), FileShortcutEditor.User(), repairSession, FileFolderEditor.User(), repairSession);

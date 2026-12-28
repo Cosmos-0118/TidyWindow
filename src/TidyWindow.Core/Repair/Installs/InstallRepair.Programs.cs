@@ -69,7 +69,7 @@ public static partial class InstallRepair
     private static partial System.Text.RegularExpressions.Regex TestFolder();
 
     /// <summary>Every product with a file gone or broken, before it is judged. Nothing is looked at while something is installing: its files come and go.</summary>
-    private static List<(MsiProduct Product, ProductFiles Files)> LostFiles(IInstallSystem system, IReadOnlyList<MsiProduct> products, IReadOnlyList<UninstallEntry> entries)
+    private static List<(MsiProduct Product, ProductFiles Files)> LostFiles(IInstallSystem system, IReadOnlyList<MsiProduct> products, IReadOnlyList<UninstallEntry> entries, Action<(string, string, RuntimeNeed)> needs)
     {
         if (system.InstallerBusy()) return [];
         var mains = entries.Where(x => ProductCode(x) is not null && MainFile(system, x) is { } file && !UninstallerLike().IsMatch(Path.GetFileName(file)))
@@ -78,7 +78,10 @@ public static partial class InstallRepair
         ProductFiles Look(MsiProduct product)
         {
             var files = system.FilesOf(product);
-            if (!mains.TryGetValue(product.Code, out var main) || system.FileGone(main) || LostToStart(system, main) is not { Any: true } loss) return files;
+            if (!mains.TryGetValue(product.Code, out var main) || system.FileGone(main)) return files;
+            var loss = LostToStart(system, main);
+            foreach (var need in loss.Needs) needs((product.Name, main, need));
+            if (!loss.Any) return files;
             var all = new Loss(files.Missing, files.Damaged).With(loss);
             return new(files.Checked, all.Missing) { Damaged = all.Damaged };
         }
@@ -111,7 +114,7 @@ public static partial class InstallRepair
             if (!LooksDamaged(files, x => deadTargets.Contains(x) || string.Equals(x, icon, StringComparison.OrdinalIgnoreCase))) continue;
             var name = string.IsNullOrWhiteSpace(product.Name) ? entry?.Name ?? product.Code : product.Name;
             var gone = files.Damaged.Count > 0
-                ? $"{Tell(new(files.Missing, files.Damaged))}, so the program can fail to start or crash. A crash or a power cut while a file is being written can leave it like that."
+                ? $"{Tell(new(files.Missing, files.Damaged))}, so the program can fail to start or crash. {WhyDamaged}"
                 : files.Missing.Count == files.Checked
                 ? $"Windows still lists this program as installed, but all of its files are gone ({Names(files.Missing)})."
                 : $"{files.Missing.Count} of the {files.Checked} program files its installer put on this PC {(files.Missing.Count == 1 ? "is" : "are")} missing ({Names(files.Missing)}), so it can fail to start or crash.";

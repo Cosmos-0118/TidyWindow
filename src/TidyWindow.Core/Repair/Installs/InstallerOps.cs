@@ -45,6 +45,19 @@ public interface IElevatedOps
     bool EnableInstallerService() => false;
     /// <summary>Ends one stuck Windows Installer process (<c>msiexec</c> in a signed-in user's session) that an ordinary account cannot end, such as one started with administrator rights. Any other process is refused.</summary>
     bool EndInstallerProcess(int id) => false;
+    /// <summary>Has WinGet put one package on the PC for everyone, from the package's own id. Only WinGet as Windows keeps it, where ordinary accounts cannot change it, is run with administrator rights.</summary>
+    RunResult InstallPackage(WingetMatch match, CancellationToken cancellationToken = default) => new(87, "Not supported.");
+    /// <summary>
+    /// Repairs a program from the installer WinGet has for it, which the helper downloads into its own folder: for an installer that is the very build that is installed but does not carry its publisher's signature,
+    /// which one from an ordinary folder would need. 87 when there is no such installer to use.
+    /// </summary>
+    RunResult ReinstallFromWinget(WingetMatch match, MsiProduct product, CancellationToken cancellationToken = default) => new(87, "Not supported.");
+    /// <summary>Runs Microsoft's own setup for the DirectX parts that older games need, downloaded from Microsoft and checked for Microsoft's signature.</summary>
+    RunResult InstallDirectX(CancellationToken cancellationToken = default) => new(87, "Not supported.");
+    /// <summary>Tells Windows that a Store-style app is damaged, without which Windows does not replace any of its files, or takes that back. Only an app that really has lost files is marked.</summary>
+    RunResult MarkStoreApp(string fullName, bool damaged, CancellationToken cancellationToken = default) => new(87, "Not supported.");
+    /// <summary>Puts pip back into a Python installed for everyone, from the copy that Python carries. The folder comes from Windows' own record of that Python, never from the request.</summary>
+    RunResult RestorePip(string python, CancellationToken cancellationToken = default) => new(87, "Not supported.");
     /// <summary>Lets the helper delete its own copies, by token, once an undo that used them has finished completely. A copy stays usable until then, so a failed undo can be tried again.</summary>
     void ForgetCopies(IReadOnlyList<string> tokens) { }
 }
@@ -795,9 +808,10 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         if (result.ExitCode == 1603 && ServerFinishedCleanly(log) is { } code)
             return new(code, result.Output + "\nWindows Installer's exit code said 1603, but its log shows the repair finished and the program was reconfigured without error.");
         // A custom action (a program the package runs itself) can fail with no window and work with one: run it once more with the progress bar showing, which asks nothing.
+        // A repair that failed for want of the original installer is never run with a window: Windows would put up "browse for the installer" and wait for an answer. "-" keeps every other question away.
         if (result.ExitCode == 1603 && ui == "/qn" && CustomActionFailed(log))
         {
-            var again = RunMsiExec(flags, msiPath, "/qb", cancellationToken, properties);
+            var again = RunMsiExec(flags, msiPath, "/qb-", cancellationToken, properties);
             return new(again.ExitCode, again.Output + "\nIt failed with 1603 when run without a window, so it was run again with Windows Installer's progress bar showing.");
         }
         return result;
@@ -810,13 +824,16 @@ public sealed partial class WindowsInstallerOps(RepairVault? vault = null, IRead
         {
             var bytes = File.ReadAllBytes(logPath);
             var text = bytes.Length > 1 && (bytes[1] == 0 || (bytes[0] == 0xFF && bytes[1] == 0xFE)) ? Encoding.Unicode.GetString(bytes) : Encoding.UTF8.GetString(bytes);
-            return CustomActionError().IsMatch(text);
+            return CustomActionError().IsMatch(text) && !SourceMissing().IsMatch(text);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?:Error |Note: 1: )172[1-4]\b|returned actual error code \d+")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:Error |Note: 1: )172[1-4]\b|returned actual error code \d+\b(?! but will be translated to success)")]
     private static partial System.Text.RegularExpressions.Regex CustomActionError();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"Error 1706\b|SOURCEMGMT: Failed to resolve source")]
+    private static partial System.Text.RegularExpressions.Regex SourceMissing();
 
     /// <summary>
     /// When the install server (<c>MSI (s)</c>) finished with 0 or 3010 and logged "reconfiguration success or error status: 0" with nothing rolled back, that code; otherwise null.

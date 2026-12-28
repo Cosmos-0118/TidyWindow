@@ -117,6 +117,22 @@ public sealed class FakePc : IInstallSystem
     public bool LibraryElsewhere(string program, string library) => WindowsHas.Contains(library);
     public IReadOnlyList<string> PortableFiles(UninstallEntry entry) => Portables.GetValueOrDefault(entry.KeyName) ?? [];
     public IReadOnlyList<string> FoldersIn(string folder) => SubFolders.GetValueOrDefault(folder) ?? [];
+    /// <summary>What programs need besides their own files: the kind each program is, Windows' own copies of the runtimes, services, pips and Store-style apps.</summary>
+    public bool? Bits64;
+    public HashSet<string> Changed = new(StringComparer.OrdinalIgnoreCase), InWindows = new(StringComparer.OrdinalIgnoreCase), OtherBits = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Texts = new(StringComparer.OrdinalIgnoreCase);
+    public List<(string Name, Version Version)> DotNet = [];
+    public List<ServiceProgram> Services = [];
+    public List<PythonPip> Pips = [];
+    public List<BrokenStoreApp> Store = [];
+    public bool Altered(string path) => Changed.Contains(path);
+    public bool? Is64Bit(string program) => Bits64;
+    public bool LibraryInWindows(string library, bool bits64) => (bits64 == Bits64 ? InWindows : OtherBits).Contains(library);
+    public string? ReadSmallText(string path) => Texts.GetValueOrDefault(path);
+    public IReadOnlyList<(string Name, Version Version)> DotNetRuntimes(bool bits64) => DotNet;
+    public IReadOnlyList<ServiceProgram> ServicePrograms() => Services;
+    public IReadOnlyList<PythonPip> PythonPips() => Pips;
+    public IReadOnlyList<BrokenStoreApp> BrokenStoreApps() => Store;
     public IReadOnlyList<ShortcutRoot> LinkRoots = [];
     public IReadOnlyList<ShortcutFile> LinkFiles = [];
     public IReadOnlyList<ShortcutRoot> ShortcutRoots() => LinkRoots;
@@ -144,7 +160,8 @@ public sealed class FakePc : IInstallSystem
 
 public sealed class FakeFetcher : IInstallerFetcher
 {
-    public WingetMatch? Found;
+    public WingetMatch? Found, StoreFound;
+    public WingetMatch? MatchStoreApp(string title, CancellationToken cancellationToken = default) => StoreFound;
     public string[] Files = [];
     public int ReinstallExit;
     public Action? OnReinstall;
@@ -220,6 +237,18 @@ public sealed class FakeOps : IInstallerOps
         return new(MsiExit, MsiExit == 0 ? "" : "refused");
     }
     public void ForgetCopies(IReadOnlyList<string> tokens) => Forgotten.AddRange(tokens);
+
+    public List<WingetMatch> Packaged = [], Wingets = [];
+    public int PackageExit, WingetExit = 87;
+    public Action? OnPackage, OnWinget, OnDirectX, OnPip;
+    public RunResult InstallPackage(WingetMatch match, CancellationToken cancellationToken = default) { Packaged.Add(match); if (PackageExit == 0) OnPackage?.Invoke(); return new(PackageExit, ""); }
+    public RunResult ReinstallFromWinget(WingetMatch match, MsiProduct product, CancellationToken cancellationToken = default) { Wingets.Add(match); if (WingetExit == 0) OnWinget?.Invoke(); return new(WingetExit, ""); }
+    public RunResult InstallDirectX(CancellationToken cancellationToken = default) { OnDirectX?.Invoke(); return new(0, ""); }
+    public List<string> PipsRestored = [];
+    public Queue<int> PipExits = new();
+    public RunResult RestorePip(string python, CancellationToken cancellationToken = default) { PipsRestored.Add(python); var exit = PipExits.TryDequeue(out var next) ? next : 0; if (exit == 0) OnPip?.Invoke(); return new(exit, ""); }
+    public List<(string App, bool Damaged)> Marks = [];
+    public RunResult MarkStoreApp(string fullName, bool damaged, CancellationToken cancellationToken = default) { Marks.Add((fullName, damaged)); return new(0, ""); }
 }
 
 /// <summary>Wraps an editor so a test can make one step fail, as a locked key or a vanished helper would.</summary>

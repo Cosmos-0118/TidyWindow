@@ -50,6 +50,10 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         public readonly List<FolderBackup> Moved = [];
         /// <summary>The program's record was actually removed from the registry by the item being repaired (it can also be repaired in place, which removes nothing).</summary>
         public bool Removed;
+        /// <summary>The program's own installer was found, but it was never really tried: it could not be trusted, or Windows Installer was busy or out of reach. That says nothing about the program, which then keeps its record.</summary>
+        public bool Untried;
+        /// <summary>The package WinGet had that installer in.</summary>
+        public WingetMatch? Package;
         /// <summary>The program's folder that a removal of its list entry left in place: said in the summary unless the same run then set that folder aside.</summary>
         public string? LeftIn;
         /// <summary>Tokens of the helper's own copies that only an undo's own rollback used; they are let go when the undo ends, whatever its outcome.</summary>
@@ -69,7 +73,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         private string title = "", doing = "";
         private readonly List<string> done = [];
 
-        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; LeftIn = null; Send(); }
+        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; LeftIn = null; Untried = false; Package = null; Send(); }
         public void Doing(string text) { doing = text; Send(); }
         public void Finished(string line) { done.Add(line); Send(); }
         private void Send() => sink?.Report(new(index, Total, title, doing, done.TakeLast(4).ToList()));
@@ -240,6 +244,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
                 return ended ? Done(finding, "It is no longer running.", steps) : Failed(finding, "Windows would not let TidyWindow end it.", steps);
             }
             if (finding.Kind == RepairKind.DamagedProgram) return RestoreFiles(finding, run, steps);
+            if (finding.Runtime is { } runtime) return AddRuntime(finding, runtime, run, steps);
             if (finding.ServiceDisabled) return EnableService(finding, run, steps);
             if (finding.ServiceStuck) return StopService(finding, run, steps);
             if (finding.Shortcuts is { Count: > 0 } stale) return RemoveStale(finding, stale, run, steps);
@@ -358,7 +363,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             else
             {
                 run.Doing($"Reinstalling {match.Id} {match.Version} over the program with WinGet. This can take a couple of minutes…");
-                var result = fetcher.Reinstall(match, run.Token);
+                var result = InstallOver(entry, match, run);
                 steps.Add($"Ran the original installer over the program with WinGet; it returned {result.ExitCode}.");
                 if (result.ExitCode is 0 or 3010 or 1641 && Uninstallable(entry.Key))
                     return Done(finding, "The original installer was run over the program, which put its uninstaller back, so Windows can uninstall it normally.", steps, restart: result.ExitCode != 0);
@@ -484,6 +489,11 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             var recovered = Recover(finding, product, run, steps);
             if (recovered is not null) return recovered;
             if (run.Options.RestoreOnly) return LeftAlone(finding, steps);
+            if (run.Untried)
+            {
+                steps.Add("The program is still on this PC and its own installer exists, so its record was left as it was.");
+                return Failed(finding, "The program's own installer was found, but it could not be used now. Nothing was removed. Try again later, or install the same version again yourself.", steps);
+            }
         }
         return Purge(finding, request, run, steps);
     }
@@ -556,7 +566,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             run.Doing($"Downloading {package.Id} {package.Version} from WinGet…");
             steps.Add($"WinGet knows {query.Name} as {package.Id} {package.Version}; downloaded that version.");
             var found = matching(fetcher.Download(package, Path.Combine(work, "download" + tried.Count), architecture, run.Token));
-            if (found is not null) return found;
+            if (found is not null) { run.Package = package with { Architecture = architecture }; return found; }
             steps.Add("What it downloaded is not this exact build of the program, so it was not used.");
         }
         if (tried.Count == 0) steps.Add("WinGet does not list this program at its installed version, so there is no original installer to get.");
@@ -570,6 +580,15 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         if (product.Context == "User") result = ops!.Reinstall(match, product, run.Token);
         else if (elevated is not null) { Elevate(run); result = elevated.Reinstall(match, product, run.Token); }
         else { steps.Add("Repairing a Windows-wide program needs the administrator helper, which is not available."); return null; }
+        // The helper does not use an installer from an ordinary folder without its publisher's signature. The same one, downloaded by the helper where nobody else can change it, needs none.
+        if (result.ExitCode == 87 && run.Package is { } package && product.Context != "User" && elevated is not null)
+        {
+            steps.Add(result.Output);
+            run.Doing("Having the administrator helper download the program's installer itself, where nothing can change it…");
+            result = elevated.ReinstallFromWinget(package, product, run.Token);
+        }
+        // Refused, out of time, out of reach, or another install is running.
+        run.Untried = result.ExitCode is 87 or 1460 or 1601 or 1618;
         steps.Add($"Repaired it with Windows Installer; it returned {result.ExitCode}. {result.Output}".TrimEnd());
         if (run.Token.IsCancellationRequested) { ClearStaleLock(run, steps); throw new OperationCanceledException(run.Token); }
 

@@ -12,14 +12,20 @@ namespace TidyWindow.Next.Core;
 /// <param name="RemoveProgramFolders">When a program's record is removed, also set aside the program's own folder (under Program Files or the per-user Programs folder). Off unless the person asks: the folder may hold their own files.</param>
 public sealed record RepairOptions(bool Download = false, IReadOnlyList<string>? Folders = null, bool RestoreOnly = false, bool RemoveProgramFolders = false);
 
-/// <summary>A package WinGet itself matched to a program that is installed, at the version that is installed.</summary>
-public sealed record WingetMatch(string Id, string Name, string Version);
+/// <summary>A package WinGet itself matched to a program that is installed, at the version that is installed; an empty version is the newest one.</summary>
+/// <param name="Portable">Only WinGet's unpacked kind of it will do: the same package may also come as an installer, which would put a second copy on the PC.</param>
+/// <param name="Machine">Installed for everyone (true) or for this account (false), which is what the new copy has to be as well; null when it does not matter.</param>
+/// <param name="Architecture">x64 or x86 when only that one will do.</param>
+/// <param name="Source">WinGet's own list (winget) or the Microsoft Store (msstore).</param>
+public sealed record WingetMatch(string Id, string Name, string Version, bool Portable = false, bool? Machine = null, string? Architecture = null, string Source = "winget");
 
 /// <summary>Gets the original installer of a program whose own copy is gone. Every file it returns is checked against the program before it is used.</summary>
 public interface IInstallerFetcher
 {
     /// <summary>The WinGet package for an installed program, only when WinGet lists that exact name at that exact version.</summary>
     WingetMatch? Match(string name, string version, CancellationToken cancellationToken = default);
+    /// <summary>The package a Store-style app that is installed comes from, in its newest version; Windows ties the two together exactly, by the app's family.</summary>
+    WingetMatch? MatchStoreApp(string title, CancellationToken cancellationToken = default) => null;
     /// <summary>Downloads that exact version into <paramref name="folder"/> and returns the files. WinGet checks them against the hash in its manifest.</summary>
     IReadOnlyList<string> Download(WingetMatch match, string folder, string? architecture, CancellationToken cancellationToken);
     /// <summary>Runs that version's own installer over the installed one, which gives programs such as Inno Setup and NSIS ones their uninstaller back.</summary>
@@ -41,6 +47,16 @@ public sealed partial class WingetFetcher : IInstallerFetcher
                 return new(row.Id, row.Name, row.Version);
         // The search needs the installed version to tell the package's versions apart; a program that lists none can only be matched by the list above.
         return string.IsNullOrWhiteSpace(version) ? null : Search(name, version, cancellationToken);
+    }
+
+    public WingetMatch? MatchStoreApp(string title, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        var result = Run(TimeSpan.FromSeconds(60), cancellationToken, "list", "--name", title, "--exact", "--accept-source-agreements", "--disable-interactivity");
+        if (result.ExitCode != 0) return null;
+        var rows = PackageOutputParser.Parse(ManagerKind.Winget, result.Output, 20, windowsApps: true).Where(x => x.Source is "winget" or "msstore" && PackageOutputParser.IsSafeId(x.Id) && string.Equals(x.Name, title, StringComparison.OrdinalIgnoreCase)).ToList();
+        // Two installed programs of one name (a Store app and an ordinary one) cannot be told apart here.
+        return rows.Count == 1 ? new(rows[0].Id, rows[0].Name, "", Source: rows[0].Source) : null;
     }
 
     /// <summary>
@@ -110,28 +126,53 @@ public sealed partial class WingetFetcher : IInstallerFetcher
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*\([^)]*\)")]
     private static partial System.Text.RegularExpressions.Regex ParenthesisPart();
 
-    public IReadOnlyList<string> Download(WingetMatch match, string folder, string? architecture, CancellationToken cancellationToken)
+    public IReadOnlyList<string> Download(WingetMatch match, string folder, string? architecture, CancellationToken cancellationToken) => DownloadWith("winget.exe", match, folder, architecture, cancellationToken);
+
+    internal static IReadOnlyList<string> DownloadWith(string program, WingetMatch match, string folder, string? architecture, CancellationToken cancellationToken)
     {
         if (!PackageOutputParser.IsSafeId(match.Id) || !PackageOutputParser.IsSafeId(match.Version)) return [];
         Directory.CreateDirectory(folder);
         var arguments = new List<string> { "download", "--id", match.Id, "--version", match.Version, "--exact", "--source", "winget", "--download-directory", folder, "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" };
         if (architecture is "x64" or "x86" or "arm64") arguments.AddRange(["--architecture", architecture]);
-        var result = Run(TimeSpan.FromMinutes(15), cancellationToken, [.. arguments]);
+        var result = RunProgram(program, TimeSpan.FromMinutes(15), cancellationToken, [.. arguments]);
         if (result.ExitCode != 0) return [];
         return Directory.EnumerateFiles(folder).Where(x => Path.GetExtension(x).ToLowerInvariant() is ".msi" or ".exe" or ".msix" or ".zip").ToList();
     }
 
     public RunResult Reinstall(WingetMatch match, CancellationToken cancellationToken)
     {
-        if (!PackageOutputParser.IsSafeId(match.Id) || !PackageOutputParser.IsSafeId(match.Version)) return new(87, "That package id is not safe to pass on.");
-        return Run(TimeSpan.FromMinutes(20), cancellationToken, "install", "--id", match.Id, "--version", match.Version, "--exact", "--source", "winget", "--force", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity");
+        return Install("winget.exe", match, cancellationToken);
     }
 
-    private static RunResult Run(TimeSpan timeout, CancellationToken cancellationToken, params string[] arguments)
+    /// <summary>WinGet's answer when none of the package's installers fits what was asked for.</summary>
+    internal const int NoInstallerFits = unchecked((int)0x8A150010);
+
+    /// <summary>
+    /// Runs the package's installer. A package may have one installer for everyone and one for a single account, and WinGet picks whichever it prefers: asked for the wrong one it puts a second copy on the PC and leaves
+    /// the broken one as it was. So the kind that is installed is asked for first. Many packages do not say which kind theirs is, and only then is WinGet left to choose.
+    /// </summary>
+    internal static RunResult Install(string program, WingetMatch match, CancellationToken cancellationToken)
+    {
+        if (InstallArguments(match, scope: true) is not { } arguments) return new(87, "That package id is not safe to pass on.");
+        var result = RunProgram(program, TimeSpan.FromMinutes(20), cancellationToken, arguments);
+        return result.ExitCode == NoInstallerFits && match.Machine is not null && !match.Portable && !cancellationToken.IsCancellationRequested
+            ? RunProgram(program, TimeSpan.FromMinutes(20), cancellationToken, InstallArguments(match, scope: false)!) : result;
+    }
+
+    internal static string[]? InstallArguments(WingetMatch match, bool scope) =>
+        !PackageOutputParser.IsSafeId(match.Id) || (match.Version.Length > 0 && !PackageOutputParser.IsSafeId(match.Version)) || match.Architecture is not (null or "x64" or "x86") || match.Source is not ("winget" or "msstore") ? null
+        : ["install", "--id", match.Id, .. match.Version.Length > 0 ? new[] { "--version", match.Version } : [], "--exact", "--source", match.Source,
+            .. match.Portable ? new[] { "--installer-type", "portable" } : [], .. scope && match.Machine is { } machine ? new[] { "--scope", machine ? "machine" : "user" } : [],
+            .. match.Architecture is { } architecture ? new[] { "--architecture", architecture } : [],
+            "--force", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+
+    private static RunResult Run(TimeSpan timeout, CancellationToken cancellationToken, params string[] arguments) => RunProgram("winget.exe", timeout, cancellationToken, arguments);
+
+    private static RunResult RunProgram(string program, TimeSpan timeout, CancellationToken cancellationToken, string[] arguments)
     {
         try
         {
-            var start = new ProcessStartInfo("winget.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
+            var start = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
             // Held until WinGet has ended, so closing the app waits for one that was just stopped.
             using var lease = ChildProcesses.Begin();

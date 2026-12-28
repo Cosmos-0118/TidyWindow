@@ -26,8 +26,8 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
     /// <summary>What the technical line in the opened row is: a registry key, a place on disk, or otherwise just details.</summary>
     public string EvidenceLabel => Finding.Kind switch
     {
-        RepairKind.BrokenEntry or RepairKind.BundleRecord => L.Get("repair.registry_key"),
-        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles or RepairKind.DamagedProgram => L.Get("repair.location"),
+        RepairKind.BrokenEntry or RepairKind.BundleRecord or RepairKind.DeadService => L.Get("repair.registry_key"),
+        RepairKind.BrokenShortcut or RepairKind.EmptyFolder or RepairKind.InstallerFiles or RepairKind.DamagedProgram or RepairKind.MissingRuntime => L.Get("repair.location"),
         _ => L.Get("common.details")
     };
 
@@ -56,6 +56,10 @@ public sealed class RepairRow(RepairFinding finding, Action changed) : Observabl
         { ProcessId: not null } => L.Get("repair.fix_process"),
         { ServiceDisabled: true } => L.Get("repair.fix_disabled"),
         { ServiceStuck: true } => L.Get("repair.fix_stuck"),
+        { Kind: RepairKind.MissingRuntime } => L.Get("repair.fix_runtime"),
+        { Kind: RepairKind.DeadService } => L.Get("repair.fix_service"),
+        { Pip: not null } => L.Get("repair.fix_pip"),
+        { Store: not null } => L.Get("repair.fix_store_app"),
         { Kind: RepairKind.DamagedProgram } => !Finding.CanFix ? L.Get("repair.fix_with_visual_studio") : Finding.Product is null ? L.Get("repair.fix_reinstall") : L.Get("repair.fix_missing_files"),
         { Kind: RepairKind.EmptyFolder } => L.Get("repair.fix_empty_folder"),
         { Shortcuts.Count: > 0 } => L.Get("repair.fix_shortcuts"),
@@ -139,7 +143,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     LeftoverScanner? leftoverScanner = null, RecentUninstallStore? recentUninstalls = null) : ObservableState, IDisposable
 {
     private readonly IconService icons = iconService ?? IconService.Shared;
-    private static string[] GroupOrder => [L.Get("repair.programs_with_damaged_files"), L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
+    private static string[] GroupOrder => [L.Get("repair.programs_with_damaged_files"), L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.dead_services"), L.Get("repair.waiting_on_windows")];
     private readonly CancellationTokenSource lifetime = new();
     // One repair, undo or quarantine change at a time: its own token, linked to the page's, so Stop ends that one and closing the page ends everything.
     private CancellationTokenSource? operation;
@@ -391,13 +395,14 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
         {
             var order = finding.Kind switch
             {
-                RepairKind.DamagedProgram => 0,
+                RepairKind.DamagedProgram or RepairKind.MissingRuntime => 0,
                 RepairKind.BrokenEntry => 1,
                 RepairKind.InstallerRecord or RepairKind.BundleRecord or RepairKind.DanglingLinks or RepairKind.MissingPatch => 2,
                 RepairKind.InstallLock or RepairKind.RunningInstaller or RepairKind.InstallerService => 3,
                 RepairKind.BrokenShortcut or RepairKind.EmptyFolder => 4,
                 RepairKind.InstallerFiles => 5,
-                _ => 6
+                RepairKind.DeadService => 6,
+                _ => 7
             };
             var group = Groups.FirstOrDefault(x => x.Order == order);
             if (group is null)

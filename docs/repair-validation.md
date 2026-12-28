@@ -147,6 +147,28 @@ One program of each kind of installer was installed for the test, broken in four
 
 Windows was asked for its own verdict on the first round by starting each program: 0xC000012F (bad image) for Python, 1392 (corrupted) for Yaak, 0xC0000135 (library not found) for LocalSend, "file not found" for the other two. All five were on the page, and nothing else was. Python and hyperfine were started again after the repair; the other three were compared by hash only.
 
+## 4f. Programs installed for everyone, and what programs share (28 Dec 2026)
+
+Run with administrator rights through the real helper (`TidyWindow.CleanHost.exe`), on throwaway programs. Files were compared by SHA-256, and the programs marked with a star were started afterwards.
+
+| Broken | Before | Now |
+|---|---|---|
+| KeePassXC* (MSI): plugin deleted, signed library with 64 bytes flipped | plugin only, and its repair never ended | both put back |
+| KeePassXC*, 7-Zip* (MSI): program file and Windows Installer's saved copy both gone or cut | **record removed, program left behind** | both put back |
+| VLC (MSI): plugins deleted; 4 KB stuck onto `vlc.exe` | the first only | put back |
+| WinMerge (Inno Setup): 64 bytes of the program flipped | not found | put back |
+| Mosquitto (NSIS): its service's program deleted; whole folder deleted | not found; list entry only | put back; entry and service removed |
+| ILSpy (WinGet portable, for everyone): library zeroed | found; "fixed" by installing a second copy | put back |
+| Python 3.12.10 (for everyone): pip deleted, half deleted, deleted together with the copy it is made from | not found | put back* |
+| `vcomp140.dll`, `PresentationCore.dll` (.NET 10 x86) deleted from Windows' shared runtimes | found | put back, identical |
+| `D3DX9_43.dll` deleted; .NET 9 and Visual C++ 2013 (x86) not there | not found | installed; three small test programs started* |
+| NanaZip (MSIX): program deleted; library deleted | not found | put back, its data kept |
+| A service with no program | not found | removed; Undo put it back |
+
+Undo of 195 registry keys and two shortcuts through the helper put everything back. The PC was compared with exports taken before the test: the same but for Microsoft's .NET Desktop Runtime 10.0.16, which came with ILSpy and was left.
+
+Not run: the same from the app's window with the Windows prompt in between (the prompt is on the secure desktop); a Store app from the Microsoft Store itself (NanaZip came from WinGet's own list).
+
 ## 5. Read-only checks on any PC
 
 ```powershell

@@ -10,12 +10,12 @@ namespace TidyWindow.Next.Core;
 /// One request to the administrator helper. A request names what to change and, for a put-back, the <see cref="Token"/> of the helper's own copy of it;
 /// it never carries the copy itself, so nothing that arrives over the pipe is ever written back with administrator rights.
 /// </summary>
-public sealed record RepairRequest(string Op, string? Path = null, string? Name = null, FootprintRequest? Footprint = null, string? Sid = null, string? File = null, MsiProduct? Product = null, string? Value = null, string? Token = null, string? Publisher = null, IReadOnlyList<string>? Tokens = null, int? Id = null);
+public sealed record RepairRequest(string Op, string? Path = null, string? Name = null, FootprintRequest? Footprint = null, string? Sid = null, string? File = null, MsiProduct? Product = null, string? Value = null, string? Token = null, string? Publisher = null, IReadOnlyList<string>? Tokens = null, int? Id = null, WingetMatch? Package = null);
 public sealed record RepairReply(bool Ok, string? Error = null, KeyBackup? Backup = null, bool Flag = false, FootprintPlan? Plan = null, bool Denied = false, RunResult? Run = null, IReadOnlyList<ShortcutBackup>? Links = null, FolderBackup? Moved = null);
 
 /// <summary>
 /// The elevated side of repairs. It runs for one repair, asks Windows for permission once, and can only remove or restore the keys on
-/// <see cref="RegistryRepair.Elevated"/>'s allow-list, repair a program from its own installer file, put a signed setup program back in (or take it out of) the package cache, remove or restore shortcut files and empty folders in the all-users Start menu and Public Desktop, set aside, put back or delete the installer caches and program folders of the allow-list in <see cref="RepairFolders"/>,
+/// <see cref="RegistryRepair.Elevated"/>'s allow-list, repair a program from its own installer file, have WinGet install one package or download one program's installer to repair it from, run Microsoft's own DirectX setup, tell Windows that a Store-style app with missing files is damaged, put pip back into a Python from that Python's own copy, put a signed setup program back in (or take it out of) the package cache, remove or restore shortcut files and empty folders in the all-users Start menu and Public Desktop, set aside, put back or delete the installer caches and program folders of the allow-list in <see cref="RepairFolders"/>,
 /// stop the Windows Installer service, set it back to start on demand when it was disabled, or end one stuck Windows Installer process,
 /// so it cannot run anything else or touch any other setting. It leaves by itself when idle.
 /// Whatever it removes it copies into its own protected store first (<see cref="RepairVault"/>) and hands the app a token for the copy; a put-back names the token,
@@ -95,7 +95,7 @@ public static class RepairHost
                 continue;
             }
             if (editor is null || ops is null) { await Reply(new(false, "That request was not understood.")).ConfigureAwait(false); continue; }
-            await Reply(request.Op == "reinstall"
+            await Reply(request.Op is "reinstall" or "installpackage" or "wingetreinstall" or "directx" or "markapp" or "restorepip"
                 ? await HandleWatched(request, editor, ops, shortcuts, folders, vault, reader, lifetime.Token).ConfigureAwait(false)
                 : Handle(request, editor, ops, shortcuts, folders, vault, lifetime.Token)).ConfigureAwait(false);
         }
@@ -164,6 +164,12 @@ public static class RepairHost
                 case "footprint" when request.Footprint is { } footprint: return new(true, Plan: editor.Footprint(footprint));
                 // The app closing the pipe (the person pressed Cancel) cancels the helper's lifetime, which ends the msiexec this runs.
                 case "reinstall" when request.File is { Length: > 0 } file && request.Product is { } product: return new(true, Run: ops.Reinstall(file, product, cancellation));
+                // Only a package's id, version and kind come from the request; the program that is run and everything else it is told are the helper's own.
+                case "installpackage" when request.Package is { } package: return new(true, Run: ops.InstallPackage(package, cancellation));
+                case "wingetreinstall" when request.Package is { } package && request.Product is { } product: return new(true, Run: ops.ReinstallFromWinget(package, product, cancellation));
+                case "directx": return new(true, Run: ops.InstallDirectX(cancellation));
+                case "markapp" when request.Name is { Length: > 0 } app: return new(true, Run: ops.MarkStoreApp(app, request.Value is not null, cancellation));
+                case "restorepip" when request.Path is { Length: > 0 } python: return new(true, Run: ops.RestorePip(python, cancellation));
                 case "stopservice": return new(true, Flag: ops.StopInstallerService());
                 case "enableservice": return new(true, Flag: ops.EnableInstallerService());
                 case "endinstaller" when request.Id is { } id: return new(true, Flag: ops.EndInstallerProcess(id));
@@ -307,12 +313,24 @@ public sealed class RepairSession(Func<string, Task> launch, TimeSpan? replyTime
 
     public FootprintPlan Footprint(FootprintRequest request) => Send(new("footprint", Footprint: request)).Plan ?? FootprintPlan.Empty;
 
-    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default)
+    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) => Watched(new("reinstall", File: msiPath, Product: product), cancellationToken);
+
+    public RunResult InstallPackage(WingetMatch match, CancellationToken cancellationToken = default) => Watched(new("installpackage", Package: match), cancellationToken);
+
+    public RunResult ReinstallFromWinget(WingetMatch match, MsiProduct product, CancellationToken cancellationToken = default) => Watched(new("wingetreinstall", Package: match, Product: product), cancellationToken);
+
+    public RunResult InstallDirectX(CancellationToken cancellationToken = default) => Watched(new("directx"), cancellationToken);
+
+    public RunResult MarkStoreApp(string fullName, bool damaged, CancellationToken cancellationToken = default) => Watched(new("markapp", Name: fullName, Value: damaged ? "damaged" : null), cancellationToken);
+
+    public RunResult RestorePip(string python, CancellationToken cancellationToken = default) => Watched(new("restorepip", python), cancellationToken);
+
+    private RunResult Watched(RepairRequest request, CancellationToken cancellationToken)
     {
-        // Cancelling closes the pipe; the helper sees the app go, ends the msiexec it started, and the request in flight here fails with "the helper stopped".
+        // Cancelling closes the pipe; the helper sees the app go, ends what it started, and the request in flight here fails with "the helper stopped".
         using var cancel = cancellationToken.Register(Close);
-        try { return Send(new("reinstall", File: msiPath, Product: product)).Run ?? new(1, "The helper gave no answer."); }
-        catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is IOException or InvalidOperationException) { return new(1602, "The repair was stopped before Windows Installer finished."); }
+        try { return Send(request).Run ?? new(1, "The helper gave no answer."); }
+        catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is IOException or InvalidOperationException) { return new(1602, "The repair was stopped before it finished."); }
     }
 
     public bool StopInstallerService() => Send(new("stopservice")).Flag;

@@ -6,8 +6,11 @@ namespace TidyWindow.Next.Core;
 public sealed record Loss(IReadOnlyList<string> Missing, IReadOnlyList<string> Damaged)
 {
     public static readonly Loss None = new([], []);
+    /// <summary>Runtimes it waits for that were never its own files, so nothing of the program itself is lost.</summary>
+    public IReadOnlyList<RuntimeNeed> Needs { get; init; } = [];
     public bool Any => Missing.Count + Damaged.Count > 0;
-    public Loss With(Loss other) => !other.Any ? this : new([.. Missing.Union(other.Missing, StringComparer.OrdinalIgnoreCase)], [.. Damaged.Union(other.Damaged, StringComparer.OrdinalIgnoreCase)]);
+    public Loss With(Loss other) => !other.Any && other.Needs.Count == 0 ? this
+        : new([.. Missing.Union(other.Missing, StringComparer.OrdinalIgnoreCase)], [.. Damaged.Union(other.Damaged, StringComparer.OrdinalIgnoreCase)]) { Needs = [.. Needs.Union(other.Needs)] };
 }
 
 public static partial class InstallRepair
@@ -26,11 +29,13 @@ public static partial class InstallRepair
         if (system.FileGone(program)) return new([program], []);
         if (Path.GetDirectoryName(program) is not { Length: > 0 } folder) return Loss.None;
         List<string> missing = [], damaged = [];
+        List<RuntimeNeed> needs = [];
+        var bits64 = system.Is64Bit(program);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { program };
         var queue = new Queue<string>([program]);
         while (queue.TryDequeue(out var file))
         {
-            if (system.UninstallerDamaged(file)) { damaged.Add(file); continue; }
+            if (system.UninstallerDamaged(file) || system.Altered(file)) { damaged.Add(file); continue; }
             foreach (var library in system.LibrariesOf(file))
             {
                 // Names Windows answers itself, without a file.
@@ -38,11 +43,17 @@ public static partial class InstallRepair
                 var own = Path.Combine(folder, library);
                 if (seen.Count >= MostLibraries || !seen.Add(own)) continue;
                 if (system.FileExists(own)) queue.Enqueue(own);
+                // A runtime Microsoft hands out separately has a copy for each kind of program, and the other kind's is no use to this one.
+                else if (bits64 is { } wide && RuntimeOf(library, wide) is { } runtime)
+                {
+                    if (!system.LibraryInWindows(library, wide) && (system.LibraryInWindows(library, !wide) || !system.LibraryElsewhere(program, library)) && system.FileGone(own) && !system.ContainsFile(folder, library)) needs.Add(runtime);
+                }
                 else if (!system.LibraryElsewhere(program, library) && system.FileGone(own)) missing.Add(own);
             }
         }
         if (damaged.Count == 0 && missing.Count == 0) missing.AddRange(LostBody(system, program, folder));
-        return new(missing, damaged);
+        if (damaged.Count == 0 && missing.Count == 0) needs.AddRange(DotNetNeeds(system, program));
+        return new(missing, damaged) { Needs = needs };
     }
 
     /// <summary>What is the program itself when its .exe only starts it, and is gone: the library beside a .NET program, the compiled app of a Flutter one, the app.asar and the engine files of an Electron one.</summary>
@@ -63,38 +74,44 @@ public static partial class InstallRepair
     }
 
     /// <summary>Programs with their own installer (Inno Setup, NSIS, Squirrel and others) whose uninstaller works but which cannot start, and WinGet's portable packages that lost a file.</summary>
-    private static IEnumerable<RepairFinding> DamagedEntries(IInstallSystem system, IReadOnlyList<UninstallEntry> entries, Lazy<IReadOnlyList<ShortcutFile>> shortcuts)
+    private static IEnumerable<RepairFinding> DamagedEntries(IInstallSystem system, IReadOnlyList<UninstallEntry> entries, Lazy<IReadOnlyList<ShortcutFile>> shortcuts, Lazy<IReadOnlyList<ServiceProgram>> services, Action<(string, string, RuntimeNeed)> needs)
     {
         if (system.InstallerBusy()) return [];
         // Read before the threads start: they would all wait for it, and with them everything else that shares them.
-        var links = shortcuts.Value;
-        return entries.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers).Select(x => DamagedEntry(system, x, links)).OfType<RepairFinding>();
+        var (links, dead) = (shortcuts.Value, services.Value);
+        return entries.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers).Select(x => DamagedEntry(system, x, links, dead, needs)).OfType<RepairFinding>();
     }
 
-    private static RepairFinding? DamagedEntry(IInstallSystem system, UninstallEntry entry, IReadOnlyList<ShortcutFile> shortcuts)
+    private static RepairFinding? DamagedEntry(IInstallSystem system, UninstallEntry entry, IReadOnlyList<ShortcutFile> shortcuts, IReadOnlyList<ServiceProgram> dead, Action<(string, string, RuntimeNeed)> needs)
     {
         if (string.IsNullOrWhiteSpace(entry.Name) || entry.IsUpdate || entry.SystemComponent || ProductCode(entry) is not null || VisualStudioEntries.InstallPath(entry) is not null) return null;
         // An entry without a working uninstaller is reported as that.
         if (!HasUninstaller(system, entry)) return null;
         var loss = entry.Portable ? PortableLoss(system, entry) : SquirrelFolder(system, entry) is { } squirrel ? SquirrelLoss(system, entry, squirrel, shortcuts) : ProgramLoss(system, entry, shortcuts);
+        // A program whose service is gone may open and still do nothing: its service is the part that works.
+        if (dead.Count > 0 && HomeOf(system, entry) is { Length: > 0 } home && dead.Where(x => ShortcutPlaces.Under(x.Program, home) && !Moved(system, x.Program, home)).Select(x => x.Program).ToList() is { Count: > 0 } gone) loss = loss.With(new(gone, []));
+        foreach (var need in loss.Needs) needs((entry.Name, HomeOf(system, entry), need));
         if (!loss.Any) return null;
-        var why = loss.Damaged.Count > 0 ? "A crash or a power cut while it was being written can do that." : "An antivirus or a cleaner may have removed it.";
+        var why = loss.Damaged.Count > 0 ? WhyDamaged : "An antivirus or a cleaner may have removed it.";
         return new($"files:{entry.Key}", RepairKind.DamagedProgram, entry.Name,
-            $"{Tell(loss)} while the rest of the program is still installed, so it cannot start. {why} TidyWindow has WinGet install the same version over it, when downloading is allowed, and checks afterwards that it is whole again.",
+            $"{Tell(loss)} while the rest of the program is still installed, so it cannot work properly. {why} TidyWindow has WinGet install the same version over it, when downloading is allowed, and checks afterwards that it is whole again.",
             loss.Missing.Concat(loss.Damaged).First(), RepairLevel.Review, [], Alive: true, Entry: entry, Missing: loss.Missing, Damaged: loss.Damaged);
     }
 
-    /// <summary>What a program lost, as the start of a sentence: "core.dll is missing and widget.exe is damaged (empty, cut short or blank inside)".</summary>
+    /// <summary>What "damaged" means and where it comes from: every way a file is found to be broken.</summary>
+    private const string WhyDamaged = "A damaged file is empty, cut short, blank inside, or no longer what its maker signed; a crash, a power cut, a failing disk, a virus or a patch can leave it like that.";
+
+    /// <summary>What a program lost, as the start of a sentence: "core.dll is missing and widget.exe is damaged".</summary>
     private static string Tell(Loss loss)
     {
         static string Part(IReadOnlyList<string> files, string what) => files.Count == 0 ? "" : $"{Names(files)} {(files.Count == 1 ? "is" : "are")} {what}";
-        return string.Join(" and ", new[] { Part(loss.Missing, "missing"), Part(loss.Damaged, "damaged (empty, cut short or blank inside)") }.Where(x => x.Length > 0));
+        return string.Join(" and ", new[] { Part(loss.Missing, "missing"), Part(loss.Damaged, "damaged") }.Where(x => x.Length > 0));
     }
 
     /// <summary>The file its list entry shows the icon of and the ones its shortcuts start are what a person opens: all of them gone, or one that is there and cannot start, is a broken program.</summary>
     private static Loss ProgramLoss(IInstallSystem system, UninstallEntry entry, IReadOnlyList<ShortcutFile> shortcuts)
     {
-        var folder = system.Expand(entry.InstallLocation.Trim().Trim('"')).TrimEnd('\\', '/');
+        var folder = HomeOf(system, entry);
         // An icon that is only the uninstaller's says nothing about the program.
         var icon = MainFile(system, entry) is { } main && !UninstallerLike().IsMatch(Path.GetFileName(main)) ? main : null;
         if (icon is not null && system.FileGone(icon)) return Moved(system, icon, folder) ? Loss.None : new([icon], []);
@@ -148,7 +165,8 @@ public static partial class InstallRepair
     private static Loss PortableLoss(IInstallSystem system, UninstallEntry entry)
     {
         var files = system.PortableFiles(entry);
-        return new([.. files.Where(system.FileGone)], [.. files.Where(system.UninstallerDamaged)]);
+        return new([.. files.Where(system.FileGone)], [.. files.Where(x => system.UninstallerDamaged(x) || system.Altered(x))])
+            { Needs = [.. files.Where(x => x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Take(20).SelectMany(x => LostToStart(system, x).Needs).Distinct()] };
     }
 
     /// <summary>A WinGet portable package whose own folder is gone: nothing of it is left but its list entry.</summary>

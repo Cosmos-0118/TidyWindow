@@ -10,8 +10,9 @@ using Microsoft.Win32;
 namespace TidyWindow.Next.Core;
 
 /// <summary>The real PC: the installed-programs list in the registry, Windows Installer's own database, and the processes that run installs.</summary>
+/// <param name="genuineFiles">Where to keep the list of program files that were read in full and found to be what their maker signed, so the next run need not read them again; null keeps none.</param>
 [SupportedOSPlatform("windows")]
-public sealed partial class WindowsInstallSystem : IInstallSystem
+public sealed partial class WindowsInstallSystem(string? genuineFiles = null) : IInstallSystem
 {
     private const string Installer = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer";
     private const string MachineSid = "S-1-5-18";
@@ -188,8 +189,13 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     private ConcurrentDictionary<string, string> onPath = new(StringComparer.OrdinalIgnoreCase);
     private ConcurrentDictionary<string, bool> inWindows = new(StringComparer.OrdinalIgnoreCase);
 
+    private int recalled;
+
+    public void EndScan() { if (genuineFiles is not null) ProgramBinary.Remember(genuineFiles); }
+
     public void BeginScan()
     {
+        if (genuineFiles is not null && Interlocked.Exchange(ref recalled, 1) == 0) ProgramBinary.Recall(genuineFiles);
         // The registry says when a list changed; one that did not is as good as read again.
         foreach (var entry in components)
             if (entry.Value.IsValueCreated && entry.Value.Value.Changed && components.TryRemove(entry)) entry.Value.Value.Dispose();
@@ -222,13 +228,14 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         var files = all.Where(x => Array.Exists(BinaryFiles, extension => x.EndsWith(extension, StringComparison.OrdinalIgnoreCase))).ToList();
         // A package of headers, fonts or scripts is judged only as a whole: people do edit and delete those one by one, but one with none of its files left is gone.
         if (files.Count == 0) return all.Count > 0 && all.All(FileGone) ? new(all.Count, all) : new(0, []);
-        List<string> gone = [], damaged = [], recent = [];
+        List<string> gone = [], damaged = [], recent = [], touched = [];
         var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in files.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, damaged, recent)) there.Add(folder.Key);
+        foreach (var folder in files.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, damaged, recent, touched)) there.Add(folder.Key);
         damaged.AddRange(recent.Take(MostRecent).Where(UninstallerDamaged));
+        damaged.AddRange(touched.Take(MostRecent).Except(damaged, StringComparer.OrdinalIgnoreCase).Where(Altered).ToList());
         // A script is only ever missing: an empty one can be meant to be (__init__.py), and people do edit them.
         var scripts = all.Where(InstallRepair.IsScript).ToList();
-        foreach (var folder in scripts.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, [], [])) there.Add(folder.Key);
+        foreach (var folder in scripts.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, [], [], [])) there.Add(folder.Key);
         // Its other files (scripts, data) are not judged one by one either, but a program that lost whole folders of them is not the program any more: Python without its library starts and can do nothing.
         // A developer kit has thousands of folders of nothing but headers, which would cost more than everything else here and stop no program.
         var rest = all.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase).Where(x => !there.Contains(x.Key)).ToList();
@@ -247,28 +254,29 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     // The list also says how big a file is and when it was written, for nothing: an empty program is broken, and one written lately is worth opening. Opening all of them would take most of a minute on a cold PC,
     // and what a crash or a full disk breaks is what was being written then.
     // Returns whether the folder is certainly there.
-    private bool Look(string folder, List<string> files, List<string> gone, List<string> damaged, List<string> recent)
+    private bool Look(string folder, List<string> files, List<string> gone, List<string> damaged, List<string> recent, List<string> touched)
     {
         var (since, listed) = (DateTimeOffset.UtcNow - Recently, false);
-        void Judge(string path, long length, bool lately)
+        void Judge(string path, long length, bool lately, bool changed)
         {
+            if (changed && length > 0) touched.Add(path);
             if (length == 0) { if (UninstallerDamaged(path)) damaged.Add(path); }
             else if (lately) recent.Add(path);
         }
         if (files.Count >= 4)
             try
             {
-                var there = new Dictionary<string, (long Length, bool Lately)>(StringComparer.OrdinalIgnoreCase);
-                foreach (var (name, length, lately) in new System.IO.Enumeration.FileSystemEnumerable<(string, long, bool)>(folder,
-                    (ref System.IO.Enumeration.FileSystemEntry x) => (x.FileName.ToString(), x.Length, x.CreationTimeUtc > since || x.LastWriteTimeUtc > since), new EnumerationOptions { AttributesToSkip = 0 })) there[name] = (length, lately);
+                var there = new Dictionary<string, (long Length, bool Lately, bool Changed)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (name, length, lately, changed) in new System.IO.Enumeration.FileSystemEnumerable<(string, long, bool, bool)>(folder,
+                    (ref System.IO.Enumeration.FileSystemEntry x) => (x.FileName.ToString(), x.Length, x.CreationTimeUtc > since || x.LastWriteTimeUtc > since, x.LastWriteTimeUtc > x.CreationTimeUtc.AddSeconds(2)), new EnumerationOptions { AttributesToSkip = 0 })) there[name] = (length, lately, changed);
                 listed = true;
-                files.RemoveAll(x => { if (!there.TryGetValue(Path.GetFileName(x), out var found)) return false; Judge(x, found.Length, found.Lately); return true; });
+                files.RemoveAll(x => { if (!there.TryGetValue(Path.GetFileName(x), out var found)) return false; Judge(x, found.Length, found.Lately, found.Changed); return true; });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
         foreach (var path in files)
         {
             if (FileGone(path)) { gone.Add(path); continue; }
-            try { if (new FileInfo(path) is { Exists: true } file) Judge(path, file.Length, file.CreationTimeUtc > since || file.LastWriteTimeUtc > since); }
+            try { if (new FileInfo(path) is { Exists: true } file) Judge(path, file.Length, file.CreationTimeUtc > since || file.LastWriteTimeUtc > since, file.LastWriteTimeUtc > file.CreationTimeUtc.AddSeconds(2)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
             listed = true;
         }
@@ -276,6 +284,81 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     }
 
     public IReadOnlyList<string> LibrariesOf(string program) => ProgramBinary.Read(program).Imports;
+
+    public bool Altered(string path) => ProgramBinary.Altered(path);
+
+    public bool? Is64Bit(string program) => ProgramBinary.Read(program).Machine switch { 0x8664 => true, 0x14C => false, _ => null };
+
+    // On 64-bit Windows the 32-bit libraries are in SysWOW64. On ARM, System32 serves 64-bit Intel programs as well, from files of its own kind.
+    public bool LibraryInWindows(string library, bool bits64) => FileExists(Path.Combine(Windows, bits64 || !Environment.Is64BitOperatingSystem ? "System32" : "SysWOW64", library));
+
+    public string? ReadSmallText(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true, Length: < 1024 * 1024 } ? File.ReadAllText(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    public IReadOnlyList<(string Name, Version Version)> DotNetRuntimes(bool bits64)
+    {
+        var part = bits64 ? "x64" : "x86";
+        var roots = new List<string?>
+        {
+            Environment.GetEnvironmentVariable("DOTNET_ROOT"), Environment.GetEnvironmentVariable("DOTNET_ROOT_" + part.ToUpperInvariant()), bits64 ? null : Environment.GetEnvironmentVariable("DOTNET_ROOT(x86)"),
+            Path.Combine(Environment.GetFolderPath(bits64 ? Environment.SpecialFolder.ProgramFiles : Environment.SpecialFolder.ProgramFilesX86), "dotnet")
+        };
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            using var key = root.OpenSubKey($@"SOFTWARE\dotnet\Setup\InstalledVersions\{part}");
+            roots.Add(key?.GetValue("InstallLocation") as string);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        var found = new List<(string, Version)>();
+        foreach (var root in roots.OfType<string>().Where(x => x.Length > 3).Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var framework in FoldersIn(Path.Combine(root, "shared")))
+                foreach (var version in FoldersIn(framework))
+                    if (Version.TryParse(Path.GetFileName(version).Split('-')[0], out var parsed)) found.Add((Path.GetFileName(framework), parsed));
+        return found;
+    }
+
+    public IReadOnlyList<BrokenStoreApp> BrokenStoreApps() => StoreApps.Broken(InstallRepair.Workers);
+
+    public IReadOnlyList<PythonPip> PythonPips() => Core.PythonPips.All();
+
+    public IReadOnlyList<ServiceProgram> ServicePrograms()
+    {
+        var found = new List<ServiceProgram>();
+        try
+        {
+            using var list = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
+            foreach (var name in list?.GetSubKeyNames() ?? [])
+                try
+                {
+                    using var key = list!.OpenSubKey(name);
+                    // Only a program of its own (0x10) or one shared by a few services (0x20): not a driver, and not the copies Windows makes for each person at sign-in (0xC0).
+                    if (key?.GetValue("Type") is not int type || (type & 0x30) == 0 || (type & 0xC0) != 0 || key.GetValue("DeleteFlag") is not null) continue;
+                    if (ServiceFile(Text(key, "ImagePath")) is not { } program) continue;
+                    // A name that is a pointer into a library ("@tapisrv.dll,-10100") is only ever Windows' own.
+                    var title = Text(key, "DisplayName");
+                    found.Add(new(name, title.Length == 0 || title[0] == '@' ? name : title, program, key.GetValue("Start") is 4));
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        return found;
+    }
+
+    /// <summary>The program a service's command runs. An unquoted path with spaces may name several; the first that is there is it, and otherwise the text up to ".exe".</summary>
+    internal static string? ServiceFile(string command)
+    {
+        var text = Environment.ExpandEnvironmentVariables(command.Trim());
+        if (text.StartsWith(@"\??\", StringComparison.Ordinal)) text = text[4..];
+        else if (text.StartsWith(@"\SystemRoot\", StringComparison.OrdinalIgnoreCase)) text = Path.Combine(Windows, text[12..]);
+        var named = InstallRepair.Candidates(text).Where(x => x.Length > 3 && x[1] == ':').ToList();
+        var program = named.FirstOrDefault(File.Exists) ?? named.FirstOrDefault(x => x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        try { return program is null ? null : Path.GetFullPath(program); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
 
     // Windows keeps several versions of these side by side and picks one by the program's manifest, so a name alone does not say whether it is there.
     [GeneratedRegex(@"^(?:msvc[rpm]\d{2}|mfc\d{2}|atl\d{2}|vcomp\d{2}|gdiplus|comctl32)u?\.dll$", RegexOptions.IgnoreCase)]
@@ -866,8 +949,20 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         using (var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")) if (key is not null) reasons.Add("Windows servicing");
         using (var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")) if (key is not null) reasons.Add("Windows Update");
         using (var key = root.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager"))
-            if (key?.GetValue("PendingFileRenameOperations") is string[] { Length: > 0 }) reasons.Add("files waiting to be replaced");
+            if (key?.GetValue("PendingFileRenameOperations") is string[] waiting && NeedsRestart(waiting)) reasons.Add("files waiting to be replaced");
         return reasons;
+    }
+
+    /// <summary>
+    /// Whether the files Windows is to move at its next start are worth restarting for. They come in pairs, from and to, and one that goes nowhere is deleted. Installers leave their own temporary files on that
+    /// list to be cleaned up some day, which nothing waits for.
+    /// </summary>
+    internal static bool NeedsRestart(IReadOnlyList<string> pairs)
+    {
+        if (pairs.Count % 2 != 0) return pairs.Any(x => x.Length > 0 && !x.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase));
+        for (var at = 0; at < pairs.Count; at += 2)
+            if (pairs[at].Length > 0 && (pairs[at + 1].Length > 0 || !pairs[at].Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase))) return true;
+        return false;
     }
 
     public bool EndProcess(int id)
