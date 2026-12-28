@@ -54,6 +54,13 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         _ => Package.ManagerName + (Package.Global ? L.Get("installed.all_users") : "")
     };
     public string Version => Package.Version.Length == 0 ? L.Get("installed.unknown_version") : Package.Version;
+    /// <summary>The latest read registered no size, so the app's folder is measured.</summary>
+    internal bool NeedsSize { get; private set; } = package.SizeKb == 0;
+    internal void SetMeasuredSize(long kb)
+    {
+        Update(Package with { SizeKb = kb }, FromSnapshot);
+        NeedsSize = true;
+    }
     private InstalledSort sort;
     /// <summary>The order the list is in, which decides what the size column tells.</summary>
     internal InstalledSort Sort { get => sort; set { if (sort == value) return; sort = value; Changed(nameof(Footprint)); Changed(nameof(CompactDetail)); } }
@@ -147,6 +154,9 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         var settled = FromSnapshot != fromSnapshot;
         FromSnapshot = fromSnapshot;
         if (ReferenceEquals(next, Package)) return settled;
+        // A read knows no size for some apps: the measured one stays on show until it is measured again.
+        NeedsSize = next.SizeKb == 0;
+        if (NeedsSize && Package.SizeKb > 0) next = next with { SizeKb = Package.SizeKb };
         var before = new object?[Derived.Length];
         for (var i = 0; i < Derived.Length; i++) before[i] = Derived[i].Read(this);
         var identity = (Package.Manager, Package.Id, Package.Name, Package.Global, Package.Source);
@@ -268,14 +278,16 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     private readonly IconService icons;
     private readonly PublisherService publishers;
     private readonly InstalledSnapshot? snapshot;
+    private readonly AppSizes sizes;
     private readonly ReleaseFinder releases;
     private readonly LiveReleaseReader web = new();
     /// <summary>What the person decided about updates, shared with the service that applies it.</summary>
     public UpdateChoices Choices => releases.Choices;
     private bool listening;
     private int generation;
-    public InstallationsViewModel(InstallationService service, WorkspaceViewModel workspace, ActivityLog log, OperationQueueViewModel queue, IconService? iconService = null, PublisherService? publisherService = null, InstalledSnapshot? snapshot = null, ReleaseFinder? releases = null)
+    public InstallationsViewModel(InstallationService service, WorkspaceViewModel workspace, ActivityLog log, OperationQueueViewModel queue, IconService? iconService = null, PublisherService? publisherService = null, InstalledSnapshot? snapshot = null, ReleaseFinder? releases = null, AppSizes? sizes = null)
     {
+        this.sizes = sizes ?? new();
         this.releases = releases ?? new(new UpdateChoices());
         this.service = service; this.workspace = workspace; this.log = log; this.queue = queue; this.snapshot = snapshot; queue.StateChanged += NotifyState;
         icons = iconService ?? IconService.Shared; publishers = publisherService ?? PublisherService.Shared;
@@ -564,6 +576,7 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             // Neither of these is needed to use the page, so neither holds it up.
             _ = BackfillPublishersAsync(mine);
             _ = BackfillWebsitesAsync(mine, forceNetwork);
+            _ = BackfillSizesAsync(mine);
             _ = LogCoverageAsync();
         }
         catch (OperationCanceledException) { }
@@ -574,6 +587,30 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
             if (!loaded && all.Any(x => x.FromSnapshot)) { Drop(all.Where(x => x.FromSnapshot).ToList()); ApplyFilter(keepPosition: true); }
             Refreshing = false; Updating = false; NotifyState();
         }
+    }
+
+    // Adding up folders takes a while on a large PC, so rows fill in as each one is done.
+    private async Task BackfillSizesAsync(int mine)
+    {
+        var rows = all.ToArray();
+        var packages = rows.Select(x => x.Package).ToArray();
+        var wanted = rows.Select(x => x.NeedsSize).ToArray();
+        var measured = new Progress<(int Index, long Kb)>(x => { if (mine == generation) rows[x.Index].SetMeasuredSize(x.Kb); });
+        try
+        {
+            IProgress<(int, long)> report = measured;
+            await Task.Run(() => sizes.Measure(packages, i => wanted[i], (i, kb) => report.Report((i, kb)), lifetime.Token), lifetime.Token);
+            await Task.Yield();
+            if (mine != generation) return;
+            if (sort == InstalledSort.Size) { SortAll(); ApplyFilter(keepPosition: true); }
+            if (snapshot is not null && inventories.Values.All(x => x.Error is null))
+            {
+                var latest = all.Select(x => x.Package).ToArray();
+                _ = Task.Run(() => snapshot.Save(latest));
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { log.Write(ActivityLevel.Warning, ActivityArea.Install, "App sizes could not be measured", ex.ToString()); }
     }
 
     private InstalledRow MakeRow(ManagedPackage package)

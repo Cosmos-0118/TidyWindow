@@ -231,7 +231,7 @@ public static class InstalledViews
         return first.ThenBy(x => package(x).Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => package(x).Manager);
     }
 
-    /// <summary>What the size column says: the size the installer registered, or the day it was installed when the list is in that order. Empty when it registered neither.</summary>
+    /// <summary>What the size column says: the size the installer registered (or its folder's, see <see cref="AppSizes"/>), or the day it was installed when the list is in that order. Empty when it registered neither.</summary>
     public static string Footprint(ManagedPackage package, InstalledSort sort) =>
         sort == InstalledSort.Installed && package.InstalledOn is { } day ? day.ToString("d", L.Culture) : package.SizeKb > 0 ? StorageText.Size(package.SizeKb * 1024) : "";
 
