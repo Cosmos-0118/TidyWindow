@@ -480,6 +480,34 @@ public sealed class VsCodeUpdaterTests : IDisposable
         if (!downloads) Assert.Contains("already up to date", result.Output);
     }
 
+    [Theory]
+    // The service still has the installed build, or one between it and WinGet's: either way only WinGet has what was offered.
+    [InlineData("3.33.38")]
+    [InlineData("3.30.0")]
+    public async Task ACursorServiceThatIsBehindWinGetLeavesTheUpdateToWinGet(string installed)
+    {
+        var pc = CursorPc();
+        var result = await RunProductAsync(pc.Updater, CursorApp(version: installed) with { AvailableVersion = "3.33.50" });
+        Assert.True(result.LeaveToWinget);
+        Assert.False(result.NoUpdateOffered);
+        Assert.Equal("Cursor’s official update service has 3.33.38, but WinGet already lists 3.33.50, so TidyWindow used WinGet.", result.Output);
+        Assert.Single(pc.Http.Requests);
+        Assert.Empty(pc.Runner.Commands);
+    }
+
+    [Theory]
+    [InlineData("3.30.0", "3.33.38", 1)]
+    [InlineData("3.30.0", "3.31.0", 1)]
+    [InlineData("3.33.38", null, 0)]
+    public async Task ACursorServiceThatIsNotBehindWinGetIsStillTheOneThatAnswers(string installed, string? listed, int setups)
+    {
+        var pc = CursorPc();
+        var result = await RunProductAsync(pc.Updater, CursorApp(version: installed) with { AvailableVersion = listed });
+        Assert.False(result.LeaveToWinget);
+        Assert.Equal(setups == 0, result.NoUpdateOffered);
+        Assert.Equal(setups, pc.Runner.Commands.Count);
+    }
+
     [Fact]
     public async Task ACursorChecksumTheServiceDoesGiveIsAlwaysCheckedAndAMalformedOneIsRefused()
     {

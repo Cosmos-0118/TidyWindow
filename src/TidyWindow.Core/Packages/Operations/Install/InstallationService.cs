@@ -604,7 +604,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
             }
             else if (action == PackageAction.Update && updateRecovery?.Native is { } nativeUpdate)
             {
-                var (found, note) = await nativeUpdate.PlanAsync(current, interactive, token).ConfigureAwait(false);
+                // The fresh read does not look for updates, so the offered version comes from the queued row: an updater whose own service is behind it leaves the update to WinGet.
+                var (found, note) = await nativeUpdate.PlanAsync(current with { AvailableVersion = app.AvailableVersion }, interactive, token).ConfigureAwait(false);
                 if (note is not null) trailLines.Add(note);
                 if (found is not null)
                 {
@@ -618,7 +619,8 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                         var direct = found.InProcess is { } inProcess ? await inProcess(progress, token).ConfigureAwait(false) : null;
                         // A refusal before anything started (a negative code, no output, only a reason): the reason says it, and there is no installer exit code to report.
                         var notStarted = direct is { ExitCode: < 0, Output.Length: 0, Error.Length: > 0 };
-                        if (direct is not null)
+                        if (direct is { LeaveToWinget: true }) trailLines.Add(direct.Output);
+                        else if (direct is not null)
                         {
                             nativeResult = direct;
                             plan = found.InProcessWaits ? found with { Background = false } : found;

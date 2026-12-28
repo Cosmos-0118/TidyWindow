@@ -683,6 +683,37 @@ public sealed class UpdateRecoveryTests : IDisposable
         Assert.False(File.Exists(skippedPath));
     }
 
+    /// <summary>An updater whose own service has only an older version than WinGet; it keeps the version it was told is offered.</summary>
+    private sealed class BehindWinget(ICommandRunner runner, IUninstallHost host) : VsCodeUpdater(runner, host)
+    {
+        public string? Offered;
+        public override (NativeUpdatePlan? Plan, string? Note) Plan(ManagedPackage app, bool interactive)
+        {
+            Offered = app.AvailableVersion;
+            return (new NativeUpdatePlan("Cursor’s official update service", "", [], false, Background: false)
+            {
+                InProcess = (_, _) => Task.FromResult<CommandResult?>(new CommandResult(0, "The service is behind WinGet.", "") { LeaveToWinget = true })
+            }, null);
+        }
+    }
+
+    [Fact]
+    public async Task AnUpdaterWhoseServiceIsBehindWinGetIsFollowedByWinGetAndSaysWhy()
+    {
+        Winget? runner = null;
+        runner = new Winget((_, _) => runner!.Done("3.36.16")) { Id = "Anysphere.Cursor", Name = "Cursor (User)", Version = "3.36.4" };
+        var host = new Host();
+        var behind = new BehindWinget(runner, host);
+        var native = new NativeUpdate(runner, host) { VsCode = behind, FileExists = _ => true, FolderExists = _ => true, ProtectedProblem = _ => null };
+        var app = new ManagedPackage(ManagerKind.Winget, "Anysphere.Cursor", "Cursor (User)", "3.36.4", "3.36.16", Source: "winget");
+        var result = await Service(runner, Recovery(Pc(), host, runner, new Diag(), native)).RunAsync(Ready(), app, PackageAction.Update);
+        Assert.Equal(ActionOutcome.Completed, result.Outcome);
+        Assert.Equal("3.36.16", behind.Offered);
+        Assert.Single(runner.Upgrades);
+        Assert.Contains("The service is behind WinGet.", result.Detail);
+        Assert.DoesNotContain("has no program to run", result.Detail);
+    }
+
     [Fact]
     public async Task AnAppWithANativeUpdaterIsNotHiddenBecauseWinGetOnceRejectedItsUpdate()
     {

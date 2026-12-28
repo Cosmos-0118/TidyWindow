@@ -81,6 +81,8 @@ public sealed record CommandResult(int ExitCode, string Output, string Error)
 {
     /// <summary>An app's own updater answered, by itself, that no update is offered to this PC (Omaha's NoUpdate): nothing ran, so there is nothing to verify.</summary>
     public bool NoUpdateOffered { get; init; }
+    /// <summary>An app's own updater has only an older version than the one WinGet lists, so it started nothing: <see cref="Output"/> says so, and the caller goes on with WinGet.</summary>
+    public bool LeaveToWinget { get; init; }
     /// <summary>The program wrote more than <see cref="CommandSpec.OutputLimit"/>, so the start of <see cref="Output"/> is missing.</summary>
     public bool OutputTruncated { get; init; }
 }
