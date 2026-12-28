@@ -57,6 +57,13 @@ public sealed record CommandSpec(string FileName, IReadOnlyList<string> Argument
     public bool CloseStandardInput { get; init; }
     /// <summary>The program's starting folder, for a captured run. Null: the person's profile folder. The administrator helper sets the system folder, which no ordinary account can change.</summary>
     public string? WorkingDirectory { get; init; }
+    /// <summary>How many characters of output are kept unless a command says otherwise: plenty for a log or an error message.</summary>
+    public const int DefaultOutputLimit = 128 * 1024;
+    /// <summary>
+    /// How many characters of the program's output are kept. Past it the oldest are dropped, which suits a log (the end says how it went) but not output that is parsed:
+    /// a table without its header cannot be read. A command whose output is parsed and can be long raises this and checks <see cref="CommandResult.OutputTruncated"/>.
+    /// </summary>
+    public int OutputLimit { get; init; } = DefaultOutputLimit;
     /// <summary>
     /// What an elevated package operation is, as fields rather than a command line. When <see cref="Elevate"/> is set and the run goes through the administrator helper (<see cref="PackageSession"/>),
     /// only these fields are sent and the helper builds the command line itself; a command without them keeps using the separate administrator window.
@@ -69,6 +76,8 @@ public sealed record CommandResult(int ExitCode, string Output, string Error)
 {
     /// <summary>An app's own updater answered, by itself, that no update is offered to this PC (Omaha's NoUpdate): nothing ran, so there is nothing to verify.</summary>
     public bool NoUpdateOffered { get; init; }
+    /// <summary>The program wrote more than <see cref="CommandSpec.OutputLimit"/>, so the start of <see cref="Output"/> is missing.</summary>
+    public bool OutputTruncated { get; init; }
 }
 
 public interface ICommandRunner

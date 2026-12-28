@@ -306,7 +306,7 @@ public sealed class StoreUpdateCheck : IDisposable
         }
         var script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; try { $items = @(Get-AppxPackage | Where-Object { $_.SignatureKind -eq 'Store' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and -not $_.IsBundle } | " +
             "Select-Object Name,PackageFamilyName,@{n='Version';e={$_.Version.ToString()}}); Write-Output ('TIDYWINDOW_JSON:' + (ConvertTo-Json -InputObject $items -Compress -Depth 3)) } catch { [Console]::Error.WriteLine($_); exit 1 }";
-        var command = new CommandSpec(ElevatedProgram.WindowsPowerShell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], TimeSpan.FromSeconds(30));
+        var command = new CommandSpec(ElevatedProgram.WindowsPowerShell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], TimeSpan.FromSeconds(30)) { OutputLimit = PackageService.ListOutputLimit };
         var run = await runner.RunAsync(command, token).ConfigureAwait(false);
         return run.ExitCode == 0 ? ParseInstalled(run.Output) : [];
     }

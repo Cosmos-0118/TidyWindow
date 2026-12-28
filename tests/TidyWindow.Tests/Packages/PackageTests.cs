@@ -191,6 +191,68 @@ public sealed class PackageTests(ITestOutputHelper output)
         Assert.Equal(7, result.ExitCode);
         Assert.Equal(131072, result.Output.Length);
         Assert.Equal(131072, result.Error.Length);
+        Assert.True(result.OutputTruncated);
+    }
+
+    [Fact]
+    public async Task ACommandCanAskForMoreOutputThanALogKeeps()
+    {
+        var command = PowerShell("[Console]::Out.Write('start' + ('x' * 150000))", TimeSpan.FromSeconds(15));
+        var whole = await new ProcessRunner().RunAsync(command with { OutputLimit = 200_000 });
+        Assert.Equal(150_005, whole.Output.Length);
+        Assert.StartsWith("start", whole.Output);
+        Assert.False(whole.OutputTruncated);
+    }
+
+    /// <summary>WinGet's list as it is laid out on a PC in Italian: every row padded to the widest cell, so 1,000 apps are about 200,000 characters.</summary>
+    private static string LongWingetList(int apps)
+    {
+        static string Row(string name, string id, string version, string available, string source) => name.PadRight(61) + id.PadRight(88) + version.PadRight(30) + available.PadRight(16) + source;
+        var text = new StringBuilder(Row("Nome", "Id", "Versione", "Disponibile", "Origine")).Append("\r\n").Append('-', 202).Append("\r\n");
+        for (var i = 0; i < apps; i++) text.Append(Row($"App numero {i}", $"Vendor.App{i}", $"1.0.{i}", "", "winget")).Append("\r\n");
+        return text.ToString();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWingetListLongerThanALogKeepsEveryApp(bool windowsApps)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"TidyWindow-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(file, LongWingetList(1000));
+        try
+        {
+            // The real runner, printing the list in WinGet's place.
+            var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            var runner = new FakeRunner { Handler = (command, token) => new ProcessRunner().RunAsync(command with { FileName = cmd, Arguments = ["/d", "/c", "type", file] }, token) };
+            var inventory = await new PackageService(runner, new FakeLocator()).ReadInstalledAsync(Ready(ManagerKind.Winget), windowsApps: windowsApps);
+            Assert.Null(inventory.Error);
+            Assert.Equal(1000, inventory.Apps.Count);
+            Assert.Equal("Vendor.App0", inventory.Apps[0].Id);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData(ManagerKind.Winget, "Name   Id        Version\n------------------------\nGit    Git.Git   2.57.0")]
+    [InlineData(ManagerKind.Chocolatey, "git|2.57.0")]
+    public async Task AListCutShortIsAnErrorNotAShorterList(ManagerKind kind, string text)
+    {
+        var runner = new FakeRunner { Handler = (_, _) => Task.FromResult(new CommandResult(0, text, "") { OutputTruncated = true }) };
+        var inventory = await new PackageService(runner, new FakeLocator()).ReadInstalledAsync(Ready(kind));
+        Assert.Empty(inventory.Apps);
+        Assert.Contains("too long", inventory.Error);
+    }
+
+    [Fact]
+    public async Task AnUpdateListCutShortKeepsTheAppsAndSaysUpdatesWereNotChecked()
+    {
+        var runner = new FakeRunner { Handler = (command, _) => Task.FromResult(new CommandResult(0, LongWingetList(3), "") { OutputTruncated = command.Arguments[0] == "upgrade" }) };
+        var inventory = await new InstallationService(new PackageService(runner, new FakeLocator()), runner, new FakeLocator()).ReadAsync(Ready(ManagerKind.Winget));
+        Assert.Equal(3, inventory.Packages.Count);
+        Assert.Null(inventory.Error);
+        Assert.Contains("too long", inventory.UpdateError);
+        Assert.All(runner.Commands, x => Assert.Equal(PackageService.ListOutputLimit, x.OutputLimit));
     }
 
     [Fact]

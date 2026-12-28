@@ -55,7 +55,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
 
         // Drain both pipes concurrently, but bound retained output independently of CLI verbosity.
         using var drain = new CancellationTokenSource();
-        var output = new Capture(); var error = new Capture();
+        var output = new Capture(command.OutputLimit); var error = new Capture(CommandSpec.DefaultOutputLimit);
         var reading = shell ? Task.CompletedTask : Task.WhenAll(
             ReadBoundedAsync(process.StandardOutput.BaseStream, command, CommandOutputKind.Output, output, drain.Token),
             ReadBoundedAsync(process.StandardError.BaseStream, command, CommandOutputKind.Error, error, drain.Token));
@@ -73,7 +73,7 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
             throw new TimeoutException("The package manager did not respond in time. Check your connection and try again.");
         }
         await FinishReadingAsync(reading, drain, command, output, error).ConfigureAwait(false);
-        return new(process.ExitCode, output.Text(), error.Text());
+        return new(process.ExitCode, output.Text(), error.Text()) { OutputTruncated = output.Truncated };
     }
 
     /// <summary>
@@ -119,18 +119,27 @@ public sealed class ProcessRunner(TimeSpan? pipeGrace = null) : ICommandRunner
         return false;
     }
 
-    private sealed class Capture
+    /// <summary>What a program wrote, up to <paramref name="limit"/> characters; past that the oldest are dropped.</summary>
+    private sealed class Capture(int limit)
     {
         private readonly StringBuilder text = new();
-        private bool closed;
+        private bool closed, truncated;
         public void Append(string value)
         {
-            lock (text) { if (closed) return; text.Append(value); if (text.Length > 131072) text.Remove(0, text.Length - 131072); }
+            lock (text)
+            {
+                if (closed) return;
+                text.Append(value);
+                if (text.Length <= limit) return;
+                text.Remove(0, text.Length - limit);
+                truncated = true;
+            }
         }
         public string Text() { lock (text) return text.ToString(); }
         /// <summary>Output that turns up after the command was given up on belongs to whatever is still running, not to this result.</summary>
         public void Close() { lock (text) closed = true; }
         public bool Closed { get { lock (text) return closed; } }
+        public bool Truncated { get { lock (text) return truncated; } }
     }
 
     private static async Task ReadBoundedAsync(Stream stream, CommandSpec command, CommandOutputKind kind, Capture capture, CancellationToken stop)

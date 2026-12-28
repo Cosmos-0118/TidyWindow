@@ -278,7 +278,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
         {
             if (UseDiskReaders && ScoopRoot(manager.Executable) is { } root && ScoopDisk.ReadInstalled(root, ScoopGlobal) is { } fast) return (fast, null);
             var fallbackRoot = UseDiskReaders ? ScoopRoot(manager.Executable) : null;
-            var list = await runner.RunAsync(ScoopJson(manager, "list", "Name,Version,Source,Info"), token).ConfigureAwait(false);
+            var list = await packages.RunListAsync(kind, ScoopJson(manager, "list", "Name,Version,Source,Info"), token).ConfigureAwait(false);
             if (list.ExitCode == 1 && list.Output.Contains("There aren't any apps installed", StringComparison.OrdinalIgnoreCase)) return ([], null);
             if (list.ExitCode != 0) return ([], Failure(list));
             var parsed = InstallationOutput.ParseScoop(list.Output, updates: false);
@@ -321,7 +321,7 @@ public sealed class InstallationService(PackageService packages, ICommandRunner 
                         ["outdated", "--limit-output", "--no-progress"], TimeSpan.FromSeconds(45)),
                     _ => ScoopJson(manager, "status --local", "Name,'Installed Version','Latest Version',Info")
                 };
-                var result = kind == ManagerKind.Winget ? await packages.RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
+                var result = await packages.RunListAsync(kind, command, token).ConfigureAwait(false);
                 // WinGet has no upgrades (or no sources) to offer; the vendors' feeds and the Store's catalog may still have some.
                 if (kind == ManagerKind.Winget && result.ExitCode is unchecked((int)0x8A150014) or unchecked((int)0x8A15002B)) updates = [];
                 else
