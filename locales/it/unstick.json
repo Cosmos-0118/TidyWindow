@@ -1,0 +1,204 @@
+{
+  "items": {
+    "restart-explorer": {
+      "name": "Riavvia Esplora file",
+      "button": "Riavvia",
+      "when": "La barra delle applicazioni è bloccata o non risponde, mancano le icone dell'area di notifica o le anteprime della barra delle applicazioni sono bloccate.",
+      "does": "Chiude Esplora file (explorer.exe) per il tuo account e lascia che Windows lo riavvii.",
+      "notice": "La barra delle applicazioni scompare per circa due secondi e le finestre delle cartelle aperte si chiudono. Le altre app restano aperte.",
+      "speed": "Circa 2 secondi",
+      "whenBrief": "La barra delle applicazioni o le icone dell'area di notifica sono bloccate o mancano",
+      "noticeBrief": "la barra delle applicazioni lampeggia e le cartelle aperte si chiudono"
+    },
+    "restart-start-menu": {
+      "name": "Riavvia Start e i riquadri a comparsa della barra delle applicazioni",
+      "button": "Riavvia",
+      "when": "Start non fa nulla quando lo clicchi, oppure Impostazioni rapide, il calendario e i popup di volume e Wi-Fi non si aprono.",
+      "does": "Chiude StartMenuExperienceHost.exe e ShellExperienceHost.exe per il tuo account. Windows ne avvia di nuovi.",
+      "notice": "Non cambia nient'altro. Le finestre delle cartelle aperte e la barra delle applicazioni restano come sono.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Start o i popup della barra delle applicazioni non si aprono",
+      "noticeBrief": "nessun cambiamento alle finestre o alla barra delle applicazioni"
+    },
+    "restart-search-ui": {
+      "name": "Riavvia la ricerca di Windows",
+      "button": "Riavvia",
+      "when": "La casella di ricerca si apre vuota o nera, gira all'infinito o ignora ciò che digiti, anche se la ricerca in sé funziona.",
+      "does": "Chiude SearchHost.exe (SearchApp.exe e SearchUI.exe su Windows meno recenti) per il tuo account. Windows lo riavvia.",
+      "notice": "Non cambia nulla. L'indice di ricerca non viene toccato né ricreato.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "La casella di ricerca è vuota, gira o ignora la digitazione",
+      "noticeBrief": "nessun cambiamento, e l'indice di ricerca viene conservato"
+    },
+    "refresh-display": {
+      "name": "Aggiorna lo schermo",
+      "button": "Aggiorna",
+      "when": "La finestra di un'app è nera o vuota, lo schermo sfarfalla dopo la sospensione o un gioco a schermo intero, o un monitor non si ridisegna.",
+      "does": "Preme Win+Ctrl+Shift+B per te, chiedendo a Desktop Window Manager di iniziare una nuova immagine del desktop.",
+      "notice": "Lo schermo lampeggia una volta e Windows riproduce un breve segnale acustico. Nessuna finestra si chiude.",
+      "speed": "Circa 1 secondo",
+      "whenBrief": "Una finestra o un monitor è nero o non si ridisegna",
+      "noticeBrief": "un lampeggio dello schermo e un breve segnale acustico"
+    },
+    "unstick-previews": {
+      "name": "Sblocca le anteprime delle cartelle",
+      "button": "Sblocca",
+      "when": "Una cartella di foto, video o PDF mostra una barra verde che non finisce mai, o un file non può essere spostato o eliminato perché è aperto in COM Surrogate o Preview Host.",
+      "does": "Chiude prevhost.exe e solo il dllhost.exe che crea le anteprime (quello avviato con {AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}). Gli altri programmi dllhost.exe vengono lasciati in pace.",
+      "notice": "Il file bloccato viene rilasciato e le anteprime si caricano di nuovo. Esplora file resta aperto.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Le anteprime delle cartelle non finiscono mai o un file resta bloccato",
+      "noticeBrief": "le anteprime si caricano di nuovo"
+    },
+    "refresh-associations": {
+      "name": "Aggiorna icone e variabili",
+      "button": "Aggiorna",
+      "when": "Le icone non si sono aggiornate dopo che hai cambiato un'app predefinita, o hai cambiato una variabile d'ambiente o PATH e vuoi che i programmi in esecuzione se ne accorgano.",
+      "does": "Dice a Windows che le associazioni dei file sono cambiate (SHChangeNotify) e che l'ambiente è cambiato (WM_SETTINGCHANGE).",
+      "notice": "Le icone possono sfarfallare una volta. Non si chiude nulla.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Le modifiche a icone o PATH non hanno avuto effetto",
+      "noticeBrief": "possibile un singolo sfarfallio delle icone"
+    },
+    "unstick-input": {
+      "name": "Sblocca il pannello emoji e la digitazione",
+      "button": "Sblocca",
+      "when": "Win+. , Win+V o Win+H lascia un popup bloccato che impedisce i clic, o non riesci a digitare in Start, Ricerca o Impostazioni.",
+      "does": "Chiude TextInputHost.exe e TabTip.exe per il tuo account e avvia ctfmon.exe se non è in esecuzione.",
+      "notice": "Un pannello bloccato scompare subito e la digitazione torna a funzionare.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Un pannello emoji o degli appunti bloccato impedisce la digitazione",
+      "noticeBrief": "il pannello bloccato scompare e la digitazione torna"
+    },
+    "restart-clipboard": {
+      "name": "Riavvia gli appunti",
+      "button": "Riavvia",
+      "when": "Copia e incolla smettono di funzionare, le app si bloccano quando copi, Win+V smette di registrare, o la copia tra Desktop remoto e questo PC non funziona.",
+      "does": "Verifica che gli appunti siano liberi, chiude TextInputHost.exe (che disegna Win+V), riavvia rdpclip.exe se è in esecuzione e riavvia il tuo Servizio utente Appunti chiudendo il suo svchost.exe.",
+      "notice": "Gli elementi fissati di Win+V restano. La cronologia non fissata potrebbe azzerarsi.",
+      "speed": "Circa 3 secondi",
+      "whenBrief": "Copia e incolla o la cronologia degli appunti smettono di funzionare",
+      "noticeBrief": "possibile azzeramento della cronologia degli appunti non fissata"
+    },
+    "unstick-snipping": {
+      "name": "Sblocca gli screenshot",
+      "button": "Sblocca",
+      "when": "Win+Shift+S o Stamp funziona una volta, poi smette di oscurare lo schermo o non mostra mai lo screenshot.",
+      "does": "Chiude ScreenClippingHost.exe e SnippingTool.exe per il tuo account.",
+      "notice": "Una finestra aperta di Strumento di cattura si chiude. Il prossimo Win+Shift+S funziona.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Le scorciatoie per gli screenshot smettono di funzionare dopo un uso",
+      "noticeBrief": "eventuali finestre aperte di Strumento di cattura si chiudono"
+    },
+    "restart-notifications": {
+      "name": "Riavvia le notifiche",
+      "button": "Riavvia",
+      "when": "Le notifiche popup hanno smesso di apparire, o le app si bloccano per alcuni secondi ogni volta che provano a mostrarne una.",
+      "does": "Arresta e avvia il tuo Servizio utente Notifiche push di Windows (WpnUserService). Windows consente a un utente connesso di farlo.",
+      "notice": "Una notifica sullo schermo si chiude. Quelle nuove appaiono normalmente.",
+      "speed": "Circa 1 secondo",
+      "whenBrief": "Le notifiche popup si fermano o bloccano le app",
+      "noticeBrief": "eventuali notifiche sullo schermo si chiudono"
+    },
+    "unstick-media": {
+      "name": "Sblocca i tasti multimediali",
+      "button": "Sblocca",
+      "when": "I tasti Riproduci, Pausa e Successivo smettono di controllare la tua musica o i tuoi video, o Impostazioni rapide continua a mostrare una scheda che hai chiuso.",
+      "does": "Riavvia il tuo Now Playing Session Manager (NPSMSvc) chiudendo il suo svchost.exe, che Windows riavvia.",
+      "notice": "Le vecchie schede multimediali scompaiono. I lettori riappaiono la prossima volta che riproducono qualcosa.",
+      "speed": "Circa 3 secondi",
+      "whenBrief": "I tasti multimediali smettono di funzionare o le schede chiuse restano",
+      "noticeBrief": "le vecchie schede multimediali scompaiono fino alla prossima riproduzione"
+    },
+    "restart-widgets": {
+      "name": "Riavvia Widget",
+      "button": "Riavvia",
+      "when": "La bacheca Widget si apre vuota o resta bloccata sullo schermo, o Widgets.exe sta usando molta memoria o tempo del processore.",
+      "does": "Chiude Widgets.exe e WidgetService.exe per il tuo account. Windows li avvia la prossima volta che apri Widget.",
+      "notice": "Non cambia nient'altro.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Widget è vuoto, bloccato o usa molte risorse",
+      "noticeBrief": "nessun cambiamento a tutto il resto"
+    },
+    "clear-sign-in": {
+      "name": "Cancella le richieste di accesso bloccate",
+      "button": "Cancella",
+      "when": "Un accesso Windows Hello, con passkey o di lavoro o scuola dice che una chiamata di procedura remota è già in corso, o la sua finestra non appare mai.",
+      "does": "Chiude CredentialUIBroker.exe e Microsoft.AAD.BrokerPlugin.exe per il tuo account. Windows li avvia al prossimo accesso.",
+      "notice": "Una richiesta di accesso aperta si chiude. Riavviala in seguito.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Un accesso Windows Hello, con passkey o di lavoro è bloccato",
+      "noticeBrief": "eventuali richieste di accesso aperte si chiudono"
+    },
+    "flush-dns": {
+      "name": "Svuota la cache DNS",
+      "button": "Svuota",
+      "when": "Un sito web non si carica o apre un vecchio indirizzo dopo che hai cambiato Wi-Fi o attivato o disattivato una VPN, mentre altri siti funzionano.",
+      "does": "Chiede al servizio Client DNS di dimenticare gli indirizzi in cache. Non serve l'autorizzazione di amministratore, a differenza di ipconfig /flushdns su Windows attuale.",
+      "notice": "Nulla di visibile. Download e connessioni continuano.",
+      "speed": "Meno di 1 secondo",
+      "whenBrief": "Un sito web non si carica o mostra un vecchio indirizzo",
+      "noticeBrief": "nessun cambiamento, e i download continuano"
+    },
+    "restart-wsl": {
+      "name": "Riavvia WSL",
+      "button": "Riavvia",
+      "when": "vmmemWSL sta occupando gigabyte di memoria, un terminale Linux non si apre, o le porte localhost hanno smesso di inoltrare.",
+      "does": "Esegue wsl.exe --shutdown. Mostrato solo quando WSL è installato.",
+      "notice": "Le distribuzioni Linux e i container in esecuzione in WSL si fermano. Il prossimo terminale ne avvia uno nuovo.",
+      "speed": "Circa 2 secondi",
+      "whenBrief": "WSL usa troppa memoria, si blocca o perde le porte",
+      "noticeBrief": "le distribuzioni Linux e i container in esecuzione si fermano"
+    },
+    "restart-audio": {
+      "name": "Riavvia l'audio",
+      "button": "Riavvia",
+      "when": "Non c'è audio, gracchia, o un altoparlante o cuffie che funzionavano sono scomparsi dall'elenco.",
+      "does": "Arresta e avvia i servizi Audio di Windows e Generatore endpoint audio di Windows.",
+      "notice": "L'audio si ferma per alcuni secondi. Le app che stavano riproducendo audio potrebbero dover essere riaperte.",
+      "speed": "Alcuni secondi",
+      "whenBrief": "L'audio manca, gracchia o un dispositivo è scomparso",
+      "noticeBrief": "l'audio si ferma brevemente e alcune app potrebbero dover essere riaperte"
+    },
+    "restart-bluetooth": {
+      "name": "Riavvia Bluetooth",
+      "button": "Riavvia",
+      "when": "Cuffie, mouse o tastiera risultano connessi ma non fanno nulla, o non si associano.",
+      "does": "Arresta e avvia il servizio Supporto Bluetooth (bthserv).",
+      "notice": "I dispositivi Bluetooth si scollegano per un momento e si riconnettono da soli. Nulla viene disassociato.",
+      "speed": "Alcuni secondi",
+      "whenBrief": "Un dispositivo Bluetooth non fa nulla o non si associa",
+      "noticeBrief": "i dispositivi Bluetooth si scollegano brevemente e si riconnettono"
+    },
+    "restart-camera": {
+      "name": "Riavvia la fotocamera",
+      "button": "Riavvia",
+      "when": "La webcam dice di essere in uso da un'altra app, o non viene trovata nessuna fotocamera, spesso dopo una videochiamata finita male.",
+      "does": "Arresta e avvia Windows Camera Frame Server, poi chiede a Windows di cercare modifiche hardware.",
+      "notice": "Un'app che usa la fotocamera la perde e potrebbe dover essere riaperta.",
+      "speed": "Alcuni secondi",
+      "whenBrief": "La fotocamera manca o dice di essere in uso",
+      "noticeBrief": "le app che usano la fotocamera la perdono, forse finché non vengono riaperte"
+    },
+    "clear-print-queue": {
+      "name": "Cancella i processi di stampa bloccati",
+      "button": "Cancella",
+      "when": "Una stampante dice Stampa o Eliminazione in corso all'infinito, o un documento non può essere annullato.",
+      "does": "Arresta il servizio di stampa, svuota la cartella della coda di stampa e riavvia il servizio. Stampanti e driver non vengono toccati.",
+      "notice": "Ogni processo di stampa in attesa viene annullato.",
+      "speed": "Alcuni secondi",
+      "whenBrief": "Un processo di stampa è bloccato o non si annulla",
+      "noticeBrief": "ogni processo di stampa in attesa annullato"
+    },
+    "rescan-hardware": {
+      "name": "Rileva di nuovo l'hardware",
+      "button": "Rileva",
+      "when": "Un'unità USB, una dock o un monitor è stato collegato ma non compare.",
+      "does": "Chiede a Windows di cercare modifiche hardware con pnputil /scan-devices, come Rileva modifiche in Gestione dispositivi.",
+      "notice": "I dispositivi che Windows trova vengono configurati come al solito. Non viene rimosso nulla.",
+      "speed": "Alcuni secondi",
+      "whenBrief": "Manca un'unità, una dock o un monitor collegato",
+      "noticeBrief": "dispositivi trovati configurati, senza rimuovere nulla"
+    }
+  }
+}

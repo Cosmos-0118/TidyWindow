@@ -1,0 +1,490 @@
+{
+  "topics": {
+    "Diagnostic data": "Dati di diagnostica",
+    "Crash reports": "Segnalazioni di arresto anomalo",
+    "Usage statistics": "Statistiche di utilizzo",
+    "Surveys": "Sondaggi",
+    "Backup": "Backup",
+    "Microsoft Office": "Microsoft Office",
+    "Screenshots": "Screenshot",
+    "On-device AI": "IA sul dispositivo",
+    "Gaming": "Giochi",
+    "Phone and sharing": "Telefono e condivisione",
+    "Location": "Posizione",
+    "Payments": "Pagamenti",
+    "Shop displays": "Espositori nei negozi",
+    "Network": "Rete",
+    "Performance": "Prestazioni",
+    "Startup": "Avvio",
+    "Compatibility": "Compatibilità",
+    "Wireless": "Wireless",
+    "Remote access": "Accesso remoto",
+    "Devices": "Dispositivi",
+    "Work and school": "Lavoro e scuola",
+    "Family": "Famiglia",
+    "Updates": "Aggiornamenti",
+    "Screen recording": "Registrazione dello schermo",
+    "Diagnostics": "Diagnostica",
+    "Microsoft Edge": "Microsoft Edge",
+    "Notepad": "Blocco note",
+    "Paint": "Paint",
+    "Power": "Alimentazione",
+    "Search": "Ricerca",
+    "Speech": "Voce",
+    "Microsoft Store": "Microsoft Store",
+    "Printing": "Stampa",
+    "Lock screen": "Schermata di blocco",
+    "Display": "Schermo",
+    "Storage": "Archiviazione"
+  },
+  "items": {
+    "windows-telemetry": {
+      "name": "Telemetria di Windows",
+      "summary": "Raccoglie dati di diagnostica e di utilizzo su questo PC e li invia a Microsoft.",
+      "effect": "Microsoft riceve meno dati su come viene usato questo PC. Nulla di ciò che usi smette di funzionare, anche se Feedback Hub e le build Windows Insider potrebbero non riuscire a segnalare i problemi.",
+      "brief": "Invia a Microsoft i dati di utilizzo di questo PC",
+      "effectBrief": "Feedback Hub e le build Insider potrebbero non segnalare"
+    },
+    "error-reporting": {
+      "name": "Segnalazione errori",
+      "summary": "Propone di inviare dettagli a Microsoft quando un’app si arresta in modo anomalo o smette di rispondere.",
+      "effect": "Windows smette di proporre l’invio dei dettagli di arresto anomalo dopo un errore di un’app. Le app si chiudono e si riavviano come prima.",
+      "brief": "Propone di inviare a Microsoft i dettagli degli arresti anomali",
+      "effectBrief": "Windows smette di proporre l’invio dei dettagli di arresto anomalo"
+    },
+    "compatibility-telemetry": {
+      "name": "Telemetria di compatibilità delle app",
+      "summary": "Analizza i programmi installati su questo PC e segnala a Microsoft le informazioni di compatibilità, usando il servizio Inventory and Compatibility Appraisal e alcune attività pianificate.",
+      "effect": "Windows smette di analizzare i tuoi programmi per i dati di compatibilità: il servizio di valutazione viene impostato per avviarsi solo su richiesta e le sue attività pianificate vengono disattivate. Gli aggiornamenti si installano comunque; Microsoft riceve solo meno avvisi sulle app che potrebbero non essere adatte a una nuova versione, quindi un aggiornamento delle funzionalità potrebbe essere offerto a questo PC più tardi che ad altri.",
+      "brief": "Analizza i tuoi programmi e segnala la compatibilità a Microsoft",
+      "effectBrief": "Gli aggiornamenti delle funzionalità potrebbero arrivare più tardi su questo PC"
+    },
+    "improvement-program": {
+      "name": "Programma di miglioramento dell’esperienza dei clienti",
+      "summary": "Raccoglie statistiche di utilizzo per il programma di miglioramento di Microsoft, se vi hai aderito.",
+      "effect": "Le statistiche di utilizzo non vengono più raccolte. Se non hai mai aderito al programma, queste attività già non fanno nulla.",
+      "brief": "Raccoglie statistiche di utilizzo se hai aderito al programma",
+      "effectBrief": "Le statistiche di utilizzo non vengono più raccolte"
+    },
+    "disk-reporting": {
+      "name": "Segnalazione dello stato del disco",
+      "summary": "Invia a Microsoft informazioni generali su disco e sistema per il programma di miglioramento.",
+      "effect": "Le informazioni sul disco non vengono più inviate a Microsoft. Le tue unità non sono interessate.",
+      "brief": "Invia a Microsoft informazioni su disco e sistema",
+      "effectBrief": "Le tue unità non sono interessate"
+    },
+    "feedback-requests": {
+      "name": "Richieste di feedback",
+      "summary": "Prepara le domande di feedback e i sondaggi che Windows mostra a volte.",
+      "effect": "Windows smette di chiedere feedback. L’app Feedback Hub funziona ancora quando la apri tu.",
+      "brief": "Prepara i sondaggi che Windows mostra a volte",
+      "effectBrief": "Feedback Hub funziona ancora quando lo apri tu"
+    },
+    "app-list-backup": {
+      "name": "Elenco app per Windows Backup",
+      "summary": "Crea un elenco delle tue app desktop installate, così Windows Backup può proporle su un nuovo PC.",
+      "effect": "Windows Backup potrebbe non sapere quali app desktop suggerire quando configuri un altro PC.",
+      "brief": "Elenca le tue app desktop così il backup può suggerirle",
+      "effectBrief": "Un nuovo PC potrebbe non suggerire le tue app desktop"
+    },
+    "office-telemetry": {
+      "name": "Telemetria di Office",
+      "summary": "Raccoglie dati di utilizzo e di errore di Office per il dashboard di telemetria di Microsoft, usato soprattutto dai team IT.",
+      "effect": "Office smette di raccogliere quei dati. Office in sé funziona allo stesso modo.",
+      "brief": "Raccoglie dati di utilizzo e di errore di Office",
+      "effectBrief": "Office in sé funziona allo stesso modo"
+    },
+    "recall-snapshots": {
+      "name": "Istantanee di Recall",
+      "summary": "Recall può salvare istantanee del tuo schermo ogni pochi secondi, così puoi cercare ciò che hai visto. Resta disattivato finché non lo attivi in Impostazioni ed esiste solo sui PC Copilot+.",
+      "effect": "Attiva l’impostazione di Windows “Disattiva il salvataggio delle istantanee per l’uso con Recall”, che Impostazioni mostra poi come gestita dall’organizzazione. Recall non può più salvare istantanee e Windows elimina quelle salvate in precedenza.",
+      "brief": "Salva istantanee dello schermo per la ricerca, se lo attivi",
+      "effectBrief": "Le istantanee salvate di Recall vengono eliminate"
+    },
+    "click-to-do": {
+      "name": "Click to Do",
+      "summary": "Acquisisce uno screenshot quando lo usi e lo analizza sul tuo PC per suggerire azioni. Non fa nulla finché non lo apri.",
+      "effect": "Click to Do non è più disponibile. Nient’altro cambia.",
+      "brief": "Suggerisce azioni da uno screenshot quando lo usi",
+      "effectBrief": "Click to Do non è più disponibile"
+    },
+    "windows-ai-components": {
+      "name": "Componenti IA di Windows",
+      "summary": "Ospita i componenti IA integrati in Windows, così le app possono usarli sul tuo PC.",
+      "effect": "Le funzionalità IA nelle app di Windows potrebbero non funzionare finché non lo riattivi. Resta disponibile, così Windows può ancora avviarlo per qualsiasi cosa lo richieda.",
+      "brief": "Consente alle app di usare l’IA integrata in Windows",
+      "effectBrief": "Le funzionalità IA nelle app di Windows potrebbero non funzionare"
+    },
+    "xbox-services": {
+      "name": "Servizi Xbox",
+      "summary": "Accesso Xbox, salvataggi dei giochi nel cloud, rete e supporto per gli accessori.",
+      "effect": "L’app Xbox e i giochi Game Pass, i giochi di Microsoft Store e gli accessori Xbox potrebbero smettere di accedere o di salvare nel cloud. Sono interessati anche i giochi di altri store che accedono a Xbox, come Sea of Thieves, Halo o Minecraft su Steam; gli altri giochi no.",
+      "brief": "Gestisce accesso Xbox, salvataggi nel cloud e accessori",
+      "effectBrief": "Accesso Xbox, salvataggi nel cloud e accessori potrebbero non funzionare"
+    },
+    "phone-link": {
+      "name": "Collegamento al telefono e dispositivi nelle vicinanze",
+      "summary": "Collega questo PC al tuo telefono e ai dispositivi nelle vicinanze.",
+      "effect": "Collegamento al telefono, Condivisione in prossimità e la trasmissione a uno schermo wireless potrebbero smettere di funzionare finché non lo riattivi.",
+      "brief": "Collega questo PC al tuo telefono e ai dispositivi nelle vicinanze",
+      "effectBrief": "Collegamento al telefono, Condivisione in prossimità e trasmissione potrebbero fermarsi"
+    },
+    "location": {
+      "name": "Posizione",
+      "summary": "Determina dove si trova questo PC per le app e le funzionalità di Windows.",
+      "effect": "Meteo, mappe, Trova il mio dispositivo e il fuso orario automatico non possono trovare la tua posizione finché non lo riattivi.",
+      "brief": "Trova dove si trova questo PC per le app e Windows",
+      "effectBrief": "Meteo, mappe e Trova il mio dispositivo perdono la tua posizione"
+    },
+    "offline-maps": {
+      "name": "Mappe offline",
+      "summary": "Mantiene aggiornate le mappe che hai scaricato per l’uso offline.",
+      "effect": "Le mappe offline scaricate non vengono più aggiornate da sole. Le mappe online non sono interessate.",
+      "brief": "Mantiene aggiornate le mappe offline scaricate",
+      "effectBrief": "Le mappe scaricate non si aggiornano più da sole"
+    },
+    "wallet-nfc": {
+      "name": "Wallet e pagamenti NFC",
+      "summary": "Supporta i pagamenti contactless e altre funzionalità NFC che usano un chip sicuro.",
+      "effect": "I pagamenti contactless e le funzionalità NFC che usano un chip sicuro smettono di funzionare. La maggior parte dei PC non ha questo hardware.",
+      "brief": "Supporta pagamenti contactless e funzionalità NFC sicure",
+      "effectBrief": "Pagamenti contactless e NFC sicuro smettono di funzionare"
+    },
+    "retail-demo": {
+      "name": "Modalità demo per negozi",
+      "summary": "Esegue la modalità demo usata sui PC esposti nei negozi.",
+      "effect": "Su un PC normale non cambia nulla.",
+      "brief": "Esegue la modalità demo sui PC esposti nei negozi",
+      "effectBrief": "Su un PC normale non cambia nulla"
+    },
+    "connection-sharing": {
+      "name": "Hotspot mobile e condivisione della connessione",
+      "summary": "Consente a questo PC di condividere la sua connessione Internet con altri dispositivi.",
+      "effect": "Hotspot mobile e condivisione della connessione Internet smettono di funzionare finché non lo riattivi. WSL 2, Windows Sandbox e le macchine virtuali Hyper-V ottengono la rete tramite lo stesso servizio, quindi è bloccato finché uno di essi è configurato su questo PC.",
+      "brief": "Condivide Internet di questo PC con altri dispositivi",
+      "effectBrief": "Hotspot mobile e condivisione della connessione smettono di funzionare"
+    },
+    "media-sharing": {
+      "name": "Condivisione multimediale",
+      "summary": "Condivide la tua musica, le tue immagini e i tuoi video con TV e altri dispositivi sulla tua rete.",
+      "effect": "La tua raccolta multimediale non viene più condivisa con gli altri dispositivi sulla tua rete.",
+      "brief": "Condivide musica, immagini e video sulla tua rete",
+      "effectBrief": "Gli altri dispositivi non vedono più la tua raccolta multimediale"
+    },
+    "superfetch": {
+      "name": "Superfetch (SysMain)",
+      "summary": "Impara quali app usi e le carica in memoria in anticipo.",
+      "effect": "Le app potrebbero metterci un po’ di più ad aprirsi, soprattutto sui dischi rigidi più vecchi. Su un PC con SSD potresti non notare alcuna differenza.",
+      "brief": "Precarica in memoria le app che usi",
+      "effectBrief": "Le app potrebbero aprirsi più lentamente, soprattutto sui dischi rigidi più vecchi"
+    },
+    "startup-reminders": {
+      "name": "Promemoria app di avvio",
+      "summary": "Mostra un avviso quando hai molte app di avvio.",
+      "effect": "Windows smette di ricordarti le app di avvio. La pagina Avvio di TidyWindow le elenca ancora.",
+      "brief": "Avvisa quando hai molte app di avvio",
+      "effectBrief": "La pagina Avvio di TidyWindow le elenca ancora"
+    },
+    "device-census": {
+      "name": "Censimento del dispositivo",
+      "summary": "Raccoglie dettagli sull’hardware e sulle impostazioni di questo PC (usando devicecensus.exe) e li invia a Microsoft.",
+      "effect": "Microsoft riceve meno dettagli su questo PC. Nulla di ciò che usi dipende da questo.",
+      "brief": "Invia a Microsoft dettagli su hardware e impostazioni",
+      "effectBrief": "Nulla di ciò che usi dipende da questo"
+    },
+    "compatibility-assistant": {
+      "name": "Assistente compatibilità programmi",
+      "summary": "Sorveglia i programmi più vecchi che hanno difficoltà a funzionare e propone correzioni di compatibilità, e mantiene aggiornato il suo elenco dei problemi noti.",
+      "effect": "Windows smette di proporre correzioni per i programmi e i giochi più vecchi che non riescono ad avviarsi o a installarsi. I programmi che già esegui non sono interessati.",
+      "brief": "Propone correzioni per i programmi più vecchi in difficoltà",
+      "effectBrief": "I vecchi programmi che falliscono non ricevono proposte di correzione"
+    },
+    "bluetooth": {
+      "name": "Bluetooth",
+      "summary": "Trova e collega dispositivi Bluetooth come cuffie, tastiere, mouse, altoparlanti e telefoni.",
+      "effect": "Ogni dispositivo Bluetooth smette di funzionare, inclusi tastiera o mouse Bluetooth, finché non lo riattivi. Disattivalo solo se questo PC non ha dispositivi Bluetooth che usi.",
+      "brief": "Collega cuffie, tastiere, mouse e telefoni",
+      "effectBrief": "Tutti i dispositivi Bluetooth si fermano, anche tastiere e mouse"
+    },
+    "network-discovery": {
+      "name": "Individuazione dispositivi di rete (UPnP)",
+      "summary": "Consente a questo PC di trovare smart TV, lettori multimediali e altri dispositivi sulla tua rete, e consente loro di trovare lui.",
+      "effect": "Le app potrebbero non trovare TV o dispositivi multimediali sulla tua rete per la trasmissione o lo streaming, e la configurazione automatica delle porte di alcuni router smette di funzionare. Internet normale, condivisione file e stampa non sono interessati.",
+      "brief": "Trova TV e dispositivi multimediali sulla tua rete",
+      "effectBrief": "Le TV potrebbero non apparire e la configurazione delle porte del router potrebbe interrompersi"
+    },
+    "remote-management": {
+      "name": "Gestione remota (WinRM)",
+      "summary": "Consente ad altri computer di eseguire comandi PowerShell e gestire questo PC tramite la rete.",
+      "effect": "Nessuno può gestire questo PC da remoto con PowerShell remoting o strumenti simili. PowerShell su questo PC funziona come prima.",
+      "brief": "Consente ad altri computer di gestire questo PC da remoto",
+      "effectBrief": "PowerShell su questo PC funziona come prima"
+    },
+    "remote-registry": {
+      "name": "Registro remoto",
+      "summary": "Consente ad altri computer di leggere e modificare il registro di questo PC tramite la rete. Windows lo fornisce disattivato.",
+      "effect": "Su un PC normale non cambia nulla. Lascialo disattivato, a meno che uno strumento IT che usi ne abbia bisogno.",
+      "brief": "Consente ad altri computer di modificare il registro di questo PC",
+      "effectBrief": "Su un PC normale non cambia nulla"
+    },
+    "scanner-import": {
+      "name": "Scanner e importazione da fotocamera",
+      "summary": "Gestisce gli scanner e consente a Windows di importare foto da fotocamere e telefoni (Windows Image Acquisition).",
+      "effect": "Gli scanner e l’importazione di foto da alcune fotocamere smettono di funzionare finché non lo riattivi. La stampa non è interessata.",
+      "brief": "Gestisce gli scanner e importa le foto della fotocamera",
+      "effectBrief": "Scanner e alcune importazioni da fotocamera smettono di funzionare"
+    },
+    "sensors": {
+      "name": "Sensori",
+      "summary": "Legge i sensori di portatili e tablet, come rotazione automatica, luce ambientale e orientamento.",
+      "effect": "Rotazione automatica, luminosità automatica e altre funzionalità dei sensori potrebbero smettere di funzionare. Un PC desktop senza sensori non se ne accorgerà.",
+      "brief": "Legge rotazione, luce e altri sensori del dispositivo",
+      "effectBrief": "Rotazione automatica e luminosità automatica potrebbero fermarsi"
+    },
+    "smart-cards": {
+      "name": "Smart card e chiavi di sicurezza",
+      "summary": "Supporta lettori di smart card e alcune chiavi di sicurezza, come badge di lavoro e accesso basato su certificati.",
+      "effect": "I lettori di smart card e le chiavi di sicurezza che li usano smettono di funzionare per l’accesso finché non lo riattivi. Password, PIN e Windows Hello non sono interessati.",
+      "brief": "Supporta lettori di smart card e alcune chiavi di sicurezza",
+      "effectBrief": "Gli accessi con smart card e alcune chiavi di sicurezza si fermano"
+    },
+    "offline-files": {
+      "name": "File offline e Cartelle di lavoro",
+      "summary": "Mantiene copie delle cartelle di rete e delle Cartelle di lavoro su questo PC, così puoi usarle offline.",
+      "effect": "I file delle condivisioni di rete contrassegnati come “sempre disponibili offline” e le Cartelle di lavoro di un datore di lavoro o di una scuola smettono di sincronizzarsi. La maggior parte dei PC domestici non usa né gli uni né le altre.",
+      "brief": "Mantiene le cartelle di rete disponibili offline",
+      "effectBrief": "I file di rete offline e le Cartelle di lavoro smettono di sincronizzarsi"
+    },
+    "family-safety": {
+      "name": "Family Safety (controllo genitori)",
+      "summary": "Applica limiti di tempo, limiti alle app e filtro web di Microsoft Family agli account bambino su questo PC.",
+      "effect": "I limiti di tempo davanti allo schermo e il filtro web smettono di essere applicati agli account bambino su questo PC. Disattivalo solo se qui nessuno è gestito con Microsoft Family.",
+      "brief": "Applica limiti di tempo e filtri agli account bambino",
+      "effectBrief": "I limiti di tempo e i filtri web per i bambini si fermano"
+    },
+    "windows-insider": {
+      "name": "Programma Windows Insider",
+      "summary": "Riceve le build di prova di Windows se hai aderito al Programma Insider.",
+      "effect": "Questo PC smette di ricevere le build di anteprima Insider e non può aderire al programma. Gli aggiornamenti normali di Windows non sono interessati.",
+      "brief": "Riceve le build di prova di Windows se hai aderito",
+      "effectBrief": "Le build di anteprima Insider smettono di arrivare"
+    },
+    "game-recording": {
+      "name": "Registrazione e trasmissione dei giochi",
+      "summary": "Consente a Windows di registrare lo schermo in background mentre giochi (clip di Game Bar e “registra ciò che è successo”) e di trasmetterlo.",
+      "effect": "Game Bar non può registrare né trasmettere e le sue impostazioni di acquisizione risultano gestite dall’organizzazione. Altri registratori di schermo, come OBS, non sono interessati.",
+      "brief": "Registra e trasmette il tuo gameplay",
+      "effectBrief": "Game Bar non può registrare né trasmettere"
+    },
+    "recommended-troubleshooting": {
+      "name": "Risoluzione dei problemi consigliata",
+      "summary": "Analizza questo PC in background e applica in silenzio le correzioni che Microsoft consiglia per i problemi che trova.",
+      "effect": "Windows smette di cercare problemi e di applicare correzioni da solo. Gli strumenti di risoluzione dei problemi che avvii da Impostazioni funzionano ancora.",
+      "brief": "Trova i problemi e applica le correzioni in background",
+      "effectBrief": "Gli strumenti di risoluzione dei problemi in Impostazioni funzionano ancora"
+    },
+    "usage-quality-insights": {
+      "name": "Informazioni su utilizzo e qualità",
+      "summary": "Produce dati di sintesi su utilizzo e qualità dell’esperienza su questo PC, per la riparazione automatica e per flussi facoltativi come le offerte personalizzate.",
+      "effect": "Windows smette di raccogliere queste informazioni sull’utilizzo. Le tue app e gli aggiornamenti normali di Windows non sono interessati.",
+      "brief": "Riassume l’utilizzo per riparazione automatica e offerte",
+      "effectBrief": "App e aggiornamenti non sono interessati"
+    },
+    "health-optimized-experiences": {
+      "name": "Stato ed esperienze ottimizzate",
+      "summary": "Monitora le tracce locali di stabilità e prestazioni per aiutare a decidere il rilascio graduale delle funzionalità di Windows e le ottimizzazioni energetiche come Adaptive Energy Saver.",
+      "effect": "Gli impedisce di avviarsi all’avvio, mantenendolo disponibile quando Windows lo richiede. I rilasci graduali delle funzionalità e Adaptive Energy Saver potrebbero attendere o non regolarsi automaticamente.",
+      "brief": "Controlla lo stato del PC per programmare le nuove funzionalità",
+      "effectBrief": "Nuove funzionalità e Adaptive Energy Saver potrebbero attendere"
+    },
+    "feature-usage-reporting": {
+      "name": "Segnalazione dell’utilizzo delle funzionalità",
+      "summary": "Salva e registra periodicamente rapporti su come vengono usate le funzionalità di Windows rilasciate.",
+      "effect": "I rapporti sull’utilizzo delle funzionalità smettono di essere registrati. Le funzionalità di Windows e gli aggiornamenti in sé continuano a funzionare come prima.",
+      "brief": "Registra come vengono usate le funzionalità appena rilasciate",
+      "effectBrief": "Funzionalità e aggiornamenti di Windows funzionano come prima"
+    },
+    "sustainability-telemetry": {
+      "name": "Telemetria su energia e sostenibilità",
+      "summary": "Controlla periodicamente questo PC per condizioni di elevato consumo energetico e registra eventi di telemetria sulla sostenibilità.",
+      "effect": "Quei controlli diagnostici in background smettono di essere eseguiti. Sospensione, combinazioni di risparmio energia e impostazioni della batteria non sono interessati.",
+      "brief": "Controlla e registra l’elevato consumo di energia",
+      "effectBrief": "Impostazioni di sospensione, energia e batteria invariate"
+    },
+    "diagnostic-data-limits": {
+      "name": "Limiti ai dati di diagnostica",
+      "summary": "Usa i criteri di Windows per fermare le richieste di feedback, escludere il nome di questo PC dai dati di diagnostica, bloccare registri diagnostici extra, limitare i dump di arresto anomalo a piccoli dump di triage e disattivare Application Impact Telemetry.",
+      "effect": "Microsoft riceve meno dettagli identificativi e diagnostici e Diagnostica e feedback in Impostazioni risulta gestita dall’organizzazione.",
+      "brief": "Consente dati di diagnostica extra e richieste di feedback",
+      "effectBrief": "Impostazioni mostra la diagnostica come gestita"
+    },
+    "edge-telemetry": {
+      "name": "Dati di diagnostica di Microsoft Edge",
+      "summary": "Impedisce a Microsoft Edge di inviare dati di diagnostica del browser, di usare la cronologia di navigazione per personalizzare annunci e notizie e di mostrare strumenti di feedback.",
+      "effect": "Edge nasconde l’opzione Invia feedback e mostra “gestito dall’organizzazione”, che è il modo in cui Edge mostra qualsiasi criterio. Si applica al prossimo avvio di Edge.",
+      "brief": "Invia la diagnostica di Edge e personalizza gli annunci",
+      "effectBrief": "Edge nasconde Invia feedback e risulta gestito"
+    },
+    "notepad-ai": {
+      "name": "IA di Blocco note",
+      "summary": "Le funzionalità IA di riscrittura, riepilogo e scrittura integrate in Blocco note.",
+      "effect": "I pulsanti e i menu IA scompaiono da Blocco note. Blocco note apre, modifica e salva i file esattamente come prima.",
+      "brief": "Aggiunge a Blocco note riscrittura, riepilogo e scrittura IA",
+      "effectBrief": "Blocco note modifica e salva i file come prima"
+    },
+    "paint-ai": {
+      "name": "IA di Paint",
+      "summary": "Cocreator, Riempimento generativo e Image Creator in Paint.",
+      "effect": "Paint non propone più Cocreator, Riempimento generativo o Image Creator. Disegno e modifica in Paint non sono interessati.",
+      "brief": "Aggiunge Cocreator, Riempimento generativo e Image Creator",
+      "effectBrief": "Disegno e modifica normali funzionano ancora"
+    },
+    "edge-ai": {
+      "name": "IA e Copilot di Microsoft Edge",
+      "summary": "Disattiva la barra laterale di Edge (riquadro Copilot), impedisce a Edge di scaricare modelli IA sul dispositivo, disabilita le API IA integrate del browser, disattiva la generazione di temi con IA e riporta la ricerca nella cronologia alla corrispondenza esatta.",
+      "effect": "L’intera barra laterale di Edge viene nascosta (non solo Copilot), eventuali file locali dei modelli IA di Edge vengono rimossi ed Edge mostra “gestito dall’organizzazione”. Si applica al prossimo avvio di Edge.",
+      "brief": "Esegue Copilot e altre funzionalità IA in Edge",
+      "effectBrief": "L’intera barra laterale di Edge viene nascosta, non solo Copilot"
+    },
+    "delivery-optimization-sharing": {
+      "name": "Condivisione degli aggiornamenti con altri PC",
+      "summary": "Consente a Windows di usare la tua connessione Internet e il disco per inviare parti di aggiornamenti e app dello Store ad altri PC (Ottimizzazione recapito peer-to-peer).",
+      "effect": "Windows Update e lo Store scaricano comunque normalmente, direttamente da Microsoft. Gli aggiornamenti potrebbero arrivare un po’ più lentamente su una rete in cui più PC li avrebbero condivisi. Impostazioni lo mostra come gestito.",
+      "brief": "Invia parti di aggiornamenti da questo PC ad altri PC",
+      "effectBrief": "Gli aggiornamenti si scaricano comunque, forse un po’ più lentamente"
+    },
+    "standby-network": {
+      "name": "Rete mentre il PC è in sospensione",
+      "summary": "Sui portatili e sugli altri PC con Modern Standby, Windows mantiene il Wi-Fi collegato mentre il PC è in sospensione, il che lo risveglia per il traffico in background e scarica la batteria.",
+      "effect": "Il Wi-Fi potrebbe disconnettersi mentre il PC è in sospensione, quindi email, messaggi e download attendono finché non lo risvegli. La sospensione in sé non è interessata. Questo cambia solo i PC che usano Modern Standby e l’impostazione energetica risulta poi gestita dall’organizzazione.",
+      "brief": "Mantiene il Wi-Fi collegato mentre il PC è in sospensione",
+      "effectBrief": "Email e download potrebbero attendere finché non risvegli il PC"
+    },
+    "search-highlights": {
+      "name": "Contenuti in evidenza nella ricerca",
+      "summary": "Scarica le immagini del giorno, le festività e gli argomenti di tendenza mostrati nella casella di ricerca e nella ricerca del menu Start.",
+      "effect": "La ricerca smette di mostrare immagini del giorno e argomenti di tendenza e Impostazioni mostra l’interruttore dei contenuti in evidenza nella ricerca come gestito dall’organizzazione. La ricerca dei tuoi file e delle tue app funziona come prima.",
+      "brief": "Scarica immagini del giorno e tendenze per la ricerca",
+      "effectBrief": "La ricerca dei tuoi file e delle tue app funziona ancora"
+    },
+    "winsat-benchmark": {
+      "name": "Benchmark hardware di Windows",
+      "summary": "Esegue lo Strumento di valutazione sistema di Windows, un benchmark che mette sotto sforzo processore, grafica, memoria e disco mentre il PC è inattivo.",
+      "effect": "Windows smette di eseguire da solo il suo benchmark hardware. Alcuni programmi che leggono i suoi punteggi potrebbero mostrarne di non aggiornati.",
+      "brief": "Valuta il tuo hardware mentre il PC è inattivo",
+      "effectBrief": "Alcuni programmi potrebbero mostrare punteggi hardware non aggiornati"
+    },
+    "speech-model-download": {
+      "name": "Download dei modelli vocali",
+      "summary": "Cerca e scarica in background i modelli di riconoscimento vocale, anche se non usi mai la digitazione vocale.",
+      "effect": "I modelli vocali non vengono più scaricati o aggiornati da soli. Digitazione vocale e riconoscimento vocale potrebbero richiedere un download manuale la prossima volta che li usi.",
+      "brief": "Scarica in background i modelli di riconoscimento vocale",
+      "effectBrief": "La digitazione vocale potrebbe richiedere il download manuale del modello"
+    },
+    "push-to-install": {
+      "name": "Installazione remota dallo Store",
+      "summary": "Consente al sito Web di Microsoft Store di installare app su questo PC quando scegli “Installa sui miei dispositivi”.",
+      "effect": "“Installa sui miei dispositivi” sul sito Web dello Store non può più installare app su questo PC. L’installazione dall’app Store su questo PC non è interessata.",
+      "brief": "Consente al sito Web dello Store di installare app su questo PC",
+      "effectBrief": "L’installazione dall’app Store funziona ancora"
+    },
+    "find-my-device": {
+      "name": "Trova il mio dispositivo",
+      "summary": "Registra questo PC e la sua posizione con il tuo account Microsoft, così puoi trovarlo se viene perso o rubato.",
+      "effect": "Non puoi individuare questo PC dal tuo account Microsoft e smette di inviare lì la sua posizione; Impostazioni mostra Trova il mio dispositivo come gestito dall’organizzazione. Le app che usano la posizione su questo PC non sono interessate.",
+      "brief": "Salva la posizione di questo PC per aiutarti a trovarlo",
+      "effectBrief": "Non puoi individuare questo PC se viene perso o rubato"
+    },
+    "fax-print-notifications": {
+      "name": "Notifiche fax e stampante",
+      "summary": "Il fax e il servizio che consente alle app della stampante di mostrare avvisi come inchiostro in esaurimento o inceppamento della carta, più un’attività per la configurazione della stampa scolastica.",
+      "effect": "Il fax smette di funzionare e le app della stampante potrebbero non mostrare avvisi su inchiostro o carta. La stampa in sé non è interessata.",
+      "brief": "Gestisce fax e avvisi delle app della stampante",
+      "effectBrief": "Il fax si ferma e gli avvisi su inchiostro o carta potrebbero non apparire"
+    },
+    "game-input": {
+      "name": "Servizio GameInput",
+      "summary": "Supporta l’interfaccia GameInput che alcuni giochi e app usano per leggere controller e altri dispositivi di gioco. Le build più recenti di Windows la includono; alcuni giochi installano la propria copia in Program Files (x86).",
+      "effect": "Giochi e app che usano GameInput potrebbero non vedere il tuo controller o altri dispositivi di gioco finché non lo riattivi. La maggior parte dei giochi usa altri modi per leggere i controller.",
+      "brief": "Consente ad alcuni giochi e app di leggere i controller",
+      "effectBrief": "Alcuni giochi potrebbero non vedere il tuo controller"
+    },
+    "cellular-mobile-broadband": {
+      "name": "Cellulare e banda larga mobile",
+      "summary": "Supporta modem cellulari SIM/eSIM integrati, profili dati mobili, ora di rete cellulare e instradamento SMS.",
+      "effect": "Dati cellulari, profili eSIM e banda larga mobile smettono di funzionare finché non lo riattivi. Wi-Fi ed Ethernet non sono interessati.",
+      "brief": "Supporta modem SIM ed eSIM integrati",
+      "effectBrief": "Dati mobili ed eSIM smettono di funzionare"
+    },
+    "network-device-auto-setup": {
+      "name": "Configurazione automatica dei dispositivi di rete",
+      "summary": "Trova e installa automaticamente stampanti, scanner e dispositivi smart collegati alla rete quando ti unisci a una rete.",
+      "effect": "Windows smette di aggiungere dispositivi di rete da solo. I dispositivi già installati continuano a funzionare e puoi ancora aggiungerne di nuovi manualmente in Impostazioni.",
+      "brief": "Aggiunge automaticamente stampanti e dispositivi di rete",
+      "effectBrief": "I nuovi dispositivi di rete vanno aggiunti a mano"
+    },
+    "file-history": {
+      "name": "Backup Cronologia file",
+      "summary": "La vecchia funzionalità Cronologia file di Windows che copia periodicamente le tue cartelle su un’unità esterna o di rete.",
+      "effect": "Cronologia file smette di eseguire backup automatici. I file già sottoposti a backup vengono conservati e gli altri strumenti di backup non sono interessati.",
+      "brief": "Copia le tue cartelle su un’unità esterna o di rete",
+      "effectBrief": "I backup automatici si fermano, le copie esistenti vengono conservate"
+    },
+    "dynamic-lock": {
+      "name": "Blocco dinamico",
+      "summary": "Usa segnali Bluetooth e di prossimità dei dispositivi associati per bloccare automaticamente questo PC quando ti allontani.",
+      "effect": "Blocco dinamico smette di bloccare il PC quando il telefono esce dal raggio Bluetooth. Blocco schermo normale, PIN, password e Windows Hello non sono interessati.",
+      "brief": "Blocca il PC quando il telefono si allontana",
+      "effectBrief": "Il PC non si blocca più quando ti allontani"
+    },
+    "wireless-display": {
+      "name": "Schermo wireless (Miracast)",
+      "summary": "Gestisce la trasmissione wireless dello schermo Miracast e le connessioni di docking Wi-Fi Direct.",
+      "effect": "La trasmissione su schermo wireless (Miracast) e il docking Wi-Fi Direct smettono di funzionare finché non lo riattivi. Wi-Fi normale, Bluetooth e monitor cablati non sono interessati.",
+      "brief": "Gestisce trasmissione wireless dello schermo e docking",
+      "effectBrief": "Trasmissione Miracast e docking Wi-Fi Direct si fermano"
+    },
+    "wps-wifi-setup": {
+      "name": "Configurazione Wi-Fi con pulsante (WPS)",
+      "summary": "Supporta la vecchia configurazione del router WPS con pulsante (Windows Connect Now).",
+      "effect": "L’associazione WPS con pulsante smette di funzionare. Il collegamento normale al Wi-Fi con password non è interessato.",
+      "brief": "Supporta la configurazione del router con pulsante",
+      "effectBrief": "L’associazione WPS con pulsante smette di funzionare"
+    },
+    "kiosk-mode": {
+      "name": "Modalità chiosco (Accesso assegnato)",
+      "summary": "Supporta account chiosco con una sola app, usati su terminali pubblici e PC esposti.",
+      "effect": "Su un normale PC personale non cambia nulla.",
+      "brief": "Gestisce account chiosco con una sola app su PC pubblici",
+      "effectBrief": "Su un normale PC personale non cambia nulla"
+    },
+    "branchcache": {
+      "name": "BranchCache",
+      "summary": "Memorizza nella cache i file della rete aziendale da altri PC sulla stessa sottorete dell’ufficio per risparmiare larghezza di banda WAN.",
+      "effect": "Su un PC domestico non cambia nulla. Lo usano solo le reti aziendali configurate per BranchCache.",
+      "brief": "Condivide i file aziendali memorizzati nella cache tra i PC dell’ufficio",
+      "effectBrief": "Su un PC domestico non cambia nulla"
+    },
+    "iscsi-initiator": {
+      "name": "Archiviazione di rete iSCSI",
+      "summary": "Collega questo PC a destinazioni di archiviazione iSCSI remote, come SAN aziendali o unità iSCSI NAS.",
+      "effect": "Le unità iSCSI remote non possono collegarsi finché non lo riattivi. Unità locali, unità USB e normali cartelle di rete SMB non sono interessate.",
+      "brief": "Si collega all’archiviazione di rete iSCSI remota",
+      "effectBrief": "Le unità iSCSI remote non possono collegarsi"
+    },
+    "remote-event-monitoring": {
+      "name": "Inoltro eventi remoti e trap SNMP",
+      "summary": "Riceve registri eventi inoltrati da altri computer e avvisi trap SNMP dalle apparecchiature di rete.",
+      "effect": "Questo PC smette di accettare registri remoti inoltrati e messaggi trap SNMP. Visualizzatore eventi locale e rete normale non sono interessati.",
+      "brief": "Riceve registri e avvisi da altri dispositivi",
+      "effectBrief": "Registri inoltrati e trap SNMP non vengono ricevuti"
+    },
+    "windows-backup-cloud-sync": {
+      "name": "Sincronizzazione cloud di Windows Backup",
+      "summary": "Esegue il backup e il ripristino delle impostazioni di Windows con il tuo account Microsoft in background.",
+      "effect": "Windows smette di sincronizzare in background i backup delle impostazioni con il cloud. I tuoi file locali e la sincronizzazione dei file OneDrive non sono interessati.",
+      "brief": "Esegue il backup delle impostazioni di Windows sul tuo account Microsoft",
+      "effectBrief": "I backup delle impostazioni smettono di sincronizzarsi con il cloud"
+    }
+  }
+}

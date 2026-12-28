@@ -1,0 +1,702 @@
+{
+  "topics": {
+    "Bing": "Bing",
+    "Gaming": "Gaming",
+    "Everyday tools": "Strumenti quotidiani",
+    "Developer": "Sviluppo",
+    "Games": "Giochi",
+    "Sponsored": "Sponsorizzate",
+    "PC maker": "Produttore del PC",
+    "HP": "HP",
+    "Dell": "Dell",
+    "Lenovo": "Lenovo",
+    "ASUS": "ASUS",
+    "Acer": "Acer",
+    "MSI": "MSI",
+    "Samsung, LG": "Samsung, LG",
+    "Dell, Alienware, Acer, MSI": "Dell, Alienware, Acer, MSI",
+    "Microsoft": "Microsoft",
+    "Dolby, Waves, Nahimic, DTS": "Dolby, Waves, Nahimic, DTS",
+    "GIGABYTE": "GIGABYTE",
+    "Razer": "Razer",
+    "Toshiba, Dynabook": "Toshiba, Dynabook",
+    "Fujitsu": "Fujitsu",
+    "Huawei, Honor": "Huawei, Honor",
+    "Xiaomi": "Xiaomi",
+    "Sony, VAIO": "Sony, VAIO",
+    "Panasonic": "Panasonic",
+    "MEDION": "MEDION",
+    "Portrait Displays, Tobii": "Portrait Displays, Tobii"
+  },
+  "items": {
+    "clipchamp": {
+      "name": "Clipchamp",
+      "summary": "L'editor video di Microsoft, installato in ogni nuovo account Windows 11.",
+      "effect": "Perdi l'editor video integrato. I video che hai già creato restano dove sono.",
+      "lose": "l'editor video integrato",
+      "keep": "i video che hai già creato"
+    },
+    "bing-news-weather": {
+      "name": "App Notizie, Meteo e Bing",
+      "summary": "Le app Notizie, Meteo, Finanza, Sport, Viaggi, Salute e Cucina, che si aprono come feed web pieni di pubblicità e suggerimenti.",
+      "effect": "Le app Notizie e Meteo vengono rimosse. I riquadri Meteo e Notizie del pannello Widget sono separati e restano. Ripristinarle installa le app Bing Notizie e Bing Meteo dallo Store.",
+      "lose": "le app Notizie, Meteo e le altre app Bing",
+      "keep": "i riquadri Meteo e Notizie nei Widget"
+    },
+    "bing-search": {
+      "name": "App Ricerca Bing",
+      "summary": "Un assistente in background che invia a Bing ciò che digiti in Start.",
+      "effect": "Digitando in Start trovi ancora le tue app e i tuoi file. I risultati web di Bing non compaiono più.",
+      "lose": "i risultati web di Bing in Start",
+      "keep": "la ricerca delle tue app e dei tuoi file"
+    },
+    "get-help-tips": {
+      "name": "Ottieni assistenza e Guida introduttiva",
+      "summary": "Due app che aprono le pagine di supporto Microsoft e mostrano suggerimenti per il primo utilizzo.",
+      "effect": "Niente di ciò che usi smette di funzionare. Impostazioni di Windows ha ancora i propri collegamenti alla guida.",
+      "lose": "le app Ottieni assistenza e Guida introduttiva",
+      "keep": "i collegamenti alla guida in Impostazioni di Windows"
+    },
+    "feedback-hub": {
+      "name": "Hub di Feedback",
+      "summary": "Invia a Microsoft segnalazioni di problemi e suggerimenti.",
+      "effect": "Non puoi più inviare feedback da questo PC e non è possibile segnalare problemi delle build Windows Insider.",
+      "lose": "feedback e segnalazioni di problemi Insider da questo PC"
+    },
+    "solitaire": {
+      "name": "Microsoft Solitaire Collection",
+      "summary": "Un pacchetto di giochi di carte che mostra pubblicità video se non paghi.",
+      "effect": "I giochi vengono rimossi, insieme ai progressi salvati su questo PC.",
+      "lose": "i giochi e i loro progressi su questo PC"
+    },
+    "maps": {
+      "name": "Mappe di Windows",
+      "summary": "Un'app di mappe offline che poche persone aprono.",
+      "effect": "Perdi l'app Mappe e le mappe offline scaricate per essa.",
+      "lose": "l'app Mappe e le sue mappe offline"
+    },
+    "office-hub": {
+      "name": "Hub Microsoft 365 (Office)",
+      "summary": "Un programma di avvio e pubblicità per Microsoft 365 e Copilot. Non è Word né Excel.",
+      "effect": "Il programma di avvio viene rimosso. Word, Excel e le altre app continuano a funzionare e possono ancora essere avviate da Start.",
+      "lose": "il programma di avvio di Microsoft 365",
+      "keep": "Word, Excel e le altre app di Office"
+    },
+    "onenote-store": {
+      "name": "OneNote for Windows 10",
+      "summary": "La vecchia versione Store di OneNote.",
+      "effect": "Le note conservate nel tuo account Microsoft restano online e possono essere aperte con un altro OneNote.",
+      "lose": "la vecchia app OneNote for Windows 10",
+      "keep": "le note salvate nel tuo account Microsoft"
+    },
+    "mail-calendar": {
+      "name": "Posta e Calendario (vecchie)",
+      "summary": "Le vecchie app Posta e Calendario. Microsoft ne ha terminato il supporto a favore del nuovo Outlook.",
+      "effect": "Posta e Calendario smettono di funzionare. Assicurati prima di usare un'altra app di posta. La tua posta resta presso il tuo provider di posta.",
+      "lose": "le vecchie app Posta e Calendario",
+      "keep": "la tua posta presso il tuo provider di posta"
+    },
+    "outlook-new": {
+      "name": "Outlook (nuovo)",
+      "summary": "L'Outlook basato sul web di Microsoft, installato per te e impostato per sostituire Posta.",
+      "effect": "Perdi questa app di posta. L'Outlook classico incluso in Microsoft 365 non viene toccato.",
+      "lose": "la nuova app Outlook basata sul web",
+      "keep": "l'Outlook classico di Microsoft 365"
+    },
+    "people-skype": {
+      "name": "Contatti e Skype",
+      "summary": "Vecchie app per contatti e chiamate che Microsoft non sviluppa più.",
+      "effect": "Niente di attuale smette di funzionare. Skype stesso ha chiuso nel 2025.",
+      "lose": "app per contatti e chiamate ritirate"
+    },
+    "teams-consumer": {
+      "name": "Microsoft Teams (personale, vecchia)",
+      "summary": "La vecchia app di chat Teams che Windows 11 ha aggiunto alla barra delle applicazioni per gli account personali.",
+      "effect": "Perdi la vecchia chat Teams per gli account personali. L'app Teams attuale, che serve account di lavoro, scolastici e personali, è un elemento separato e non viene toccata. Il ripristino installa l'app Teams attuale dallo Store.",
+      "lose": "la vecchia chat Teams personale",
+      "keep": "l'app Teams attuale"
+    },
+    "teams": {
+      "name": "Microsoft Teams",
+      "summary": "L'app Teams attuale. Serve account di lavoro e scolastici oltre a quelli personali, e un'organizzazione può installarla per te.",
+      "effect": "Teams smette di funzionare per ogni account su questo PC, inclusi gli accessi di lavoro o scolastici, e a Windows viene detto di non installarla di nuovo per i nuovi account. Conservala se qualcuno su questo PC usa Teams per lavoro o scuola.",
+      "lose": "Teams per ogni account, incluso lavoro o scuola"
+    },
+    "todo": {
+      "name": "Microsoft To Do",
+      "summary": "Un'app per elenchi di attività che si sincronizza con il tuo account Microsoft.",
+      "effect": "Le tue attività restano nel tuo account e possono essere aperte sul web.",
+      "lose": "l'app To Do su questo PC",
+      "keep": "le attività nel tuo account, anche sul web"
+    },
+    "sticky-notes": {
+      "name": "Note adesive",
+      "summary": "Note aggiunte al desktop.",
+      "effect": "Le note che esistono solo su questo PC vanno perse con l'app. Se la usi, accedi prima a Note adesive e lascia che si sincronizzi.",
+      "lose": "le eventuali note salvate solo su questo PC"
+    },
+    "power-automate": {
+      "name": "Power Automate",
+      "summary": "Uno strumento per flussi di lavoro che la maggior parte delle persone non apre mai.",
+      "effect": "I flussi che hai creato su questo PC smettono di essere eseguiti.",
+      "lose": "i flussi creati su questo PC, che smettono di essere eseguiti"
+    },
+    "mixed-reality-3d": {
+      "name": "Visualizzatore 3D, Paint 3D e Realtà mista",
+      "summary": "Vecchie app 3D e per visori. Microsoft le ha ritirate.",
+      "effect": "Perdi il visualizzatore 3D e il portale per i visori. Il normale Paint è un'app diversa e resta.",
+      "lose": "il visualizzatore 3D e il portale per i visori",
+      "keep": "il normale Paint"
+    },
+    "cortana-wallet": {
+      "name": "Cortana e Microsoft Wallet",
+      "summary": "Un assistente ritirato e un'app di pagamenti che non funziona più.",
+      "effect": "Niente che funzioni oggi.",
+      "lose": "due app ritirate che non funzionano più",
+      "keep": "tutto ciò che funziona oggi"
+    },
+    "media-player-old": {
+      "name": "Media Player e Film e TV",
+      "summary": "Le app che riproducono musica e video. Il pacchetto chiamato ZuneMusic è lo stesso Media Player di Windows 11 (prima si chiamava Groove Music) e ZuneVideo è Film e TV.",
+      "effect": "Perdi Media Player, che è il lettore predefinito per i file musicali in Windows 11, e Film e TV. Windows Media Player Legacy è un componente separato e resta. I film acquistati dal Microsoft Store possono ancora essere riprodotti nell'app Store. I tuoi file non vengono toccati.",
+      "lose": "Media Player e Film e TV",
+      "keep": "i tuoi file e Windows Media Player Legacy"
+    },
+    "phone-link": {
+      "name": "Collegamento al telefono",
+      "summary": "Mostra su questo PC chiamate, messaggi e foto del tuo telefono.",
+      "effect": "Perdi la connessione al telefono. Sul telefono non cambia niente.",
+      "lose": "il collegamento a chiamate, messaggi e foto del telefono",
+      "keep": "tutto ciò che è sul telefono stesso"
+    },
+    "dev-home": {
+      "name": "Dev Home",
+      "summary": "Un pannello per sviluppatori che Microsoft ha interrotto. In Windows 11 25H2 e versioni successive lo stesso slot del pacchetto è usato per le Impostazioni avanzate di Windows (Sistema > Avanzate).",
+      "effect": "Nelle build più vecchie non si perde niente che funzioni oggi. In Windows 11 25H2 e versioni successive, controlla prima Sistema > Avanzate in Impostazioni: se è quella la pagina che usi, conserva questo elemento. Il ripristino installa Dev Home dallo Store.",
+      "lose": "Dev Home, o le Impostazioni avanzate nelle build più recenti"
+    },
+    "quick-assist-family": {
+      "name": "Assistenza rapida e Microsoft Family",
+      "summary": "App per assistenza remota e controllo genitori.",
+      "effect": "Non puoi più dare o ricevere assistenza remota con Assistenza rapida da questo PC e le impostazioni famiglia si gestiscono solo sul web.",
+      "lose": "l'assistenza con Assistenza rapida e le impostazioni famiglia locali",
+      "keep": "le impostazioni famiglia sul web"
+    },
+    "xbox-app": {
+      "name": "App Xbox e Game Bar",
+      "summary": "L'app Xbox, l'overlay Game Bar (Win+G) e i suoi assistenti.",
+      "effect": "Win+G, le acquisizioni di gioco e l'app Xbox smettono di funzionare. I giochi dello Store e di Steam si avviano ancora, ma i giochi Game Pass non possono essere installati o aggiornati senza l'app Xbox. Sui processori AMD Ryzen X3D, Game Bar è anche ciò che dice a Windows quali giochi devono usare i core V-Cache, quindi quei giochi potrebbero andare più lenti. I componenti di accesso necessari ai giochi vengono conservati.",
+      "lose": "Game Bar, acquisizioni e installazioni Game Pass",
+      "keep": "giochi Store e Steam e componenti di accesso ai giochi"
+    },
+    "pc-manager": {
+      "name": "Microsoft PC Manager",
+      "summary": "Un'app di pulizia e ottimizzazione di Microsoft che resta nell'area di notifica e continua a suggerire Bing ed Edge come predefiniti.",
+      "effect": "Perdi la sua pulizia con un clic e la sua icona nell'area di notifica. TidyWindow fa gli stessi lavori senza un'app in background.",
+      "lose": "la pulizia con un clic e la sua icona nell'area di notifica",
+      "keep": "gli stessi lavori in TidyWindow"
+    },
+    "widgets-experiences": {
+      "name": "Widget e feed di Start",
+      "summary": "Il pannello e il pulsante Widget, il runtime dietro di essi e il feed MSN dietro i suggerimenti di Start.",
+      "effect": "Il pulsante e il pannello Widget vengono rimossi, così come il feed in Start. Il Windows Web Experience Pack contiene solo i Widget, quindi Strumento di cattura, pannello emoji, cronologia degli Appunti e Ricerca continuano a funzionare. Il ripristino installa dallo Store il runtime Widget, l'app Start Experiences (i widget meteo, finanza e altri e il feed) e il Windows Web Experience Pack, poi riavvia i Widget.",
+      "lose": "il pannello Widget e il feed di Start",
+      "keep": "Strumento di cattura, cronologia degli Appunti e Ricerca"
+    },
+    "m365-companions": {
+      "name": "Microsoft 365 Companions",
+      "summary": "Piccoli assistenti Contatti, File e Calendario che Microsoft aggiunge alla barra delle applicazioni e avvia con Windows.",
+      "effect": "Gli assistenti nella barra delle applicazioni vengono rimossi. Le app Microsoft 365 come Word e Teams continuano a funzionare.",
+      "lose": "gli assistenti Contatti, File e Calendario nella barra delle applicazioni",
+      "keep": "le app Microsoft 365 come Word e Teams"
+    },
+    "whiteboard-journal": {
+      "name": "Whiteboard, Sway, Journal e Power BI",
+      "summary": "Extra di Office che Microsoft preinstalla o promuove e che quasi nessuno apre.",
+      "effect": "Perdi queste quattro app. Lavagne, Sway e pagine del diario conservate nel tuo account Microsoft restano online.",
+      "lose": "Whiteboard, Sway, Journal e Power BI",
+      "keep": "lavagne, Sway e diari salvati online"
+    },
+    "mobile-plans": {
+      "name": "Piani dati cellulare e Messaggi operatore",
+      "summary": "App per acquistare un piano dati mobile e leggere i messaggi di un operatore mobile. Installate anche su PC senza slot SIM.",
+      "effect": "Su un PC senza dati mobili non cambia niente. Su un PC con SIM, gestisci il piano in Impostazioni o con l'app del tuo operatore.",
+      "lose": "le app per piani dati e messaggi dell'operatore",
+      "keep": "la gestione del piano in Impostazioni o nelle app dell'operatore"
+    },
+    "remote-desktop-apps": {
+      "name": "Windows App e Desktop remoto (Store)",
+      "summary": "Il client Windows 365 e Azure Virtual Desktop e la vecchia versione Store di Desktop remoto. Connessione Desktop remoto inclusa in Windows è un programma diverso.",
+      "effect": "Non puoi più collegarti a un Cloud PC o a un desktop di lavoro con queste app. Connessione Desktop remoto (mstsc) continua a funzionare.",
+      "lose": "queste app per Cloud PC e desktop di lavoro",
+      "keep": "Connessione Desktop remoto (mstsc)"
+    },
+    "calculator": {
+      "name": "Calcolatrice",
+      "summary": "La calcolatrice integrata.",
+      "effect": "Perdi la calcolatrice e la scorciatoia Win+R \"calc\" non ne apre più una. Il ripristino la installa di nuovo dal Microsoft Store.",
+      "lose": "la calcolatrice, incluso Win+R calc"
+    },
+    "notepad": {
+      "name": "Blocco note",
+      "summary": "La versione Store di Blocco note che Windows 11 apre per i file di testo.",
+      "effect": "I file di testo non si aprono più in Blocco note. Potrebbe aprirsi invece il vecchio Blocco note che Windows conserva come funzionalità (vedi Componenti). Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "Blocco note come app per i file di testo"
+    },
+    "paint": {
+      "name": "Paint",
+      "summary": "L'app Paint integrata, con i suoi livelli più recenti e strumenti IA.",
+      "effect": "Perdi Paint e le voci \"Modifica in Paint\". Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "Paint e Modifica in Paint"
+    },
+    "snipping-tool": {
+      "name": "Strumento di cattura",
+      "summary": "Lo strumento per screenshot e registrazione dello schermo dietro Win+Maiusc+S.",
+      "effect": "Win+Maiusc+S e la scorciatoia Stamp smettono di fare screenshot e la registrazione dello schermo viene rimossa. Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "Win+Maiusc+S, screenshot con Stamp e registrazione dello schermo"
+    },
+    "photos": {
+      "name": "Foto",
+      "summary": "Il visualizzatore ed editor di immagini integrato, con la raccolta foto OneDrive.",
+      "effect": "Le immagini non si aprono più in Foto e ti serve prima un altro visualizzatore di immagini. I codec immagine usati dalle altre app vengono conservati. Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "il visualizzatore di immagini per le tue foto",
+      "keep": "i codec immagine usati dalle altre app"
+    },
+    "camera": {
+      "name": "Fotocamera",
+      "summary": "L'app fotocamera integrata.",
+      "effect": "L'app Fotocamera viene rimossa. Le videochiamate nelle altre app e l'interruttore privacy della fotocamera in Impostazioni non sono interessati. Il ripristino la installa di nuovo dal Microsoft Store.",
+      "lose": "l'app Fotocamera integrata",
+      "keep": "videochiamate e interruttore privacy della fotocamera"
+    },
+    "windows-terminal": {
+      "name": "Windows Terminal",
+      "summary": "Il terminale a schede che Windows 11 apre per PowerShell, Prompt dei comandi e WSL.",
+      "effect": "Prompt dei comandi e PowerShell si aprono invece nella vecchia finestra console. Tutto ciò che hai configurato in Terminal (profili, temi) va perso con l'app. Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "Terminal a schede e i tuoi profili e temi",
+      "keep": "Prompt dei comandi e PowerShell"
+    },
+    "clock": {
+      "name": "Orologio (Sveglie e timer)",
+      "summary": "L'app sveglia, timer, cronometro e orologio mondiale.",
+      "effect": "Le sveglie e i timer impostati in essa smettono di suonare. Il ripristino la installa di nuovo dal Microsoft Store.",
+      "lose": "sveglie e timer impostati in questa app"
+    },
+    "sound-recorder": {
+      "name": "Registratore di suoni",
+      "summary": "Un semplice registratore vocale.",
+      "effect": "Perdi il registratore. Le registrazioni che hai già fatto restano dove sono. Il ripristino lo installa di nuovo dal Microsoft Store.",
+      "lose": "il registratore vocale",
+      "keep": "le registrazioni che hai già fatto"
+    },
+    "network-speed-test": {
+      "name": "Network Speed Test",
+      "summary": "Un'app per test di velocità che Microsoft installa in alcune build di Windows 11.",
+      "effect": "Niente che funzioni senza di essa. Qualsiasi sito di test di velocità fa lo stesso lavoro.",
+      "lose": "un'app per test di velocità",
+      "keep": "i test di velocità su qualsiasi sito web"
+    },
+    "legacy-windows-apps": {
+      "name": "Residui vecchi di Windows 8 e 10",
+      "summary": "Pacchetti ritirati di Windows Phone, elenchi di lettura, feedback e pubblicità lasciati dai vecchi aggiornamenti.",
+      "effect": "Niente che funzioni oggi. Questi pacchetti non fanno più niente in Windows 11.",
+      "lose": "pacchetti ritirati che non fanno niente",
+      "keep": "tutto ciò che funziona oggi"
+    },
+    "onedrive-sync-app": {
+      "name": "App di sincronizzazione OneDrive (Store)",
+      "summary": "Un pacchetto Store che l'installazione di OneDrive aggiunge accanto al programma principale OneDrive. OneDrive stesso è l'elemento separato nella scheda Componenti.",
+      "effect": "L'app complementare Store di OneDrive viene rimossa. Se in seguito OneDrive si comporta male, reinstalla OneDrive dalla scheda Componenti. I tuoi file non vengono toccati.",
+      "lose": "l'app complementare Store di OneDrive",
+      "keep": "i tuoi file"
+    },
+    "wsl-store": {
+      "name": "Windows Subsystem for Linux (Store)",
+      "summary": "La versione Store di WSL, che esegue programmi Linux in Windows.",
+      "effect": "WSL smette di funzionare e le distribuzioni Linux che hai installato non possono avviarsi. I loro file restano su disco. Il ripristino installa di nuovo WSL dal Microsoft Store.",
+      "lose": "WSL, quindi le tue distribuzioni Linux non possono avviarsi",
+      "keep": "i file Linux su disco"
+    },
+    "candy-crush": {
+      "name": "Candy Crush e giochi promossi",
+      "summary": "Giochi che Windows installa e aggiunge a Start per te dopo la configurazione o un aggiornamento delle funzionalità.",
+      "effect": "I giochi vengono rimossi, insieme ai loro progressi su questo PC.",
+      "lose": "i giochi e i loro progressi su questo PC"
+    },
+    "streaming-social": {
+      "name": "App di streaming e social",
+      "summary": "Spotify, Netflix, Disney+, Prime Video, TikTok, Facebook, Instagram, X e app simili aggiunte a Start.",
+      "effect": "L'app aggiunta viene rimossa. Lo stesso servizio funziona ancora nel browser e puoi installare di nuovo la vera app quando vuoi.",
+      "lose": "le app di streaming e social aggiunte a Start",
+      "keep": "gli stessi servizi nel browser"
+    },
+    "preinstalled-trials": {
+      "name": "Versioni di prova antivirus e shopping",
+      "summary": "Versioni di prova di McAfee, Norton, Avast e altri antivirus, un'offerta Dropbox, una VPN e collegamenti shopping (Booking.com, eBay, Amazon, Agoda) con cui arrivano i nuovi portatili.",
+      "effect": "Le app di prova e le offerte vengono rimosse. Se una di queste app antivirus è il tuo antivirus attivo, disinstalla prima quell'antivirus stesso da App installate, in modo che Sicurezza di Windows prenda il suo posto.",
+      "lose": "versioni di prova antivirus e offerte shopping"
+    },
+    "promoted-media-tools": {
+      "name": "App di prova foto e video",
+      "summary": "Editor e strumenti di prova che i produttori di PC o Windows aggiungono a Start: CyberLink, PicsArt, Photoshop Express, WinZip, Drawboard e simili.",
+      "effect": "Le app di prova vengono rimosse. I file creati con esse restano dove sono e puoi installare di nuovo l'app completa quando vuoi.",
+      "lose": "app di prova per foto, video e strumenti",
+      "keep": "i file creati con esse"
+    },
+    "copilot-app": {
+      "name": "App Copilot",
+      "summary": "L'app assistente Copilot e i componenti che la mettono nella barra delle applicazioni.",
+      "effect": "Il pulsante e l'app Copilot vengono rimossi. Copilot sul web nel browser continua a funzionare.",
+      "lose": "l'app Copilot e il pulsante nella barra delle applicazioni",
+      "keep": "Copilot sul web"
+    },
+    "ai-hub": {
+      "name": "Copilot+ AI Hub",
+      "summary": "Un'app di Windows 11 che pubblicizza le funzionalità dei PC Copilot+ e le app IA.",
+      "effect": "L'hub promozionale viene rimosso. Niente di ciò che usi smette di funzionare.",
+      "lose": "un'app che promuove le funzionalità Copilot+",
+      "keep": "tutto ciò che usi"
+    },
+    "edge-game-assist": {
+      "name": "Edge Game Assist",
+      "summary": "Un overlay del browser Edge che si apre nei giochi dalla Game Bar, con l'aiuto di Copilot.",
+      "effect": "L'overlay browser nel gioco viene rimosso. Game Bar ed Edge stesso non vengono toccati.",
+      "lose": "l'overlay del browser Edge nel gioco",
+      "keep": "Game Bar ed Edge"
+    },
+    "recall": {
+      "name": "Recall",
+      "summary": "Fa screenshot di ciò che fai per poterli cercare in seguito. Richiede un PC Copilot+.",
+      "effect": "Recall viene disattivato come funzionalità di Windows, quindi non può fare istantanee né essere riattivato da Impostazioni. Le istantanee già fatte non vengono eliminate da questa operazione. Puoi ripristinarlo dalla scheda Rimossi.",
+      "lose": "Recall e la possibilità di attivarlo in Impostazioni",
+      "keep": "le istantanee già fatte, che non vengono eliminate"
+    },
+    "ai-manager": {
+      "name": "Local AI Manager for Microsoft 365",
+      "summary": "Un servizio in background di Microsoft 365 che gestisce i modelli IA sul dispositivo per Office.",
+      "effect": "Office perde l'assistente che scarica e aggiorna i modelli IA locali. Word, Excel e le altre app continuano a funzionare; le funzionalità IA eseguite su questo PC potrebbero smettere di funzionare.",
+      "lose": "i modelli IA locali di Office e forse alcune funzionalità IA",
+      "keep": "Word, Excel e le altre app di Office"
+    },
+    "ai-workloads": {
+      "name": "Componenti IA di Windows sul dispositivo",
+      "summary": "I pacchetti che contengono i modelli IA che Windows esegue su un PC Copilot+ (ricerca immagini, Click to Do, riconoscimento testo).",
+      "effect": "Le funzionalità IA sul dispositivo che dipendono da questi modelli smettono di funzionare, come Click to Do, ricerca semantica e traduzione dei sottotitoli in tempo reale. Tornano quando Windows installa di nuovo i modelli.",
+      "lose": "Click to Do, ricerca semantica e traduzione dei sottotitoli"
+    },
+    "copilot-plus-ai": {
+      "name": "Pacchetti IA per PC Copilot+",
+      "summary": "I pacchetti integrati dietro le funzionalità dei PC Copilot+: accesso vocale, sottotitoli in tempo reale, Click to Do, Cocreator e i filtri IA della fotocamera.",
+      "effect": "Quelle funzionalità smettono di funzionare su un PC Copilot+. Su qualsiasi altro PC non c'è niente di tutto ciò installato. Windows potrebbe predisporli di nuovo con un aggiornamento successivo.",
+      "lose": "accesso vocale, sottotitoli in tempo reale e altre funzionalità Copilot+"
+    },
+    "oem-hp": {
+      "name": "App preinstallate HP",
+      "summary": "HP Support Assistant, myHP, Smart, Jump Starts, Privacy Settings e altri extra HP.",
+      "effect": "Gli strumenti di supporto e aggiornamento HP vengono rimossi, così come HP Smart, l'app stampante: conserva questo elemento se stampi da questo PC. I driver non fanno parte di queste app e restano. HP System Event Utility (i tasti Fn), HP Audio Control e OMEN Gaming Hub vengono conservati.",
+      "lose": "supporto e aggiornamenti HP e l'app stampante HP Smart",
+      "keep": "driver, tasti Fn, audio HP e OMEN Gaming Hub"
+    },
+    "oem-dell": {
+      "name": "App preinstallate Dell",
+      "summary": "Dell Update, SupportAssist, Digital Delivery, Optimizer e altri extra Dell.",
+      "effect": "Gli strumenti di aggiornamento e supporto Dell vengono rimossi. Conservali se vuoi che Dell ti fornisca aggiornamenti BIOS e driver. Dell Digital Delivery (che fornisce il software acquistato con il PC), Dell Power Manager e Alienware Command Center vengono conservati.",
+      "lose": "gli strumenti di aggiornamento e supporto Dell",
+      "keep": "Digital Delivery, Power Manager e strumenti Alienware"
+    },
+    "oem-lenovo": {
+      "name": "App preinstallate Lenovo",
+      "summary": "Lenovo Vantage, Smart Experience, Welcome e altri extra Lenovo. Sono incluse le app Motorola, di proprietà di Lenovo.",
+      "effect": "Le impostazioni hardware di Vantage (limite batteria, modalità prestazioni) e lo strumento di aggiornamento Lenovo vengono rimossi. Conservali se li usi. Viene rimosso anche Glance, che usa la fotocamera per notare quando guardi altrove. Lenovo Utility, che mostra la visualizzazione su schermo per i tasti Fn, viene conservato.",
+      "lose": "impostazioni batteria e prestazioni di Vantage e aggiornamenti",
+      "keep": "Lenovo Utility per la visualizzazione dei tasti Fn"
+    },
+    "oem-asus": {
+      "name": "App preinstallate ASUS",
+      "summary": "MyASUS e altri extra ASUS.",
+      "effect": "Le impostazioni MyASUS come cura della batteria e modalità ventole vengono rimosse. Conservalo se le usi. Armoury Crate, che controlla ventole, illuminazione e prestazioni sui PC ROG e TUF, viene conservato.",
+      "lose": "cura della batteria e modalità ventole di MyASUS",
+      "keep": "Armoury Crate"
+    },
+    "oem-acer": {
+      "name": "App preinstallate Acer",
+      "summary": "Acer Care Center, Quick Access e altri extra Acer.",
+      "effect": "Gli strumenti di assistenza e aggiornamento Acer vengono rimossi.",
+      "lose": "gli strumenti di assistenza e aggiornamento Acer"
+    },
+    "oem-msi": {
+      "name": "App preinstallate MSI",
+      "summary": "MSI Center e i suoi assistenti.",
+      "effect": "I controlli ventole, prestazioni e RGB di MSI Center vengono rimossi. Conservalo se li usi.",
+      "lose": "controlli ventole, prestazioni e RGB MSI"
+    },
+    "oem-samsung": {
+      "name": "App preinstallate Samsung e LG",
+      "summary": "Samsung Settings, app Galaxy, LG Smart Share e altri extra.",
+      "effect": "Le app di impostazioni e aggiornamento del produttore vengono rimosse.",
+      "lose": "le app di impostazioni e aggiornamento Samsung e LG"
+    },
+    "oem-network-throttling": {
+      "name": "App di rete SmartByte e Killer",
+      "summary": "SmartByte e Killer Control Center di Rivet Networks, che danno priorità ad alcuni traffici e sono noti per rallentare le connessioni veloci.",
+      "effect": "Le app e i loro pannelli di impostazioni vengono rimossi. Gli utenti di Killer Control Center perdono le regole di larghezza di banda per app. Se SmartByte continua a essere eseguito in seguito, rimuovi il suo servizio driver in App installate.",
+      "lose": "regole di priorità del traffico e i loro pannelli di controllo"
+    },
+    "oem-surface": {
+      "name": "App Surface Hub",
+      "summary": "L'app di gestione per i dispositivi Surface Hub per sale riunioni. A volte resta su altri PC.",
+      "effect": "Su un Surface Hub il dispositivo non può più essere gestito con questa app. Su qualsiasi altro PC non cambia niente.",
+      "lose": "la gestione del dispositivo Surface Hub"
+    },
+    "oem-audio": {
+      "name": "App di miglioramento audio",
+      "summary": "App complementari Dolby Access, Waves MaxxAudio, Nahimic, DTS, THX e Dirac che i produttori di PC aggiungono per equalizzatori e audio spaziale.",
+      "effect": "I controlli di equalizzatore e audio spaziale vengono rimossi. L'audio stesso continua a funzionare tramite il normale driver Windows. Conservale se usi quegli effetti. La console audio Realtek viene conservata.",
+      "lose": "controlli di equalizzatore e audio spaziale",
+      "keep": "audio normale e console audio Realtek"
+    },
+    "oem-gigabyte": {
+      "name": "App preinstallate GIGABYTE",
+      "summary": "GIGABYTE Control Center e altri extra GIGABYTE e AORUS.",
+      "effect": "I controlli ventole, illuminazione e aggiornamenti GIGABYTE vengono rimossi. Conservalo se li usi.",
+      "lose": "controlli ventole, illuminazione e aggiornamenti GIGABYTE"
+    },
+    "oem-razer": {
+      "name": "App preinstallate Razer",
+      "summary": "Razer Synapse e altri extra Razer.",
+      "effect": "Le impostazioni di illuminazione, tasti e mouse salvate nell'app Razer vengono rimosse. Conservalo se le usi.",
+      "lose": "impostazioni di illuminazione, tasti e mouse nell'app Razer"
+    },
+    "oem-toshiba": {
+      "name": "App preinstallate Toshiba e Dynabook",
+      "summary": "App di servizio e supporto Toshiba e Dynabook.",
+      "effect": "Gli strumenti di supporto e aggiornamento del produttore vengono rimossi.",
+      "lose": "gli strumenti di supporto e aggiornamento Toshiba e Dynabook"
+    },
+    "oem-fujitsu": {
+      "name": "App preinstallate Fujitsu",
+      "summary": "App di servizio e supporto Fujitsu.",
+      "effect": "Gli strumenti di supporto e aggiornamento del produttore vengono rimossi.",
+      "lose": "gli strumenti di supporto e aggiornamento Fujitsu"
+    },
+    "oem-huawei": {
+      "name": "App preinstallate Huawei e Honor",
+      "summary": "Huawei PC Manager, Honor e altri extra forniti con i loro portatili.",
+      "effect": "Le funzionalità che richiedono l'app del produttore, come Multi-Screen Collaboration e Share, vengono rimosse.",
+      "lose": "funzionalità del produttore come Multi-Screen Collaboration"
+    },
+    "oem-xiaomi": {
+      "name": "App preinstallate Xiaomi",
+      "summary": "Xiaomi PC Manager e altri extra forniti con i loro portatili.",
+      "effect": "Le funzionalità che richiedono l'app del produttore, come la condivisione con un telefono Xiaomi, vengono rimosse.",
+      "lose": "funzionalità del produttore come la condivisione con il telefono Xiaomi"
+    },
+    "oem-sony": {
+      "name": "App preinstallate Sony e VAIO",
+      "summary": "App di supporto e utilità Sony e VAIO.",
+      "effect": "Gli strumenti di supporto e aggiornamento del produttore vengono rimossi.",
+      "lose": "gli strumenti di supporto e aggiornamento Sony e VAIO"
+    },
+    "oem-panasonic": {
+      "name": "App preinstallate Panasonic",
+      "summary": "Utilità Panasonic Toughbook.",
+      "effect": "Le utilità del produttore vengono rimosse. Controlla cosa fa ciascuna prima di rimuoverla su un Toughbook.",
+      "lose": "le utilità Toughbook Panasonic"
+    },
+    "oem-medion": {
+      "name": "App preinstallate MEDION",
+      "summary": "App di supporto e utilità MEDION.",
+      "effect": "Gli strumenti di supporto e aggiornamento del produttore vengono rimossi.",
+      "lose": "gli strumenti di supporto e aggiornamento MEDION"
+    },
+    "oem-display-peripherals": {
+      "name": "App per schermi e tracciamento oculare",
+      "summary": "Display Manager di Portrait Displays e le app di tracciamento oculare Tobii forniti con monitor e portatili gaming.",
+      "effect": "I profili colore del monitor gestiti da queste app e le funzionalità di tracciamento oculare vengono rimossi. Conservale se li usi.",
+      "lose": "profili colore del monitor e tracciamento oculare"
+    },
+    "onedrive": {
+      "name": "OneDrive",
+      "summary": "Archiviazione cloud integrata in Windows e avviata con ogni nuovo account.",
+      "effect": "I file smettono di sincronizzarsi con il cloud. I tuoi file non vengono mai eliminati da questo PC e l'app rifiuta di essere rimossa mentre Desktop, Documenti o Immagini sono sottoposti a backup su OneDrive.",
+      "lose": "la sincronizzazione cloud OneDrive",
+      "keep": "i tuoi file su questo PC"
+    },
+    "edge": {
+      "name": "Microsoft Edge",
+      "summary": "Il browser integrato in Windows. La sua rimozione è bloccata per impostazione predefinita in alcune aree geografiche.",
+      "effect": "Edge viene rimosso per ogni utente. Viene rimosso solo se è installato un altro browser e i componenti web (WebView2) necessari a molte app vengono sempre conservati. Windows Update potrebbe riportare Edge; TidyWindow dice al programma di aggiornamento di non farlo.",
+      "lose": "il browser Edge per ogni utente",
+      "keep": "WebView2, necessario a molte app"
+    },
+    "cap-steps-recorder": {
+      "name": "Registrazione azioni",
+      "summary": "Un registratore che Microsoft sta ritirando. Acquisisce screenshot dei passaggi che esegui, da inviare a chi ti sta aiutando.",
+      "effect": "Perdi Registrazione azioni. Windows può aggiungerlo di nuovo dalla scheda Rimossi.",
+      "lose": "Registrazione azioni"
+    },
+    "cap-internet-explorer": {
+      "name": "Modalità Internet Explorer",
+      "summary": "Il motore Internet Explorer usato dalla modalità IE di Edge e da alcuni vecchi programmi. Il vecchio browser stesso non si apre più.",
+      "effect": "Le vecchie pagine aziendali che funzionano solo in modalità IE smettono di caricarsi in Edge. Nient'altro cambia.",
+      "lose": "le vecchie pagine che richiedono la modalità IE in Edge"
+    },
+    "cap-math-recognizer": {
+      "name": "Pannello di input matematico",
+      "summary": "Un pannello che trasforma la matematica scritta a mano in testo per i programmi che lo accettano.",
+      "effect": "Perdi l'input matematico scritto a mano. Nient'altro dipende da esso.",
+      "lose": "l'input matematico scritto a mano"
+    },
+    "cap-media-player-legacy": {
+      "name": "Windows Media Player Legacy",
+      "summary": "Il classico Windows Media Player delle vecchie versioni di Windows. L'app Media Player di Windows 11 è un programma diverso.",
+      "effect": "I programmi e i file che si aspettano il lettore classico (alcuni strumenti CD e DVD, vecchi codec e pagine web) smettono di funzionare con esso. La nuova app Media Player non viene toccata.",
+      "lose": "il lettore classico e il supporto per ciò che ne ha bisogno",
+      "keep": "la nuova app Media Player"
+    },
+    "cap-powershell-ise": {
+      "name": "PowerShell ISE",
+      "summary": "Il vecchio editor di script per Windows PowerShell. PowerShell stesso non viene toccato.",
+      "effect": "Perdi l'editor ISE. Gli script continuano a essere eseguiti e Windows Terminal o Visual Studio Code possono modificarli al suo posto.",
+      "lose": "l'editor di script ISE",
+      "keep": "PowerShell e i tuoi script"
+    },
+    "cap-wordpad": {
+      "name": "WordPad",
+      "summary": "Il semplice elaboratore di testi che Microsoft ha ritirato. Windows 11 24H2 lo rimuove da solo.",
+      "effect": "I file Rich Text (.rtf) non si aprono più in WordPad. Word o un altro editor può aprirli.",
+      "lose": "l'apertura dei file .rtf in WordPad"
+    },
+    "cap-quick-assist-legacy": {
+      "name": "Assistenza rapida (vecchia funzionalità)",
+      "summary": "La vecchia copia di Assistenza rapida che Windows conserva come funzionalità. L'app Store di Assistenza rapida è un elemento separato.",
+      "effect": "La vecchia Assistenza rapida viene rimossa. La versione Store, se ce l'hai, non viene toccata.",
+      "lose": "la vecchia copia di Assistenza rapida",
+      "keep": "la versione Store, se ce l'hai"
+    },
+    "cap-fax-scan": {
+      "name": "Fax e scanner di Windows",
+      "summary": "Il vecchio programma fax e scanner di Windows 7.",
+      "effect": "Perdi Fax e scanner di Windows. Gli scanner funzionano ancora con l'app Windows Scan e con il software del produttore.",
+      "lose": "Fax e scanner di Windows",
+      "keep": "la scansione con Windows Scan o il software del produttore"
+    },
+    "cap-print-management": {
+      "name": "Console Gestione stampa",
+      "summary": "La console amministratore per gestire stampanti, driver e server di stampa (printmanagement.msc).",
+      "effect": "Perdi la console. La stampa stessa e la pagina Stampanti in Impostazioni continuano a funzionare. Conservala se gestisci server di stampa.",
+      "lose": "la console di gestione stampanti",
+      "keep": "la stampa e la pagina Stampanti in Impostazioni"
+    },
+    "cap-vbscript": {
+      "name": "VBScript",
+      "summary": "Il vecchio linguaggio di scripting Visual Basic. Microsoft lo sta rimuovendo da Windows.",
+      "effect": "Gli script e i programmi di installazione scritti in VBScript (file .vbs, alcuni script di accesso aziendali e vecchi programmi di installazione) smettono di essere eseguiti. Controlla prima di non dipendere da nessuno di essi.",
+      "lose": "script VBScript, script di accesso e vecchi programmi di installazione"
+    },
+    "cap-extended-wallpapers": {
+      "name": "Sfondi aggiuntivi per temi",
+      "summary": "Immagini desktop extra per i temi di Windows.",
+      "effect": "Le immagini extra dei temi vengono rimosse. Gli sfondi predefiniti e le tue immagini non vengono toccati.",
+      "lose": "le immagini extra dei temi",
+      "keep": "gli sfondi predefiniti e le tue immagini"
+    },
+    "cap-hello-face": {
+      "name": "Windows Hello Face",
+      "summary": "Accesso con il volto tramite una fotocamera a infrarossi.",
+      "effect": "Non puoi più accedere a Windows con il volto e i dati del volto conservati da Windows Hello smettono di funzionare. L'accesso con PIN e impronta digitale non viene toccato.",
+      "lose": "l'accesso con il volto",
+      "keep": "l'accesso con PIN e impronta digitale"
+    },
+    "cap-openssh-client": {
+      "name": "Client OpenSSH",
+      "summary": "I programmi ssh, scp e sftp forniti con Windows.",
+      "effect": "Comandi come ssh e scp smettono di funzionare in Terminal, così come gli strumenti che li chiamano (Git tramite SSH, VS Code Remote). Conservalo se usi uno di questi.",
+      "lose": "ssh, scp, Git tramite SSH e VS Code Remote"
+    },
+    "cap-openssh-server": {
+      "name": "Server OpenSSH",
+      "summary": "Consente ad altri computer di collegarsi a questo PC tramite SSH.",
+      "effect": "Altri computer non possono più collegarsi a questo PC tramite SSH. Nient'altro cambia.",
+      "lose": "le connessioni SSH a questo PC"
+    },
+    "cap-notepad-legacy": {
+      "name": "Blocco note (copia di sistema)",
+      "summary": "La copia di sistema di Blocco note che Windows conserva come funzionalità, a parte la versione Store.",
+      "effect": "Windows apre solo la versione Store di Blocco note. Se rimuovi anche quella nella scheda Microsoft, i file di testo non hanno un editor predefinito finché non ne scegli uno.",
+      "lose": "la copia di sistema di Blocco note",
+      "keep": "la versione Store di Blocco note"
+    },
+    "cap-paint-legacy": {
+      "name": "Paint (copia di sistema)",
+      "summary": "La copia di sistema di Paint che Windows conserva come funzionalità, a parte la versione Store.",
+      "effect": "Windows apre solo la versione Store di Paint. Se rimuovi anche quella nella scheda Microsoft, \"Modifica in Paint\" non ha niente da aprire.",
+      "lose": "la copia di sistema di Paint",
+      "keep": "la versione Store di Paint"
+    },
+    "feat-work-folders": {
+      "name": "Client Cartelle di lavoro",
+      "summary": "Sincronizza file da un server file aziendale a questo PC. Solo alcune organizzazioni lo usano.",
+      "effect": "I file sincronizzati da un server aziendale Cartelle di lavoro smettono di sincronizzarsi. Nient'altro cambia.",
+      "lose": "la sincronizzazione con le Cartelle di lavoro aziendali"
+    },
+    "feat-msrdc": {
+      "name": "Compressione differenziale remota",
+      "summary": "Una piccola libreria che velocizza la copia di file grandi che cambiano poco. Oggi pochi programmi la usano.",
+      "effect": "I programmi che la chiamano per la sincronizzazione dei file ripiegano su una copia normale. Niente di ciò che usa la maggior parte delle persone dipende da essa.",
+      "lose": "la sincronizzazione più veloce di file grandi leggermente modificati"
+    },
+    "feat-xps-services": {
+      "name": "Servizi XPS e Visualizzatore XPS",
+      "summary": "Apre e stampa documenti .xps, un vecchio formato di documento. La stampante Microsoft XPS Document Writer ne fa parte.",
+      "effect": "I file XPS non si aprono più e \"Microsoft XPS Document Writer\" scompare dall'elenco stampanti. La stampa PDF non è interessata.",
+      "lose": "i file XPS e la stampante XPS Document Writer",
+      "keep": "la stampa PDF"
+    },
+    "feat-internet-printing": {
+      "name": "Client di stampa Internet",
+      "summary": "Consente a Windows di stampare su stampanti condivise tramite un indirizzo web (IPP).",
+      "effect": "Le stampanti aggiunte tramite un indirizzo web, come stampanti IPP aziendali o condivise, smettono di stampare. Le stampanti USB e Wi-Fi normali non vengono toccate. Controlla come si collegano le tue stampanti prima di rimuoverlo.",
+      "lose": "la stampa su stampanti aggiunte tramite indirizzo web",
+      "keep": "stampanti USB e Wi-Fi normali"
+    },
+    "feat-fax-services": {
+      "name": "Servizi fax",
+      "summary": "Il client che invia e riceve fax tramite un modem fax.",
+      "effect": "Non puoi più inviare o ricevere fax da questo PC.",
+      "lose": "l'invio e la ricezione di fax"
+    },
+    "feat-telnet": {
+      "name": "Client Telnet",
+      "summary": "Un vecchio modo non crittografato per collegarsi ad altri computer. È disattivato per impostazione predefinita, quindi è qui solo se qualcuno lo ha attivato.",
+      "effect": "Il comando telnet smette di funzionare.",
+      "lose": "il comando telnet"
+    },
+    "feat-tftp": {
+      "name": "Client TFTP",
+      "summary": "Un semplice strumento di trasferimento file usato per caricare file su router e dispositivi di rete. Disattivato per impostazione predefinita.",
+      "effect": "Il comando tftp smette di funzionare.",
+      "lose": "il comando tftp"
+    },
+    "feat-windows-sandbox": {
+      "name": "Windows Sandbox",
+      "summary": "Un desktop virtuale usa e getta per provare programmi in sicurezza.",
+      "effect": "Windows Sandbox smette di aprirsi, così come i file di configurazione sandbox. In una sandbox comunque non viene conservato niente.",
+      "lose": "Windows Sandbox e i suoi file di configurazione"
+    },
+    "feat-hyper-v": {
+      "name": "Hyper-V",
+      "summary": "La piattaforma di macchine virtuali di Microsoft, con il suo gestore e la rete virtuale.",
+      "effect": "Le macchine virtuali create con Hyper-V smettono di avviarsi, così come gli strumenti che dipendono da esso, come Windows Sandbox e il sottosistema Android. I dischi virtuali restano su disco. Windows richiede un riavvio per completare l'operazione.",
+      "lose": "macchine Hyper-V, Sandbox e sottosistema Android",
+      "keep": "i dischi virtuali su disco"
+    },
+    "feat-wsl-legacy": {
+      "name": "Windows Subsystem for Linux (funzionalità)",
+      "summary": "La funzionalità di Windows su cui sono basate le vecchie versioni di WSL.",
+      "effect": "Le distribuzioni Linux installate in WSL smettono di avviarsi. I loro file restano su disco. Riattivala dalla scheda Rimossi.",
+      "lose": "la possibilità di avviare le distribuzioni Linux WSL",
+      "keep": "i file Linux su disco"
+    }
+  }
+}

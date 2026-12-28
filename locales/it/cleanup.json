@@ -1,0 +1,364 @@
+{
+  "groups": {
+    "Windows": "Windows",
+    "Browsers": "Browser",
+    "Apps": "App",
+    "Games": "Giochi",
+    "Developer": "Sviluppo",
+    "Files": "File"
+  },
+  "items": {
+    "user-temp": {
+      "name": "File temporanei",
+      "detail": "File che le app lasciano nella tua cartella temporanea. Viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "windows-temp": {
+      "name": "File temporanei di Windows",
+      "detail": "Cartella temporanea di sistema. Viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "error-reports": {
+      "name": "Segnalazioni di errore",
+      "detail": "Segnalazioni salvate da Windows dopo gli arresti anomali delle app."
+    },
+    "error-reports-system": {
+      "name": "Segnalazioni di errore di sistema",
+      "detail": "Segnalazioni di arresto anomalo salvate per tutti gli utenti."
+    },
+    "crash-dumps": {
+      "name": "Dump di arresto anomalo delle app",
+      "detail": "Istantanee della memoria salvate quando le app si arrestano in modo anomalo."
+    },
+    "system-dumps": {
+      "name": "Dump di arresto anomalo di sistema",
+      "detail": "Dump della memoria dagli arresti anomali di Windows."
+    },
+    "memory-dump": {
+      "name": "Dump completo della memoria",
+      "detail": "Il singolo grande file di dump di un arresto anomalo di Windows."
+    },
+    "prefetch": {
+      "name": "File Prefetch",
+      "detail": "Windows li usa per avviare le app più in fretta. Li ricrea man mano che usi le app, quindi i primi avvii possono essere un po' più lenti."
+    },
+    "thumbnails": {
+      "name": "Cache di anteprime e icone",
+      "detail": "Windows le ricrea mentre esplori le cartelle."
+    },
+    "web-cache": {
+      "name": "Cache Internet",
+      "detail": "Vecchia cache web e download di certificati usati dai componenti di Windows e dalle app meno recenti."
+    },
+    "update-downloads": {
+      "name": "Download di Windows Update",
+      "detail": "File di aggiornamento già installati. Windows li scarica di nuovo se servono. Viene conservato tutto ciò che è cambiato negli ultimi 3 giorni, così un aggiornamento in download o in preparazione non viene mai disturbato."
+    },
+    "delivery-optimization": {
+      "name": "Cache di Ottimizzazione recapito",
+      "detail": "File di aggiornamento in cache da condividere con altri PC."
+    },
+    "servicing-logs": {
+      "name": "Log di Windows",
+      "detail": "Log scritti da Windows durante l'installazione degli aggiornamenti, la manutenzione e la configurazione (CBS, DISM, Windows Update, setup). Viene conservato tutto ciò che è più recente di una settimana. I log degli eventi, del firewall e del server web non vengono toccati."
+    },
+    "disk-cleanup-folders": {
+      "name": "Altri dati temporanei di Windows",
+      "detail": "Residui che Pulizia disco di Windows elenca su questo PC: cartelle temporanee di setup, copie delle scansioni di Defender, dati diagnostici e archivi di feedback. Viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "store-app-temp": {
+      "name": "File temporanei delle app dello Store",
+      "detail": "Cartelle temporanee e di cache di rete che le app di Microsoft Store conservano per sé. Le loro impostazioni e i loro dati non vengono toccati."
+    },
+    "google-updater-cache": {
+      "name": "Download degli updater di Chrome ed Edge",
+      "detail": "Programmi di installazione e pacchetti di estensioni già applicati dagli updater di Google e Microsoft. Vengono scaricati di nuovo se servono. Viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "component-store": {
+      "name": "Vecchi file di aggiornamento (archivio componenti)",
+      "detail": "Windows conserva i file degli aggiornamenti sostituiti. Questo rimuove quelli non più necessari; gli aggiornamenti installati possono comunque essere disinstallati. Può richiedere alcuni minuti e lo spazio liberato viene mostrato alla fine."
+    },
+    "previous-windows": {
+      "name": "Installazione precedente di Windows",
+      "detail": "La cartella Windows.old dell'ultimo aggiornamento. Rimuovendola non potrai più tornare alla versione precedente."
+    },
+    "hibernation": {
+      "name": "File di ibernazione",
+      "detail": "Libera lo spazio che Windows riserva all'ibernazione disattivando ibernazione e Avvio rapido. Puoi riattivarli in qualsiasi momento con: powercfg /hibernate on"
+    },
+    "driver-packages": {
+      "name": "Vecchie versioni dei driver",
+      "detail": "Windows rimuove dall'archivio driver le copie più vecchie dei driver che non usa più, usando Pulizia disco. La dimensione viene mostrata alla fine."
+    },
+    "upgrade-leftovers": {
+      "name": "Residui di aggiornamento e setup di Windows",
+      "detail": "File di installazione, log e file scartati da aggiornamenti e ripristini di Windows, rimossi da Pulizia disco. Il ripristino del PC potrebbe dover scaricare di nuovo dei file. La dimensione viene mostrata alla fine."
+    },
+    "windows-extra-cleanup": {
+      "name": "Altri elementi di Pulizia disco di Windows",
+      "detail": "Vecchi file Chkdsk, file di programma scaricati, pagine offline, file temporanei di sincronizzazione e BranchCache, rimossi da Pulizia disco. La dimensione viene mostrata alla fine."
+    },
+    "chrome": {
+      "name": "Cache di Google Chrome",
+      "detail": "Pagine e script in cache di ogni profilo. Accessi, cronologia e preferiti non vengono toccati."
+    },
+    "edge": {
+      "name": "Cache di Microsoft Edge",
+      "detail": "Pagine e script in cache di ogni profilo. Accessi, cronologia e preferiti non vengono toccati."
+    },
+    "brave": {
+      "name": "Cache di Brave",
+      "detail": "Pagine e script in cache di ogni profilo."
+    },
+    "vivaldi": {
+      "name": "Cache di Vivaldi",
+      "detail": "Pagine e script in cache di ogni profilo."
+    },
+    "opera": {
+      "name": "Cache di Opera e Opera GX",
+      "detail": "Pagine e script in cache."
+    },
+    "firefox": {
+      "name": "Cache di Firefox",
+      "detail": "Pagine e script in cache di ogni profilo."
+    },
+    "gecko-browsers": {
+      "name": "Cache di Zen, LibreWolf, Floorp, Waterfox e Thunderbird",
+      "detail": "Pagine e script in cache dei browser basati su Firefox e di Thunderbird. Accessi, cronologia e preferiti non vengono toccati."
+    },
+    "chromium-apps": {
+      "name": "Cache di altri browser e app",
+      "detail": "Pagine e script in cache conservati da ogni altra app basata su Chromium (Electron, WebView2) trovata su questo PC. Accessi e impostazioni non vengono toccati. Chiudi prima le app; i file che stanno usando vengono saltati."
+    },
+    "discord": {
+      "name": "Cache di Discord",
+      "detail": "Immagini e script in cache. Resti connesso."
+    },
+    "slack": {
+      "name": "Cache di Slack",
+      "detail": "Immagini e script in cache. Resti connesso."
+    },
+    "app-updater-installers": {
+      "name": "Programmi di installazione residui degli updater delle app",
+      "detail": "Programmi di installazione che le app Electron hanno scaricato per aggiornarsi e non hanno mai rimosso. Viene conservato tutto ciò che è più recente di 3 giorni, così un aggiornamento in corso non viene disturbato."
+    },
+    "spotify": {
+      "name": "Cache di Spotify",
+      "detail": "Brani salvati per una riproduzione più rapida. La musica scaricata per l'uso offline è conservata in una cartella separata."
+    },
+    "vscode": {
+      "name": "Cache di VS Code",
+      "detail": "Codice in cache, download di estensioni e vecchi log di VS Code, VS Code Insiders e VSCodium."
+    },
+    "cursor": {
+      "name": "Cache di Cursor",
+      "detail": "Codice in cache, download di estensioni e vecchi log. Le tue impostazioni, chat e aree di lavoro vengono conservate."
+    },
+    "ai-editors": {
+      "name": "Cache di Windsurf, Antigravity e Zed",
+      "detail": "Codice in cache, download di estensioni e vecchi log. Le tue impostazioni, chat e aree di lavoro vengono conservate."
+    },
+    "adobe-cache": {
+      "name": "Cache multimediali e documenti Adobe",
+      "detail": "Cache multimediale, file peak e cache di Acrobat. Le app Adobe le ricreano e la prima apertura di un progetto grande può essere più lenta. Chiudi prima le app Adobe."
+    },
+    "onedrive-logs": {
+      "name": "Log di OneDrive",
+      "detail": "Log di sincronizzazione più vecchi di una settimana."
+    },
+    "app-logs": {
+      "name": "Vecchi log delle app",
+      "detail": "File di log scritti da Claude, Zoom, Teams, Discord, Slack, Notion, OBS e altre app. Viene conservato tutto ciò che è più recente di una settimana."
+    },
+    "steam-web": {
+      "name": "Cache web di Steam",
+      "detail": "Pagine dello store e della community in cache dentro Steam."
+    },
+    "epic-web": {
+      "name": "Cache web di Epic Games Launcher",
+      "detail": "Pagine dello store in cache dentro il launcher."
+    },
+    "directx-shaders": {
+      "name": "Cache shader DirectX",
+      "detail": "Shader grafici compilati. I giochi li ricreano la prossima volta che vengono eseguiti."
+    },
+    "nvidia-shaders": {
+      "name": "Cache shader NVIDIA",
+      "detail": "Shader grafici compilati. I giochi li ricreano la prossima volta che vengono eseguiti."
+    },
+    "amd-shaders": {
+      "name": "Cache shader AMD",
+      "detail": "Shader grafici compilati. I giochi li ricreano la prossima volta che vengono eseguiti."
+    },
+    "intel-shaders": {
+      "name": "Cache shader Intel",
+      "detail": "Shader grafici compilati. I giochi li ricreano la prossima volta che vengono eseguiti."
+    },
+    "unreal-web": {
+      "name": "Cache web dei giochi (Unreal Engine)",
+      "detail": "Pagine dello store e di accesso in cache dentro giochi e launcher realizzati con Unreal Engine."
+    },
+    "unreal-logs": {
+      "name": "Log e segnalazioni di arresto anomalo dei giochi (Unreal Engine)",
+      "detail": "Log e segnalazioni di arresto anomalo dei giochi realizzati con Unreal Engine. Viene conservato tutto ciò che è più recente di una settimana. Salvataggi e impostazioni non vengono toccati."
+    },
+    "minecraft-cache": {
+      "name": "Cache e log del launcher di Minecraft",
+      "detail": "Cache web del launcher, download del programma di installazione e log di gioco. Viene conservato tutto ciò che è più recente di una settimana. Mondi e impostazioni non vengono toccati."
+    },
+    "game-launcher-logs": {
+      "name": "Log e cache dei launcher di gioco",
+      "detail": "Log e cache del browser dei launcher Steam, Epic, GOG, Ubisoft, Riot, VALORANT, Roblox, Battle.net ed EA. Viene conservato tutto ciò che è più recente di una settimana. Resti connesso."
+    },
+    "roblox-cache": {
+      "name": "Asset scaricati di Roblox",
+      "detail": "Asset di gioco in cache, download e backup delle patch. Roblox scarica di nuovo ciò che gli serve la prossima volta che giochi."
+    },
+    "driver-installers": {
+      "name": "Residui dei programmi di installazione dei driver grafici",
+      "detail": "Cartelle che i programmi di installazione NVIDIA e AMD estraggono sull'unità di sistema e cache di download del software AMD. Non servono dopo l'installazione del driver."
+    },
+    "npm": {
+      "name": "Cache npm",
+      "detail": "Pacchetti scaricati. npm li recupera di nuovo quando servono."
+    },
+    "yarn": {
+      "name": "Cache Yarn",
+      "detail": "Pacchetti scaricati. Yarn li recupera di nuovo quando servono."
+    },
+    "pnpm": {
+      "name": "Store e cache pnpm",
+      "detail": "Pacchetti che pnpm conserva una sola volta per tutti i progetti. I progetti continuano a funzionare; pnpm scarica di nuovo ciò che serve a una nuova installazione."
+    },
+    "python-tools": {
+      "name": "Cache di Poetry e uv",
+      "detail": "Pacchetti Python scaricati e cache degli strumenti (Poetry, uv, PDM, Hatch, Pipenv, Ruff, mypy). Gli strumenti li recuperano o li ricompilano quando servono."
+    },
+    "scoop-cache": {
+      "name": "Cache di download Scoop",
+      "detail": "Programmi di installazione scaricati da Scoop per app già installate. Scoop li scarica di nuovo se servono."
+    },
+    "chocolatey-cache": {
+      "name": "Cache di download Chocolatey",
+      "detail": "Risposte del feed dei pacchetti in cache."
+    },
+    "chocolatey-logs": {
+      "name": "Log di Chocolatey",
+      "detail": "Log delle esecuzioni passate di Chocolatey. Viene conservato tutto ciò che è più recente di una settimana."
+    },
+    "chocolatey-failed": {
+      "name": "Residui di pacchetti Chocolatey non riusciti",
+      "detail": "Dove Chocolatey sposta i file di un pacchetto quando un'installazione o un aggiornamento fallisce a metà (lib-bad) e i backup della vecchia versione che crea durante l'aggiornamento (lib-bkp). Viene conservato tutto ciò che è più recente di una settimana, così un aggiornamento in corso non viene mai disturbato."
+    },
+    "winget-diagnostics": {
+      "name": "Log WinGet e tracce di installazioni non riuscite",
+      "detail": "Log e tracce che App Installer di WinGet conserva delle installazioni passate, comprese quelle non riuscite. Viene conservato tutto ciò che è più recente di una settimana."
+    },
+    "winget-staging": {
+      "name": "Area temporanea del programma di installazione WinGet",
+      "detail": "Programmi di installazione che App Installer di WinGet ha estratto durante l'installazione o l'aggiornamento di un programma. Viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "msi-rollback": {
+      "name": "File di rollback di installazioni interrotte",
+      "detail": "La cartella nascosta Config.Msi in cui Windows Installer salva ciò che gli serve per annullare un'installazione, rimasta quando un'installazione si è arrestata in modo anomalo o è stata interrotta. Viene proposta solo mentre non è in corso nessuna installazione e viene conservato tutto ciò che è cambiato nell'ultimo giorno."
+    },
+    "pip": {
+      "name": "Cache pip",
+      "detail": "Pacchetti Python scaricati e wheel compilate."
+    },
+    "nuget-http": {
+      "name": "Cache web NuGet",
+      "detail": "Risposte del feed dei pacchetti e plugin in cache."
+    },
+    "go-build": {
+      "name": "Cache di compilazione Go",
+      "detail": "Pacchetti Go compilati. Go li ricompila quando servono."
+    },
+    "nuget-packages": {
+      "name": "Store dei pacchetti NuGet",
+      "detail": "Tutti i pacchetti ripristinati dai tuoi progetti .NET. La prossima compilazione scarica di nuovo ciò che serve, e può richiedere un po' di tempo."
+    },
+    "gradle": {
+      "name": "Cache Gradle",
+      "detail": "Dipendenze scaricate e cache di compilazione. La prossima compilazione le scarica e le ricompila, e può richiedere un po' di tempo."
+    },
+    "cargo": {
+      "name": "Download e sorgenti Cargo",
+      "detail": "Crate Rust scaricate, loro sorgenti estratti e checkout git. Cargo li recupera di nuovo quando servono, e può richiedere un po' di tempo."
+    },
+    "dart-flutter": {
+      "name": "Cache dei pacchetti Dart e Flutter",
+      "detail": "Pacchetti scaricati da Dart e Flutter. Il prossimo pub get li scarica di nuovo, e può richiedere un po' di tempo."
+    },
+    "ruby-gems": {
+      "name": "Cache Ruby gem e Bundler",
+      "detail": "Indici delle gem e pacchetti scaricati da Bundler. Vengono recuperati di nuovo quando un progetto ne ha bisogno."
+    },
+    "scala-sbt": {
+      "name": "Cache Coursier e Ivy (Scala, sbt)",
+      "detail": "Dipendenze scaricate dagli strumenti Scala. La prossima compilazione le scarica di nuovo, e può richiedere un po' di tempo."
+    },
+    "go-modules": {
+      "name": "Cache dei moduli Go",
+      "detail": "Moduli Go scaricati. Go li recupera di nuovo quando una compilazione ne ha bisogno."
+    },
+    "maven": {
+      "name": "Repository Maven",
+      "detail": "Dipendenze scaricate da Maven per i tuoi progetti. La prossima compilazione le scarica di nuovo, e può richiedere un po' di tempo."
+    },
+    "conda-packages": {
+      "name": "Cache dei pacchetti Conda",
+      "detail": "Pacchetti Conda scaricati. Gli ambienti continuano a funzionare; Conda li scarica di nuovo quando servono."
+    },
+    "bun-deno": {
+      "name": "Cache Bun e Deno",
+      "detail": "Pacchetti e codice compilato scaricati da Bun e Deno. Li recuperano di nuovo quando un progetto ne ha bisogno, e può richiedere un po' di tempo."
+    },
+    "composer-vcpkg": {
+      "name": "Cache Composer e vcpkg",
+      "detail": "Pacchetti PHP scaricati da Composer e binari compilati da vcpkg. Vengono recuperati o compilati di nuovo quando un progetto ne ha bisogno, e può richiedere un po' di tempo."
+    },
+    "ide-caches": {
+      "name": "Cache IDE (JetBrains, Android Studio)",
+      "detail": "Indici e cache dei tuoi IDE. Si ricreano al prossimo avvio, e può richiedere alcuni minuti. Chiudi prima l'IDE."
+    },
+    "visual-studio-cache": {
+      "name": "Cache di Visual Studio",
+      "detail": "Cache di componenti e designer che Visual Studio ricrea all'avvio."
+    },
+    "creative-engine-caches": {
+      "name": "Cache di Unity e Unreal Engine",
+      "detail": "Cache degli asset e cache dei dati derivati di Unreal. I motori le ricreano e la prossima apertura di un progetto può richiedere molto tempo."
+    },
+    "dev-tool-downloads": {
+      "name": "Cache di download degli strumenti (Electron, node-gyp, ffmpeg)",
+      "detail": "Binari scaricati dagli strumenti di compilazione. Vengono recuperati di nuovo quando un progetto ne ha bisogno."
+    },
+    "test-browsers": {
+      "name": "Browser di test (Playwright, Cypress, Puppeteer)",
+      "detail": "Browser scaricati per i test automatizzati. Gli strumenti li scaricano di nuovo quando un progetto ne ha bisogno."
+    },
+    "ai-model-cache": {
+      "name": "Modelli AI scaricati e cache degli strumenti",
+      "detail": "Modelli e dati scaricati nella tua cartella home da librerie come Hugging Face e PyTorch. Possono essere grandi e richiedere molto tempo per essere scaricati di nuovo."
+    },
+    "home-tool-caches": {
+      "name": "Altre cache di strumenti nella tua cartella home",
+      "detail": "Cartelle chiamate cache dentro le cartelle nascoste degli strumenti del tuo profilo utente (per esempio .openjfx e .codex). Gli strumenti le ricreano."
+    },
+    "dev-cli-logs": {
+      "name": "Log delle CLI per sviluppatori",
+      "detail": "Log e cache degli incolla degli strumenti da riga di comando T3 Code, Claude, Gemini, Codex, Copilot e Azure. Viene conservato tutto ciò che è più recente di una settimana."
+    },
+    "old-installers": {
+      "name": "Vecchi programmi di installazione",
+      "detail": "File di setup in Download che non cambiano da 60 giorni, anche se li esegui ancora da lì. Conservati per 14 giorni, così puoi annullare."
+    },
+    "partial-downloads": {
+      "name": "Download non completati",
+      "detail": "Download parziali più vecchi di una settimana. Conservati per 14 giorni, così puoi annullare."
+    },
+    "recycle-bin": {
+      "name": "Cestino",
+      "detail": "File che hai eliminato. Svuotarlo non può essere annullato."
+    }
+  }
+}
