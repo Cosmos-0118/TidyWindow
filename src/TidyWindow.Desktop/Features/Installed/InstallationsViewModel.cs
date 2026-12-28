@@ -54,10 +54,15 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         _ => Package.ManagerName + (Package.Global ? L.Get("installed.all_users") : "")
     };
     public string Version => Package.Version.Length == 0 ? L.Get("installed.unknown_version") : Package.Version;
+    private InstalledSort sort;
+    /// <summary>The order the list is in, which decides what the size column tells.</summary>
+    internal InstalledSort Sort { get => sort; set { if (sort == value) return; sort = value; Changed(nameof(Footprint)); Changed(nameof(CompactDetail)); } }
+    /// <summary>How big the app is, or when it was installed (see <see cref="InstalledViews.Footprint"/>).</summary>
+    public string Footprint => InstalledViews.Footprint(Package, sort);
     /// <summary>Who updates the app and to what: the tooltip of the Update button, and the one place the update path is spelled out (see <see cref="InstalledViews.UpdatePath"/>).</summary>
     public string UpdateDetail => InstalledViews.UpdatePath(Package);
     /// <summary>What the "more" menu offers when the app has no package-manager update of its own: its updater, its store page, website, folder.</summary>
-    public IReadOnlyList<RowAction> Actions => InstalledViews.Fallbacks(Package);
+    public IReadOnlyList<RowAction> Actions => InstalledViews.Menu(Package);
     public Visibility MoreVisibility => Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The empty slot a row without a "more" button keeps, so the buttons line up.</summary>
     public Visibility NoMoreVisibility => Actions.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -78,7 +83,8 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string Available => Mark != QueueMark.None ? QueueStatus : InstalledViews.AvailableStatus(Package);
     /// <summary>Why the Available column says what it does (who updates the app): the tooltip of the column. Null while a queue state is shown.</summary>
     public string? AvailableTip => Mark != QueueMark.None ? null : InstalledViews.AvailableTooltip(Package);
-    public string CompactDetail => $"{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (Mark != QueueMark.None ? $" · {QueueStatus}" : Package.Held ? L.Get("installed.pinned_2") : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
+    /// <summary>The one line of a narrow window. In an order by size or date it starts with what the list is ordered by, which has no column there.</summary>
+    public string CompactDetail => $"{(sort is InstalledSort.Size or InstalledSort.Installed && Footprint.Length > 0 ? Footprint + " · " : "")}{(Publisher.Length > 0 ? Publisher + " · " : "")}{Source} · {Version}" + (Mark != QueueMark.None ? $" · {QueueStatus}" : Package.Held ? L.Get("installed.pinned_2") : Package.AvailableVersion is { } latest ? $" → {latest}" : Package.HasStoreUpdate ? $" → {Package.StoreVersion}" : Package.HasExternalUpdate ? $" → {Package.ExternalVersion}" : (Package.Note.Length > 0 ? Package.Note : SelfManagedEnvironments.Find(Package)?.Note ?? "") is { Length: > 0 } note ? $" · {note}" : "");
     /// <summary>The last queued action on this app failed. The list shows a red segment that opens the Logs instead of plain text.</summary>
     public bool Failed => Mark == QueueMark.Failed;
     public Visibility FailedVisibility => Failed && !Compact ? Visibility.Visible : Visibility.Collapsed;
@@ -119,7 +125,9 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
         (nameof(Name), x => x.Name), (nameof(Detail), x => x.Detail), (nameof(Id), x => x.Id), (nameof(Glyph), x => x.Glyph), (nameof(Subtitle), x => x.Subtitle), (nameof(Source), x => x.Source),
         // The website a package's manifest names arrives after the list (see BackfillWebsitesAsync) and changes the "more" menu's Open website item.
         ("UpdateUrl", x => x.Package.UpdateUrl),
-        (nameof(Version), x => x.Version), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(NoMoreVisibility), x => x.NoMoreVisibility), (nameof(MoreName), x => x.MoreName),
+        (nameof(Version), x => x.Version), (nameof(Footprint), x => x.Footprint),
+        // What the "more" menu offers is worked out from the offered version, its source and the person's choices, which can change without anything else on the row changing.
+        ("Menu", x => (UpdateChoices.Offered(x.Package), x.Package.Release, x.Package.NoteKind)), (nameof(UpdateDetail), x => x.UpdateDetail), (nameof(MoreVisibility), x => x.MoreVisibility), (nameof(NoMoreVisibility), x => x.NoMoreVisibility), (nameof(MoreName), x => x.MoreName),
         (nameof(UninstallVisibility), x => x.UninstallVisibility), (nameof(FolderVisibility), x => x.FolderVisibility), (nameof(FolderName), x => x.FolderName),
         (nameof(Available), x => x.Available), (nameof(AvailableTip), x => x.AvailableTip), (nameof(CompactDetail), x => x.CompactDetail), (nameof(HasUpdate), x => x.HasUpdate),
         (nameof(AvailableAccentVisibility), x => x.AvailableAccentVisibility), (nameof(AvailableMutedVisibility), x => x.AvailableMutedVisibility),
@@ -166,14 +174,17 @@ public sealed class InstalledRow(ManagedPackage package) : ObservableState
     public string StoreName => L.Format("installed.open_in_the_microsoft_store", ("name", Name));
     /// <summary>Where the Store can update this app: its own page by product id when the Store catalog gave one, else by the family name (a Store app's id carries it), else a search for its name.</summary>
     public string StoreLink => InstalledViews.StoreLink(Package, Name);
-    public string UpdateName => L.Format("installed.update_using", ("name", Name), ("managerName", Package.ManagerName));
+    public string UpdateName => L.Format("installed.update_using", ("name", Name), ("managerName", Package.CanUpdateFromRelease ? Package.Release!.SourceName : Package.ManagerName));
     public string UninstallName => Package.Origin == AppOrigin.Package ? L.Format("installed.uninstall_using", ("name", Name), ("managerName", Package.ManagerName)) : L.Format("installed.uninstall", ("name", Name));
     public Visibility UpdateVisibility => Package.CanQueueUpdate && !UseStoreLink ? Visibility.Visible : Visibility.Collapsed;
     private bool canAct;
     public bool CanAct { get => canAct; set { if (Set(ref canAct, value)) { Changed(nameof(CanUpdate)); Changed(nameof(CanUninstall)); } } }
     private bool compact;
-    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(QueueLinkVisibility)); Changed(nameof(WorkingVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
+    public bool Compact { get => compact; set { if (Set(ref compact, value)) { Changed(nameof(MetadataWidth)); Changed(nameof(FootprintWidth)); Changed(nameof(NameWidth)); Changed(nameof(ColumnGap)); Changed(nameof(WideVisibility)); Changed(nameof(CompactVisibility)); Changed(nameof(FailedVisibility)); Changed(nameof(QueueLinkVisibility)); Changed(nameof(WorkingVisibility)); Changed(nameof(AvailableVisibility)); Changed(nameof(AvailableAccentVisibility)); Changed(nameof(AvailableMutedVisibility)); } } }
     public GridLength NameWidth => new(Compact ? 1 : 2.5, GridUnitType.Star);
+    /// <summary>The size column is as wide as its longest figure, and gone in a narrow window.</summary>
+    internal static GridLength FootprintColumn(bool compact) => new(compact ? 0 : 76);
+    public GridLength FootprintWidth => FootprintColumn(Compact);
     public GridLength MetadataWidth => Compact ? new(0) : new(1, GridUnitType.Star);
     public double ColumnGap => Compact ? 4 : 16;
     public Visibility WideVisibility => Compact ? Visibility.Collapsed : Visibility.Visible;
@@ -250,17 +261,22 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public EmptyScene Scene => query.Length > 0 ? EmptyScene.Search : Errors.Length > 0 ? EmptyScene.Trouble : updatesOnly ? EmptyScene.Updates : EmptyScene.Shelf;
     public string EmptyTitle => query.Length > 0 ? L.Get("installed.no_matching_apps") : Errors.Length > 0 ? L.Get("installed.the_list_could_not_be_fully_checked") : EmptyTitleForFilter;
     public string EmptyDetail => Errors.Length > 0 ? L.Get("installed.open_logs_for_details_then_refresh_to_try") : query.Length > 0 || mode != InstalledFilterMode.All ? L.Get("installed.change_your_search_or_filter_to_see_more") : L.Get("installed.apps_from_windows_winget_chocolatey_and");
-    public string EmptyTitleForFilter => mode switch { InstalledFilterMode.Updates => L.Get("installed.no_available_updates"), InstalledFilterMode.Managed => L.Get("installed.no_managed_apps"), InstalledFilterMode.Other => L.Get("installed.no_other_apps"), _ => L.Get("installed.no_apps_to_manage") };
+    public string EmptyTitleForFilter => mode switch { InstalledFilterMode.Updates => L.Get("installed.no_available_updates"), InstalledFilterMode.Managed => L.Get("installed.no_managed_apps"), InstalledFilterMode.Other => L.Get("installed.no_other_apps"), InstalledFilterMode.Silenced => L.Get("installed.no_silenced_apps"), _ => L.Get("installed.no_apps_to_manage") };
     private string errors = "";
     public string Errors { get => errors; private set { if (Set(ref errors, value)) { Changed(nameof(ErrorVisibility)); Changed(nameof(Scene)); } } }
     public Visibility ErrorVisibility => Errors.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     private readonly IconService icons;
     private readonly PublisherService publishers;
     private readonly InstalledSnapshot? snapshot;
+    private readonly ReleaseFinder releases;
+    private readonly LiveReleaseReader web = new();
+    /// <summary>What the person decided about updates, shared with the service that applies it.</summary>
+    public UpdateChoices Choices => releases.Choices;
     private bool listening;
     private int generation;
-    public InstallationsViewModel(InstallationService service, WorkspaceViewModel workspace, ActivityLog log, OperationQueueViewModel queue, IconService? iconService = null, PublisherService? publisherService = null, InstalledSnapshot? snapshot = null)
+    public InstallationsViewModel(InstallationService service, WorkspaceViewModel workspace, ActivityLog log, OperationQueueViewModel queue, IconService? iconService = null, PublisherService? publisherService = null, InstalledSnapshot? snapshot = null, ReleaseFinder? releases = null)
     {
+        this.releases = releases ?? new(new UpdateChoices());
         this.service = service; this.workspace = workspace; this.log = log; this.queue = queue; this.snapshot = snapshot; queue.StateChanged += NotifyState;
         icons = iconService ?? IconService.Shared; publishers = publisherService ?? PublisherService.Shared;
         workspace.PropertyChanged += WorkspaceChanged;
@@ -311,7 +327,10 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         foreach (var name in new[] { nameof(QueueLabel), nameof(QueueVisibility), nameof(CanRefresh), nameof(ShowLoading), nameof(ProgressVisibility), nameof(StatusPillActive), nameof(StatusPillText), nameof(ProgressText), nameof(EmptyVisibility) }) Changed(name);
         NotifyHeader();
     }
-    internal void ApplyLayout(AdaptiveLayout layout) { compact = layout.CompactResults; foreach (var row in all) row.Compact = compact; Changed(nameof(TableHeaderVisibility)); }
+    internal void ApplyLayout(AdaptiveLayout layout) { compact = layout.CompactResults; foreach (var row in all) row.Compact = compact; Changed(nameof(TableHeaderVisibility)); Changed(nameof(FootprintWidth)); }
+    public GridLength FootprintWidth => InstalledRow.FootprintColumn(compact);
+    /// <summary>The size column tells the day an app was installed while the list is in that order.</summary>
+    public string FootprintHeader => L.Get(sort == InstalledSort.Installed ? "installed.installed_on" : "common.size");
     // While true, selection changes are batched: one notification at the end instead of one per row.
     private bool selecting;
     // What is ticked stays ticked while the list is searched or filtered: the person is hunting for the next app to add, not starting over.
@@ -323,17 +342,79 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     public bool CanUpdateAll => UpdatableCount > 0 && workspace.CanQueue;
     public string UpdateAllLabel => L.Format("installed.update_all", ("updatableCount", UpdatableCount));
     public Visibility UpdateAllVisibility => UpdatableCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>Queues every app that has an update, including ones the search or filter is hiding: "all" means all.</summary>
-    public void UpdateAll()
+    /// <summary>Every app that has an update, including ones the search or filter is hiding: "all" means all.</summary>
+    public IReadOnlyList<InstalledRow> AllUpdates => all.Where(x => x.CanUpdate).ToArray();
+    /// <summary>The ticked apps that have an update.</summary>
+    public IReadOnlyList<InstalledRow> SelectedUpdates => Selected.Where(x => x.CanUpdate).ToArray();
+    /// <summary>Queues the updates of <paramref name="rows"/>. Asking about unsigned ones comes first and is the page's to do.</summary>
+    public void QueueUpdates(IReadOnlyList<InstalledRow> rows)
     {
-        var rows = all.Where(x => x.CanUpdate).ToArray();
-        if (rows.Length == 0) return;
+        rows = rows.Where(x => x.CanUpdate && !x.Package.NeedsReleaseApproval).ToArray();
+        if (rows.Count == 0) return;
         queue.Enqueue(rows.Select(x => PackageOperation.Manage(x.Package, PackageAction.Update)));
         selecting = true;
         try { foreach (var row in rows) row.IsSelected = false; }
         finally { selecting = false; }
         NotifySelection();
     }
+
+    // ---- What the person decides about an app's updates ----
+    /// <summary>The person trusts where these unsigned apps come from. Remembered per app and source, so it is asked once.</summary>
+    public void Approve(IReadOnlyList<InstalledRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Package.Release is not { } release) continue;
+            Choices.Change(row.Package, x => x with { Approved = release.SourceKey });
+            row.Update(row.Package with { Release = release with { NeedsApproval = false } }, row.FromSnapshot);
+            log.Write(ActivityLevel.Info, ActivityArea.Install, $"{row.Name}: releases from {release.SourceName} are trusted", "The app is not signed. You said you trust where it comes from; each download is still checked against its published checksum.");
+        }
+    }
+    /// <summary>Leaves out the offered version; a newer one is offered again.</summary>
+    public void SkipVersion(InstalledRow row) { if (UpdateChoices.Offered(row.Package) is { } version) Decide(row, x => x with { Skipped = version }); }
+    /// <summary>Offers no update of the app until the person says so.</summary>
+    public void StopUpdates(InstalledRow row) => Decide(row, x => x with { Ignored = true });
+    /// <summary>Takes back a skip or a stop. What the app is offered is not known here any more, so the list is read again (from answers that are still fresh, mostly).</summary>
+    public Task ResumeUpdatesAsync(InstalledRow row)
+    {
+        Choices.Change(row.Package, x => x with { Ignored = false, Skipped = null });
+        row.Update(row.Package with { Note = "", NoteKind = PackageNoteKind.None }, row.FromSnapshot);
+        Settle();
+        return RefreshAsync();
+    }
+    private void Decide(InstalledRow row, Func<UpdateChoice, UpdateChoice> change)
+    {
+        Choices.Change(row.Package, change);
+        row.Update(Choices.Apply(row.Package), row.FromSnapshot);
+        row.IsSelected = false;
+        Settle();
+    }
+    private void Settle() { SortAll(); ApplyFilter(keepPosition: true); NotifyHeader(); }
+
+    /// <summary>Remembers the GitHub repository an app comes from, once it was found and has a release.</summary>
+    /// <returns>Whether it was saved, and what to tell the person.</returns>
+    public async Task<(bool Saved, string Message)> SetSourceAsync(InstalledRow row, string address, CancellationToken token)
+    {
+        var text = address.Trim();
+        // "owner/repo" alone is enough.
+        if ((VendorUpdateCheck.Repository(text) ?? VendorUpdateCheck.Repository("https://github.com/" + text.TrimStart('/'))) is not var (owner, repo)) return (false, L.Get("installed.not_a_github_address"));
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            if (await web.LatestTagAsync(owner, repo, timeout.Token) is not { } tag) return (false, L.Format("installed.no_releases_there", ("repository", $"{owner}/{repo}")));
+            if (VendorUpdateCheck.VersionOfTag(tag) is null) return (false, L.Format("installed.release_is_not_a_version", ("tag", tag)));
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return (false, L.Get("installed.github_could_not_be_reached")); }
+        // Trust belongs to one source: naming another starts over.
+        Choices.Change(row.Package, x => x with { Repository = $"{owner}/{repo}", Approved = null });
+        return (true, "");
+    }
+    public void RemoveSource(InstalledRow row) => Choices.Change(row.Package, x => x with { Repository = null, Approved = null });
+
+    /// <summary>What the offered version changed, or null when nobody published it.</summary>
+    public Task<ReleaseNotes?> FindReleaseNotesAsync(ManagedPackage package, CancellationToken token) => new ReleaseNotesLookup(web).FindAsync(package, token);
+
     /// <summary>Runs the app's own updater although no newer version is known (the menu's "Check for updates"): an app that keeps itself current may know of one the catalogs do not.</summary>
     public void RunUpdater(InstalledRow row)
     {
@@ -350,10 +431,21 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
         finally { selecting = false; }
         NotifySelection();
     }
-    /// <summary>Puts <see cref="all"/> in the order the page shows: apps with an update first, then by name. Done once per read, not once per keystroke in the search box.</summary>
+    private InstalledSort sort;
+    /// <summary>The order of the list. A new one starts the list over from its top.</summary>
+    public void SortBy(InstalledSort value)
+    {
+        if (sort == value) return;
+        sort = value;
+        Changed(nameof(FootprintHeader));
+        SortAll();
+        ApplyFilter();
+    }
+    /// <summary>Puts <see cref="all"/> in the order the person chose. Done once per read, not once per keystroke in the search box.</summary>
     private void SortAll()
     {
-        var sorted = all.OrderByDescending(x => x.Package.HasUpdateInfo).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Package.Manager).ToList();
+        foreach (var row in all) row.Sort = sort;
+        var sorted = InstalledViews.Sort(all, x => x.Package, sort).ToList();
         all.Clear();
         all.AddRange(sorted);
     }
@@ -693,5 +785,5 @@ public sealed class InstallationsViewModel : ObservableState, IDisposable
     { if (!selecting && e.PropertyName == nameof(InstalledRow.IsSelected)) NotifySelection(); }
     private void NotifySelection()
     { foreach (var name in new[] { nameof(AllSelected), nameof(CanSelect), nameof(CanUpdateSelected), nameof(CanUninstallSelected), nameof(SelectedCount), nameof(HiddenSelectedCount) }) Changed(name); }
-    public void Dispose() { IconService.DarkChanged -= ReloadIcons; queue.StateChanged -= NotifyState; workspace.PropertyChanged -= WorkspaceChanged; lifetime.Cancel(); }
+    public void Dispose() { IconService.DarkChanged -= ReloadIcons; queue.StateChanged -= NotifyState; workspace.PropertyChanged -= WorkspaceChanged; lifetime.Cancel(); web.Dispose(); }
 }

@@ -381,6 +381,8 @@ public sealed class PackageOperationExecutor(PackageService packages, Installati
         // A Store (MSIX) app is updated by Windows' own Store install service, which does not need WinGet either.
         withoutWinget |= path is null && operation.Kind == PackageOperationKind.Update && operation.Manager == ManagerKind.Winget && installations.HasStoreUpdater
             && operation.InstalledPackage is { } store && store.CanQueueUpdate && ManagedPackage.CanUpdateViaStoreApi(store);
+        // An app's own release is downloaded and installed by TidyWindow itself.
+        withoutWinget |= path is null && operation.Kind == PackageOperationKind.Update && installations.HasReleaseUpdater && operation.InstalledPackage is { CanUpdateFromRelease: true };
         if (path is null && !withoutWinget) return new(ActionOutcome.Failed, $"{operation.Name} could not be processed", "Its package manager is no longer installed. Check Overview.");
         var manager = new ManagerStatus(ManagerDefinition.All.Single(x => x.Kind == operation.Manager), path is null ? ManagerHealth.Missing : ManagerHealth.Ready, "", path, "");
         // After a stop that an operation ignored, its command can hold the operation gate until it really ends. Waiting for that (this entry can be stopped too) beats failing every later entry at once.

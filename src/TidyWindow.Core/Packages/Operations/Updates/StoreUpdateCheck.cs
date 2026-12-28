@@ -55,7 +55,7 @@ public sealed class StoreUpdateCheck : IDisposable
         this.appx = appx;
         this.applicability = applicability ?? (handler is null && OperatingSystem.IsWindows() ? WuaStoreApplicability.CheckAsync : null);
         // Many small requests to one host: compression, several HTTP/2 connections and a refreshed pool make them cheaper. Tests replace the handler.
-        client = new(handler ?? new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
+        client = new(handler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 

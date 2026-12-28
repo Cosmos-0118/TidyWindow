@@ -9,7 +9,8 @@ namespace TidyWindow.Next.Core;
 /// <paramref name="Authoritative"/> marks the vendor's own feed as the final word on the newest client: it replaces whatever a package manager offered (WinGet's Roblox Studio manifest
 /// publishes the bootstrapper's number, 1.6.x, which would look newer than any real 0.7xx client), and when the app is current it clears that offer.
 /// </summary>
-public sealed record VendorUpdateInfo(string Version, string? ReleaseUrl, bool Direct, bool Authoritative = false);
+/// <param name="Offer">Set when TidyWindow can install that release itself (<see cref="ReleaseUpdater"/>), though no package manager and no updater of the app's own would.</param>
+public sealed record VendorUpdateInfo(string Version, string? ReleaseUrl, bool Direct, bool Authoritative = false, ReleaseOffer? Offer = null);
 
 /// <summary>
 /// Finds updates the package managers do not know yet: WinGet lags a fast-moving vendor by days (Roblox ships every week), and it has never heard of the many small apps that publish
@@ -20,8 +21,9 @@ public sealed record VendorUpdateInfo(string Version, string? ReleaseUrl, bool D
 /// Chrome's version history, Edge's update feed, Mozilla's product details (Firefox and Thunderbird), the update services of VS Code, Cursor and Windsurf, Discord's update manifest, Vivaldi's Sparkle appcast,
 /// the electron-builder <c>latest.yml</c> of Signal and Notion, and the latest GitHub release (read from the redirect of <c>/releases/latest</c>, as below) of GitHub Desktop, Telegram Desktop and Obsidian.
 /// The version is offered as an ordinary update, ahead of WinGet's. (Spotify publishes no such feed and has no updater that can be run quietly, so WinGet updates it.) Signal, Notion, Obsidian and Telegram Desktop are installed by <see cref="VendorFeedUpdater"/>, from these same feeds.</item>
-/// <item>GitHub's latest release, for an app that is in no package manager and whose registry entry links to its GitHub repository. Only <c>HEAD https://github.com/{owner}/{repo}/releases/latest</c>
-/// is asked, and only its redirect read: that is GitHub's web page, not its API, so the 60-requests-an-hour API limit does not apply. The release is shown with a link, never installed.</item>
+/// <item>The app's own releases (<see cref="ReleaseFinder"/>): the GitHub repository its registry entry links to or the person named, or the update feed inside an Electron app. For GitHub only <c>HEAD https://github.com/{owner}/{repo}/releases/latest</c>
+/// is asked, and only its redirect read: that is GitHub's web page, not its API, so the 60-requests-an-hour API limit does not apply. When the release is newer, its list of files is read too, and one that clearly fits the installed copy makes it
+/// an update <see cref="ReleaseUpdater"/> can install; otherwise the release is shown with a link. An app WinGet covers is only told about a release that is ahead of WinGet and that can be installed.</item>
 /// </list>
 /// Answers are kept for 30 minutes, at most <see cref="Concurrency"/> requests run at once, the whole check has a <see cref="Budget"/>, and a lookup that fails for any reason says nothing.
 /// </summary>
@@ -61,11 +63,14 @@ public sealed partial class VendorUpdateCheck : IDisposable
     /// <summary>What Discord's own updater stored in its <c>installer.db</c> (path, channel, the processor to prefer): the per-PC <c>install_id</c> and the processor the channel is installed for. Replaceable in tests, so they never read this PC's Discord.</summary>
     internal Func<string, string, string, (string? InstallId, string? Arch)> ReadDiscordInstallState { get; init; } = DiscordApp.ReadInstallState;
 
+    /// <summary>Finds apps' own releases and the file of each that fits. Without it (tests, a PC where nothing is installed from releases) a GitHub release is only shown with a link.</summary>
+    public ReleaseFinder? Releases { get; init; }
+
     /// <param name="handler">Tests replace the network. Redirects are never followed by the default handler: the redirect itself is the answer.</param>
     public VendorUpdateCheck(HttpMessageHandler? handler = null)
     {
         // The redirect itself is the answer for GitHub's latest release, so it is never followed. Many small requests go to a few hosts: compression and several HTTP/2 connections make them cheaper.
-        client = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
+        client = new(handler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All, EnableMultipleHttp2Connections = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
     }
 
@@ -405,23 +410,19 @@ public sealed partial class VendorUpdateCheck : IDisposable
                 }
             }
 
-            // Only an app no package manager covers is looked up on GitHub: WinGet is the better answer for the rest.
-            var repositories = installed.Where(x => x.Manager == ManagerKind.Winget && !x.Held && !x.Updatable && x.AvailableVersion is null && x.StoreVersion is null && x.Origin != AppOrigin.StoreApp
-                    && !fed.Contains(x.Key) && ManagedPackage.UsableVersion(x.Version) is not null && Repository(x.UpdateUrl) is not null)
-                .GroupBy(x => Repository(x.UpdateUrl)!.Value.Owner.ToLowerInvariant() + "/" + Repository(x.UpdateUrl)!.Value.Repo.ToLowerInvariant()).Take(MaxRepositories).ToArray();
-            foreach (var group in repositories)
-            {
-                var (owner, repo) = Repository(group.First().UpdateUrl)!.Value;
-                var apps = group.ToArray();
+            // An app WinGet already offers an update for needs no second answer, unless the person said where it comes from: then that is the answer. Apps from one repository are asked about together, one after another, so they share one request.
+            // The ones no package manager covers come first: they have no other answer, should there be more than are asked about in one check.
+            var reader = new CachedReader(this, mode);
+            var published = installed.Where(x => x.Manager == ManagerKind.Winget && !x.Held && (x.AvailableVersion is null && x.StoreVersion is null || HasChosenSource(x)) && x.Origin != AppOrigin.StoreApp
+                    && !fed.Contains(x.Key) && ManagedPackage.UsableVersion(x.Version) is not null)
+                .Select(x => (App: x, Source: SourceOf(x))).Where(x => x.Source is not null).OrderBy(x => x.App.Updatable)
+                .GroupBy(x => x.Source!.Key).Take(MaxRepositories).ToArray();
+            foreach (var group in published)
                 work.Add(Guarded(limit, async () =>
                 {
-                    var tag = await CachedAsync("github:" + group.Key, () => FetchLatestTagAsync(owner, repo, budget.Token), budget.Token, mode).ConfigureAwait(false);
-                    if (tag is null || VersionOfTag(tag) is not { } version) return;
-                    var url = $"https://github.com/{owner}/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
-                    foreach (var app in apps)
-                        if (PackageVersionComparer.IsPlausibleUpdate(app.Version, version)) lock (found) found.Add((app, new(version, url, Direct: false)));
+                    foreach (var (app, source) in group)
+                        if (await ReleaseAsync(app, source!, reader, cacheOnly, budget.Token).ConfigureAwait(false) is { } info) lock (found) found.Add((app, info));
                 }));
-            }
             await Task.WhenAll(work).ConfigureAwait(false);
             foreach (var (app, info) in found) result[app.Key] = info;
         }
@@ -433,6 +434,42 @@ public sealed partial class VendorUpdateCheck : IDisposable
     }
 
     private readonly record struct Mode(bool Force, bool CacheOnly);
+
+    /// <summary>Where the app's own releases are. Without a <see cref="ReleaseFinder"/> only an app no package manager covers is looked up, by the GitHub repository its registry entry links to.</summary>
+    private ReleaseSource? SourceOf(ManagedPackage app) =>
+        Releases is { } finder ? finder.SourceOf(app)
+        : !app.Updatable && Repository(app.UpdateUrl) is { } linked ? new(ReleaseSourceKind.GitHub, linked.Owner + "/" + linked.Repo) : null;
+
+    private bool HasChosenSource(ManagedPackage app) => Releases?.Choices.Find(app)?.Repository is not null;
+
+    private static readonly ReleaseFinder LinksOnly = new(new UpdateChoices());
+
+    /// <summary>What a newer release of the app means for its row: an update TidyWindow can install, a link to the release page, or (for an app WinGet covers) nothing unless it can be installed.</summary>
+    private async Task<VendorUpdateInfo?> ReleaseAsync(ManagedPackage app, ReleaseSource source, IReleaseReader reader, bool cacheOnly, CancellationToken token)
+    {
+        InstalledCopyDetails? copy = null;
+        var finder = Releases;
+        var release = await (finder ?? LinksOnly).FindAsync(app, source, () => copy = finder?.Describe(app), reader, token).ConfigureAwait(false);
+        if (release is null) return null;
+        ReleaseOffer? offer = null;
+        if (release.Asset is { } asset && copy is not null && finder is not null)
+        {
+            // A first look must not wait for a signature check: until it is known, the app counts as one the person has to be asked about.
+            var signature = cacheOnly ? InstallerSignature.Unsigned : finder.SignatureOf(copy.Program).Signature;
+            // An installed copy whose signature is broken or cannot be checked has nothing to compare a download with, so it is not offered here; the page is.
+            if (signature is InstallerSignature.Valid or InstallerSignature.Unsigned)
+                offer = new(source.Key, source.Display, asset.Name, signature != InstallerSignature.Valid && !finder.Choices.IsApproved(app, source.Key));
+        }
+        return offer is null && (app.Updatable || release.PageUrl is null) ? null : new(release.Version, release.PageUrl, Direct: false, Authoritative: offer is not null && HasChosenSource(app), Offer: offer);
+    }
+
+    /// <summary>The web as the check sees it: every answer is shared, kept for <see cref="CacheFor"/> and, in a first look, never waited for.</summary>
+    private sealed class CachedReader(VendorUpdateCheck check, Mode mode) : IReleaseReader
+    {
+        public Task<string?> LatestTagAsync(string owner, string repo, CancellationToken token) =>
+            check.CachedAsync("github:" + owner.ToLowerInvariant() + "/" + repo.ToLowerInvariant(), () => LiveReleaseReader.LatestTagAsync(check.client, owner, repo, token), token, mode);
+        public Task<string?> TextAsync(string url, CancellationToken token) => check.CachedAsync("text:" + url, () => LiveReleaseReader.TextAsync(check.client, url, token), token, mode);
+    }
 
     private void Load()
     {
@@ -465,7 +502,7 @@ public sealed partial class VendorUpdateCheck : IDisposable
     {
         if (feed.Repository is { } repository)
         {
-            var tag = await CachedAsync("github:" + repository.Owner.ToLowerInvariant() + "/" + repository.Repo.ToLowerInvariant(), () => FetchLatestTagAsync(repository.Owner, repository.Repo, token), token, mode).ConfigureAwait(false);
+            var tag = await CachedAsync("github:" + repository.Owner.ToLowerInvariant() + "/" + repository.Repo.ToLowerInvariant(), () => LiveReleaseReader.LatestTagAsync(client, repository.Owner, repository.Repo, token), token, mode).ConfigureAwait(false);
             return VersionOfTag(tag);
         }
         var body = await CachedAsync("feed:" + feed.Url, () => FetchTextAsync(feed.Url, token), token, mode).ConfigureAwait(false);
@@ -537,20 +574,6 @@ public sealed partial class VendorUpdateCheck : IDisposable
         using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
         return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
             ? AppBinaryClassifier.CleanVersion(version.GetString()) : null;
-    }
-
-    /// <summary>
-    /// The tag of a repository's latest release, read from the redirect of <c>/releases/latest</c> (GitHub sends it to <c>/releases/tag/&lt;tag&gt;</c>; a repository without releases gets no such redirect).
-    /// Null for no release. Throws when the answer says nothing (rate limit, server error), which is not remembered.
-    /// </summary>
-    private async Task<string?> FetchLatestTagAsync(string owner, string repo, CancellationToken token)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Head, $"https://github.com/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/releases/latest");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        var status = (int)response.StatusCode;
-        if (status == 404) return null;
-        if (status is not (301 or 302 or 303 or 307 or 308)) throw new HttpRequestException($"GitHub answered {status}");
-        return TagOf(response.Headers.Location);
     }
 
     /// <summary>The release tag in a <c>/releases/tag/&lt;tag&gt;</c> address (absolute or relative), or null.</summary>

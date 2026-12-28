@@ -52,6 +52,7 @@ public sealed class FastFileDownloader : IDisposable
     public static SocketsHttpHandler CreateHandler() => new()
     {
         AllowAutoRedirect = false,
+        ConnectCallback = RacingConnect.ConnectAsync,
         AutomaticDecompression = DecompressionMethods.None,
         EnableMultipleHttp2Connections = true,
         MaxConnectionsPerServer = 16,

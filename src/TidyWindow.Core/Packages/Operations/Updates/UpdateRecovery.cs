@@ -366,6 +366,20 @@ public sealed class UpdateRecovery(IInstallSystem system, IUninstallHost host, I
         return Closing.Continue;
     }
 
+    /// <summary>
+    /// Gets what runs from <paramref name="folder"/> out of the way before an update that TidyWindow runs itself: background programs are closed, and a window, a service or an administrator program is put to the person.
+    /// Null when nothing is in the way any more, else the reason that finishes the sentence "X was not updated: …".
+    /// </summary>
+    public async Task<string?> MakeRoomAsync(ManagedPackage app, string folder, List<string> trail, IProgress<CommandOutput>? progress, CancellationToken token)
+    {
+        List<string> folders = [folder];
+        if (!Inspect(folders, []).Any) return null;
+        var outcome = await CloseBlockersAsync(app, folders, [], deferred: false, [], trail, progress, token).ConfigureAwait(false);
+        var left = Inspect(folders, []);
+        if (outcome != Closing.Stop && !left.Any) return null;
+        return left.Any ? $"it is still running ({left.Describe()}). Save your work, quit it completely (including its icon by the clock), then update again" : "you chose to leave it running";
+    }
+
     private async Task StopServicesAsync(IReadOnlyList<BlockingService> services, IReadOnlyList<string> packages, List<BlockingService> stopped, List<string> trail, IProgress<CommandOutput>? progress, CancellationToken token)
     {
         var names = string.Join(", ", services.Select(x => x.ServiceName));

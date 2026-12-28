@@ -137,7 +137,7 @@ public sealed partial class WingetDownloadWatcher(IProgress<CommandOutput> inner
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var client = new HttpClient(httpHandler ?? new SocketsHttpHandler { AllowAutoRedirect = false }, disposeHandler: httpHandler is null) { Timeout = Timeout.InfiniteTimeSpan };
+            using var client = new HttpClient(httpHandler ?? new SocketsHttpHandler { ConnectCallback = RacingConnect.ConnectAsync, AllowAutoRedirect = false }, disposeHandler: httpHandler is null) { Timeout = Timeout.InfiniteTimeSpan };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("TidyWindow");
             if (Uri.TryCreate(url, UriKind.Absolute, out var address))
             {

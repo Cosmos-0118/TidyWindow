@@ -11,14 +11,29 @@ public enum InstalledFilterMode
     /// <summary>Apps TidyWindow can update: a package manager installed them, or the WinGet catalog was verified to know them.</summary>
     Managed,
     /// <summary>Everything else Windows lists: programs and apps with no package-manager update path.</summary>
-    Other
+    Other,
+    /// <summary>Apps the person turned updates off for, or whose offered version they skipped: the way back to them.</summary>
+    Silenced
+}
+
+/// <summary>The order of the Installed list.</summary>
+public enum InstalledSort
+{
+    /// <summary>Apps with an update first, then by name.</summary>
+    Updates,
+    Name,
+    /// <summary>The biggest first. An app whose installer registered no size is last.</summary>
+    Size,
+    /// <summary>The newest first. An app whose installer registered no date is last.</summary>
+    Installed
 }
 
 /// <summary>What a row says about the last queue entry of its app. The queue's own states and outcomes, reduced to what a person reading the list needs to know before clicking again.</summary>
 public enum QueueMark { None, Queued, Working, Updated, UpToDate, Uninstalled, RestartRequired, CheckResult, Failed }
 
 /// <summary>One thing the "more" menu of a row can do. <see cref="Id"/> is what the page acts on.</summary>
-public sealed record RowAction(string Id, string Label, string Glyph);
+/// <param name="StartsGroup">A line is drawn above it: what follows is about something else.</param>
+public sealed record RowAction(string Id, string Label, string Glyph, bool StartsGroup = false);
 
 /// <summary>The rules behind the Installed page that do not need a window to be tested: what each filter shows, how an update is described, and what a row offers when it has no update of its own.</summary>
 public static class InstalledViews
@@ -68,11 +83,12 @@ public static class InstalledViews
     /// kept, and no update left to offer. Without a verified package (the app was already current) the old one just stops offering its update.
     /// </summary>
     public static ManagedPackage AfterUpdate(ManagedPackage previous, ManagedPackage? updated) => updated is null
-        ? previous with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null }
+        ? previous with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Release = null }
         : WithoutUpdates(updated) with
         {
             Publisher = updated.Publisher ?? previous.Publisher, InstallLocation = updated.InstallLocation ?? previous.InstallLocation, DisplayIcon = updated.DisplayIcon ?? previous.DisplayIcon,
             PackageFamilyName = updated.PackageFamilyName ?? previous.PackageFamilyName, UpdateUrl = updated.UpdateUrl ?? previous.UpdateUrl,
+            SizeKb = updated.SizeKb > 0 ? updated.SizeKb : previous.SizeKb, InstalledOn = updated.InstalledOn ?? previous.InstalledOn,
             // The id the row was listed under before stays tied to it, so a later read that lists the program by its registry id again still finds this row.
             MergedIds = KeptIds(previous, updated)
         };
@@ -86,8 +102,7 @@ public static class InstalledViews
     }
 
     /// <summary>A saved row is a guess from an earlier run: an update it remembers may have been installed since, so none is shown until a real read confirms it.</summary>
-    public static ManagedPackage WithoutUpdates(ManagedPackage package) =>
-        package with { AvailableVersion = null, StoreVersion = null, StoreProductId = null, ExternalVersion = null, ExternalReleaseUrl = null, Note = "", NoteKind = PackageNoteKind.None };
+    public static ManagedPackage WithoutUpdates(ManagedPackage package) => package.WithoutUpdates();
 
     /// <summary>
     /// What the page already knew about updates, put on the same app's first answer (what is installed, before its check for updates) so the list does not blink while the check runs.
@@ -104,7 +119,7 @@ public static class InstalledViews
         {
             AvailableVersion = available,
             StoreVersion = store ? before.StoreVersion : null, StoreProductId = store ? before.StoreProductId : null,
-            ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null,
+            ExternalVersion = external ? before.ExternalVersion : null, ExternalReleaseUrl = external ? before.ExternalReleaseUrl : null, Release = external ? before.Release : null,
             Held = package.Held || before.Held,
             UpdateUrl = package.UpdateUrl ?? before.UpdateUrl,
             Note = note ? before.Note : package.Note, NoteKind = note ? before.NoteKind : package.NoteKind
@@ -119,6 +134,8 @@ public static class InstalledViews
         if (package.HasStoreUpdate) return package.StoreVersion!;
         if (package.HasExternalUpdate) return package.ExternalVersion!;
         if (package.NoteKind == PackageNoteKind.SelfManaged || SelfManagedEnvironments.Find(package) is not null) return L.Get("installed.updates_itself");
+        if (package.NoteKind == PackageNoteKind.UpdatesOff) return L.Get("installed.updates_off");
+        if (package.NoteKind == PackageNoteKind.Skipped) return L.Get("installed.version_skipped");
         if (package.NoteKind == PackageNoteKind.PreRelease) return "Pre-release";
         if (package.NoteKind == PackageNoteKind.UpdateInApp) return L.Get("installed.update_in_app");
         if (package.Note.Length > 0) return L.Get("installed.needs_attention");
@@ -190,10 +207,33 @@ public static class InstalledViews
     public static bool Matches(ManagedPackage package, InstalledFilterMode mode) => mode switch
     {
         InstalledFilterMode.Updates => package.HasUpdateInfo,
-        InstalledFilterMode.Managed => package.Updatable || package.CanUpdateFromStore,
-        InstalledFilterMode.Other => !(package.Updatable || package.CanUpdateFromStore),
+        InstalledFilterMode.Managed => IsManaged(package),
+        InstalledFilterMode.Other => !IsManaged(package),
+        InstalledFilterMode.Silenced => IsSilenced(package),
         _ => true
     };
+
+    private static bool IsManaged(ManagedPackage package) => package.Updatable || package.CanUpdateFromStore || package.CanUpdateFromRelease;
+
+    /// <summary>The person turned off the app's updates or skipped the version that is offered.</summary>
+    public static bool IsSilenced(ManagedPackage package) => package.NoteKind is PackageNoteKind.UpdatesOff or PackageNoteKind.Skipped;
+
+    /// <summary>The list in the order the person chose. Names settle every tie, so the order never depends on which package manager answered first.</summary>
+    public static IEnumerable<T> Sort<T>(IEnumerable<T> rows, Func<T, ManagedPackage> package, InstalledSort sort)
+    {
+        var first = sort switch
+        {
+            InstalledSort.Updates => rows.OrderByDescending(x => package(x).HasUpdateInfo),
+            InstalledSort.Size => rows.OrderByDescending(x => package(x).SizeKb),
+            InstalledSort.Installed => rows.OrderByDescending(x => package(x).InstalledOn ?? DateOnly.MinValue),
+            _ => rows.OrderBy(_ => 0)
+        };
+        return first.ThenBy(x => package(x).Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => package(x).Manager);
+    }
+
+    /// <summary>What the size column says: the size the installer registered, or the day it was installed when the list is in that order. Empty when it registered neither.</summary>
+    public static string Footprint(ManagedPackage package, InstalledSort sort) =>
+        sort == InstalledSort.Installed && package.InstalledOn is { } day ? day.ToString("d", L.Culture) : package.SizeKb > 0 ? StorageText.Size(package.SizeKb * 1024) : "";
 
     /// <summary>What "Update all" queues: apps with an update TidyWindow can install, not pinned ones, and not ones whose only update is in the Microsoft Store's own page.</summary>
     public static IReadOnlyList<ManagedPackage> Updatable(IEnumerable<ManagedPackage> packages) =>
@@ -215,6 +255,11 @@ public static class InstalledViews
             if (package.IsCorrelated) return L.Format("installed.update_to_using_winget_matched_to_its", ("latest", latest), ("catalogId", package.CatalogId));
             return L.Format("installed.update_to", ("latest", latest));
         }
+        if (package.CanUpdateFromRelease)
+            return package.NeedsReleaseApproval ? L.Format("installed.update_from_release_unsigned", ("version", package.ExternalVersion), ("source", package.Release!.SourceName))
+                : L.Format("installed.update_from_release", ("version", package.ExternalVersion), ("source", package.Release!.SourceName));
+        if (package.NoteKind == PackageNoteKind.UpdatesOff) return L.Get("installed.you_turned_off_updates");
+        if (package.NoteKind == PackageNoteKind.Skipped) return L.Get("installed.you_skipped_this_version");
         if (package.HasExternalUpdate)
             return VendorUpdateCheck.Repository(package.ExternalReleaseUrl) is not null ? L.Format("installed.version_on_github", ("version", package.ExternalVersion)) : L.Format("installed.version_from_vendor", ("version", package.ExternalVersion));
         if (package.CanUpdateFromStore) return L.Format("installed.the_microsoft_store_has_version_update", ("storeVersion", package.StoreVersion));
@@ -247,7 +292,8 @@ public static class InstalledViews
         var actions = new List<RowAction>();
         // The command is only copied: pacman.exe is unsigned and can end its own terminal, so TidyWindow never runs it in the background.
         if (SelfManagedEnvironments.Find(package) is { Command: { Length: > 0 } command }) actions.Add(new("copy-update-cmd", L.Format("installed.copy", ("command", command)), ""));
-        if (package.ExternalLink is not null) actions.Add(new("release", L.Get("installed.get_update_open_the_release_page"), ""));
+        // One TidyWindow can install itself has its page behind "What's new" instead.
+        if (package.ExternalLink is not null && !package.CanUpdateFromRelease) actions.Add(new("release", L.Get("installed.get_update_open_the_release_page"), ""));
         // The app's own updater is always worth running for an app that keeps itself current, even when no newer version was found.
         if (package.HasNativeUpdater && !package.CanQueueUpdate && !package.Held && package.Updatable) actions.Add(new("run-updater", L.Get("installed.check_for_updates_run_its_updater"), ""));
         if (IsStoreApp(package) && !package.CanUpdateFromStore) actions.Add(new("store", L.Get("installed.open_in_microsoft_store"), ""));
@@ -259,6 +305,29 @@ public static class InstalledViews
         return actions;
     }
 
+    /// <summary>
+    /// What the person can decide about the app's updates: read what is new, skip this version, turn updates off or on again, and say where the app comes from. Listed above <see cref="Fallbacks"/> in the same menu.
+    /// </summary>
+    public static IReadOnlyList<RowAction> UpdateActions(ManagedPackage package)
+    {
+        var actions = new List<RowAction>();
+        var offered = UpdateChoices.Offered(package);
+        if (offered is not null && ReleaseNotesLookup.Has(package)) actions.Add(new("whats-new", L.Get("installed.whats_new"), "\uE8A5"));
+        if (offered is not null) actions.Add(new("skip", L.Format("installed.skip_version", ("version", offered)), "\uE893"));
+        if (IsSilenced(package)) actions.Add(new("resume", L.Get("installed.offer_updates_again"), "\uE72C"));
+        else if (!package.Held && (offered is not null || IsManaged(package)) && SelfManagedEnvironments.Find(package) is null) actions.Add(new("ignore", L.Get("installed.stop_offering_updates"), "\uE711"));
+        // Only for what no package manager installed: a package's source is its manager.
+        if (package.Origin is AppOrigin.WindowsProgram or AppOrigin.Portable && ReleaseFinder.CanHaveSource(package)) actions.Add(new("source", L.Get("installed.set_update_source"), "\uE71B"));
+        return actions;
+    }
+
+    /// <summary>The whole "more" menu of a row, with a line between the two parts.</summary>
+    public static IReadOnlyList<RowAction> Menu(ManagedPackage package)
+    {
+        var updates = UpdateActions(package); var others = Fallbacks(package);
+        return updates.Count == 0 ? others : others.Count == 0 ? updates : [.. updates, others[0] with { StartsGroup = true }, .. others.Skip(1)];
+    }
+
     /// <summary>The text "Copy details" puts on the clipboard: everything the page knows that helps someone find or fix the app.</summary>
     public static string Details(ManagedPackage package)
     {
@@ -268,6 +337,9 @@ public static class InstalledViews
         if (package.Publisher is { Length: > 0 } publisher) lines.Add($"Publisher: {publisher}");
         if (package.InstallLocation is { Length: > 0 } location) lines.Add($"Folder: {location}");
         if (package.UpdateUrl is { Length: > 0 } update) lines.Add($"Website: {update}");
+        if (package.CanUpdateFromRelease) lines.Add($"Release: {package.ExternalVersion} from {package.Release!.SourceName} ({package.Release.AssetName})");
+        if (package.SizeKb > 0) lines.Add($"Size: {StorageText.Size(package.SizeKb * 1024)}");
+        if (package.InstalledOn is { } day) lines.Add($"Installed on: {day:yyyy-MM-dd}");
         if (package.ProductCode is { Length: > 0 } code) lines.Add($"Product code: {code}");
         return string.Join(Environment.NewLine, lines);
     }

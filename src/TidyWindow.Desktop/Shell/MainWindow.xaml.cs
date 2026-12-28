@@ -125,11 +125,13 @@ public sealed partial class MainWindow : Window
         var updateRecovery = new UpdateRecovery(installSystem, uninstallHost, runner, WingetDiagLog.Folder(), new NativeUpdate(runner, uninstallHost) { OpenOmaha = OmahaComUpdater.OpenBundle }, new SignedInstallerUpdate(installSystem, uninstallHost, runner, locator),
             appClose, new PackageSessionServices(packageSession), MsiLogDiagnosis.Files());
         var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next");
+        // Where apps' own releases are, and what the person decided about updates: one of each, shared by the check, the update itself and the Installed page.
+        var releases = new ReleaseFinder(new UpdateChoices(Path.Combine(dataFolder, "update-choices.json")));
         var management = new InstallationService(packages, runner, locator, new SkippedUpdates(Path.Combine(dataFolder, "skipped-updates.json")), uninstallRecovery, new StoreUpdateCheck(runner, appx: appx) { CachePath = PackageCaches.File("store-updates.json") }, updateRecovery,
-            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck { CachePath = PackageCaches.File("vendor-updates.json") },
+            local, new UnknownVersionTracker(Path.Combine(dataFolder, "applied-unknown-updates.json")), new VendorUpdateCheck { CachePath = PackageCaches.File("vendor-updates.json"), Releases = releases },
             new WingetWebsiteLookup(catalog) { CachePath = PackageCaches.File("winget-websites.json") },
             new ChocolateyUpdateCheck { CachePath = PackageCaches.File("chocolatey-updates.json") }, new WingetDiskInventory(catalog, appx), indexSync,
-            storeUpdater: new WindowsStoreAppUpdater());
+            storeUpdater: new WindowsStoreAppUpdater(), releases: new ReleaseUpdater(releases, runner, uninstallHost, locator), choices: releases.Choices);
         var executor = new PackageOperationExecutor(packages, management, locator, InstalledInventory.ReadWindows, runner,
             () => WingetDownloaderSettings.EnsureFastDownloader(), () => WingetDownloaderSettings.ReadMode());
         // Fixes share the queue, and so its live output. Machine-wide fixes run in a helper that sends its output back as it is produced.
@@ -153,7 +155,7 @@ public sealed partial class MainWindow : Window
         terminal = new(terminalSetup, runner, operationQueue, log, toasts,
             () => model.Managers.Any(x => x.Definition.Kind == ManagerKind.Winget && x.Status?.Health == ManagerHealth.Ready), ConfirmAsync,
             new FontSession((pipe, op) => elevationBroker.Launch(FontHost.Command, pipe, op)));
-        installations = new(management, model, log, operationQueue, snapshot: new InstalledSnapshot(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "installed-apps.json")));
+        installations = new(management, model, log, operationQueue, snapshot: new InstalledSnapshot(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TidyWindow.Next", "installed-apps.json")), releases: releases);
         var scoutHost = Path.Combine(AppContext.BaseDirectory, "ScoutHost", "TidyWindow.SearchHost.exe");
         // Two long-running helpers: quick exact searches, and a separate one for slower near-match searches that can be stopped without disturbing typing.
         scout = new(new ScoutService(runner, scoutHost, worker: new PersistentScoutWorker(scoutHost), fuzzyWorker: new PersistentScoutWorker(scoutHost, killOnCancel: true)), log, Post);
@@ -494,11 +496,12 @@ public sealed partial class MainWindow : Window
         Grid.SetColumnSpan(SourceFilter, wrapSearch ? 2 : 1);
         Grid.SetRow(SearchButton, wrapSearch ? 1 : 0);
         FilterColumn.Width = new GridLength(wrapSearch ? 0 : 150);
-        Grid.SetColumnSpan(InstalledSearch, wrapSearch ? 2 : 1);
-        Grid.SetRow(InstalledFilter, wrapSearch ? 1 : 0);
-        Grid.SetColumn(InstalledFilter, wrapSearch ? 0 : 1);
-        Grid.SetColumnSpan(InstalledFilter, wrapSearch ? 2 : 1);
-        InstalledFilterColumn.Width = wrapSearch ? new GridLength(0) : GridLength.Auto;
+        // With the filter and the order beside it, the search box needs more room before it is worth keeping them on one line.
+        var wrapInstalled = Root.ActualWidth < 900;
+        Grid.SetColumnSpan(InstalledSearch, wrapInstalled ? 3 : 1);
+        Grid.SetRow(InstalledChoices, wrapInstalled ? 1 : 0);
+        Grid.SetColumn(InstalledChoices, wrapInstalled ? 0 : 1);
+        Grid.SetColumnSpan(InstalledChoices, wrapInstalled ? 3 : 1);
         logsView?.SetWindowWidth(Root.ActualWidth);
     }
 
@@ -1436,7 +1439,7 @@ public sealed partial class MainWindow : Window
         ShowPage(Page.Queue);
         if (row.QueueEntryId is { } id) operationQueue.Reveal(id);
     }
-    private void UpdateAllClick(object sender, RoutedEventArgs e) => installations.UpdateAll();
+    private void UpdateAllClick(object sender, RoutedEventArgs e) => UpdateRows(() => installations.AllUpdates);
     private void InstalledMoreEntered(object sender, PointerRoutedEventArgs e)
     { if (sender is Button { Content: MoreDots dots }) dots.Wave(); }
     // What a row offers when it has no update of its own is built when the menu opens, so rows that have nothing to offer carry nothing.
@@ -1448,6 +1451,7 @@ public sealed partial class MainWindow : Window
         {
             var item = new MenuFlyoutItem { Text = action.Label, Icon = new FontIcon { Glyph = action.Glyph }, IsEnabled = action.Id != "run-updater" || row.CanAct };
             item.Click += (_, _) => InstalledActionChosen(row, action);
+            if (action.StartsGroup) menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(item);
         }
         menu.ShowAt(button);
@@ -1468,6 +1472,11 @@ public sealed partial class MainWindow : Window
             switch (action.Id)
             {
                 case "run-updater": installations.RunUpdater(row); break;
+                case "whats-new": await ShowReleaseNotesAsync(row); break;
+                case "skip": installations.SkipVersion(row); break;
+                case "ignore": installations.StopUpdates(row); break;
+                case "resume": await installations.ResumeUpdatesAsync(row); break;
+                case "source": await AskForSourceAsync(row); break;
                 case "store" when Uri.TryCreate(row.StoreLink, UriKind.Absolute, out var store): await Launcher.LaunchUriAsync(store); break;
                 // Only a web address is opened, never a file or a program a registry entry names.
                 case "website" when Uri.TryCreate(row.Package.UpdateUrl, UriKind.Absolute, out var site) && site.Scheme is "http" or "https": await Launcher.LaunchUriAsync(site); break;
@@ -1490,7 +1499,14 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* The action is not available on this PC; there is nothing else to open. */ }
     }
     private void UpdateInstalledClick(object sender, RoutedEventArgs e)
-    { if (sender is FrameworkElement { DataContext: InstalledRow row }) installations.QueueAction(row, PackageAction.Update); }
+    { if (sender is FrameworkElement { DataContext: InstalledRow row }) UpdateRows(() => row.CanUpdate ? [row] : []); }
+    private void InstalledSortChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!initialized || !Enum.IsDefined((InstalledSort)InstalledSortBox.SelectedIndex)) return;
+        installations.SortBy((InstalledSort)InstalledSortBox.SelectedIndex);
+        // The list control holds on to the app that was at the top; a new order is read from its beginning.
+        DispatcherQueue.TryEnqueue(() => { if (installations.Rows.FirstOrDefault() is { } first) InstalledList.ScrollIntoView(first, ScrollIntoViewAlignment.Leading); });
+    }
     private async void OpenInStoreClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: InstalledRow row } || !Uri.TryCreate(row.StoreLink, UriKind.Absolute, out var uri)) return;
@@ -1505,7 +1521,7 @@ public sealed partial class MainWindow : Window
     }
     private void SelectAllInstalledClick(object sender, RoutedEventArgs e) => installations.SelectAll(installations.AllSelected != true);
     private void ClearInstalledSelectionClick(object sender, RoutedEventArgs e) => installations.ClearSelection();
-    private void UpdateSelectedClick(object sender, RoutedEventArgs e) => installations.QueueSelected(PackageAction.Update);
+    private void UpdateSelectedClick(object sender, RoutedEventArgs e) => UpdateRows(() => installations.SelectedUpdates);
     private void UninstallSelectedClick(object sender, RoutedEventArgs e) => Run(async () =>
     {
         var rows = installations.Selected.Where(x => x.CanUninstall).ToArray();
