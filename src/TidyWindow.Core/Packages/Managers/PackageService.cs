@@ -30,6 +30,20 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         finally { WingetCliLock.Release(); }
     }
 
+    /// <summary>
+    /// Room for any real list of packages. WinGet pads every row to its widest name and id, so a few hundred apps can pass the usual <see cref="CommandSpec.DefaultOutputLimit"/>;
+    /// this only stops a program that never stops writing.
+    /// </summary>
+    internal const int ListOutputLimit = 8 * 1024 * 1024;
+
+    /// <summary>Runs a manager's command whose output is parsed as a list. A list that is not whole is an error, never a shorter list: the packages missing from it would look uninstalled or up to date.</summary>
+    internal async Task<CommandResult> RunListAsync(ManagerKind kind, CommandSpec command, CancellationToken token)
+    {
+        command = command with { OutputLimit = ListOutputLimit };
+        var result = kind == ManagerKind.Winget ? await RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
+        return result.OutputTruncated ? throw new InvalidDataException("The package manager's list was too long to read in full, so it was not used.") : result;
+    }
+
     private readonly PackageSearchCache searchCache = new();
     public void ClearSearchCache() => searchCache.Clear();
 
@@ -125,7 +139,7 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         try
         {
             var command = BuildCommand(kind, manager.Executable, arguments, windowsApps ? WindowsAppsInventoryLimit : TimeSpan.FromSeconds(20));
-            var result = kind == ManagerKind.Winget ? await RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
+            var result = await RunListAsync(kind, command, token).ConfigureAwait(false);
             if (result.ExitCode == unchecked((int)0x8A150014)) return new(kind, []);
             if (kind == ManagerKind.Scoop && result.ExitCode == 1 && result.Output.Contains("There aren't any apps installed", StringComparison.OrdinalIgnoreCase)) return new(kind, []);
             if (result.ExitCode != 0) return new(kind, [], Failure(result));
@@ -257,7 +271,7 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         try
         {
             var command = BuildCommand(kind, manager.Executable!, ["search", "--query", query, "--source", "msstore", "--count", StoreSearchLimit.ToString(), "--accept-source-agreements", "--disable-interactivity"], TimeSpan.FromSeconds(35));
-            var result = await RunWingetReadAsync(command, token).ConfigureAwait(false);
+            var result = await RunListAsync(kind, command, token).ConfigureAwait(false);
             if (result.ExitCode == unchecked((int)0x8A150014)) return new(kind, []) { Label = StoreLabel };
             if (result.ExitCode != 0) return new(kind, [], Failure(result)) { Label = StoreLabel };
             var packages = PackageOutputParser.Parse(kind, result.Output, StoreSearchLimit, source: "msstore");
@@ -288,7 +302,7 @@ public sealed class PackageService(ICommandRunner runner, IExecutableLocator loc
         {
             var command = BuildCommand(kind, manager.Executable!, arguments, TimeSpan.FromSeconds(35));
             // WinGet reads its package database on every call, so a search through its command line waits for any other read.
-            var result = kind == ManagerKind.Winget ? await RunWingetReadAsync(command, token).ConfigureAwait(false) : await runner.RunAsync(command, token).ConfigureAwait(false);
+            var result = await RunListAsync(kind, command, token).ConfigureAwait(false);
             // WinGet's documented no-match HRESULT; Scoop uses 1 for an empty search.
             if (result.ExitCode == unchecked((int)0x8A150014) || (kind == ManagerKind.Scoop && result.ExitCode == 1 && result.Output.Contains("No matches found", StringComparison.OrdinalIgnoreCase)))
                 return new(kind, []);
