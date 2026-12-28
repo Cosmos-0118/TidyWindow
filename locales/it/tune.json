@@ -1,0 +1,622 @@
+{
+  "topics": {
+    "File Explorer": "Esplora file",
+    "Shutdown": "Arresto",
+    "Menus and windows": "Menu e finestre",
+    "Microsoft Edge": "Microsoft Edge",
+    "Start, Settings and lock screen": "Start, Impostazioni e schermata di blocco",
+    "Advertising": "Pubblicità",
+    "Start and Search": "Start e Ricerca",
+    "Privacy": "Privacy",
+    "Windows Store": "Windows Store",
+    "Right-click menu": "Menu del clic destro",
+    "Mouse": "Mouse",
+    "Accessibility shortcuts": "Scelte rapide di accessibilità",
+    "File names": "Nomi dei file",
+    "Taskbar": "Barra delle applicazioni",
+    "Files": "File",
+    "Games": "Giochi",
+    "Game Bar": "Game Bar",
+    "Desktop background": "Sfondo del desktop",
+    "Sign-in and File Explorer": "Accesso ed Esplora file",
+    "Start menu": "Menu Start",
+    "Hardware": "Hardware",
+    "Sign-in": "Accesso",
+    "Accounts": "Account",
+    "OneDrive": "OneDrive",
+    "Window switching": "Cambio finestra",
+    "Keyboard": "Tastiera",
+    "Visual effects": "Effetti visivi",
+    "Processor": "Processore",
+    "Games and apps": "Giochi e app",
+    "Sharing": "Condivisione",
+    "Windows Update": "Windows Update",
+    "Lock screen": "Schermata di blocco",
+    "Sound": "Audio",
+    "Printing": "Stampa",
+    "Clock": "Orologio"
+  },
+  "items": {
+    "folder-discovery": {
+      "name": "Le cartelle grandi si aprono più in fretta",
+      "summary": "Esplora file smette di leggere i file di una cartella per indovinare se contiene immagini, musica o documenti, così le cartelle con migliaia di file si aprono senza una lunga attesa.",
+      "effect": "Le cartelle non passano più da sole alla visualizzazione immagini o musica; puoi comunque scegliere tu una visualizzazione. Le cartelle per cui hai già impostato una visualizzazione la mantengono.",
+      "gain": "cartelle grandi che si aprono senza una lunga attesa",
+      "cost": "visualizzazioni automatiche immagini e musica per le cartelle"
+    },
+    "shutdown-apps": {
+      "name": "Le app bloccate non ritardano l’arresto",
+      "summary": "Arresto, riavvio e disconnessione smettono di aspettare le app che non si chiudono. Le app che non rispondono vengono chiuse dopo 5 secondi invece di 20.",
+      "effect": "Un’app con lavoro non salvato che è lenta a rispondere viene chiusa senza chiedere. Salva il tuo lavoro prima di arrestare il sistema.",
+      "gain": "un arresto che le app bloccate non possono ritardare",
+      "cost": "lavoro non salvato nelle app lente a rispondere"
+    },
+    "quick-menus": {
+      "name": "Menu e finestre rispondono prima",
+      "summary": "I menu si aprono senza la loro breve pausa, e le finestre si riducono a icona e si ingrandiscono senza animazioni.",
+      "effect": "Le finestre perdono le loro piccole animazioni di dissolvenza e zoom.",
+      "gain": "menu che si aprono senza la pausa",
+      "cost": "animazioni di dissolvenza e zoom"
+    },
+    "edge-background": {
+      "name": "Edge resta chiuso quando lo chiudi",
+      "summary": "Edge non si avvia più in silenzio quando accedi e non resta più in esecuzione dopo che lo chiudi, così in memoria restano meno processi msedge.exe.",
+      "effect": "Edge impiega un attimo in più ad aprirsi, e le notifiche in background delle app Web di Edge si fermano. Edge dice anche “gestito dalla tua organizzazione”, che è il modo in cui mostra qualsiasi criterio. Si applica alla prossima apertura di Edge.",
+      "gain": "un Edge che si chiude del tutto quando lo chiudi",
+      "cost": "avvii di Edge più rapidi e notifiche delle app Web"
+    },
+    "suggestions": {
+      "name": "Nessun suggerimento né app promosse",
+      "summary": "Windows smette di suggerire app e consigli in Start, nelle Impostazioni e nella schermata di blocco, e smette di installare in silenzio app promosse per il tuo account.",
+      "effect": "Smetti di vedere consigli e suggerimenti di Microsoft. Niente di ciò che hai installato viene rimosso.",
+      "gain": "Start e Impostazioni senza app promosse",
+      "cost": "consigli e suggerimenti di Microsoft"
+    },
+    "advertising-id": {
+      "name": "Nessuna pubblicità personalizzata nelle app",
+      "summary": "Le app non possono più usare un ID pubblicità per mostrare annunci basati su ciò che fai, e Windows smette di adattare i consigli in base ai tuoi dati di diagnostica.",
+      "effect": "Nelle app che li mostrano continui a vedere annunci, solo non personalizzati.",
+      "gain": "annunci non basati sulla tua attività",
+      "cost": "annunci e consigli personalizzati"
+    },
+    "web-search": {
+      "name": "Ricerca di Start senza risultati Web",
+      "summary": "La ricerca da Start o dalla barra delle applicazioni mostra solo il tuo PC, le app e le impostazioni, senza suggerimenti Web di Bing mescolati. È l’interruttore “Ricerche sul Web” in Impostazioni > Privacy e sicurezza > Cerca.",
+      "effect": "Cerchi sul Web dal browser. I suggerimenti di Microsoft Store nella ricerca sono un interruttore separato e restano come sono. Windows 11 26H2 (build 26300.8697 e successive) ha questa impostazione, e 24H2 (26100.9278) e 25H2 (26200.9278) l’hanno ricevuta con l’aggiornamento di agosto 2026. Windows la distribuisce a fasi, quindi può mancare dalle Impostazioni per un po’ anche su quelle build.",
+      "gain": "ricerca di Start senza risultati Web di Bing",
+      "cost": "ricerche Web da Start"
+    },
+    "activity-history": {
+      "name": "Nessuna cronologia attività",
+      "summary": "Windows smette di registrare quali app e file apri in una cronologia attività e smette di inviarla a Microsoft.",
+      "effect": "Le funzioni che riprendono ciò che stavi facendo su un altro dispositivo, o elencano le attività passate, non hanno nulla da mostrare.",
+      "gain": "nessuna registrazione delle app e dei file che apri",
+      "cost": "ripresa delle attività tra i tuoi dispositivi"
+    },
+    "consumer-features": {
+      "name": "Nessuna app promossa sui nuovi account",
+      "summary": "Windows smette di installare app e giochi promossi sui nuovi account e dopo gli aggiornamenti, per tutti coloro che usano questo PC.",
+      "effect": "Le immagini di Windows Spotlight si fermano nella schermata di blocco e sul desktop, e la pagina della schermata di blocco nelle Impostazioni risulta gestita dall’organizzazione. Le app già installate restano.",
+      "gain": "nessuna app promossa sui nuovi account o dopo gli aggiornamenti",
+      "cost": "immagini di Windows Spotlight"
+    },
+    "classic-menu": {
+      "name": "Menu del clic destro completo",
+      "summary": "Il clic destro mostra subito il menu completo, invece di quello breve di Windows 11 con “Mostra altre opzioni”.",
+      "effect": "Ottieni il menu più vecchio e lungo. Il nuovo menu breve sparisce finché non disattivi questa opzione. I recenti aggiornamenti di Windows 11 hanno aggiunto una seconda voce per il menu breve, e questa opzione le disattiva entrambe.",
+      "gain": "il menu del clic destro completo subito",
+      "cost": "il menu più breve di Windows 11"
+    },
+    "mouse-acceleration": {
+      "name": "Il puntatore segue esattamente la tua mano",
+      "summary": "Il puntatore si sposta della stessa distanza per lo stesso movimento della mano, a qualsiasi velocità muovi il mouse (Aumenta precisione puntatore disattivata).",
+      "effect": "I movimenti piccoli e lenti possono sembrare meno precisi ad alcune persone. Puoi riattivarla qui in qualsiasi momento.",
+      "gain": "movimento del puntatore che corrisponde alla tua mano",
+      "cost": "movimenti lenti dalla sensazione precisa, per alcune persone"
+    },
+    "sticky-keys-prompt": {
+      "name": "Nessun popup di Tasti permanenti o accessibilità",
+      "summary": "Premere Maiusc cinque volte, tenere premuto Maiusc o Bloc Num, o premere per sbaglio le scelte rapide di Controllo puntatore, Contrasto elevato o Assistente vocale non apre più una richiesta né cambia il comportamento di schermo e tastiera nel mezzo di un gioco o di un documento.",
+      "effect": "Le scelte rapide che avviano Tasti permanenti, Filtro tasti, Segnali acustici, Controllo puntatore, Contrasto elevato e Assistente vocale smettono di funzionare. Le funzioni stesse si possono ancora attivare in Impostazioni > Accessibilità.",
+      "gain": "nessun popup di accessibilità a sorpresa",
+      "cost": "scelte rapide da tastiera per le funzioni di accessibilità"
+    },
+    "file-extensions": {
+      "name": "Mostra le estensioni dei file",
+      "summary": "I nomi dei file mostrano la loro vera estensione, così “invoice.pdf.exe” non può passare per un PDF.",
+      "effect": "I nomi sono un po’ più lunghi, e rinominare un file ti permette di cambiarne anche l’estensione, quindi fai attenzione quando rinomini.",
+      "gain": "vere estensioni dei file che smascherano i file camuffati",
+      "cost": "nomi più corti e protezione dal cambio di estensione"
+    },
+    "taskbar-end-task": {
+      "name": "Termina attività dalla barra delle applicazioni",
+      "summary": "Fai clic destro su un’app nella barra delle applicazioni e scegli Termina attività per chiuderne una bloccata, senza aprire Gestione attività.",
+      "effect": "Niente che ti mancherebbe. Termina attività chiude l’app senza chiederti di salvare.",
+      "gain": "un modo per chiudere le app bloccate dalla barra delle applicazioni",
+      "cost": "niente"
+    },
+    "long-paths": {
+      "name": "Percorsi file lunghi",
+      "summary": "Le app che lo supportano possono aprire file il cui percorso completo supera i 260 caratteri, invece di fallire con “percorso troppo lungo”.",
+      "effect": "Niente che ti mancherebbe. Le app più vecchie che non supportano i percorsi lunghi mantengono il loro vecchio limite.",
+      "gain": "percorsi file più lunghi di 260 caratteri",
+      "cost": "niente"
+    },
+    "memory-integrity": {
+      "name": "Integrità della memoria disattivata",
+      "summary": "Disattiva l’integrità della memoria (chiamata anche HVCI), che esegue un controllo di sicurezza sui driver in un’area protetta. Giochi e altre app pesanti vanno qualche percento più veloci, fino a circa l’8% in alcuni test.",
+      "effect": "Questo abbassa la tua protezione. L’integrità della memoria impedisce al malware di caricare codice dannoso in Windows stesso, quindi lasciala attiva a meno che tu non abbia verificato che la velocità ti serve. Un criterio aziendale o un blocco del firmware può comunque mantenerla attiva. Ha effetto dopo un riavvio, e Sicurezza di Windows mostra un avviso mentre è disattivata.",
+      "gain": "giochi qualche percento più veloci",
+      "cost": "protezione dal codice dannoso che entra in Windows"
+    },
+    "last-active-click": {
+      "name": "Il clic sulla barra delle applicazioni apre l’ultima finestra",
+      "summary": "Fare clic su un’app nella barra delle applicazioni con più finestre aperte va dritto a quella usata per ultima, invece di mostrare prima una fila di anteprime. Fai di nuovo clic per passare alla finestra successiva.",
+      "effect": "Puoi comunque scegliere qualsiasi finestra dalle anteprime passando il puntatore sull’icona. Questo valore non è documentato da Microsoft, quindi un aggiornamento di Windows potrebbe smettere di rispettarlo.",
+      "gain": "un clic per tornare all’ultima finestra",
+      "cost": "anteprime con un singolo clic"
+    },
+    "explorer-this-pc": {
+      "name": "Esplora file si apre su Questo PC",
+      "summary": "Esplora file si apre mostrando le tue unità (Questo PC) invece di Home, che prima deve raccogliere i tuoi file recenti e cloud.",
+      "effect": "I file recenti e aggiunti di Home non sono più la prima cosa che vedi. Restano a un clic di distanza nella barra laterale.",
+      "gain": "un Esplora file che si apre sulle tue unità",
+      "cost": "file recenti come prima visualizzazione"
+    },
+    "detailed-file-transfer": {
+      "name": "Le copie dei file mostrano tutti i dettagli",
+      "summary": "Copiare o spostare file mostra subito la finestra di avanzamento completa, con il grafico della velocità e il tempo rimanente, invece di una piccola casella da aprire con “Altri dettagli”.",
+      "effect": "La finestra di avanzamento è un po’ più alta. Nient’altro cambia.",
+      "gain": "velocità e tempo rimanente a ogni copia di file",
+      "cost": "la finestra di copia più piccola"
+    },
+    "no-gamebar-popup": {
+      "name": "Nessun popup di Game Bar",
+      "summary": "Premere il pulsante Xbox di un controller o avviare un gioco non apre più Game Bar, né ti chiede di “ottenere un’app per aprire questo collegamento ms-gamebar” quando Game Bar è stata rimossa.",
+      "effect": "Il pulsante del controller, le clip e “registra ciò che è accaduto” di Game Bar smettono di funzionare. Altri registratori, come OBS, non sono interessati. La pagina Silenzioso ha un interruttore separato e più forte che blocca la registrazione dei giochi per tutti.",
+      "gain": "nessun popup di Game Bar da giochi o controller",
+      "cost": "clip, registrazione e pulsante del controller di Game Bar"
+    },
+    "wallpaper-quality": {
+      "name": "Sfondo a piena qualità",
+      "summary": "Un’immagine JPEG che imposti come sfondo mantiene la sua piena qualità invece di essere compressa di nuovo, così sfumature e immagini scure mostrano meno bande.",
+      "effect": "Sono interessate solo le immagini che imposti d’ora in poi: imposta di nuovo lo sfondo dopo aver effettuato di nuovo l’accesso. La copia che Windows conserva è un po’ più grande.",
+      "gain": "sfondi JPEG più nitidi con meno bande",
+      "cost": "un po’ di spazio su disco"
+    },
+    "no-setup-nags": {
+      "name": "Nessuna pagina “completa la configurazione” né banner in Esplora file",
+      "summary": "Ferma la pagina a schermo intero “Completiamo la configurazione del dispositivo” dopo gli aggiornamenti, e i banner di OneDrive e Microsoft 365 in cima a Esplora file.",
+      "effect": "Niente che usi. Puoi comunque completare la configurazione dalle Impostazioni, e OneDrive continua a sincronizzare.",
+      "gain": "nessuna pagina di configurazione né banner pubblicitari in Esplora file",
+      "cost": "niente"
+    },
+    "clean-start": {
+      "name": "Start non conserva file recenti né elenchi di app",
+      "summary": "La sezione Consigliati di Start smette di elencare i tuoi file recenti, le app aggiunte di recente e le app più usate, e smette di mostrare consigli e suggerimenti di app. Sono gli interruttori in Impostazioni > Personalizzazione > Start, e funzionano su Windows 11 Home e Pro.",
+      "effect": "I file recenti smettono di apparire anche nelle Jump List e nell’elenco Recenti di Esplora file. Niente viene eliminato, e le app aggiunte di Start non vengono toccate.",
+      "gain": "un menu Start senza file recenti né elenchi di app",
+      "cost": "file recenti nelle Jump List e in Esplora file"
+    },
+    "no-device-companion-apps": {
+      "name": "Nessuna app del produttore per i nuovi dispositivi",
+      "summary": "Windows smette di scaricare l’app di accompagnamento del produttore e le icone personalizzate quando colleghi un mouse, una tastiera, cuffie o un monitor.",
+      "effect": "Il dispositivo stesso si installa comunque tramite Windows Update e funziona. Se vuoi l’app di controllo del produttore, la installi tu. Si applica a ogni utente di questo PC.",
+      "gain": "nuovi dispositivi senza app extra del produttore",
+      "cost": "app automatiche del produttore e icone dei dispositivi"
+    },
+    "fast-startup-off": {
+      "name": "Arresta il sistema arresta davvero",
+      "summary": "Arresta il sistema spegne del tutto il PC. Normalmente Windows salva il suo stato in esecuzione su disco e lo riprende la volta successiva (Avvio rapido), così il tempo di attività non si azzera mai e i problemi di driver, audio USB e dual-boot si trascinano.",
+      "effect": "L’avvio del PC può richiedere qualche secondo in più, di più su un disco rigido che su un SSD. Riavvia il sistema arresta già Windows del tutto, quindi cambia solo Arresta il sistema.",
+      "gain": "un arresto completo ogni volta",
+      "cost": "qualche secondo di velocità di avvio"
+    },
+    "startup-delay-off": {
+      "name": "Le app di avvio partono subito",
+      "summary": "Le app nella cartella Esecuzione automatica e nell’elenco Run partono appena compare il desktop, invece di aspettare circa dieci secondi, o di più su Windows 11 mentre aspetta che il PC si calmi.",
+      "effect": "Tutto parte insieme, quindi il PC è più impegnato nel primo minuto dopo l’accesso. Aiuta solo se hai app che si avviano con Windows; la pagina Avvio le elenca. La chiave manca su alcune build e le segnalazioni della community differiscono su quanto cambi.",
+      "gain": "app di avvio appena compare il desktop",
+      "cost": "un primo minuto più tranquillo dopo l’accesso"
+    },
+    "search-clean": {
+      "name": "Ricerca senza evidenziazioni né risultati cloud",
+      "summary": "La casella di ricerca smette di mostrare le immagini quotidiane di “evidenziazioni della ricerca”, e la ricerca di Start smette di cercare nei contenuti cloud del tuo account Microsoft e dell’account aziendale o dell’istituto di istruzione. Sono gli interruttori in Impostazioni > Privacy e sicurezza > Autorizzazioni di ricerca.",
+      "effect": "La ricerca trova ancora i tuoi file, app e impostazioni. Non suggerirà elementi dai tuoi account OneDrive, Outlook o SharePoint.",
+      "gain": "ricerca senza evidenziazioni né risultati cloud",
+      "cost": "risultati di ricerca di OneDrive, Outlook e SharePoint"
+    },
+    "no-workplace-join": {
+      "name": "Nessuna registrazione accidentale aziendale o scolastica",
+      "summary": "Accedere a Office, Teams o OneDrive con un account aziendale o dell’istituto di istruzione non offre più “Consenti all’organizzazione di gestire il dispositivo”, così fare clic su OK non può registrare questo PC personale nella gestione di un’organizzazione.",
+      "effect": "Puoi comunque accedere alle app. Perdi l’accesso singolo tra le app per quegli account, e questo PC non può essere registrato presso un’organizzazione da quella richiesta, quindi lasciala disattivata su un PC gestito dal tuo datore di lavoro o dalla tua scuola.",
+      "gain": "nessuna registrazione aziendale accidentale del tuo PC",
+      "cost": "accesso singolo per gli account aziendali o scolastici"
+    },
+    "edge-clean": {
+      "name": "Edge senza popup di primo avvio, shopping e feed",
+      "summary": "Edge salta la schermata di benvenuto, smette di mostrare il feed MSN e le scelte rapide sponsorizzate nelle nuove schede, i popup di shopping e coupon, i consigli e le richieste di Microsoft Rewards, e smette di chiedere di essere il tuo browser predefinito.",
+      "effect": "Edge dice anche “gestito dalla tua organizzazione”, che è il modo in cui mostra qualsiasi criterio. Le nuove schede mostrano la semplice pagina di ricerca. Si applica alla prossima apertura di Edge.",
+      "gain": "Edge senza popup di benvenuto, feed o shopping",
+      "cost": "il feed delle nuove schede, gli strumenti di shopping e le richieste"
+    },
+    "no-onedrive-backup-nag": {
+      "name": "OneDrive smette di chiedere di eseguire il backup delle cartelle",
+      "summary": "OneDrive smette di chiederti di spostare le cartelle Desktop, Documenti e Immagini in OneDrive, e il suo pulsante di backup è disattivato.",
+      "effect": "OneDrive sincronizza ancora i file che vi metti. Le cartelle già spostate in OneDrive restano dove sono, e non puoi avviare un nuovo backup di cartelle da OneDrive finché questa opzione è attiva. Si applica a ogni utente di questo PC.",
+      "gain": "nessuna richiesta di OneDrive di eseguire il backup delle cartelle",
+      "cost": "nuovi backup di cartelle da OneDrive"
+    },
+    "no-typing-profile": {
+      "name": "Windows non conserva alcun profilo di digitazione",
+      "summary": "Windows smette di imparare da ciò che digiti e scrivi, smette di raccogliere contatti per i suggerimenti di digitazione e smette di inviare dati di digitazione e input penna per il “miglioramento”. Sono gli interruttori in Impostazioni > Privacy e sicurezza > Personalizzazione input penna e digitazione.",
+      "effect": "I suggerimenti mentre digiti e il riconoscimento della scrittura a mano sono un po’ meno su misura per te. Controllo ortografico e tastiera continuano a funzionare. È un’impostazione sulla privacy, quindi potresti non notare alcuna differenza.",
+      "gain": "digitazione e input penna da cui Windows non impara",
+      "cost": "un po’ di adattamento di digitazione e scrittura a mano"
+    },
+    "no-language-list": {
+      "name": "I siti Web non possono leggere il tuo elenco di lingue",
+      "summary": "I siti Web non ricevono più l’elenco delle lingue installate su questo PC, che possono usare per distinguerti dagli altri visitatori. È l’interruttore “Consenti ai siti Web di mostrare contenuti locali accedendo all’elenco delle lingue”.",
+      "effect": "I siti possono scegliere la lingua dall’impostazione del browser invece che dalle lingue di Windows. È un’impostazione sulla privacy, quindi potresti non notare alcuna differenza.",
+      "gain": "siti Web che non possono leggere il tuo elenco di lingue",
+      "cost": "lingua automatica dei siti dalle impostazioni di Windows"
+    },
+    "hide-explorer-gallery": {
+      "name": "Nessuna Raccolta in Esplora file",
+      "summary": "La voce Raccolta nella barra laterale sinistra di Esplora file sparisce. Windows non offre alcun interruttore per questo.",
+      "effect": "Niente che ti mancherebbe. Le tue immagini restano nella cartella Immagini e nell’app Foto.",
+      "gain": "una barra laterale senza Raccolta",
+      "cost": "niente"
+    },
+    "explorer-compact-view": {
+      "name": "Righe più ravvicinate in Esplora file",
+      "summary": "Esplora file elenca i file con la spaziatura più stretta di Windows 10, così circa un terzo in più entra sullo schermo. È l’interruttore “Visualizzazione compatta” nel menu Visualizza di Esplora file.",
+      "effect": "Le righe sono più difficili da colpire con un dito su uno schermo touch. Le finestre già aperte lo recepiscono quando apri una nuova finestra.",
+      "gain": "circa un terzo di file in più sullo schermo",
+      "cost": "righe spaziose facili da toccare"
+    },
+    "alt-tab-windows-only": {
+      "name": "Alt+Tab mostra le finestre, non le schede del browser",
+      "summary": "Alt+Tab elenca solo le finestre aperte, senza ogni scheda di Edge o scheda di app mescolata. È l’interruttore Alt+Tab in Impostazioni > Sistema > Multitasking.",
+      "effect": "Passi da una scheda all’altra dentro il browser stesso.",
+      "gain": "Alt+Tab senza schede del browser",
+      "cost": "passaggio alle schede da Alt+Tab"
+    },
+    "no-aero-shake": {
+      "name": "Scuotere una finestra non fa nulla",
+      "summary": "Scuotere una finestra dalla barra del titolo non riduce più a icona tutte le altre finestre. È l’interruttore “Scuotimento della finestra dalla barra del titolo” in Impostazioni > Sistema > Multitasking.",
+      "effect": "Niente che ti mancherebbe. Le finestre si possono ancora ridurre a icona con i pulsanti o con Win+Home.",
+      "gain": "finestre che restano al loro posto quando ne scuoti una",
+      "cost": "niente"
+    },
+    "no-f1-help": {
+      "name": "F1 non apre una ricerca Web",
+      "summary": "Premere F1 per sbaglio in Esplora file o sul desktop non apre più Edge con una ricerca Bing per “come ottenere assistenza in Windows”.",
+      "effect": "Le app con una propria guida, come Word, la aprono ancora. Sparisce solo la pagina della Guida di Windows.",
+      "gain": "nessuna ricerca Web quando premi F1 per sbaglio",
+      "cost": "la pagina della Guida di Windows"
+    },
+    "verbose-status": {
+      "name": "Messaggi dettagliati all’avvio e all’arresto",
+      "summary": "Mentre Windows si avvia, si arresta, accede e installa aggiornamenti dice che cosa sta facendo, ad esempio “Installazione dell’aggiornamento 2 di 3”, invece di solo “Attendi”.",
+      "effect": "Lo schermo mostra qualche parola in più. Nient’altro cambia.",
+      "gain": "messaggi chiari durante avvio e arresto",
+      "cost": "niente"
+    },
+    "mouse-hover-faster": {
+      "name": "Descrizioni comandi e anteprime compaiono prima",
+      "summary": "Descrizioni comandi, anteprime della barra delle applicazioni e altri effetti al passaggio del puntatore compaiono dopo 50 millisecondi invece di aspettarne 400, così il PC sembra rispondere più in fretta al puntatore.",
+      "effect": "Le descrizioni comandi possono lampeggiare quando il puntatore passa solo sopra qualcosa. Windows lo legge quando accedi, quindi disconnettiti e accedi di nuovo per vederlo.",
+      "gain": "descrizioni comandi e anteprime quasi subito",
+      "cost": "il ritardo che impedisce i popup accidentali"
+    },
+    "no-transparency-effects": {
+      "name": "Nessuna sfocatura di trasparenza delle finestre",
+      "summary": "Start, la barra delle applicazioni, le Impostazioni e altre superfici di Windows usano colori pieni invece di sfondi semitrasparenti sfocati. È l’interruttore Effetti di trasparenza in Impostazioni > Personalizzazione > Colori.",
+      "effect": "L’aspetto è un po’ più piatto. Risparmia un po’ di lavoro al chip grafico, cosa che si nota solo su PC più vecchi o a basso consumo.",
+      "gain": "superfici piene e meno lavoro per la grafica",
+      "cost": "l’aspetto semitrasparente sfocato"
+    },
+    "keep-thumbnail-cache": {
+      "name": "Mantieni in cache le miniature di immagini e video",
+      "summary": "La pulizia automatica del disco di Windows smette di eliminare le anteprime salvate di immagini e video, così una cartella di foto mostra subito le sue miniature invece di ricrearle.",
+      "effect": "La cache delle miniature resta e cresce lentamente, di solito di qualche centinaio di megabyte. Puoi comunque svuotarla tu da Pulizia disco. Copre sia la voce a 64 bit sia quella a 32 bit.",
+      "gain": "cartelle di foto che mostrano subito le miniature",
+      "cost": "qualche centinaio di megabyte di spazio su disco"
+    },
+    "explorer-prelaunch-off": {
+      "name": "Nessun precaricamento di Esplora file in background",
+      "summary": "Esplora file smette di tenere in esecuzione una copia nascosta di sé perché la finestra successiva si apra più in fretta. È l’interruttore corrispondente nelle Opzioni cartella di Esplora file.",
+      "effect": "La prima finestra di Esplora file può impiegare un attimo in più ad aprirsi, e in memoria resta un explorer.exe inattivo in meno. Windows 11 26H2 (build 26300) ha questa impostazione, e 24H2 (26100.9445) e 25H2 (26200.9445) l’hanno ricevuta con un aggiornamento. Windows la distribuisce a fasi, quindi può mancare dalle Impostazioni per un po’ anche su quelle build.",
+      "gain": "un Esplora file inattivo in meno in memoria",
+      "cost": "un po’ di velocità sulla prima finestra di Esplora file"
+    },
+    "power-throttling-off": {
+      "name": "Nessuna limitazione di potenza della CPU sulle app in background",
+      "summary": "Windows smette di rallentare le app in esecuzione in background per risparmiare energia, così un’esportazione, una compilazione o un rendering lunghi mantengono la piena velocità mentre lavori in un’altra finestra.",
+      "effect": "Su un portatile la batteria si scarica più in fretta e il PC è più caldo e rumoroso sotto carico, quindi è adatto a desktop e PC che restano collegati alla corrente. Si applica dopo un riavvio.",
+      "gain": "piena velocità per le app in background",
+      "cost": "durata della batteria e un PC più fresco e silenzioso"
+    },
+    "fth-off": {
+      "name": "Nessun rallentamento da Fault Tolerant Heap",
+      "summary": "Windows smette di attivare il suo Fault Tolerant Heap, che rallenta per sempre un’app dopo che si è bloccata qualche volta, così un gioco o un programma che si è bloccato una volta non resta più lento.",
+      "effect": "Fault Tolerant Heap è una soluzione alternativa per le app vecchie instabili. Con esso disattivato, un’app che si affidava a quella soluzione può bloccarsi di nuovo invece di andare lenta, quindi lascialo attivo se dipendi da software vecchio. Si applica dopo un riavvio.",
+      "gain": "app non rallentate dopo blocchi passati",
+      "cost": "una soluzione alternativa ai blocchi per le app vecchie instabili"
+    },
+    "no-wpbt-bloatware": {
+      "name": "Blocca i programmi di avvio del firmware (WPBT)",
+      "summary": "Windows smette di eseguire i programmi che un produttore di portatili o schede madri colloca nel firmware (WPBT) a ogni avvio, che è il modo in cui alcuni PC riportano le proprie utilità e pubblicità dopo che le rimuovi.",
+      "effect": "Questo valore è documentato dalla community più che da Microsoft. Lascialo disattivato se un agente antifurto aziendale o di ripristino del produttore si affida a WPBT, perché smetterà di funzionare. Si applica dopo un riavvio.",
+      "gain": "nessun programma del produttore avviato dal firmware",
+      "cost": "agenti antifurto o di ripristino eseguiti dal firmware"
+    },
+    "no-driver-coinstallers": {
+      "name": "Nessun software ausiliario del produttore con i driver di dispositivo",
+      "summary": "L’installazione di un driver di dispositivo non trascina più il software ausiliario extra del produttore tramite un co-installer. Viene installato solo il driver stesso.",
+      "effect": "Alcuni dispositivi specializzati più vecchi, come alcune interfacce audio, richiedono l’esecuzione manuale del proprio programma di installazione per ottenere il pannello di controllo. I driver già installati mantengono i loro ausiliari.",
+      "gain": "driver senza software ausiliario extra",
+      "cost": "pannelli di controllo automatici per alcuni dispositivi più vecchi"
+    },
+    "no-edge-desktop-shortcut": {
+      "name": "Nessun collegamento di Edge sul desktop dopo gli aggiornamenti",
+      "summary": "Edge smette di mettere un nuovo collegamento sul desktop ogni volta che si aggiorna.",
+      "effect": "I collegamenti già sul desktop restano, e Edge resta in Start e sulla barra delle applicazioni. Si applica al prossimo aggiornamento di Edge.",
+      "gain": "nessun nuovo collegamento di Edge dopo gli aggiornamenti",
+      "cost": "niente"
+    },
+    "no-search-store-suggestions": {
+      "name": "Nessun suggerimento di Microsoft Store nella Ricerca",
+      "summary": "La ricerca di Start e della barra delle applicazioni smette di suggerire app e giochi di Microsoft Store accanto ai tuoi risultati. È l’interruttore dei suggerimenti dello Store in Impostazioni > Privacy e sicurezza > Cerca.",
+      "effect": "La ricerca trova ancora le tue app installate, i file e le impostazioni. Windows 11 26H2 (build 26300) ha questa impostazione, e 24H2 (26100.9445) e 25H2 (26200.9445) l’hanno ricevuta con un aggiornamento. Windows la distribuisce a fasi, quindi può mancare dalle Impostazioni per un po’ anche su quelle build.",
+      "gain": "risultati di ricerca senza suggerimenti dello Store",
+      "cost": "suggerimenti di app dello Store nella ricerca"
+    },
+    "no-search-history": {
+      "name": "Nessuna cronologia locale della Ricerca",
+      "summary": "La Ricerca smette di ricordare che cosa hai cercato su questo PC e smette di suggerirti di nuovo quelle ricerche. È l’interruttore della cronologia delle ricerche in Impostazioni > Privacy e sicurezza > Autorizzazioni di ricerca.",
+      "effect": "Le ricerche recenti non vengono più suggerite. La cronologia già memorizzata resta finché non la cancelli dalla stessa pagina delle Impostazioni.",
+      "gain": "una ricerca che non ricorda ciò che hai digitato",
+      "cost": "suggerimenti delle ricerche recenti"
+    },
+    "no-phone-link-start": {
+      "name": "Nessuna barra laterale di Collegamento al telefono in Start",
+      "summary": "Start non mostra più il pannello di Collegamento al telefono accanto all’elenco delle app. È l’interruttore del telefono in Impostazioni > Personalizzazione > Start.",
+      "effect": "Collegamento al telefono non viene rimosso e funziona ancora dall’elenco delle app. Sparisce solo il pannello in Start.",
+      "gain": "un menu Start senza il pannello del telefono",
+      "cost": "il pannello di Collegamento al telefono in Start"
+    },
+    "no-share-app-suggestions": {
+      "name": "Nessuna app suggerita nella finestra Condividi",
+      "summary": "La finestra Condividi di Windows smette di elencare app che non hai come destinazioni a cui inviare un file.",
+      "effect": "Condividi elenca ancora le app che hai installato e i dispositivi nelle vicinanze. Windows 11 26H2 (build 26300) ha questa impostazione, e 24H2 (26100.9445) e 25H2 (26200.9445) l’hanno ricevuta con un aggiornamento. Windows la distribuisce a fasi, quindi può mancare dalle Impostazioni per un po’ anche su quelle build.",
+      "gain": "una finestra Condividi senza app che ti mancano",
+      "cost": "app suggerite nella finestra Condividi"
+    },
+    "no-explorer-cloud-files": {
+      "name": "Nessun file cloud di Office.com in Esplora file",
+      "summary": "Esplora file smette di elencare i tuoi documenti recenti di Microsoft 365 dal Web accanto ai tuoi file in Home e in Accesso rapido. È l’opzione Mostra i file di Office.com nelle Opzioni cartella.",
+      "effect": "I file su questo PC e nella cartella OneDrive continuano a mostrarsi come prima. Solo i documenti solo Web del tuo account lasciano l’elenco.",
+      "gain": "elenchi di Esplora file senza file Office solo Web",
+      "cost": "file Microsoft 365 solo Web in Home"
+    },
+    "no-clipboard-cloud-sync": {
+      "name": "Gli Appunti restano su questo PC",
+      "summary": "Windows smette di sincronizzare ciò che copi con i tuoi altri dispositivi tramite il tuo account Microsoft.",
+      "effect": "La Cronologia degli Appunti (Win+V) continua a funzionare su questo PC, e viene bloccata solo la sincronizzazione tra dispositivi. Le Impostazioni mostrano l’opzione di sincronizzazione come gestita dall’organizzazione. Non supportato su Windows Home.",
+      "gain": "Appunti che restano su questo PC",
+      "cost": "sincronizzazione degli Appunti tra i tuoi dispositivi"
+    },
+    "no-feedback-prompts": {
+      "name": "Windows non chiede mai feedback",
+      "summary": "Windows smette di interromperti con popup che chiedono come sta andando. È “Frequenza feedback: Mai” in Impostazioni > Privacy e sicurezza > Diagnostica e feedback, che funziona su Windows Home e Pro e non mostra alcun banner di gestione.",
+      "effect": "Niente che ti mancherebbe. Puoi comunque inviare feedback tu stesso dall’Hub di feedback.",
+      "gain": "nessun popup che chiede feedback",
+      "cost": "niente"
+    },
+    "no-app-archiving": {
+      "name": "Nessuna archiviazione automatica delle app dello Store",
+      "summary": "Windows smette di ridurre le app di Microsoft Store che non apri da un po’ per liberare spazio, e l’app resta installata per intero.",
+      "effect": "Le app mantengono la loro dimensione completa, quindi l’uso dello spazio di archiviazione può essere un po’ più alto. Le Impostazioni mostrano l’opzione come gestita dall’organizzazione. Non supportato su Windows Home.",
+      "gain": "app dello Store che restano installate per intero",
+      "cost": "spazio risparmiato archiviando le app non usate"
+    },
+    "no-wu-driver-overwrites": {
+      "name": "Nessun aggiornamento automatico dei driver da Windows Update",
+      "summary": "Windows Update smette di installare aggiornamenti dei driver hardware insieme ai suoi aggiornamenti mensili, così un driver che hai scelto non viene sostituito da un’altra versione.",
+      "effect": "Gli aggiornamenti di sicurezza e di Windows continuano normalmente. Installi tu gli aggiornamenti di grafica, chipset e altri driver dal produttore, quindi una correzione di un driver non arriverà da sola. Windows Update risulta gestito dall’organizzazione. Non supportato su Windows Home.",
+      "gain": "driver che Windows Update lascia in pace",
+      "cost": "correzioni automatiche dei driver"
+    },
+    "no-early-feature-rollouts": {
+      "name": "Aspetta gli aggiornamenti regolari invece delle distribuzioni anticipate",
+      "summary": "Windows aspetta la versione mensile standard invece di installare nuove funzioni appena sono disponibili. È l’interruttore “Ottieni gli aggiornamenti più recenti non appena sono disponibili” in Impostazioni > Windows Update.",
+      "effect": "Le nuove funzioni raggiungono questo PC un po’ più tardi. Gli aggiornamenti di sicurezza non vengono ritardati.",
+      "gain": "funzioni solo con la versione mensile regolare",
+      "cost": "accesso anticipato alle nuove funzioni"
+    },
+    "no-auto-restart-signon": {
+      "name": "Nessun accesso automatico dopo i riavvii per aggiornamenti",
+      "summary": "Dopo che Windows si riavvia per completare un aggiornamento, non accede più da solo per completare la configurazione, e ti aspetta alla schermata di accesso.",
+      "effect": "Le app che erano aperte non tornano finché non accedi. È adatto a un PC condiviso o incustodito, ma tutto ciò che si affidava a quell’accesso automatico ti aspetta. Si applica dopo un riavvio. Non supportato su Windows Home.",
+      "gain": "una schermata di accesso che aspetta dopo i riavvii per aggiornamenti",
+      "cost": "app che si riaprono prima che tu acceda"
+    },
+    "no-remote-assistance": {
+      "name": "Nessuna connessione di Assistenza remota",
+      "summary": "Nessuno può connettersi a questo PC con Assistenza remota di Windows. È la casella “Consenti connessioni di Assistenza remota a questo computer” in Proprietà del sistema > Connessione remota.",
+      "effect": "Gli inviti di Assistenza remota smettono di funzionare. Assistenza rapida e Desktop remoto sono funzioni separate e non vengono modificate.",
+      "gain": "nessun accesso di Assistenza remota a questo PC",
+      "cost": "inviti di Assistenza remota"
+    },
+    "no-lockscreen-notifications": {
+      "name": "Nessuna notifica nella schermata di blocco",
+      "summary": "Le notifiche smettono di apparire nella schermata di blocco, così nessuno che passa davanti a un PC bloccato può leggere i tuoi messaggi.",
+      "effect": "Le notifiche arrivano comunque e aspettano nel centro notifiche una volta effettuato l’accesso.",
+      "gain": "messaggi tenuti fuori dalla schermata di blocco",
+      "cost": "notifiche prima di accedere"
+    },
+    "no-ask-copilot-context-menu": {
+      "name": "Nessun “Chiedi a Copilot” nel menu del clic destro",
+      "summary": "Il menu del clic destro smette di offrire “Chiedi a Copilot” sui file.",
+      "effect": "L’app Copilot non viene rimossa. Si applica a ogni utente di questo PC e si vede dopo il riavvio di Esplora file.",
+      "gain": "un menu del clic destro senza Chiedi a Copilot",
+      "cost": "il collegamento Chiedi a Copilot sui file"
+    },
+    "show-hidden-files": {
+      "name": "Mostra file e cartelle nascosti",
+      "summary": "Esplora file mostra file e cartelle nascosti, come AppData, in una tonalità più chiara. È l’opzione “Visualizza cartelle, file e unità nascosti” nelle Opzioni cartella.",
+      "effect": "Le cartelle mostrano più elementi, ed è più facile eliminare qualcosa che serve a Windows. I file protetti del sistema operativo restano nascosti.",
+      "gain": "file e cartelle nascosti in vista",
+      "cost": "un po’ di protezione dall’eliminare qualcosa di importante"
+    },
+    "always-show-scrollbars": {
+      "name": "Le barre di scorrimento restano visibili",
+      "summary": "Le barre di scorrimento restano sullo schermo invece di ridursi a una linea sottile finché non vi sposti sopra il puntatore. È l’interruttore “Mostra sempre le barre di scorrimento” in Impostazioni > Accessibilità > Effetti visivi.",
+      "effect": "Windows e le app usano un po’ più spazio per la barra. Alcune app disegnano le proprie barre di scorrimento e ignorano l’impostazione.",
+      "gain": "barre di scorrimento che restano sullo schermo",
+      "cost": "un po’ di spazio della finestra"
+    },
+    "no-audio-ducking": {
+      "name": "Le chiamate non abbassano l’altro audio",
+      "summary": "Windows smette di abbassare musica e altri suoni quando rileva una chiamata o una riunione. È la scelta “Non intervenire” nella scheda Comunicazioni delle impostazioni Audio classiche.",
+      "effect": "Senti una chiamata e la tua musica allo stesso volume, quindi abbassa tu la musica quando serve.",
+      "gain": "audio che resta a pieno volume durante le chiamate",
+      "cost": "abbassamento automatico degli altri suoni nelle chiamate"
+    },
+    "keep-default-printer": {
+      "name": "Windows smette di cambiare la stampante predefinita",
+      "summary": "La tua stampante predefinita resta quella che hai scelto, invece che Windows la cambi con l’ultima stampante che hai usato. Disattiva “Consenti a Windows di gestire la stampante predefinita” in Impostazioni > Bluetooth e dispositivi > Stampanti e scanner.",
+      "effect": "Quando vuoi un’altra stampante predefinita la scegli tu, nelle Impostazioni o nella finestra di stampa.",
+      "gain": "una stampante predefinita che resta la tua scelta",
+      "cost": "passaggio automatico all’ultima stampante usata"
+    },
+    "no-autoplay": {
+      "name": "Nessun popup AutoPlay per unità USB e supporti",
+      "summary": "Collegare un’unità USB, una scheda di memoria o un disco non apre più una richiesta AutoPlay. È l’interruttore “Usa AutoPlay per tutti i supporti e i dispositivi” in Impostazioni > Bluetooth e dispositivi > AutoPlay.",
+      "effect": "Le unità continuano a comparire in Esplora file, e apri tu ciò che vuoi.",
+      "gain": "nessun popup quando colleghi unità",
+      "cost": "richieste AutoPlay"
+    },
+    "no-lock-screen": {
+      "name": "Salta la copertina della schermata di blocco",
+      "summary": "Windows va dritto alla casella di accesso e salta l’immagine della schermata di blocco che devi prima chiudere.",
+      "effect": "Immagine, orologio e notifiche della schermata di blocco non vengono mostrati prima dell’accesso. Win+L blocca ancora il PC e poi mostra la casella di accesso. Si applica dopo un riavvio. Non supportato su Windows Home.",
+      "gain": "la casella di accesso subito",
+      "cost": "immagine, orologio e notifiche della schermata di blocco"
+    },
+    "clear-sign-in-background": {
+      "name": "Sfondo di accesso nitido senza sfocatura",
+      "summary": "La schermata di accesso mostra la sua immagine nitida, invece che sfocata dietro la casella di accesso.",
+      "effect": "Nient’altro nella schermata di accesso cambia. Si applica dopo un riavvio. Non supportato su Windows Home.",
+      "gain": "un’immagine nitida nella schermata di accesso",
+      "cost": "la sfocatura dello sfondo"
+    },
+    "hide-explorer-home": {
+      "name": "Nessuna Home in Esplora file",
+      "summary": "La voce Home in cima alla barra laterale di Esplora file sparisce. Windows non offre alcun interruttore per questo.",
+      "effect": "I tuoi file recenti e aggiunti non sono più a un clic di distanza nella barra laterale. Esplora file si apre ancora su Home a meno che tu non attivi anche “Esplora file si apre su Questo PC”.",
+      "gain": "una barra laterale senza Home",
+      "cost": "accesso con un clic ai file recenti e aggiunti"
+    },
+    "hide-explorer-onedrive": {
+      "name": "Nessun OneDrive nella barra laterale di Esplora file",
+      "summary": "La voce OneDrive nella barra laterale sinistra di Esplora file sparisce. Windows non offre alcun interruttore per questo.",
+      "effect": "OneDrive continua a sincronizzare, e la sua cartella resta nella tua cartella utente.",
+      "gain": "una barra laterale senza OneDrive",
+      "cost": "il collegamento OneDrive nella barra laterale"
+    },
+    "explorer-full-path": {
+      "name": "Mostra il percorso completo della cartella nella barra del titolo di Esplora file",
+      "summary": "Esplora file usa il percorso completo della cartella, ad esempio C:\\Users\\you\\Documents, come titolo della finestra invece del solo nome della cartella. È l’opzione “Visualizza il percorso completo nella barra del titolo” nelle Opzioni cartella.",
+      "effect": "Le schede di Windows 11 continuano a mostrare il nome breve della cartella. Il percorso completo è ciò che Alt+Tab e le anteprime della barra delle applicazioni mostrano per la finestra.",
+      "gain": "il percorso completo della cartella nei titoli delle finestre",
+      "cost": "nomi brevi delle cartelle in Alt+Tab e nelle anteprime"
+    },
+    "explorer-separate-process": {
+      "name": "Isola le finestre di Esplora file",
+      "summary": "Ogni finestra di Esplora file funziona per conto suo, così una che si blocca non congela con sé desktop, barra delle applicazioni e le altre finestre. È l’opzione “Avvia le finestre delle cartelle in un processo separato” nelle Opzioni cartella.",
+      "effect": "Ogni finestra usa un po’ più memoria. Sono interessate le finestre che apri d’ora in poi.",
+      "gain": "una finestra di cartella bloccata che non può congelare il resto",
+      "cost": "un po’ di memoria"
+    },
+    "explorer-merge-conflicts": {
+      "name": "Avvisa prima di unire cartelle con lo stesso nome",
+      "summary": "Esplora file chiede prima quando trascini una cartella su un’altra con lo stesso nome, invece di unirne in silenzio i contenuti. È l’opzione “Nascondi conflitti di unione cartelle” nelle Opzioni cartella, disattivata.",
+      "effect": "Un clic in più quando unisci cartelle di proposito.",
+      "gain": "un avviso prima che le cartelle vengano unite",
+      "cost": "unione con un clic di cartelle con lo stesso nome"
+    },
+    "full-context-over-15-files": {
+      "name": "Mantieni le azioni del clic destro selezionando 16+ file",
+      "summary": "Con più di 15 file selezionati, il menu del clic destro mantiene azioni come Apri e Stampa, che Windows normalmente elimina una volta che una selezione supera i 15.",
+      "effect": "Scegliere Apri su una selezione grande può avviare altrettante finestre in una volta. Il limite è ora 100 file invece di 15.",
+      "gain": "Apri e Stampa per un massimo di 100 file selezionati",
+      "cost": "protezione dall’apertura di molte finestre in una volta"
+    },
+    "drive-letters-first": {
+      "name": "Mostra le lettere di unità prima dei nomi delle unità",
+      "summary": "Le unità in Questo PC e nella barra laterale si leggono “(C:) Windows” invece di “Windows (C:)”, così le lettere si allineano a sinistra.",
+      "effect": "Nient’altro cambia. Unità di rete e unità rimovibili seguono lo stesso ordine.",
+      "gain": "lettere di unità allineate prima dei nomi delle unità",
+      "cost": "niente"
+    },
+    "taskbar-clock-seconds": {
+      "name": "Mostra i secondi nell’orologio della barra delle applicazioni",
+      "summary": "L’orologio nella barra delle applicazioni mostra i secondi. È l’interruttore “Mostra i secondi nell’orologio dell’area di notifica” in Impostazioni > Personalizzazione > Barra delle applicazioni.",
+      "effect": "L’orologio si aggiorna ogni secondo, il che usa una quantità piccolissima di energia in più.",
+      "gain": "secondi nell’orologio della barra delle applicazioni",
+      "cost": "una quantità piccolissima di energia"
+    },
+    "taskbar-battery-percent": {
+      "name": "Mostra la percentuale della batteria sulla barra delle applicazioni",
+      "summary": "La barra delle applicazioni mostra la percentuale della batteria accanto all’icona della batteria. Si applica a portatili e tablet con batteria; su un desktop non cambia nulla.",
+      "effect": "L’icona della batteria occupa un po’ più spazio nella barra delle applicazioni. Windows 11 24H2 ha questa impostazione dalla build 26100.7019 in poi.",
+      "gain": "la percentuale della batteria accanto alla sua icona",
+      "cost": "un po’ di spazio nella barra delle applicazioni"
+    },
+    "no-startup-sound": {
+      "name": "Nessun segnale acustico di avvio di Windows",
+      "summary": "Windows smette di riprodurre il suo segnale acustico quando il PC si avvia. È l’interruttore “Riproduci suono di avvio di Windows” nelle impostazioni Audio.",
+      "effect": "Gli altri suoni di Windows non sono interessati. Si applica dopo un riavvio.",
+      "gain": "un avvio del PC silenzioso",
+      "cost": "il segnale acustico di avvio"
+    },
+    "no-language-switch-hotkeys": {
+      "name": "Impedisci ad Alt+Maiusc e Ctrl+Maiusc di cambiare tastiera",
+      "summary": "Premere Alt+Maiusc o Ctrl+Maiusc non cambia più il layout di tastiera o la lingua, così un gioco o un editor che usa quei tasti non digita all’improvviso le lettere sbagliate.",
+      "effect": "Win+Spazio e il menu della lingua nella barra delle applicazioni continuano a funzionare. Lasciala disattivata se cambi tastiera con Alt+Maiusc. Si applica dopo che ti disconnetti e accedi di nuovo.",
+      "gain": "nessun cambio accidentale di layout di tastiera",
+      "cost": "cambio di layout con Alt+Maiusc e Ctrl+Maiusc"
+    },
+    "no-dynamic-lighting": {
+      "name": "Windows smette di controllare l’illuminazione RGB dei dispositivi",
+      "summary": "Windows smette di prendere il controllo dell’illuminazione di tastiera, mouse e altri dispositivi RGB. È l’interruttore Illuminazione dinamica in Impostazioni > Personalizzazione.",
+      "effect": "L’illuminazione torna a ciò che impostano il dispositivo o l’app del produttore. Solo i PC con dispositivi che supportano Illuminazione dinamica notano qualcosa.",
+      "gain": "illuminazione RGB lasciata al dispositivo o alla sua app",
+      "cost": "controllo dell’illuminazione RGB da parte di Windows"
+    },
+    "no-usb-error-notifications": {
+      "name": "Nessun falso allarme sui problemi di connessione USB",
+      "summary": "Windows smette di mostrare popup sui problemi di connessione USB, ad esempio un dispositivo che potrebbe andare più veloce in un’altra porta. È l’interruttore “Avvisami in caso di problemi di connessione dei dispositivi USB” in Impostazioni > Bluetooth e dispositivi > USB.",
+      "effect": "I dispositivi si connettono come prima. Un guasto vero, come un cavo usurato, è più difficile da individuare senza il popup.",
+      "gain": "nessun popup sui problemi di connessione USB",
+      "cost": "un indizio facile di cavi difettosi o porte lente"
+    },
+    "utc-hardware-clock": {
+      "name": "L’orologio hardware usa UTC per il dual-boot",
+      "summary": "Windows legge l’orologio hardware del PC come UTC, come fanno Linux e macOS, così l’ora non è sfasata della differenza del tuo fuso orario dopo il passaggio tra sistemi.",
+      "effect": "Solo per PC con dual-boot con Linux o macOS. Lasciala disattivata su un PC solo Windows, dove l’orologio sarebbe sbagliato della differenza del tuo fuso orario finché non si risincronizza. Si applica dopo un riavvio.",
+      "gain": "ora corretta passando a Linux o macOS",
+      "cost": "un orologio corretto se questo PC esegue solo Windows"
+    },
+    "confirm-recycle-delete": {
+      "name": "Chiedi prima di inviare i file nel Cestino",
+      "summary": "Premere Canc chiede “Spostare questo file nel Cestino?” prima che qualcosa venga spostato.",
+      "effect": "Un clic in più per ogni eliminazione. I file vanno comunque nel Cestino e possono essere ripristinati. Si applica a ogni utente di questo PC.",
+      "gain": "una conferma prima che i file vengano cestinati",
+      "cost": "eliminazione con una sola pressione"
+    }
+  }
+}

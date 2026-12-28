@@ -1,0 +1,2874 @@
+{
+  "items": {
+    "repair-windows-files": {
+      "name": "Ripara i file di sistema di Windows",
+      "summary": "Per arresti anomali, errori su file mancanti o danneggiati, o funzioni di Windows che hanno smesso di funzionare. Ripara i file di Windows, controlla il risultato e riprova una seconda volta se qualcosa è ancora danneggiato.",
+      "lead": "Per arresti anomali o errori su file di Windows mancanti o danneggiati.",
+      "effect": "Vengono sostituiti solo i file di Windows danneggiati. Può richiedere molto tempo e potrebbe chiedere un riavvio. Alla fine indica quali file sono stati riparati o non è stato possibile riparare, e come eseguire la riparazione da un'ISO di Windows (un'immagine disco di Windows) se è ciò che resta da fare.",
+      "brief": "Vengono sostituiti solo i file di Windows danneggiati",
+      "changes": {
+        "damaged-windows-files-are-replaced": {
+          "text": "I file di Windows danneggiati vengono sostituiti",
+          "detail": "I file integri non vengono toccati."
+        }
+      },
+      "keeps": {
+        "your-files-apps-and-settings": {
+          "text": "I tuoi file, le app e le impostazioni"
+        }
+      },
+      "note": "Può richiedere molto tempo e potrebbe chiedere un riavvio. Alla fine indica quali file sono stati riparati e cosa fare con quelli non riparati.",
+      "duration": "Da 20 a 60 minuti",
+      "options": {
+        "restore-point": {
+          "label": "Crea prima un punto di ripristino",
+          "detail": "Windows consente un punto di ripristino ogni 24 ore e Protezione sistema deve essere attiva per il disco di sistema (la correzione Crea un punto di ripristino può attivarla). Se non riesce, la riparazione continua comunque e il risultato ne spiega il motivo."
+        },
+        "cleanup": {
+          "label": "Alla fine pulisci anche i vecchi file di aggiornamento",
+          "detail": "Libera un po' di spazio. I vecchi aggiornamenti non potranno più essere disinstallati."
+        }
+      },
+      "steps": {
+        "look-for-damage": {
+          "title": "Cerca segni di file danneggiati"
+        },
+        "create-a-restore-point": {
+          "title": "Crea un punto di ripristino"
+        },
+        "repair-the-windows-component-store-dism": {
+          "title": "Ripara l'archivio dei componenti di Windows (DISM)"
+        },
+        "check-and-repair-system-files-sfc": {
+          "title": "Controlla e ripara i file di sistema (SFC)"
+        },
+        "read-the-result": {
+          "title": "Leggi cosa è stato riparato e cosa no"
+        },
+        "repair-the-component-store-again": {
+          "title": "Ripara l'archivio dei componenti una seconda volta (DISM)"
+        },
+        "check-system-files-again": {
+          "title": "Controlla e ripara di nuovo i file di sistema (SFC)"
+        },
+        "read-the-second-result": {
+          "title": "Leggi il risultato della seconda riparazione"
+        },
+        "clean-up-old-update-files": {
+          "title": "Pulisci i vecchi file di aggiornamento"
+        }
+      }
+    },
+    "reset-windows-update": {
+      "name": "Ripara Windows Update",
+      "summary": "Per aggiornamenti che non riescono, restano bloccati durante il download o non finiscono mai la verifica. Legge il motivo degli errori, riavvia i servizi di aggiornamento, cancella i file scaricati solo quando può servire e verifica con una vera ricerca di aggiornamenti.",
+      "lead": "Per aggiornamenti che non riescono, restano bloccati o non finiscono mai la verifica.",
+      "effect": "I servizi di aggiornamento vengono riavviati e viene eseguita una vera ricerca di aggiornamenti. I file di aggiornamento scaricati vengono rinominati in .bak (conservati, non eliminati) e la cache di Ottimizzazione recapito viene svuotata solo quando gli errori lo richiedono o l'opzione qui sotto è selezionata. Il database degli aggiornamenti e l'archivio delle firme vengono reimpostati solo se i codici di errore li indicano o se il primo tentativo non è riuscito. Gli aggiornamenti passati compaiono quindi come elenco vuoto in Impostazioni. Gli aggiornamenti installati non vengono rimossi.",
+      "brief": "I servizi di aggiornamento si riavviano; gli aggiornamenti installati restano",
+      "changes": {
+        "update-services-restart": {
+          "text": "I servizi di aggiornamento si riavviano"
+        },
+        "downloaded-update-files-are-set-aside": {
+          "text": "I file di aggiornamento scaricati vengono messi da parte",
+          "detail": "Rinominati in .bak, non eliminati, e solo quando gli errori lo richiedono o selezioni l'opzione."
+        },
+        "the-update-history-may-start-empty": {
+          "text": "La cronologia degli aggiornamenti potrebbe ripartire vuota",
+          "detail": "Solo se è servita la riparazione più profonda."
+        }
+      },
+      "keeps": {
+        "updates-you-already-installed": {
+          "text": "Gli aggiornamenti già installati"
+        },
+        "your-files-and-apps": {
+          "text": "I tuoi file e le app"
+        }
+      },
+      "duration": "Qualche minuto",
+      "options": {
+        "force": {
+          "label": "Reimposta anche se non viene trovato alcun problema",
+          "detail": "Usala quando gli aggiornamenti restano fermi alla stessa percentuale o non finiscono mai la verifica, casi che non lasciano alcun errore."
+        },
+        "enable": {
+          "label": "Attiva i servizi di aggiornamento se qualcosa li ha disattivati",
+          "detail": "Imposta Cryptographic Services e Update Orchestrator disattivati su Automatico e Background Intelligent Transfer e Windows Update su Manuale, come li fornisce Windows. Lascia questa opzione disattivata se li hai disattivati di proposito per bloccare gli aggiornamenti."
+        }
+      },
+      "steps": {
+        "find-why-updates-fail": {
+          "title": "Scopri perché gli aggiornamenti non riescono"
+        },
+        "look-at-the-error-codes": {
+          "title": "Guarda quale parte indicano gli errori"
+        },
+        "turn-on-cryptographic-services-if-it-is-turned-off": {
+          "title": "Attiva Cryptographic Services se è disattivato"
+        },
+        "turn-on-background-intelligent-transfer-if-it-is-turned-off": {
+          "title": "Attiva Background Intelligent Transfer se è disattivato"
+        },
+        "turn-on-windows-update-if-it-is-turned-off": {
+          "title": "Attiva Windows Update se è disattivato"
+        },
+        "turn-on-update-orchestrator-if-it-is-turned-off": {
+          "title": "Attiva Update Orchestrator se è disattivato"
+        },
+        "clear-the-delivery-optimization-cache": {
+          "title": "Svuota la cache di Ottimizzazione recapito"
+        },
+        "stop-background-intelligent-transfer": {
+          "title": "Arresta Background Intelligent Transfer"
+        },
+        "stop-windows-update": {
+          "title": "Arresta Windows Update"
+        },
+        "stop-update-orchestrator": {
+          "title": "Arresta Update Orchestrator"
+        },
+        "stop-cryptographic-services": {
+          "title": "Arresta Cryptographic Services"
+        },
+        "remove-the-old-download-queue-files": {
+          "title": "Rimuovi i vecchi file della coda di download"
+        },
+        "set-aside-the-downloaded-update-files": {
+          "title": "Metti da parte i file di aggiornamento scaricati"
+        },
+        "start-cryptographic-services": {
+          "title": "Avvia Cryptographic Services"
+        },
+        "start-background-intelligent-transfer": {
+          "title": "Avvia Background Intelligent Transfer"
+        },
+        "start-windows-update": {
+          "title": "Avvia Windows Update"
+        },
+        "start-update-orchestrator": {
+          "title": "Avvia Update Orchestrator"
+        },
+        "search-for-updates": {
+          "title": "Verifica che Windows Update riesca a cercare"
+        },
+        "stop-background-intelligent-transfer-again": {
+          "title": "Arresta di nuovo Background Intelligent Transfer"
+        },
+        "stop-windows-update-again": {
+          "title": "Arresta di nuovo Windows Update"
+        },
+        "stop-update-orchestrator-again": {
+          "title": "Arresta di nuovo Update Orchestrator"
+        },
+        "stop-cryptographic-services-again": {
+          "title": "Arresta di nuovo Cryptographic Services"
+        },
+        "set-aside-the-update-database": {
+          "title": "Metti da parte il database degli aggiornamenti"
+        },
+        "set-aside-the-update-certificate-store": {
+          "title": "Metti da parte l'archivio delle firme degli aggiornamenti"
+        },
+        "start-cryptographic-services-again": {
+          "title": "Avvia di nuovo Cryptographic Services"
+        },
+        "start-background-intelligent-transfer-again": {
+          "title": "Avvia di nuovo Background Intelligent Transfer"
+        },
+        "start-windows-update-again": {
+          "title": "Avvia di nuovo Windows Update"
+        },
+        "start-update-orchestrator-again": {
+          "title": "Avvia di nuovo Update Orchestrator"
+        },
+        "search-for-updates-after-the-deep-reset": {
+          "title": "Verifica di nuovo che Windows Update riesca a cercare"
+        }
+      }
+    },
+    "diagnose-windows-update": {
+      "name": "Scopri perché gli aggiornamenti non riescono",
+      "short": "Gli aggiornamenti continuano a non riuscire",
+      "does": "Spiega ogni aggiornamento non riuscito con parole semplici.",
+      "summary": "Legge gli aggiornamenti non riusciti negli ultimi 30 giorni, spiega ogni errore con parole semplici e indica il passo successivo.",
+      "lead": "Spiega con parole semplici ogni aggiornamento non riuscito negli ultimi 30 giorni.",
+      "effect": "Non viene modificato nulla. Legge il registro Sistema e le impostazioni di Windows Update.",
+      "brief": "Non viene modificato nulla",
+      "note": "Legge il registro Sistema e le impostazioni di Windows Update.",
+      "duration": "Qualche secondo",
+      "steps": {
+        "read-the-failed-updates": {
+          "title": "Leggi gli aggiornamenti non riusciti"
+        }
+      }
+    },
+    "check-disk": {
+      "name": "Controlla il disco per gli errori",
+      "short": "Disco lento o guasto",
+      "does": "Legge lo stato di ogni disco e lo controlla per gli errori.",
+      "summary": "Per PC lenti o che si bloccano, file che non si aprono o arresti anomali strani. Legge lo stato, l'usura e gli errori registrati di ogni disco, controlla il file system (il modo in cui i file sono memorizzati sul disco) e indica cosa fare.",
+      "lead": "Per un PC lento o che si blocca, o file che non si aprono.",
+      "effect": "Non viene modificato nulla; legge e riferisce soltanto. Se il file system deve essere riparato, indica il comando da eseguire.",
+      "brief": "Non viene modificato nulla; legge e riferisce soltanto",
+      "note": "Se il disco deve essere riparato, indica quale comando eseguire.",
+      "duration": "Qualche minuto",
+      "steps": {
+        "look-at-drive-health-and-errors": {
+          "title": "Guarda lo stato del disco e gli errori registrati"
+        },
+        "read-wear-and-error-counts": {
+          "title": "Leggi usura, temperatura e conteggi degli errori"
+        },
+        "scan-the-system-drive": {
+          "title": "Analizza il disco di sistema"
+        }
+      }
+    },
+    "create-restore-point": {
+      "name": "Crea un punto di ripristino",
+      "summary": "Un punto di salvataggio a cui tornare se qualcosa va storto dopo una modifica. Utile prima delle riparazioni o dell'installazione di driver.",
+      "lead": "Un punto di salvataggio a cui tornare se una modifica va storta.",
+      "effect": "Usa un po' di spazio su disco. Windows consente un punto di ripristino ogni 24 ore; se ce n'è già uno, indica quando è stato creato. Se Protezione sistema (l'impostazione che consente i punti di ripristino) è disattivata per il disco di sistema, l'opzione qui sotto la attiva (è disattivata per impostazione predefinita su molti PC nuovi). Alla fine verifica che un punto di ripristino di oggi esista davvero.",
+      "brief": "Usa un po' di spazio su disco",
+      "changes": {
+        "a-restore-point-is-added": {
+          "text": "Viene aggiunto un punto di ripristino",
+          "detail": "Usa un po' di spazio su disco."
+        },
+        "system-protection-is-turned-on-if-it-is-off": {
+          "text": "Protezione sistema viene attivata se è disattivata",
+          "detail": "I punti di ripristino ne hanno bisogno e molti PC nuovi ce l'hanno disattivata. Deseleziona l'opzione per lasciarla com'è."
+        }
+      },
+      "keeps": {
+        "your-files-apps-and-settings": {
+          "text": "I tuoi file, le app e le impostazioni"
+        }
+      },
+      "note": "Windows consente un punto di ripristino ogni 24 ore. Se ce n'è già uno, indica quando è stato creato.",
+      "work": "Crea il punto di ripristino",
+      "duration": "Circa un minuto",
+      "options": {
+        "protect": {
+          "label": "Attiva Protezione sistema per il disco di sistema se è disattivata",
+          "detail": "Senza di essa Windows non può creare punti di ripristino. Se è già attiva, non cambia nulla."
+        }
+      },
+      "steps": {
+        "check-that-restore-points-can-be-made": {
+          "title": "Verifica che i punti di ripristino possano essere creati"
+        },
+        "turn-on-system-protection": {
+          "title": "Attiva Protezione sistema"
+        },
+        "create-the-restore-point": {
+          "title": "Crea il punto di ripristino"
+        },
+        "confirm-the-restore-point": {
+          "title": "Conferma che il punto di ripristino ci sia"
+        }
+      }
+    },
+    "sync-clock": {
+      "name": "Ripara l'orologio",
+      "summary": "Per un orologio avanti o indietro di qualche minuto, che causa anche errori di certificato dei siti web e problemi di accesso. Lo aggiorna da un server orario, lo ricontrolla e si spinge oltre solo quanto serve.",
+      "lead": "Per un orologio sbagliato, o per gli errori di accesso e di certificato che causa.",
+      "effect": "Viene chiesto a Windows di aggiornare l'orologio da un server orario. Se dopo l'orologio è ancora sbagliato, l'elenco dei server orari viene reimpostato su time.windows.com e pool.ntp.org. Se un server risponde ma l'orologio resta comunque sbagliato, le impostazioni del servizio Windows Time vengono ricostruite. Il fuso orario non viene mai modificato. Un PC collegato a un dominio di lavoro conserva le impostazioni del dominio.",
+      "brief": "L'ora viene corretta; il fuso orario resta",
+      "changes": {
+        "the-time-is-updated-from-a-time-server": {
+          "text": "L'ora viene aggiornata da un server orario"
+        },
+        "the-list-of-time-servers-is-reset": {
+          "text": "L'elenco dei server orari viene reimpostato",
+          "detail": "Solo se l'orologio è ancora sbagliato. Usa quindi time.windows.com e pool.ntp.org."
+        },
+        "the-windows-time-service-settings-are-rebuilt": {
+          "text": "Le impostazioni del servizio Windows Time vengono ricostruite",
+          "detail": "Solo se un server risponde ma l'orologio resta comunque sbagliato."
+        }
+      },
+      "keeps": {
+        "your-time-zone": {
+          "text": "Il tuo fuso orario"
+        },
+        "time-settings-from-a-work-domain": {
+          "text": "Le impostazioni dell'ora di un dominio di lavoro",
+          "detail": "Un PC collegato a un dominio le conserva."
+        }
+      },
+      "duration": "Qualche secondo",
+      "options": {
+        "enable": {
+          "label": "Attiva il servizio Windows Time se qualcosa lo ha disattivato",
+          "detail": "Lo imposta su Manuale, come lo fornisce Windows. Lascia questa opzione disattivata se lo hai disattivato di proposito."
+        }
+      },
+      "steps": {
+        "compare-the-clock": {
+          "title": "Confronta l'orologio con un server orario"
+        },
+        "turn-on-windows-time-if-it-is-turned-off": {
+          "title": "Attiva Windows Time se è disattivato"
+        },
+        "start-the-windows-time-service": {
+          "title": "Avvia il servizio Windows Time"
+        },
+        "re-read-the-time-settings": {
+          "title": "Rileggi le impostazioni dell'ora"
+        },
+        "set-the-time-from-the-internet": {
+          "title": "Imposta l'ora da Internet"
+        },
+        "compare-after-the-sync": {
+          "title": "Ricontrolla l'orologio"
+        },
+        "reset-the-time-servers": {
+          "title": "Reimposta i server orari"
+        },
+        "start-windows-time-again": {
+          "title": "Assicurati che il servizio Windows Time sia in esecuzione"
+        },
+        "set-the-time-from-the-new-servers": {
+          "title": "Imposta l'ora dai nuovi server"
+        },
+        "compare-after-new-servers": {
+          "title": "Controlla l'orologio con i nuovi server"
+        },
+        "see-whether-the-service-is-broken": {
+          "title": "Verifica se è il servizio dell'ora a essere guasto"
+        },
+        "stop-the-windows-time-service": {
+          "title": "Arresta il servizio Windows Time"
+        },
+        "remove-the-time-service-settings": {
+          "title": "Rimuovi le impostazioni del servizio dell'ora"
+        },
+        "register-the-time-service-again": {
+          "title": "Registra di nuovo il servizio dell'ora con le impostazioni predefinite"
+        },
+        "start-the-rebuilt-time-service": {
+          "title": "Avvia il servizio dell'ora ricostruito"
+        },
+        "set-the-time-after-the-rebuild": {
+          "title": "Imposta l'ora dopo la ricostruzione"
+        },
+        "compare-after-the-rebuild": {
+          "title": "Controlla l'orologio dopo la ricostruzione"
+        }
+      }
+    },
+    "rebuild-search-index": {
+      "name": "Ripara la ricerca di Windows",
+      "summary": "Per la ricerca di Windows che non trova nulla, mostra file vecchi o continua ad arrestarsi in modo anomalo. Controlla il servizio di ricerca e l'indice, prima lo riavvia e ricostruisce l'indice solo se non è servito o il database è danneggiato.",
+      "lead": "Per la ricerca di Windows che non trova nulla, mostra file vecchi o si arresta in modo anomalo.",
+      "effect": "Una ricostruzione elimina il database di ricerca (Windows.edb, oppure Windows.db e i suoi file di journal su Windows 11) e Windows ne crea uno nuovo. Nel frattempo i risultati di ricerca sono incompleti, da qualche minuto a oltre un'ora. Un indice integro viene conservato; viene riavviato solo il servizio di ricerca.",
+      "brief": "La ricerca potrebbe essere incompleta mentre l'indice viene ricostruito",
+      "changes": {
+        "the-search-service-restarts": {
+          "text": "Il servizio di ricerca si riavvia"
+        },
+        "the-search-index-is-deleted-and-built-again": {
+          "text": "L'indice di ricerca viene eliminato e creato di nuovo",
+          "detail": "Solo se un riavvio non è servito, l'indice è danneggiato o selezioni l'opzione. Nel frattempo la ricerca è incompleta, da qualche minuto a oltre un'ora."
+        }
+      },
+      "keeps": {
+        "a-healthy-index": {
+          "text": "Un indice integro"
+        },
+        "your-files": {
+          "text": "I tuoi file"
+        }
+      },
+      "duration": "Un minuto, poi Windows indicizza in background",
+      "options": {
+        "rebuild": {
+          "label": "Ricostruisci l'indice anche se nulla sembra non andare",
+          "detail": "Usala quando la ricerca non trova file che sai esserci e un riavvio non serve."
+        },
+        "locations": {
+          "label": "Riporta anche le cartelle indicizzate ai valori predefiniti di Windows",
+          "detail": "Le cartelle aggiunte all'indice e quelle escluse tornano ai valori predefiniti di Windows; impostale di nuovo in Opzioni di indicizzazione. Anche questo ricostruisce l'indice."
+        }
+      },
+      "steps": {
+        "check-windows-search": {
+          "title": "Controlla Windows Search e il suo indice"
+        },
+        "look-for-a-damaged-database": {
+          "title": "Cerca un database di ricerca danneggiato"
+        },
+        "stop-windows-search": {
+          "title": "Arresta Windows Search"
+        },
+        "start-windows-search": {
+          "title": "Avvia Windows Search"
+        },
+        "test-after-the-restart": {
+          "title": "Prova l'indice dopo il riavvio"
+        },
+        "stop-windows-search-to-rebuild": {
+          "title": "Arresta Windows Search per la ricostruzione"
+        },
+        "reset-the-list-of-indexed-folders": {
+          "title": "Reimposta l'elenco delle cartelle indicizzate"
+        },
+        "delete-the-old-search-database": {
+          "title": "Elimina il vecchio database di ricerca"
+        },
+        "start-windows-search-after-the-rebuild": {
+          "title": "Avvia Windows Search con un nuovo indice"
+        },
+        "test-the-new-index": {
+          "title": "Prova il nuovo indice"
+        }
+      }
+    },
+    "defender-quick-scan": {
+      "name": "Aggiorna Defender ed esegui un'analisi rapida",
+      "short": "Esegui un'analisi rapida di Defender",
+      "summary": "Verifica che Defender funzioni, scarica le definizioni dei virus più recenti e analizza i posti in cui i malware si nascondono di solito.",
+      "lead": "Scarica le definizioni dei virus più recenti e analizza dove si nascondono i malware.",
+      "effect": "Non viene rimosso nulla, a meno che Defender decida di rimuoverlo. Se un altro antivirus ha disattivato Microsoft Defender, lo segnala e non analizza nulla. Alla fine indica \"Nessuna minaccia trovata.\" oppure elenca le minacce e come gestirle.",
+      "brief": "Vengono rimosse solo le minacce trovate da Defender",
+      "changes": {
+        "virus-definitions-are-updated": {
+          "text": "Le definizioni dei virus vengono aggiornate"
+        },
+        "threats-may-be-removed": {
+          "text": "Le minacce potrebbero essere rimosse",
+          "detail": "Solo se Defender ne trova una e decide di rimuoverla."
+        }
+      },
+      "keeps": {
+        "another-antivirus": {
+          "text": "Un altro antivirus",
+          "detail": "Se uno ha disattivato Defender, lo segnala e non analizza nulla."
+        }
+      },
+      "note": "Alla fine indica che non sono state trovate minacce, oppure le elenca e spiega come gestirle.",
+      "work": "Aggiorna Defender e analizza",
+      "duration": "Da 5 a 20 minuti",
+      "options": {
+        "full": {
+          "label": "Esegui un'analisi completa invece di una rapida",
+          "detail": "Legge ogni file. Può richiedere un'ora o più e nel frattempo il PC potrebbe sembrare più lento."
+        }
+      },
+      "steps": {
+        "check-defender-health": {
+          "title": "Verifica che Defender sia integro"
+        },
+        "update-the-virus-definitions": {
+          "title": "Aggiorna le definizioni dei virus"
+        },
+        "run-a-quick-scan": {
+          "title": "Esegui un'analisi rapida"
+        },
+        "run-a-full-scan": {
+          "title": "Esegui un'analisi completa"
+        },
+        "show-what-defender-found": {
+          "title": "Mostra cosa ha trovato Defender e com'è ora la situazione"
+        }
+      }
+    },
+    "rebuild-font-cache": {
+      "name": "Ricostruisci la cache dei font",
+      "summary": "Per testo che mostra riquadri vuoti o lettere confuse, o font mancanti dalle app. Controlla i file dei font e il servizio, poi crea un nuovo database dei font.",
+      "lead": "Per riquadri vuoti, lettere confuse o font mancanti dalle app.",
+      "effect": "Le app potrebbero essere lente per un momento la prima volta che caricano i font in seguito. I font installati non vengono rimossi. Riavvia le app aperte (o Windows) perché la nuova cache venga usata ovunque. Windows tiene aperto il vecchio file della cache dei font FNTCACHE.DAT mentre hai effettuato l'accesso. In tal caso viene lasciato com'è e il risultato lo segnala.",
+      "brief": "I tuoi font restano; le app potrebbero avviarsi più lentamente una volta",
+      "changes": {
+        "the-font-cache-is-deleted-and-built-again": {
+          "text": "La cache dei font viene eliminata e creata di nuovo",
+          "detail": "Le app potrebbero essere lente per un momento la prima volta che caricano i font."
+        }
+      },
+      "keeps": {
+        "your-installed-fonts": {
+          "text": "I tuoi font installati"
+        }
+      },
+      "note": "Riavvia le app aperte, o Windows, così la nuova cache viene usata ovunque.",
+      "duration": "Qualche secondo",
+      "steps": {
+        "check-the-fonts": {
+          "title": "Controlla i file dei font e il servizio"
+        },
+        "stop-the-font-cache-service": {
+          "title": "Arresta il servizio della cache dei font"
+        },
+        "stop-the-wpf-font-cache-service": {
+          "title": "Arresta il servizio della cache dei font WPF"
+        },
+        "delete-the-saved-font-database": {
+          "title": "Elimina il database dei font salvato"
+        },
+        "delete-the-old-system-font-cache-file": {
+          "title": "Elimina il vecchio file di sistema della cache dei font"
+        },
+        "start-the-font-cache-service": {
+          "title": "Avvia il servizio della cache dei font"
+        },
+        "start-the-wpf-font-cache-service": {
+          "title": "Avvia il servizio della cache dei font WPF"
+        },
+        "check-the-fonts-again": {
+          "title": "Ricontrolla i font"
+        }
+      }
+    },
+    "repair-wmi": {
+      "name": "Controlla e ripara WMI",
+      "summary": "Per strumenti di informazioni di sistema, letture dell'hardware, alcuni programmi di installazione e giochi che non riescono o vanno in timeout. Controlla WMI (il servizio di informazioni di sistema di Windows) e lo ripara solo quando qualcosa non va.",
+      "lead": "Per strumenti di sistema, programmi di installazione o giochi che non riescono o vanno in timeout.",
+      "effect": "Un WMI integro viene lasciato com'è. La riparazione conserva tutto ciò che riesce ancora a leggere e scarta solo ciò che è danneggiato; i programmi che hanno registrato le proprie parti WMI potrebbero dover essere riparati o reinstallati se smettono di funzionare. Il repository (il database di WMI) non viene mai cancellato del tutto.",
+      "brief": "Le voci WMI danneggiate vengono scartate; un WMI integro viene conservato",
+      "changes": {
+        "damaged-parts-of-wmi-are-dropped": {
+          "text": "Le parti danneggiate di WMI vengono scartate",
+          "detail": "Solo quando qualcosa non va. Viene conservato tutto ciò che riesce ancora a leggere."
+        }
+      },
+      "keeps": {
+        "a-healthy-wmi": {
+          "text": "Un WMI integro"
+        },
+        "the-wmi-database": {
+          "text": "Il database WMI",
+          "detail": "Non viene mai cancellato del tutto."
+        }
+      },
+      "note": "Un programma che ha aggiunto le proprie parti a WMI potrebbe dover essere riparato o reinstallato se smette di funzionare.",
+      "duration": "Un minuto",
+      "options": {
+        "enable": {
+          "label": "Attiva il servizio WMI se qualcosa lo ha disattivato",
+          "detail": "Imposta Windows Management Instrumentation su Automatico, come lo fornisce Windows."
+        }
+      },
+      "steps": {
+        "ask-wmi-questions": {
+          "title": "Fai alcune domande a WMI"
+        },
+        "check-the-wmi-repository": {
+          "title": "Controlla il repository WMI"
+        },
+        "turn-on-wmi-if-it-is-turned-off": {
+          "title": "Attiva WMI se è disattivato"
+        },
+        "start-the-wmi-service": {
+          "title": "Avvia il servizio WMI"
+        },
+        "repair-the-wmi-repository": {
+          "title": "Ripara il repository WMI"
+        },
+        "check-the-wmi-repository-again": {
+          "title": "Ricontrolla il repository WMI"
+        },
+        "ask-wmi-again": {
+          "title": "Interroga di nuovo WMI"
+        }
+      }
+    },
+    "rebuild-performance-counters": {
+      "name": "Ripara grafici e contatori vuoti di Gestione attività",
+      "short": "Ripara i grafici vuoti di Gestione attività",
+      "summary": "Per grafici vuoti o a zero in Gestione attività o Monitoraggio risorse, o strumenti di monitoraggio senza valori di CPU o disco. Legge i contatori stessi e li ricostruisce solo se non rispondono.",
+      "lead": "Per grafici vuoti o a zero in Gestione attività e negli strumenti di monitoraggio.",
+      "effect": "Viene chiesto a Windows di rileggere il suo elenco di contatori. Solo se i contatori continuano a non rispondere, quelli disattivati vengono attivati e l'elenco viene ricostruito dal backup di Windows stesso. I contatori aggiunti da un programma dopo quel backup tornano quando il programma viene riparato. Potrebbe servire un riavvio.",
+      "brief": "Alcuni programmi potrebbero dover essere riparati per mostrare di nuovo i contatori",
+      "changes": {
+        "windows-reads-its-list-of-counters-again": {
+          "text": "Windows rilegge il suo elenco di contatori"
+        },
+        "counters-are-turned-on-and-rebuilt": {
+          "text": "I contatori vengono attivati e ricostruiti",
+          "detail": "Solo se continuano a non rispondere. Windows conserva un proprio backup per questo."
+        }
+      },
+      "note": "I contatori aggiunti in seguito da un programma tornano quando quel programma viene riparato. Potrebbe servire un riavvio.",
+      "duration": "Qualche secondo",
+      "steps": {
+        "read-the-counters": {
+          "title": "Leggi i contatori usati da Gestione attività"
+        },
+        "switch-on-the-system-counters": {
+          "title": "Attiva i contatori del processore e della memoria"
+        },
+        "switch-on-the-disk-counters": {
+          "title": "Attiva i contatori del disco"
+        },
+        "switch-on-the-process-counters": {
+          "title": "Attiva i contatori dei processi"
+        },
+        "switch-on-the-network-counters": {
+          "title": "Attiva i contatori della rete"
+        },
+        "rebuild-the-performance-counters": {
+          "title": "Ricostruisci i contatori delle prestazioni"
+        },
+        "rebuild-the-counters-of-32-bit-programs": {
+          "title": "Ricostruisci i contatori dei programmi a 32 bit"
+        },
+        "tell-wmi-about-the-counters-again": {
+          "title": "Segnala di nuovo i contatori a WMI"
+        },
+        "refresh-the-wmi-performance-classes": {
+          "title": "Aggiorna le classi delle prestazioni WMI"
+        },
+        "read-the-counters-again": {
+          "title": "Rileggi i contatori"
+        }
+      }
+    },
+    "fix-sleep": {
+      "name": "Scopri perché il PC non va in sospensione",
+      "short": "Il PC non va in sospensione",
+      "does": "Indica cosa lo tiene sveglio o lo riattiva.",
+      "summary": "Per un PC che non va in sospensione, si riattiva da solo o non riesce a riprendere. Indica cosa lo tiene sveglio, cosa lo ha riattivato e quali dispositivi possono riattivarlo, e può impedire a mouse o schede di rete di riattivarlo.",
+      "lead": "Per un PC che non va in sospensione o si riattiva da solo.",
+      "effect": "Il controllo non modifica nulla. Un'opzione impedisce a un tipo di dispositivo di riattivare il PC (riattivala in Gestione dispositivi, nella scheda Risparmio energia del dispositivo). La ricostruzione del file di ibernazione avviene solo se l'ibernazione è attiva. Reimpostare le combinazioni per il risparmio di energia ai valori predefiniti di Windows elimina le combinazioni personalizzate, comprese quelle del produttore del PC.",
+      "brief": "Non cambia nulla se non attivi un'opzione",
+      "changes": {
+        "network-adapters-or-mice-can-no-longer-wake-the-pc": {
+          "text": "Schede di rete o mouse non possono più riattivare il PC",
+          "detail": "Solo se lo selezioni. Puoi riattivarlo in Gestione dispositivi, nella scheda Risparmio energia del dispositivo."
+        },
+        "the-hibernation-file-is-rebuilt": {
+          "text": "Il file di ibernazione viene ricostruito",
+          "detail": "Solo se lo selezioni e l'ibernazione è attiva."
+        },
+        "power-plans-go-back-to-windows-defaults": {
+          "text": "Le combinazioni per il risparmio di energia tornano ai valori predefiniti di Windows",
+          "detail": "Solo se lo selezioni. Elimina le combinazioni personalizzate, comprese quelle del produttore del PC."
+        }
+      },
+      "note": "Senza un'opzione, guarda soltanto e non modifica nulla.",
+      "duration": "Qualche secondo",
+      "options": {
+        "network": {
+          "label": "Impedisci alle schede di rete di riattivare il PC",
+          "detail": "Wake on LAN non funzionerà più. Usala quando il PC si riattiva da solo e una scheda di rete è nell'elenco."
+        },
+        "mouse": {
+          "label": "Impedisci ai mouse di riattivare il PC",
+          "detail": "La tastiera e il pulsante di accensione lo riattivano ancora."
+        },
+        "hibernate": {
+          "label": "Ricostruisci il file di ibernazione (usato da Avvio rapido)",
+          "detail": "Usala se la ripresa dall'ibernazione o l'avvio del PC si blocca. Viene saltata se l'ibernazione è disattivata."
+        },
+        "plans": {
+          "label": "Riporta le combinazioni per il risparmio di energia ai valori predefiniti di Windows",
+          "detail": "Elimina le combinazioni per il risparmio di energia personalizzate, comprese quelle impostate dal produttore del PC o da te."
+        }
+      },
+      "steps": {
+        "find-what-keeps-it-awake": {
+          "title": "Scopri cosa tiene sveglio il PC o lo riattiva"
+        },
+        "stop-network-adapters-waking-the-pc": {
+          "title": "Impedisci alle schede di rete di riattivare il PC"
+        },
+        "stop-mice-waking-the-pc": {
+          "title": "Impedisci ai mouse di riattivare il PC"
+        },
+        "rebuild-the-hibernation-file": {
+          "title": "Ricostruisci il file di ibernazione"
+        },
+        "put-the-power-plans-back-to-defaults": {
+          "title": "Riporta le combinazioni per il risparmio di energia ai valori predefiniti"
+        },
+        "look-again": {
+          "title": "Guarda di nuovo"
+        }
+      }
+    },
+    "diagnose-slow-startup": {
+      "name": "Scopri perché Windows si avvia lentamente",
+      "short": "Windows si avvia lentamente",
+      "does": "Mostra quanto sono durati gli avvii recenti e perché.",
+      "summary": "Legge quanto sono durati gli avvii recenti e indica cosa Windows ha registrato come causa del loro rallentamento.",
+      "lead": "Mostra quanto sono durati gli avvii recenti e cosa li ha rallentati.",
+      "effect": "Non viene modificato nulla. Legge le misurazioni di avvio di Windows stesso, che richiedono diritti di amministratore.",
+      "brief": "Non viene modificato nulla",
+      "note": "Legge i tempi di avvio conservati da Windows, il che richiede diritti di amministratore.",
+      "duration": "Qualche secondo",
+      "steps": {
+        "read-the-startup-measurements": {
+          "title": "Leggi le misurazioni di avvio"
+        }
+      }
+    },
+    "repair-windows-installer": {
+      "name": "Ripara i programmi che non si installano o disinstallano",
+      "short": "Ripara le installazioni dei programmi",
+      "summary": "Per programmi che non si installano o disinstallano, o installazioni che non riescono a metà. Controlla il servizio Windows Installer, le installazioni incompiute, le cartelle mancanti e gli errori recenti, e ripara ciò che è guasto.",
+      "lead": "Per programmi che non si installano o disinstallano.",
+      "effect": "Il servizio Windows Installer (la parte che installa i programmi) viene avviato. Viene creata una cartella mancante e, solo se il servizio è registrato male, Windows Installer viene registrato di nuovo. I programmi installati non vengono toccati.",
+      "brief": "Il servizio di installazione viene riparato; i tuoi programmi restano",
+      "changes": {
+        "the-windows-installer-service-is-started": {
+          "text": "Il servizio Windows Installer viene avviato",
+          "detail": "È la parte di Windows che installa i programmi."
+        },
+        "a-missing-folder-is-created": {
+          "text": "Viene creata una cartella mancante"
+        },
+        "windows-installer-is-registered-again": {
+          "text": "Windows Installer viene registrato di nuovo",
+          "detail": "Solo se è registrato male o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-installed-programs": {
+          "text": "I tuoi programmi installati"
+        }
+      },
+      "duration": "Qualche secondo",
+      "options": {
+        "enable": {
+          "label": "Attiva Windows Installer se qualcosa lo ha disattivato",
+          "detail": "Imposta il servizio su Manuale, come lo fornisce Windows."
+        },
+        "register": {
+          "label": "Registra di nuovo Windows Installer anche se sembra a posto",
+          "detail": "Usala per l'errore 1719 o 1601 quando il controllo non trova nulla."
+        }
+      },
+      "steps": {
+        "check-windows-installer": {
+          "title": "Controlla cosa blocca le installazioni"
+        },
+        "check-the-installer-service": {
+          "title": "Controlla come è registrato il servizio di installazione"
+        },
+        "turn-on-windows-installer-if-it-is-turned-off": {
+          "title": "Attiva Windows Installer se è disattivato"
+        },
+        "create-missing-folders": {
+          "title": "Crea le cartelle mancanti"
+        },
+        "unregister-windows-installer": {
+          "title": "Annulla la registrazione di Windows Installer"
+        },
+        "register-windows-installer": {
+          "title": "Registra di nuovo Windows Installer"
+        },
+        "start-windows-installer": {
+          "title": "Avvia Windows Installer"
+        },
+        "check-windows-installer-again": {
+          "title": "Ricontrolla Windows Installer"
+        }
+      }
+    },
+    "refresh-network": {
+      "name": "Aggiorna la connessione di rete",
+      "summary": "Per siti web che non si caricano, una connessione che segnala assenza di Internet o problemi dopo aver cambiato rete. Prima controlla la connessione, cancella le ricerche salvate e chiede al router un nuovo indirizzo. Riavvia le schede di rete solo se serve ancora.",
+      "lead": "Per assenza di Internet o problemi dopo aver cambiato rete.",
+      "effect": "Prima controlla la connessione, poi cancella le ricerche di nomi e le cache degli indirizzi salvate e chiede al router un nuovo indirizzo IP. La connessione potrebbe cadere per un momento. Un indirizzo IP fisso viene conservato e le schede VPN e virtuali non vengono mai toccate. Se continua a non funzionare, o selezioni l'opzione delle schede, le schede Wi-Fi ed Ethernet vengono riavviate, rinnovate e ricontrollate.",
+      "brief": "La connessione potrebbe cadere per un momento",
+      "changes": {
+        "saved-website-names-and-addresses-are-cleared": {
+          "text": "I nomi e gli indirizzi dei siti web salvati vengono cancellati"
+        },
+        "the-router-is-asked-for-a-new-ip-address": {
+          "text": "Al router viene chiesto un nuovo indirizzo IP",
+          "detail": "La connessione potrebbe cadere per un momento. Deseleziona l'opzione per saltare questo passaggio."
+        },
+        "wi-fi-and-ethernet-adapters-restart": {
+          "text": "Le schede Wi-Fi ed Ethernet si riavviano",
+          "detail": "Solo se continua a non funzionare o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "a-fixed-ip-address": {
+          "text": "Un indirizzo IP fisso"
+        },
+        "vpn-and-virtual-adapters": {
+          "text": "Schede VPN e virtuali"
+        }
+      },
+      "duration": "Meno di un minuto",
+      "options": {
+        "renew": {
+          "label": "Chiedi al router un nuovo indirizzo IP",
+          "detail": "Di solito ripara una connessione che segnala assenza di Internet. Gli indirizzi IP fissi vengono conservati."
+        },
+        "adapters": {
+          "label": "Riavvia le schede di rete anche se l'aggiornamento rapido funziona",
+          "detail": "Le schede vengono riavviate automaticamente se il controllo dopo l'aggiornamento continua a non riuscire. Seleziona questa opzione per riavviarle ogni volta."
+        },
+        "enable-adapters": {
+          "label": "Accendi le schede di rete spente",
+          "detail": "Accende una scheda Wi-Fi o Ethernet spenta e riavvia le schede hardware che mostrano un errore in Gestione dispositivi. Lascia questa opzione disattivata se hai spento una scheda di proposito."
+        },
+        "enable-services": {
+          "label": "Attiva i servizi di rete principali se qualcosa li ha disattivati",
+          "detail": "Se DHCP Client, Windows Connection Manager, WLAN AutoConfig o Network Location Awareness è stato disattivato, viene riportato a come lo fornisce Windows e avviato."
+        }
+      },
+      "steps": {
+        "check-connection": {
+          "title": "Controlla schede, indirizzo, router, Internet e DNS"
+        },
+        "turn-on-dhcp-client-if-it-is-turned-off": {
+          "title": "Attiva DHCP Client se è disattivato"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Attiva Windows Connection Manager se è disattivato"
+        },
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Attiva WLAN AutoConfig se è disattivato"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Attiva Network Location Awareness se è disattivato"
+        },
+        "start-dhcp-client": {
+          "title": "Avvia DHCP Client"
+        },
+        "start-windows-connection-manager": {
+          "title": "Avvia Windows Connection Manager"
+        },
+        "start-wlan-autoconfig": {
+          "title": "Avvia WLAN AutoConfig"
+        },
+        "start-network-location-awareness": {
+          "title": "Avvia Network Location Awareness"
+        },
+        "switch-on-network-adapters-that-are-switched-off": {
+          "title": "Accendi le schede di rete spente"
+        },
+        "restart-network-adapters-that-report-an-error": {
+          "title": "Riavvia le schede di rete che segnalano un errore"
+        },
+        "clear-the-dns-cache": {
+          "title": "Svuota la cache DNS"
+        },
+        "clear-the-address-table-arp-cache": {
+          "title": "Svuota la tabella degli indirizzi (cache ARP)"
+        },
+        "clear-the-ipv6-neighbor-table": {
+          "title": "Svuota la tabella dei vicini IPv6"
+        },
+        "clear-the-netbios-name-cache": {
+          "title": "Svuota la cache dei nomi NetBIOS"
+        },
+        "release-the-current-ip-address": {
+          "title": "Rilascia l'indirizzo IP attuale"
+        },
+        "get-a-new-ip-address": {
+          "title": "Ottieni un nuovo indirizzo IP"
+        },
+        "register-this-pc-s-name-again": {
+          "title": "Registra di nuovo il nome di questo PC"
+        },
+        "verify-after-refresh": {
+          "title": "Verifica che router, Internet e DNS rispondano"
+        },
+        "restart-the-network-adapters": {
+          "title": "Riavvia le schede di rete"
+        },
+        "renew-after-adapter-restart": {
+          "title": "Ottieni un nuovo indirizzo IP dopo il riavvio delle schede"
+        },
+        "verify-final": {
+          "title": "Verifica ancora una volta che router, Internet e DNS rispondano"
+        }
+      }
+    },
+    "diagnose-network": {
+      "name": "Diagnostica i problemi di Internet e di rete",
+      "short": "Niente Internet",
+      "does": "Prova la scheda, il router e il DNS.",
+      "summary": "Per assenza di Internet, un'icona di rete con un avviso o siti web che non si caricano. Copre anche le pagine di accesso di hotel e aeroporti e gli errori dei siti sicuri causati da un orologio sbagliato.",
+      "lead": "Per assenza di Internet o siti web che non si caricano.",
+      "effect": "Non modifica nulla e non riavvia nulla. Legge e prova soltanto: schede, segnale Wi-Fi, Modalità aereo, servizi principali, indirizzi IP, dimensione dei pacchetti (MTU), schede in conflitto, regole residue del kill switch VPN, proxy, file hosts, perdita di pacchetti verso il router, accesso a Internet, pagine di accesso, errori dell'orologio e DNS. Si conclude con un verdetto e i passi successivi.",
+      "brief": "Non viene modificato né riavviato nulla",
+      "note": "Legge le impostazioni di rete e prova il router, Internet e il DNS.",
+      "duration": "Circa 15 secondi",
+      "steps": {
+        "check-the-network-layer-by-layer": {
+          "title": "Controlla ogni parte della rete in ordine"
+        }
+      }
+    },
+    "diagnose-slow-internet": {
+      "name": "Scopri perché Internet è lento",
+      "short": "Internet lento",
+      "does": "Trova la parte lenta, dal Wi-Fi al provider.",
+      "summary": "Per download lenti, picchi di ritardo, buffering o pagine che impiegano molto ad aprirsi. Trova la parte lenta: il collegamento via cavo o Wi-Fi, il router, il provider Internet, il DNS, le impostazioni di rete di Windows, i download di Windows in background o una VPN o un proxy.",
+      "lead": "Per download lenti, ritardi o buffering. Trova la parte lenta.",
+      "effect": "Non modifica nulla e non viene scaricato alcuno speed test o file di prova. Legge la velocità della connessione (rileva 100 Mbps su un cavo gigabit), la banda e il segnale Wi-Fi, ritardo e perdita di pacchetti verso il router confrontati con Internet, i tempi di risposta DNS, l'ottimizzazione di rete di Windows (TCP auto-tuning e RSS) e gli eventuali download di Windows in background in corso. Segnala qualsiasi VPN o proxy nel percorso.",
+      "brief": "Non viene modificato né scaricato nulla",
+      "note": "Non viene eseguito alcuno speed test e non viene scaricato alcun file di prova.",
+      "duration": "Circa 15 secondi",
+      "steps": {
+        "check-what-is-slow": {
+          "title": "Controlla ogni parte della connessione per trovare cosa la rallenta"
+        }
+      }
+    },
+    "reset-dns": {
+      "name": "Ripara il DNS e i siti web che non si caricano",
+      "short": "Ripara i siti web che non si caricano",
+      "summary": "Per siti web che non si caricano mentre Internet continua a funzionare. Spesso succede dopo la rimozione di una VPN o quando un server DNS ha smesso di rispondere. Trova i server DNS che non rispondono e rimuove solo quelli.",
+      "lead": "Per siti web che non si caricano mentre Internet continua a funzionare.",
+      "effect": "Prova ogni server DNS (il servizio che trasforma i nomi in indirizzi). I server impostati a mano che non rispondono vengono rimossi, così Windows usa quelli del router. Quelli funzionanti, come un Pi-hole, vengono conservati. Se anche i server del router non funzionano, vengono usati Cloudflare (1.1.1.1) e Google (8.8.8.8) finché non lo cambi. Le regole VPN residue che inviano i siti a un server mancante vengono rimosse. La connessione non cade.",
+      "brief": "I server DNS che non rispondono vengono rimossi",
+      "changes": {
+        "dns-servers-you-set-by-hand-that-do-not-answer-are-removed": {
+          "text": "I server DNS impostati a mano che non rispondono vengono rimossi",
+          "detail": "Windows usa quindi quelli del router. Un server DNS trasforma i nomi dei siti web in indirizzi."
+        },
+        "cloudflare-and-google-dns-take-over-if-the-router-s-servers-fail-too": {
+          "text": "I DNS di Cloudflare e Google subentrano se anche i server del router non funzionano",
+          "detail": "Restano in uso (1.1.1.1 e 8.8.8.8) finché non lo cambi."
+        },
+        "leftover-vpn-rules-are-removed": {
+          "text": "Le regole VPN residue vengono rimosse",
+          "detail": "Solo quelle che inviano i siti web a un server che non c'è più."
+        }
+      },
+      "keeps": {
+        "dns-servers-that-work-such-as-a-pi-hole": {
+          "text": "I server DNS che funzionano, come un Pi-hole",
+          "detail": "Vengono provati prima e conservati quando rispondono."
+        },
+        "your-connection": {
+          "text": "La tua connessione",
+          "detail": "Non cade."
+        }
+      },
+      "note": "Per tornare in seguito al DNS automatico, eseguila di nuovo con l'ultima opzione selezionata.",
+      "duration": "Meno di un minuto",
+      "options": {
+        "fallback": {
+          "label": "Usa i DNS di Cloudflare e Google se nient'altro funziona",
+          "detail": "Usati solo se dopo la riparazione i siti web continuano a non essere trovati. Lascia questa opzione disattivata su una rete di lavoro o scolastica."
+        },
+        "public": {
+          "label": "Usa in ogni caso i DNS di Cloudflare e Google (1.1.1.1 e 8.8.8.8)",
+          "detail": "Usala se i server DNS del router o del provider Internet sono lenti. Si applica solo a Wi-Fi ed Ethernet connesse."
+        },
+        "automatic": {
+          "label": "Riporta il DNS su automatico anche se i server impostati a mano funzionano",
+          "detail": "Rimuove ogni server DNS impostato a mano sulle schede Wi-Fi ed Ethernet."
+        }
+      },
+      "steps": {
+        "check-names": {
+          "title": "Chiedi a ogni server DNS se risponde"
+        },
+        "remove-leftover-rules": {
+          "title": "Rimuovi le regole DNS lasciate da una VPN rimossa"
+        },
+        "remove-dead-servers": {
+          "title": "Rimuovi i server DNS che non rispondono"
+        },
+        "put-back-to-automatic": {
+          "title": "Riporta i server DNS su automatico"
+        },
+        "use-public-servers": {
+          "title": "Usa i DNS di Cloudflare e Google"
+        },
+        "clear-the-dns-cache": {
+          "title": "Svuota la cache DNS"
+        },
+        "check-names-again": {
+          "title": "Verifica che i nomi dei siti web vengano cercati"
+        },
+        "use-public-servers-if-still-needed": {
+          "title": "Usa i DNS di Cloudflare e Google, dato che nient'altro ha funzionato"
+        },
+        "check-names-once-more": {
+          "title": "Verifica ancora una volta che i nomi dei siti web vengano cercati"
+        }
+      }
+    },
+    "reset-network": {
+      "name": "Reimposta lo stack di rete",
+      "summary": "Per quando l'aggiornamento della connessione non ha aiutato e nessuna app riesce a collegarsi. Spesso la causa è una VPN o un antivirus rimosso che ha lasciato impostazioni di rete. Prima controlla, elenca ciò che andrà perso, poi reimposta le impostazioni di rete.",
+      "lead": "Per quando l'aggiornamento della connessione non ha aiutato e nessuna app riesce a collegarsi.",
+      "effect": "Prima controlla. Cerca componenti di rete residui (voci Winsock e LSP, che si interpongono tra le app e la rete) di VPN o antivirus rimossi, poi elenca gli indirizzi IP fissi, i server DNS personalizzati e le impostazioni proxy che verranno cancellati. Nulla viene salvato automaticamente, quindi annota quelli che ti servono. Su un PC sano nulla viene reimpostato, a meno che tu non selezioni l'opzione di forzatura. Riavvia il PC per finire.",
+      "brief": "Cancella gli indirizzi IP fissi; serve un riavvio",
+      "changes": {
+        "network-settings-go-back-to-windows-defaults": {
+          "text": "Le impostazioni di rete tornano ai valori predefiniti di Windows",
+          "detail": "Gli indirizzi IP fissi vengono cancellati. Vengono elencati prima ma non salvati, quindi annota quelli che ti servono."
+        },
+        "leftovers-of-removed-vpns-and-antivirus-are-cleared": {
+          "text": "I residui di VPN e antivirus rimossi vengono cancellati"
+        },
+        "custom-dns-servers-and-the-proxy-are-cleared": {
+          "text": "I server DNS personalizzati e il proxy vengono cancellati",
+          "detail": "Solo se selezioni le opzioni."
+        }
+      },
+      "note": "Riavvia il PC per finire.",
+      "duration": "Un minuto, poi riavvio",
+      "options": {
+        "proxy": {
+          "label": "Cancella anche il proxy di sistema",
+          "detail": "Per il proxy usato dai servizi di Windows e da Windows Update. Browser e app ne usano un altro, che la correzione del proxy bloccato disattiva."
+        },
+        "dns": {
+          "label": "Riporta anche i server DNS personalizzati su automatico",
+          "detail": "Rimuove i server DNS impostati a mano sulle schede Wi-Fi ed Ethernet, compresi quelli lasciati da una VPN rimossa. Lascia deselezionato se usi un server DNS di proposito."
+        },
+        "enable": {
+          "label": "Attiva i servizi di rete principali se qualcosa li ha disattivati",
+          "detail": "Se DHCP Client, Windows Connection Manager, WLAN AutoConfig o Network Location Awareness è stato disattivato, viene riportato a come lo fornisce Windows e avviato."
+        }
+      },
+      "steps": {
+        "check-stack": {
+          "title": "Controlla impostazioni di rete, voci Winsock, driver filtro e ciò che andrà perso"
+        },
+        "turn-on-dhcp-client-if-it-is-turned-off": {
+          "title": "Attiva DHCP Client se è disattivato"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Attiva Windows Connection Manager se è disattivato"
+        },
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Attiva WLAN AutoConfig se è disattivato"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Attiva Network Location Awareness se è disattivato"
+        },
+        "reset-the-winsock-catalog": {
+          "title": "Reimposta il catalogo Winsock"
+        },
+        "reset-the-tcp-ip-settings": {
+          "title": "Reimposta le impostazioni TCP/IP"
+        },
+        "put-the-dns-servers-back-to-automatic": {
+          "title": "Riporta i server DNS su automatico"
+        },
+        "clear-the-system-proxy": {
+          "title": "Cancella il proxy di sistema"
+        },
+        "clear-the-dns-cache": {
+          "title": "Svuota la cache DNS"
+        },
+        "verify-stack": {
+          "title": "Verifica catalogo Winsock e servizi dopo la reimpostazione"
+        }
+      }
+    },
+    "fix-network-discovery": {
+      "name": "Correggi gli altri PC che non compaiono in Rete",
+      "short": "Trova altri PC e NAS",
+      "summary": "Per altri PC, un NAS (dispositivo di archiviazione di rete) o cartelle condivise che non compaiono in Rete in Esplora file. Copre anche Windows 11 (versione 24H2) che blocca un NAS. Prima di riparare controlla tipo di rete, servizi di individuazione, firewall e registri della condivisione file.",
+      "lead": "Per PC, NAS o cartelle condivise mancanti in Rete.",
+      "effect": "Controlla se la rete è Pubblica, se i servizi di individuazione sono disattivati, se il firewall consente l'individuazione sulle reti Private (solo lettura), se altri dispositivi sono visibili e se le regole di sicurezza della condivisione file di Windows 11 hanno bloccato un NAS (vedi i registri). Le regole di sicurezza del firewall e della condivisione file non vengono mai indebolite in silenzio.",
+      "brief": "I servizi di individuazione si riavviano; le regole di sicurezza restano",
+      "changes": {
+        "discovery-services-restart": {
+          "text": "I servizi di individuazione si riavviano"
+        },
+        "services-that-something-turned-off-are-turned-on": {
+          "text": "I servizi che qualcosa ha disattivato vengono attivati",
+          "detail": "Solo se selezioni l'opzione."
+        },
+        "a-public-network-becomes-private": {
+          "text": "Una rete Pubblica diventa Privata",
+          "detail": "Solo se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "firewall-and-file-sharing-security-rules": {
+          "text": "Regole di sicurezza del firewall e della condivisione file",
+          "detail": "Vengono controllate, mai indebolite."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "devices": {
+          "label": "Riavvia anche i servizi che trovano TV, NAS e lettori multimediali",
+          "detail": "Sono i servizi SSDP Discovery e UPnP Device Host. Se li hai disattivati nella pagina Quiet, viene segnalato come avviso."
+        },
+        "enable": {
+          "label": "Attiva i servizi se qualcosa li ha disattivati",
+          "detail": "Riporta un servizio disattivato su Manuale, come lo fornisce Windows. Annulla anche l'impostazione della pagina Quiet per la ricerca dei dispositivi di rete."
+        },
+        "private": {
+          "label": "Rendi Privata una rete Pubblica",
+          "detail": "Solo per una rete di cui ti fidi, come quella di casa. Su una rete Pubblica, Windows nasconde questo PC e non cerca altri dispositivi."
+        }
+      },
+      "steps": {
+        "check-discovery": {
+          "title": "Controlla tipo di rete, servizi di individuazione, firewall e registri della condivisione file"
+        },
+        "make-public-networks-private": {
+          "title": "Rendi Private le reti Pubbliche"
+        },
+        "turn-on-function-discovery-provider-host-if-it-is-turned-off": {
+          "title": "Attiva Function Discovery Provider Host se è disattivato"
+        },
+        "turn-on-function-discovery-resource-publication-if-it-is-turned-off": {
+          "title": "Attiva Function Discovery Resource Publication se è disattivato"
+        },
+        "turn-on-ssdp-discovery-if-it-is-turned-off": {
+          "title": "Attiva SSDP Discovery se è disattivato"
+        },
+        "turn-on-upnp-device-host-if-it-is-turned-off": {
+          "title": "Attiva UPnP Device Host se è disattivato"
+        },
+        "stop-upnp-device-host": {
+          "title": "Arresta UPnP Device Host"
+        },
+        "stop-ssdp-discovery": {
+          "title": "Arresta SSDP Discovery"
+        },
+        "stop-function-discovery-resource-publication": {
+          "title": "Arresta Function Discovery Resource Publication"
+        },
+        "stop-function-discovery-provider-host": {
+          "title": "Arresta Function Discovery Provider Host"
+        },
+        "start-function-discovery-provider-host": {
+          "title": "Avvia Function Discovery Provider Host"
+        },
+        "start-function-discovery-resource-publication": {
+          "title": "Avvia Function Discovery Resource Publication"
+        },
+        "start-ssdp-discovery": {
+          "title": "Avvia SSDP Discovery"
+        },
+        "start-upnp-device-host": {
+          "title": "Avvia UPnP Device Host"
+        },
+        "clear-the-netbios-name-cache": {
+          "title": "Svuota la cache dei nomi NetBIOS"
+        },
+        "verify-discovery": {
+          "title": "Controlla di nuovo tipo di rete, servizi di individuazione, firewall e registri della condivisione file"
+        }
+      }
+    },
+    "clear-proxy": {
+      "name": "Disattiva un proxy bloccato",
+      "summary": "Per app e browser che non si collegano, come Discord, Steam o Microsoft Store. Spesso resta dopo una VPN, uno strumento di debug come Fiddler o la pulizia di adware: un proxy (un intermediario per il traffico internet) che non risponde più.",
+      "lead": "Per app e browser che non si collegano, spesso dopo una VPN.",
+      "effect": "Prima verifica se il proxy risponde e se lo script di configurazione (PAC) è raggiungibile. Solo un proxy morto o uno script irraggiungibile viene disattivato automaticamente. Un proxy funzionante, come quello del lavoro o della scuola, viene segnalato e lasciato stare, a meno che tu non selezioni l'opzione. I Criteri di gruppo e il proxy usato dai servizi di Windows vengono segnalati ma mai modificati qui. Termina con un test di connessione.",
+      "brief": "Viene disattivato solo un proxy che non risponde più",
+      "changes": {
+        "a-proxy-or-setup-script-that-no-longer-answers-is-turned-off": {
+          "text": "Un proxy o uno script di configurazione che non risponde più viene disattivato"
+        }
+      },
+      "keeps": {
+        "a-proxy-that-works-such-as-one-at-work-or-school": {
+          "text": "Un proxy funzionante, come quello del lavoro o della scuola",
+          "detail": "A meno che tu non selezioni l'opzione."
+        },
+        "group-policy-and-the-proxy-of-windows-services": {
+          "text": "Criteri di gruppo e proxy dei servizi di Windows",
+          "detail": "Vengono segnalati, mai modificati."
+        }
+      },
+      "note": "Termina con un test di connessione.",
+      "duration": "Pochi secondi",
+      "options": {
+        "force": {
+          "label": "Disattiva il proxy anche se ora risponde",
+          "detail": "Usalo se un proxy funzionante sta bloccando le app o vuoi che le app di Windows si colleghino direttamente."
+        }
+      },
+      "steps": {
+        "check-proxy": {
+          "title": "Controlla le impostazioni proxy e verifica se il proxy risponde"
+        },
+        "check-manual-proxy": {
+          "title": "Controlla se il problema è l'indirizzo del proxy"
+        },
+        "check-setup-script": {
+          "title": "Controlla se il problema è lo script di configurazione"
+        },
+        "turn-off-use-a-proxy-server": {
+          "title": "Disattiva «Usa un server proxy»"
+        },
+        "remove-the-proxy-address": {
+          "title": "Rimuovi l'indirizzo del proxy"
+        },
+        "remove-the-setup-script-address": {
+          "title": "Rimuovi l'indirizzo dello script di configurazione"
+        },
+        "verify-proxy": {
+          "title": "Controlla che i siti si carichino tramite il proxy di sistema"
+        }
+      }
+    },
+    "restart-wifi-services": {
+      "name": "Correggi elenco Wi-Fi e icona «nessun internet»",
+      "short": "Correggi il Wi-Fi",
+      "summary": "Per il Wi-Fi che si disconnette di continuo, un elenco Wi-Fi vuoto o un'icona «nessun internet» mentre i siti si aprono. Prima controlla hardware Wi-Fi, servizi ed eventi di connessione recenti, poi applica prima la correzione più leggera.",
+      "lead": "Per il Wi-Fi che si disconnette di continuo o un elenco Wi-Fi vuoto.",
+      "effect": "Controlla che l'hardware Wi-Fi sia presente, la Modalità aereo, i servizi Wi-Fi (WlanSvc, Wcmsvc, NlaSvc), gli errori della scheda, l'età del driver, gli eventi recenti di disconnessione Wi-Fi (8002, 8003, 11001) e il criterio dietro l'icona «nessun internet» (NCSI NoActiveProbe). Riavvia i servizi Wi-Fi e Network Location Awareness, poi controlla di nuovo. La scheda Wi-Fi viene spenta e riaccesa solo se il problema resta o selezioni l'opzione. Ethernet non viene toccata.",
+      "brief": "Il Wi-Fi cade per un momento; Ethernet non viene toccata",
+      "changes": {
+        "wi-fi-services-restart": {
+          "text": "I servizi Wi-Fi si riavviano",
+          "detail": "Il Wi-Fi cade per un momento."
+        },
+        "the-wi-fi-adapter-is-turned-off-and-on": {
+          "text": "La scheda Wi-Fi viene spenta e riaccesa",
+          "detail": "Solo se il problema resta o selezioni l'opzione."
+        },
+        "wi-fi-power-saving-is-turned-off": {
+          "text": "Il risparmio energetico Wi-Fi viene disattivato",
+          "detail": "Solo se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "ethernet": {
+          "text": "Ethernet"
+        },
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "duration": "Circa mezzo minuto",
+      "options": {
+        "enable": {
+          "label": "Attiva i servizi Wi-Fi se qualcosa li ha disattivati",
+          "detail": "Se erano disattivati, WLAN AutoConfig e Windows Connection Manager vengono riportati su Automatico e Network Location Awareness su Manuale, come li fornisce Windows."
+        },
+        "adapter": {
+          "label": "Spegni e riaccendi anche la scheda Wi-Fi",
+          "detail": "La scheda Wi-Fi viene già spenta e riaccesa automaticamente se il riavvio dei servizi non ha risolto il problema. Seleziona per farlo ogni volta. Le reti Wi-Fi salvate restano."
+        },
+        "power": {
+          "label": "Disattiva il risparmio energetico Wi-Fi",
+          "detail": "Imposta l'opzione di Windows Wireless Adapter Power Saving Mode su Maximum Performance, con alimentazione da rete e a batteria, nella combinazione per il risparmio di energia in uso. Una causa comune del Wi-Fi che cade dopo la sospensione o a batteria."
+        }
+      },
+      "steps": {
+        "check-wifi": {
+          "title": "Controlla hardware Wi-Fi, servizi, eventi di disconnessione e stato dell'icona nessun internet"
+        },
+        "turn-on-wlan-autoconfig-if-it-is-turned-off": {
+          "title": "Attiva WLAN AutoConfig se è disattivato"
+        },
+        "turn-on-windows-connection-manager-if-it-is-turned-off": {
+          "title": "Attiva Windows Connection Manager se è disattivato"
+        },
+        "turn-on-network-location-awareness-if-it-is-turned-off": {
+          "title": "Attiva Network Location Awareness se è disattivato"
+        },
+        "stop-wlan-autoconfig": {
+          "title": "Arresta WLAN AutoConfig"
+        },
+        "stop-network-location-awareness": {
+          "title": "Arresta Network Location Awareness"
+        },
+        "start-network-location-awareness": {
+          "title": "Avvia Network Location Awareness"
+        },
+        "start-windows-connection-manager": {
+          "title": "Avvia Windows Connection Manager"
+        },
+        "start-wlan-autoconfig": {
+          "title": "Avvia WLAN AutoConfig"
+        },
+        "show-wi-fi-power-saving-now": {
+          "title": "Mostra il risparmio energetico Wi-Fi attuale"
+        },
+        "turn-off-wi-fi-power-saving-when-plugged-in": {
+          "title": "Disattiva il risparmio energetico Wi-Fi con alimentazione da rete"
+        },
+        "turn-off-wi-fi-power-saving-on-battery": {
+          "title": "Disattiva il risparmio energetico Wi-Fi a batteria"
+        },
+        "apply-the-power-plan": {
+          "title": "Applica la combinazione per il risparmio di energia"
+        },
+        "verify-after-services": {
+          "title": "Controlla Wi-Fi e stato online dopo il riavvio dei servizi"
+        },
+        "turn-the-wi-fi-adapter-off-and-on": {
+          "title": "Spegni e riaccendi la scheda Wi-Fi"
+        },
+        "verify-final": {
+          "title": "Controlla ancora una volta Wi-Fi e stato online"
+        }
+      }
+    },
+    "clear-network-shares": {
+      "name": "Disconnetti le cartelle di rete bloccate",
+      "summary": "Per una cartella condivisa o un NAS che non si apre, o un'unità di rete bloccata che fa congelare Esplora file. Spesso compare un messaggio secondo cui lo stesso server non può essere usato con più di un nome utente.",
+      "lead": "Per una cartella condivisa che non si apre o un'unità di rete bloccata.",
+      "effect": "Elenca le connessioni aperte a cartelle di rete, disconnette quelle attive per il tuo account, poi controlla che non ne restino. Prima chiudi i file aperti da condivisioni di rete: vengono chiusi senza salvare, quindi le modifiche non salvate vanno perse. Le unità mappate salvate (lettere di unità collegate a condivisioni) restano e si ricollegano quando vengono riaperte. Le password salvate non vengono toccate.",
+      "brief": "Salva prima: i file di rete aperti si chiudono senza salvare",
+      "changes": {
+        "open-network-folders-are-disconnected": {
+          "text": "Le cartelle di rete aperte vengono disconnesse",
+          "detail": "I file aperti da esse si chiudono senza salvare, quindi salva prima il lavoro."
+        }
+      },
+      "keeps": {
+        "mapped-drives-you-saved": {
+          "text": "Unità mappate che hai salvato",
+          "detail": "Si ricollegano quando le apri."
+        },
+        "saved-passwords": {
+          "text": "Password salvate"
+        }
+      },
+      "duration": "Pochi secondi",
+      "steps": {
+        "check-shares": {
+          "title": "Controlla cartelle di rete aperte e unità mappate"
+        },
+        "disconnect-the-network-folders": {
+          "title": "Disconnetti le cartelle di rete attive"
+        },
+        "verify-shares": {
+          "title": "Controlla che non restino connessioni attive a cartelle di rete"
+        }
+      }
+    },
+    "repair-tcp-settings": {
+      "name": "Ripristina la normale velocità di download",
+      "summary": "Per download lenti su una connessione veloce dopo che un «ottimizzatore di rete» o una modifica per i giochi ha cambiato le impostazioni di Windows. Le confronta con i valori predefiniti di Windows e cambia solo quelle sbagliate.",
+      "lead": "Per download lenti dopo un ottimizzatore di rete o una modifica per i giochi.",
+      "effect": "Legge le impostazioni di regolazione automatica della ricezione, ridimensionamento della finestra (euristiche) e Receive-Side Scaling (RSS). Le modifiche residue degli ottimizzatori, come NetworkThrottlingIndex, TcpAckFrequency e TCPNoDelay, vengono segnalate, non modificate in silenzio. Vengono ripristinate solo le impostazioni diverse dai valori predefiniti di Windows, e poi vengono controllate. Non serve riavviare.",
+      "brief": "Cambiano solo le impostazioni diverse dai valori predefiniti di Windows",
+      "changes": {
+        "download-settings-that-differ-from-windows-defaults-are-restored": {
+          "text": "Le impostazioni di download diverse dai valori predefiniti di Windows vengono ripristinate",
+          "detail": "Regolazione automatica, ridimensionamento della finestra e Receive-Side Scaling."
+        }
+      },
+      "keeps": {
+        "settings-that-are-already-right": {
+          "text": "Impostazioni già corrette"
+        },
+        "other-tweaks-from-optimizer-apps": {
+          "text": "Altre modifiche di app di ottimizzazione",
+          "detail": "Come NetworkThrottlingIndex. Vengono segnalate, non modificate."
+        }
+      },
+      "note": "Non serve riavviare.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "check-tcp": {
+          "title": "Controlla impostazioni di rete e residui di limitazione rispetto ai valori predefiniti di Windows"
+        },
+        "check-autotuning": {
+          "title": "Controlla Receive Window Auto-Tuning"
+        },
+        "turn-receive-window-auto-tuning-back-to-normal": {
+          "title": "Riporta Receive Window Auto-Tuning alla normalità"
+        },
+        "check-heuristics": {
+          "title": "Controlla le euristiche di ridimensionamento della finestra TCP"
+        },
+        "turn-off-window-scaling-heuristics": {
+          "title": "Disattiva le euristiche di ridimensionamento della finestra"
+        },
+        "check-rss": {
+          "title": "Controlla Receive-Side Scaling (RSS)"
+        },
+        "turn-receive-side-scaling-on": {
+          "title": "Attiva Receive-Side Scaling"
+        },
+        "verify-tcp": {
+          "title": "Controlla che le impostazioni di rete corrispondano ai valori predefiniti di Windows"
+        }
+      }
+    },
+    "repair-vpn": {
+      "name": "Correggi una VPN che non si collega",
+      "summary": "Per una VPN integrata di Windows (L2TP, IKEv2, SSTP o PPTP) che non si collega. Prima di riparare controlla servizi e schede VPN, l'impostazione NAT e i registri di connessione VPN.",
+      "lead": "Per una VPN integrata di Windows che non si collega.",
+      "effect": "Controlla i servizi VPN (RasMan, IKEEXT, PolicyAgent, SstpSvc e BFE), le schede di rete VPN (WAN Miniport) in Gestione dispositivi, i tuoi profili VPN, l'impostazione L2TP dietro NAT (solo mostrata, mai modificata) e i codici di errore VPN recenti, spiegati in parole semplici. Riavvia i servizi VPN in ordine, ripara le schede VPN guaste, poi controlla di nuovo.",
+      "brief": "I servizi VPN si riavviano; i tuoi profili VPN restano",
+      "changes": {
+        "vpn-services-restart": {
+          "text": "I servizi VPN si riavviano"
+        },
+        "broken-vpn-adapters-are-repaired": {
+          "text": "Le schede VPN guaste vengono riparate"
+        }
+      },
+      "keeps": {
+        "your-vpn-profiles": {
+          "text": "I tuoi profili VPN"
+        },
+        "the-l2tp-behind-nat-setting": {
+          "text": "L'impostazione L2TP dietro NAT",
+          "detail": "Viene mostrata, mai modificata."
+        }
+      },
+      "duration": "Meno di un minuto",
+      "options": {
+        "enable": {
+          "label": "Attiva i servizi VPN se qualcosa li ha disattivati",
+          "detail": "Riporta IKEEXT su Automatico e RasMan, PolicyAgent e SstpSvc su Manuale, come li fornisce Windows, se erano disattivati."
+        }
+      },
+      "steps": {
+        "check-vpn": {
+          "title": "Controlla servizi VPN, schede di rete VPN, impostazione NAT e registri di connessione VPN"
+        },
+        "turn-on-ikeext-if-it-is-turned-off": {
+          "title": "Attiva IKE and AuthIP IPsec Keying Modules se è disattivato"
+        },
+        "turn-on-policyagent-if-it-is-turned-off": {
+          "title": "Attiva IPsec Policy Agent se è disattivato"
+        },
+        "turn-on-sstpsvc-if-it-is-turned-off": {
+          "title": "Attiva SSTP Service se è disattivato"
+        },
+        "turn-on-rasman-if-it-is-turned-off": {
+          "title": "Attiva Remote Access Connection Manager se è disattivato"
+        },
+        "stop-rasman": {
+          "title": "Arresta Remote Access Connection Manager"
+        },
+        "stop-sstpsvc": {
+          "title": "Arresta SSTP Service"
+        },
+        "stop-policyagent": {
+          "title": "Arresta IPsec Policy Agent"
+        },
+        "stop-ikeext": {
+          "title": "Arresta IKE and AuthIP IPsec Keying Modules"
+        },
+        "start-ikeext": {
+          "title": "Avvia IKE and AuthIP IPsec Keying Modules"
+        },
+        "start-policyagent": {
+          "title": "Avvia IPsec Policy Agent"
+        },
+        "start-sstpsvc": {
+          "title": "Avvia SSTP Service"
+        },
+        "start-rasman": {
+          "title": "Avvia Remote Access Connection Manager"
+        },
+        "repair-wan-miniports": {
+          "title": "Ripara le schede di rete VPN (WAN Miniport) che segnalano un errore"
+        },
+        "rescan-vpn-hardware": {
+          "title": "Rileva di nuovo l'hardware di rete"
+        },
+        "verify-vpn": {
+          "title": "Verifica servizi VPN e schede di rete VPN"
+        }
+      }
+    },
+    "fix-printing": {
+      "name": "Svuota i lavori di stampa bloccati",
+      "summary": "Per una stampante bloccata su «stampa in corso», documenti che non si possono annullare o un servizio di stampa arrestato. Indica quale stampante ha un problema, riavvia il servizio di stampa, svuota la coda e controlla di nuovo.",
+      "lead": "Per una stampante bloccata in stampa o lavori che non si possono annullare.",
+      "effect": "Il servizio di stampa viene riavviato. Se ci sono documenti in attesa, o il servizio non funziona correttamente, la coda viene svuotata e tutti i lavori di stampa in attesa vengono annullati. Stampanti e driver non vengono toccati. Un servizio bloccato viene terminato e Windows lo riavvia da solo. L'opzione di attivazione riporta su Automatico un Print Spooler che qualcosa ha disattivato, come lo fornisce Windows.",
+      "brief": "I lavori di stampa in attesa vengono annullati; le stampanti restano",
+      "changes": {
+        "the-print-service-restarts": {
+          "text": "Il servizio di stampa si riavvia"
+        },
+        "all-waiting-print-jobs-are-cancelled": {
+          "text": "Tutti i lavori di stampa in attesa vengono annullati",
+          "detail": "Solo se ci sono documenti in attesa o il servizio non funziona correttamente."
+        }
+      },
+      "keeps": {
+        "your-printers-and-drivers": {
+          "text": "Le tue stampanti e i driver"
+        }
+      },
+      "duration": "Pochi secondi, o un minuto se il servizio di stampa è bloccato",
+      "options": {
+        "enable": {
+          "label": "Attiva il servizio di stampa se qualcosa lo ha disattivato",
+          "detail": "Imposta su Automatico un Print Spooler disattivato, come lo fornisce Windows."
+        }
+      },
+      "steps": {
+        "check-the-printers-and-the-queue": {
+          "title": "Controlla le stampanti e la coda"
+        },
+        "check-for-waiting-documents": {
+          "title": "Controlla se ci sono documenti in attesa"
+        },
+        "stop-the-print-service-end-it-if-it-is-stuck": {
+          "title": "Arresta il servizio di stampa (terminalo se è bloccato)"
+        },
+        "turn-on-the-print-service-if-it-is-turned-off": {
+          "title": "Attiva il servizio di stampa se è disattivato"
+        },
+        "empty-the-print-queue": {
+          "title": "Svuota la coda di stampa"
+        },
+        "start-the-print-service": {
+          "title": "Avvia il servizio di stampa"
+        },
+        "check-the-printers-again": {
+          "title": "Controlla di nuovo le stampanti"
+        }
+      }
+    },
+    "diagnose-printer": {
+      "name": "Scopri perché la stampante non stampa",
+      "short": "La stampante non stampa",
+      "does": "Controlla la coda, il servizio di stampa e ogni stampante.",
+      "summary": "Per una stampante offline, in pausa o silenziosa. Controlla il servizio di stampa, la coda, lo stato di ogni stampante, il suo indirizzo di rete e gli errori del driver, e indica quale stampante ha quale problema.",
+      "lead": "Per una stampante offline, in pausa o silenziosa.",
+      "effect": "Nulla viene modificato e nessun lavoro di stampa viene annullato. Può collegarsi alla porta di una stampante di rete per vedere se risponde.",
+      "brief": "Nulla viene modificato; nessun lavoro di stampa viene annullato",
+      "note": "Può contattare una stampante di rete per vedere se risponde.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "find-out-why-it-does-not-print": {
+          "title": "Scopri perché non stampa"
+        }
+      }
+    },
+    "restart-audio": {
+      "name": "Riavvia i servizi audio",
+      "summary": "Per assenza di suono, crepitii o un altoparlante o una cuffia che Windows non vede. Controlla cosa non va, riavvia i servizi che gestiscono l'audio e riavvia l'hardware audio se non c'è ancora nulla con cui riprodurre il suono.",
+      "lead": "Per assenza di suono, crepitii o un altoparlante che Windows non vede.",
+      "effect": "Il suono si interrompe per pochi secondi e le app che riproducono audio potrebbero dover essere riavviate. I servizi ausiliari audio arrestati con Windows Audio vengono riavviati. Se dopo non ci sono altoparlanti o cuffie pronti, o un driver audio segnala un errore, ogni chip audio, cuffia USB o dispositivo HDMI viene spento e riacceso. I driver audio virtuali non vengono mai toccati. Le opzioni possono cambiare come si avvia un servizio audio disattivato.",
+      "brief": "Il suono si interrompe per pochi secondi",
+      "changes": {
+        "sound-services-restart": {
+          "text": "I servizi audio si riavviano",
+          "detail": "Il suono si interrompe per pochi secondi."
+        },
+        "sound-hardware-is-turned-off-and-on": {
+          "text": "L'hardware audio viene spento e riacceso",
+          "detail": "Solo se non c'è ancora nulla con cui riprodurre il suono, un driver segnala un errore o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "virtual-sound-drivers": {
+          "text": "Driver audio virtuali"
+        },
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "note": "Le app che riproducono audio potrebbero dover essere riaperte.",
+      "duration": "Pochi secondi",
+      "options": {
+        "bluetooth": {
+          "label": "Riavvia anche il supporto Bluetooth",
+          "detail": "Include i servizi per le cuffie Bluetooth e i loro pulsanti. I dispositivi Bluetooth si disconnettono per un momento e si ricollegano da soli."
+        },
+        "enable": {
+          "label": "Attiva i servizi audio se qualcosa li ha disattivati",
+          "detail": "Windows Audio, Windows Audio Endpoint Builder e Multimedia Class Scheduler vengono impostati su Automatico e, con l'opzione Bluetooth, i servizi Bluetooth su Manuale, ma solo se erano disattivati."
+        },
+        "devices": {
+          "label": "Riavvia l'hardware audio anche se i dispositivi audio sono pronti",
+          "detail": "Usalo quando le cuffie collegate non vengono rilevate mentre un'altra uscita, come un monitor, risulta ancora pronta."
+        },
+        "enable-endpoints": {
+          "label": "Attiva i dispositivi audio disattivati",
+          "detail": "Dispositivi audio disattivati in Gestione dispositivi. Lascia deselezionato se ne hai disattivato uno di proposito."
+        }
+      },
+      "steps": {
+        "check-the-sound-setup": {
+          "title": "Controlla la configurazione audio"
+        },
+        "turn-on-windows-audio-if-it-is-turned-off": {
+          "title": "Attiva Windows Audio se è disattivato"
+        },
+        "turn-on-windows-audio-endpoint-builder-if-it-is-turned-off": {
+          "title": "Attiva Windows Audio Endpoint Builder se è disattivato"
+        },
+        "turn-on-multimedia-class-scheduler-if-it-is-turned-off": {
+          "title": "Attiva Multimedia Class Scheduler se è disattivato"
+        },
+        "turn-on-bluetooth-support-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth Support se è disattivato"
+        },
+        "turn-on-bluetooth-avctp-service-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth AVCTP Service se è disattivato"
+        },
+        "turn-on-bluetooth-audio-gateway-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth Audio Gateway se è disattivato"
+        },
+        "stop-windows-audio": {
+          "title": "Arresta Windows Audio"
+        },
+        "stop-windows-audio-endpoint-builder": {
+          "title": "Arresta Windows Audio Endpoint Builder"
+        },
+        "stop-bluetooth-audio-gateway": {
+          "title": "Arresta Bluetooth Audio Gateway"
+        },
+        "stop-bluetooth-avctp-service": {
+          "title": "Arresta Bluetooth AVCTP Service"
+        },
+        "stop-bluetooth-support": {
+          "title": "Arresta Bluetooth Support"
+        },
+        "switch-on-sound-devices-that-are-switched-off": {
+          "title": "Attiva i dispositivi audio disattivati"
+        },
+        "start-windows-audio-endpoint-builder": {
+          "title": "Avvia Windows Audio Endpoint Builder"
+        },
+        "start-windows-audio": {
+          "title": "Avvia Windows Audio"
+        },
+        "start-bluetooth-support": {
+          "title": "Avvia Bluetooth Support"
+        },
+        "start-bluetooth-avctp-service": {
+          "title": "Avvia Bluetooth AVCTP Service"
+        },
+        "start-bluetooth-audio-gateway": {
+          "title": "Avvia Bluetooth Audio Gateway"
+        },
+        "start-multimedia-class-scheduler": {
+          "title": "Avvia Multimedia Class Scheduler"
+        },
+        "start-installed-sound-add-on-services-that-are-stopped": {
+          "title": "Avvia i servizi aggiuntivi audio installati che sono arrestati"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "check-which-sound-devices-windows-sees": {
+          "title": "Controlla quali dispositivi audio vede Windows"
+        },
+        "restart-the-sound-hardware": {
+          "title": "Riavvia l'hardware audio"
+        },
+        "check-the-sound-devices-after-restarting-the-hardware": {
+          "title": "Controlla i dispositivi audio dopo il riavvio dell'hardware"
+        }
+      }
+    },
+    "diagnose-audio": {
+      "name": "Diagnostica audio e cuffie con cavo",
+      "short": "Nessun suono",
+      "does": "Controlla altoparlanti, cuffie e impostazioni audio.",
+      "summary": "Per assenza di suono, cuffie o una cuffia USB che Windows non rileva, o suono dall'altoparlante sbagliato. Legge dispositivi audio, servizi, driver, arresti anomali e impostazioni alla base e indica cosa non va e quale correzione eseguire.",
+      "lead": "Per assenza di suono o suono dall'altoparlante sbagliato.",
+      "effect": "Nulla viene modificato a meno che tu non selezioni l'opzione, e nulla viene riavviato. Indica altoparlanti e microfono predefiniti, dice quando il suono va a uno schermo o a un cavo virtuale, se è disattivato o allo 0%, quali dispositivi sono disattivati, e controlla servizi, driver, miglioramenti audio, arresti anomali dell'audio, privacy del microfono e Avvio rapido.",
+      "brief": "Nulla cambia a meno che tu non attivi l'opzione",
+      "changes": {
+        "a-muted-speaker-is-unmuted": {
+          "text": "Un altoparlante silenziato viene riattivato",
+          "detail": "Solo se selezioni l'opzione. Un volume allo 0% sale al 35%."
+        }
+      },
+      "keeps": {
+        "everything-else": {
+          "text": "Tutto il resto",
+          "detail": "Nulla viene riavviato."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "unmute": {
+          "label": "Riattiva anche il dispositivo audio predefinito se è silenziato o allo 0%",
+          "detail": "Riattiva gli altoparlanti o le cuffie predefiniti e alza il volume al 35% se è allo 0%. Nient'altro viene modificato. Lascia deselezionato se lo hai silenziato di proposito."
+        }
+      },
+      "steps": {
+        "check-the-default-sound-devices-and-their-volume": {
+          "title": "Controlla i dispositivi audio predefiniti e il loro volume"
+        },
+        "unmute-the-default-sound-device": {
+          "title": "Riattiva il dispositivo audio predefinito"
+        },
+        "check-the-volume-again": {
+          "title": "Controlla di nuovo il volume"
+        },
+        "check-the-sound-services-drivers-and-settings": {
+          "title": "Controlla servizi, driver e impostazioni audio"
+        }
+      }
+    },
+    "restart-bluetooth": {
+      "name": "Riavvia Bluetooth",
+      "summary": "Per cuffie, mouse o tastiera Bluetooth che risultano collegati ma non fanno nulla, o non si associano. Controlla l'interruttore, la scheda e i servizi, riavvia Bluetooth e riavvia la scheda se qualcosa non va ancora.",
+      "lead": "Per dispositivi Bluetooth che non fanno nulla o non si associano.",
+      "effect": "I dispositivi Bluetooth si disconnettono per un momento e si ricollegano da soli. Nulla viene disassociato. La scheda Bluetooth viene spenta e riaccesa solo se dopo il riavvio dei servizi resta un errore, o se selezioni l'opzione. L'opzione attiva anche una scheda disattivata in Gestione dispositivi. Con l'opzione di attivazione, un servizio Bluetooth che qualcosa ha disattivato viene riportato su Manuale, come lo fornisce Windows.",
+      "brief": "Bluetooth cade per un momento; nulla viene disassociato",
+      "changes": {
+        "bluetooth-services-restart": {
+          "text": "I servizi Bluetooth si riavviano",
+          "detail": "I dispositivi si disconnettono per un momento e si ricollegano da soli."
+        },
+        "the-bluetooth-adapter-is-turned-off-and-on": {
+          "text": "La scheda Bluetooth viene spenta e riaccesa",
+          "detail": "Solo se resta un errore o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-paired-devices": {
+          "text": "I tuoi dispositivi associati"
+        },
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "adapter": {
+          "label": "Spegni e riaccendi anche la scheda Bluetooth",
+          "detail": "Usalo se Bluetooth ha smesso di funzionare dopo la sospensione anche se non viene mostrato alcun errore. I dispositivi associati restano associati. Una scheda disattivata in Gestione dispositivi viene attivata."
+        },
+        "enable": {
+          "label": "Attiva i servizi Bluetooth se qualcosa li ha disattivati",
+          "detail": "Imposta su Manuale i servizi Bluetooth Support, Bluetooth AVCTP e Bluetooth Audio Gateway disattivati, come li fornisce Windows."
+        }
+      },
+      "steps": {
+        "check-airplane-mode-and-the-bluetooth-adapter": {
+          "title": "Controlla Modalità aereo e scheda Bluetooth"
+        },
+        "turn-on-bluetooth-support-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth Support se è disattivato"
+        },
+        "turn-on-bluetooth-avctp-service-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth AVCTP Service se è disattivato"
+        },
+        "turn-on-bluetooth-audio-gateway-if-it-is-turned-off": {
+          "title": "Attiva Bluetooth Audio Gateway se è disattivato"
+        },
+        "stop-bluetooth-audio-gateway": {
+          "title": "Arresta Bluetooth Audio Gateway"
+        },
+        "stop-bluetooth-avctp-service": {
+          "title": "Arresta Bluetooth AVCTP Service"
+        },
+        "stop-bluetooth-support": {
+          "title": "Arresta Bluetooth Support"
+        },
+        "switch-on-the-bluetooth-adapter": {
+          "title": "Attiva la scheda Bluetooth"
+        },
+        "start-bluetooth-support": {
+          "title": "Avvia Bluetooth Support"
+        },
+        "start-bluetooth-avctp-service": {
+          "title": "Avvia Bluetooth AVCTP Service"
+        },
+        "start-bluetooth-audio-gateway": {
+          "title": "Avvia Bluetooth Audio Gateway"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "check-bluetooth-again": {
+          "title": "Controlla di nuovo Bluetooth"
+        },
+        "turn-the-bluetooth-adapter-off-and-on": {
+          "title": "Spegni e riaccendi la scheda Bluetooth"
+        },
+        "check-bluetooth-after-restarting-the-adapter": {
+          "title": "Controlla Bluetooth dopo il riavvio della scheda"
+        }
+      }
+    },
+    "rescan-devices": {
+      "name": "Rileva di nuovo l'hardware",
+      "summary": "Per un dispositivo USB o una dock collegata che non compare. Chiede a Windows di cercare modifiche hardware, come il pulsante Rileva di Gestione dispositivi, e indica quale dispositivo segnala un errore, cosa significa e cosa fare.",
+      "lead": "Per un dispositivo USB o una dock che non compare.",
+      "effect": "Nulla viene rimosso o modificato; i dispositivi che Windows trova vengono configurati come di consueto. Termina con un avviso quando un dispositivo segnala un errore.",
+      "brief": "I nuovi dispositivi vengono configurati; nulla viene rimosso",
+      "changes": {
+        "new-devices-are-set-up": {
+          "text": "I nuovi dispositivi vengono configurati",
+          "detail": "Come Rileva modifiche hardware in Gestione dispositivi."
+        }
+      },
+      "keeps": {
+        "devices-you-already-have": {
+          "text": "Dispositivi che hai già"
+        }
+      },
+      "work": "Cerca nuovo hardware",
+      "duration": "Pochi secondi",
+      "steps": {
+        "check-the-devices-before-rescanning": {
+          "title": "Controlla i dispositivi prima del nuovo rilevamento"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "check-which-devices-report-a-problem": {
+          "title": "Controlla quali dispositivi segnalano un problema"
+        }
+      }
+    },
+    "restart-camera": {
+      "name": "Riavvia il servizio fotocamera",
+      "summary": "Per una webcam che dice «in uso da un'altra app» o «nessuna fotocamera trovata», spesso dopo una videochiamata finita male. Controlla la fotocamera, riavvia i servizi che la condividono tra le app e riavvia la fotocamera stessa se segnala ancora un errore.",
+      "lead": "Per una webcam «in uso da un'altra app» o non trovata.",
+      "effect": "Ogni app che usa la fotocamera la perde e potrebbe dover essere riaperta. La fotocamera viene spenta e riaccesa solo se dopo il riavvio dei servizi segnala ancora un errore, o se selezioni l'opzione. L'opzione attiva anche una fotocamera disattivata in Gestione dispositivi. Con l'opzione di attivazione, un servizio fotocamera che qualcosa ha disattivato viene riportato su Manuale, come lo fornisce Windows.",
+      "brief": "Le app che usano la fotocamera potrebbero dover essere riaperte",
+      "changes": {
+        "camera-services-restart": {
+          "text": "I servizi fotocamera si riavviano",
+          "detail": "Le app che usano la fotocamera la perdono e potrebbero dover essere riaperte."
+        },
+        "the-camera-is-turned-off-and-on": {
+          "text": "La fotocamera viene spenta e riaccesa",
+          "detail": "Solo se segnala ancora un errore o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "device": {
+          "label": "Spegni e riaccendi anche la fotocamera",
+          "detail": "Usalo se la fotocamera dice ancora «nessuna fotocamera trovata» (0xA00F4244). Una fotocamera disattivata in Gestione dispositivi viene attivata."
+        },
+        "enable": {
+          "label": "Attiva i servizi fotocamera se qualcosa li ha disattivati",
+          "detail": "Imposta su Manuale Windows Camera Frame Server e il suo monitor se disattivati, come li fornisce Windows."
+        }
+      },
+      "steps": {
+        "check-the-camera": {
+          "title": "Controlla la fotocamera"
+        },
+        "turn-on-the-windows-camera-frame-server-if-it-is-turned-off": {
+          "title": "Attiva Windows Camera Frame Server se è disattivato"
+        },
+        "turn-on-the-windows-camera-frame-server-monitor-if-it-is-turned-off": {
+          "title": "Attiva Windows Camera Frame Server Monitor se è disattivato"
+        },
+        "stop-the-windows-camera-frame-server-monitor": {
+          "title": "Arresta Windows Camera Frame Server Monitor"
+        },
+        "stop-the-windows-camera-frame-server": {
+          "title": "Arresta Windows Camera Frame Server"
+        },
+        "switch-on-the-camera": {
+          "title": "Attiva la fotocamera"
+        },
+        "start-the-windows-camera-frame-server": {
+          "title": "Avvia Windows Camera Frame Server"
+        },
+        "start-the-windows-camera-frame-server-monitor": {
+          "title": "Avvia Windows Camera Frame Server Monitor"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "check-the-camera-again": {
+          "title": "Controlla di nuovo la fotocamera"
+        },
+        "turn-the-camera-off-and-on": {
+          "title": "Spegni e riaccendi la fotocamera"
+        },
+        "check-the-camera-after-restarting-it": {
+          "title": "Controlla la fotocamera dopo il riavvio"
+        }
+      }
+    },
+    "diagnose-camera-and-microphone": {
+      "name": "Scopri perché fotocamera o microfono non funzionano",
+      "short": "Fotocamera o microfono non funzionano",
+      "does": "Controlla gli interruttori della privacy e quale app li sta usando.",
+      "summary": "Per una fotocamera o un microfono che un'app non riesce a usare. Legge gli interruttori della privacy, quale app occupa ora fotocamera o microfono o li ha usati per ultima, se Windows li vede e se sono silenziati.",
+      "lead": "Per una fotocamera o un microfono che un'app non riesce a usare.",
+      "effect": "Nulla viene modificato e nessuna app viene chiusa.",
+      "brief": "Nulla viene modificato; nessuna app viene chiusa",
+      "note": "Nessuna app viene chiusa.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "check-the-default-microphone-and-speakers": {
+          "title": "Controlla microfono e altoparlanti predefiniti"
+        },
+        "check-privacy-and-the-apps-using-them": {
+          "title": "Controlla privacy e app che li usano"
+        }
+      }
+    },
+    "find-problem-devices": {
+      "name": "Trova i dispositivi con problemi",
+      "short": "Dispositivi con problemi",
+      "does": "Elenca ogni dispositivo con un errore e cosa fare.",
+      "summary": "Per un dispositivo che Gestione dispositivi contrassegna con un avviso giallo, o che ha smesso di funzionare dopo la sospensione. Elenca ogni dispositivo che segnala un errore, cosa significa il codice, il suo driver e cosa fare dopo.",
+      "lead": "Elenca i dispositivi con un errore, cosa significa e cosa fare.",
+      "effect": "Nulla viene modificato; legge e riferisce soltanto. I dispositivi che hai disattivato vengono menzionati ma non conteggiati come problema.",
+      "brief": "Nulla viene modificato; legge e riferisce soltanto",
+      "note": "I dispositivi che hai disattivato vengono menzionati, ma non conteggiati come problema.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "list-devices-that-report-a-problem": {
+          "title": "Elenca i dispositivi che segnalano un problema"
+        }
+      }
+    },
+    "reset-problem-devices": {
+      "name": "Riavvia i dispositivi con problemi",
+      "summary": "Per un dispositivo USB, Bluetooth, audio, fotocamera o di input con un avviso giallo dopo la sospensione o un arresto anomalo. Spegne e riaccende ogni dispositivo del genere, poi controlla che funzioni.",
+      "lead": "Per un dispositivo con un avviso giallo, spesso dopo la sospensione o un arresto anomalo.",
+      "effect": "Vengono toccati solo i dispositivi che segnalano un errore, e solo dispositivi USB, Bluetooth, audio, fotocamera, di input e simili; dispositivi schermo, disco, di sistema e di rete non vengono mai riavviati qui. Un dispositivo ancora guasto dopo viene elencato con il suo driver e il significato del codice di errore. I dispositivi che hai disattivato tu restano spenti, a meno che tu non selezioni l'opzione.",
+      "brief": "Vengono riavviati solo i dispositivi che mostrano un errore",
+      "changes": {
+        "devices-that-show-an-error-are-turned-off-and-on": {
+          "text": "I dispositivi che mostrano un errore vengono spenti e riaccesi"
+        }
+      },
+      "keeps": {
+        "devices-that-work-fine": {
+          "text": "Dispositivi che funzionano bene"
+        },
+        "display-disk-system-and-network-devices": {
+          "text": "Dispositivi schermo, disco, di sistema e di rete"
+        },
+        "devices-you-turned-off-yourself": {
+          "text": "Dispositivi che hai disattivato tu",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "note": "Un dispositivo che continua a non funzionare viene elencato con il suo driver e il significato dell'errore.",
+      "duration": "Pochi secondi",
+      "options": {
+        "disabled": {
+          "label": "Attiva anche i dispositivi disattivati",
+          "detail": "Il codice 22 significa che il dispositivo è disattivato. Lascia deselezionato se hai disattivato un dispositivo di proposito, come un touchpad o una scheda Bluetooth."
+        }
+      },
+      "steps": {
+        "check-the-devices": {
+          "title": "Controlla i dispositivi"
+        },
+        "switch-on-devices-that-are-switched-off": {
+          "title": "Attiva i dispositivi disattivati"
+        },
+        "restart-devices-that-report-a-problem": {
+          "title": "Riavvia i dispositivi che segnalano un problema"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "check-which-devices-still-report-a-problem": {
+          "title": "Controlla quali dispositivi segnalano ancora un problema"
+        }
+      }
+    },
+    "find-missing-drives": {
+      "name": "Trova una chiavetta USB o un'unità che non compare",
+      "short": "Trova un'unità USB mancante",
+      "summary": "Per una chiavetta USB, un disco esterno o una scheda di memoria mancanti in Esplora file. Indica se è offline, senza lettera di unità, non configurata, illeggibile, di sola lettura, nascosta da un criterio o non vista affatto, e assegna una lettera di unità a una sana che non ne ha.",
+      "lead": "Per una chiavetta USB, un disco o una scheda di memoria mancanti in Esplora file.",
+      "effect": "L'unica modifica è una lettera di unità per un volume sano (una partizione a cui Windows può assegnare una lettera) su un'unità USB o una scheda di memoria che non ne ha. Nulla viene formattato, inizializzato o eliminato, e nulla su un'unità viene modificato.",
+      "brief": "Viene aggiunta solo una lettera di unità mancante",
+      "changes": {
+        "a-healthy-drive-without-a-letter-gets-one": {
+          "text": "Un'unità sana senza lettera ne riceve una",
+          "detail": "Solo unità USB e schede di memoria."
+        }
+      },
+      "keeps": {
+        "everything-on-your-drives": {
+          "text": "Tutto ciò che è sulle tue unità",
+          "detail": "Nulla viene formattato, configurato o eliminato."
+        }
+      },
+      "duration": "Pochi secondi",
+      "steps": {
+        "scan-for-hardware-changes": {
+          "title": "Rileva modifiche hardware"
+        },
+        "look-at-every-drive": {
+          "title": "Esamina ogni unità"
+        },
+        "give-healthy-drives-a-letter": {
+          "title": "Assegna una lettera alle unità sane"
+        },
+        "look-at-every-drive-again": {
+          "title": "Esamina di nuovo ogni unità"
+        }
+      }
+    },
+    "fix-usb-dropouts": {
+      "name": "Impedisci ai dispositivi USB di scollegarsi",
+      "summary": "Per un mouse, una tastiera, cuffie o un'unità USB che continua a scollegarsi, o non si riattiva dopo la sospensione. Cerca errori USB, disattiva il risparmio energia USB se è attivo e riavvia i dispositivi USB che segnalano un errore.",
+      "lead": "Per dispositivi USB che continuano a scollegarsi o non si riattivano.",
+      "effect": "La sospensione selettiva USB (risparmio energia per i dispositivi USB inattivi) viene disattivata, con alimentazione da rete e a batteria, solo per la combinazione di risparmio energia in uso; un portatile a batteria consuma quindi un po' di più. Per riattivarla: Pannello di controllo > Opzioni risparmio energia > Modifica impostazioni combinazione > Modifica impostazioni avanzate di risparmio energia > Impostazioni USB. Riavviare un dispositivo USB che segnala un errore può far ricollegare ciò che vi è collegato.",
+      "brief": "Il risparmio energia USB viene disattivato; consuma un po' più di batteria",
+      "changes": {
+        "usb-power-saving-is-turned-off": {
+          "text": "Il risparmio energia USB viene disattivato",
+          "detail": "Solo per la combinazione di risparmio energia in uso. Un portatile a batteria consuma un po' di più."
+        },
+        "usb-devices-with-an-error-restart": {
+          "text": "I dispositivi USB con un errore vengono riavviati",
+          "detail": "Ciò che vi è collegato potrebbe ricollegarsi."
+        }
+      },
+      "keeps": {
+        "usb-devices-that-work-fine": {
+          "text": "Dispositivi USB che funzionano bene"
+        }
+      },
+      "note": "Per riattivare il risparmio energia: Pannello di controllo > Opzioni risparmio energia > Modifica impostazioni combinazione > Modifica impostazioni avanzate di risparmio energia > Impostazioni USB.",
+      "duration": "Pochi secondi",
+      "options": {
+        "suspend": {
+          "label": "Disattiva il risparmio energia USB (sospensione selettiva)",
+          "detail": "Una causa comune di dispositivi USB che si scollegano o non si riattivano. Consuma un po' più di energia a batteria."
+        },
+        "controllers": {
+          "label": "Riavvia i dispositivi USB che segnalano un errore",
+          "detail": "Hub, controller e dispositivi con codice 10, 31, 39, 41 o 43 in Gestione dispositivi."
+        }
+      },
+      "steps": {
+        "check-the-usb-devices": {
+          "title": "Controlla i dispositivi USB"
+        },
+        "show-the-usb-power-saving-setting-now": {
+          "title": "Mostra l'impostazione attuale del risparmio energia USB"
+        },
+        "turn-off-usb-power-saving-when-plugged-in": {
+          "title": "Disattiva il risparmio energia USB con alimentazione da rete"
+        },
+        "turn-off-usb-power-saving-on-battery": {
+          "title": "Disattiva il risparmio energia USB a batteria"
+        },
+        "apply-the-power-plan": {
+          "title": "Applica la combinazione di risparmio energia"
+        },
+        "restart-usb-devices-that-report-a-problem": {
+          "title": "Riavvia i dispositivi USB che segnalano un problema"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Cerca modifiche hardware"
+        },
+        "check-usb-power-saving-again": {
+          "title": "Controlla di nuovo il risparmio energia USB"
+        },
+        "check-which-devices-report-a-problem": {
+          "title": "Controlla quali dispositivi segnalano un problema"
+        }
+      }
+    },
+    "restart-scanner": {
+      "name": "Riavvia scanner e importazione foto",
+      "summary": "Per uno scanner che Windows dice di non trovare, o un telefono o una fotocamera da cui le foto non si importano. Controlla se Windows lo vede, riavvia Windows Image Acquisition e il servizio che rileva il nuovo hardware, poi controlla di nuovo.",
+      "lead": "Per uno scanner che Windows non trova, o foto che non si importano.",
+      "effect": "Le app di scansione e importazione perdono la connessione e potrebbero dover essere riaperte. Le notifiche di AutoPlay si interrompono per un momento. Con l'opzione di attivazione, un servizio che qualcosa ha disattivato viene riportato al tipo di avvio con cui Windows lo fornisce.",
+      "brief": "Le app di scansione potrebbero dover essere riaperte",
+      "changes": {
+        "scanning-and-photo-import-services-restart": {
+          "text": "I servizi di scansione e importazione foto vengono riavviati",
+          "detail": "Le app che li usano potrebbero dover essere riaperte. Le notifiche di AutoPlay si interrompono per un momento."
+        }
+      },
+      "keeps": {
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "enable": {
+          "label": "Attiva i servizi se qualcosa li ha disattivati",
+          "detail": "Imposta Windows Image Acquisition, se disattivato, su Manuale e Shell Hardware Detection su Automatico, come li fornisce Windows."
+        }
+      },
+      "steps": {
+        "check-for-scanners-and-cameras": {
+          "title": "Cerca scanner e fotocamere"
+        },
+        "turn-on-windows-image-acquisition-if-it-is-turned-off": {
+          "title": "Attiva Windows Image Acquisition se è disattivato"
+        },
+        "turn-on-shell-hardware-detection-if-it-is-turned-off": {
+          "title": "Attiva Shell Hardware Detection se è disattivato"
+        },
+        "stop-windows-image-acquisition": {
+          "title": "Arresta Windows Image Acquisition"
+        },
+        "stop-shell-hardware-detection": {
+          "title": "Arresta Shell Hardware Detection"
+        },
+        "start-shell-hardware-detection": {
+          "title": "Avvia Shell Hardware Detection"
+        },
+        "start-windows-image-acquisition": {
+          "title": "Avvia Windows Image Acquisition"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Cerca modifiche hardware"
+        },
+        "check-for-scanners-and-cameras-again": {
+          "title": "Cerca di nuovo scanner e fotocamere"
+        }
+      }
+    },
+    "restart-controllers": {
+      "name": "Riavvia i servizi dei controller di gioco",
+      "summary": "Per un controller Xbox, PlayStation o USB che si illumina ma non viene trovato dai giochi. Dice se Windows vede almeno un controller e se Microsoft GameInput continua ad arrestarsi in modo anomalo, riavvia i servizi di input e controlla di nuovo.",
+      "lead": "Per un controller che si illumina ma non viene trovato dai giochi.",
+      "effect": "I controller e i tasti multimediali della tastiera si interrompono per uno o due secondi. Mouse e tastiera continuano a funzionare. I giochi potrebbero dover essere riavviati per vedere il controller. Con l'opzione di attivazione, un servizio che qualcosa ha disattivato viene riportato a Manuale, come lo fornisce Windows.",
+      "brief": "I controller si interrompono per uno o due secondi",
+      "changes": {
+        "controller-services-restart": {
+          "text": "I servizi dei controller vengono riavviati",
+          "detail": "Controller e tasti multimediali si interrompono per uno o due secondi. Un gioco potrebbe dover essere riavviato."
+        }
+      },
+      "keeps": {
+        "mouse-and-keyboard-typing": {
+          "text": "Mouse e digitazione da tastiera"
+        },
+        "services-you-turned-off": {
+          "text": "Servizi che hai disattivato",
+          "detail": "A meno che tu non selezioni l'opzione."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "enable": {
+          "label": "Attiva i servizi se qualcosa li ha disattivati",
+          "detail": "Imposta Human Interface Device Service e Microsoft GameInput, se disattivati, su Manuale, come li fornisce Windows. Lascia GameInput disattivato se lo hai disattivato per impedirne gli arresti anomali."
+        }
+      },
+      "steps": {
+        "check-for-game-controllers": {
+          "title": "Cerca controller di gioco"
+        },
+        "turn-on-human-interface-device-service-if-it-is-turned-off": {
+          "title": "Attiva Human Interface Device Service se è disattivato"
+        },
+        "turn-on-microsoft-gameinput-if-it-is-turned-off": {
+          "title": "Attiva Microsoft GameInput se è disattivato"
+        },
+        "stop-microsoft-gameinput": {
+          "title": "Arresta Microsoft GameInput"
+        },
+        "stop-human-interface-device-service": {
+          "title": "Arresta Human Interface Device Service"
+        },
+        "start-human-interface-device-service": {
+          "title": "Avvia Human Interface Device Service"
+        },
+        "start-microsoft-gameinput": {
+          "title": "Avvia Microsoft GameInput"
+        },
+        "scan-for-hardware-changes": {
+          "title": "Cerca modifiche hardware"
+        },
+        "check-for-game-controllers-again": {
+          "title": "Cerca di nuovo controller di gioco"
+        }
+      }
+    },
+    "diagnose-display": {
+      "name": "Scopri perché lo schermo sfarfalla o diventa nero",
+      "short": "Lo schermo sfarfalla o diventa nero",
+      "does": "Controlla il driver grafico e come sono collegati gli schermi.",
+      "summary": "Per uno schermo che sfarfalla, diventa nero per un momento o resta nero. Legge i ripristini del driver grafico registrati da Windows, il driver grafico e come sono collegati gli schermi.",
+      "lead": "Per uno schermo che sfarfalla o diventa nero.",
+      "effect": "Non viene modificato nulla e il driver grafico non viene riavviato.",
+      "brief": "Nulla viene modificato o riavviato",
+      "note": "Il driver grafico non viene riavviato.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "check-the-display-driver": {
+          "title": "Controlla il driver dello schermo"
+        }
+      }
+    },
+    "reset-store": {
+      "name": "Correggi Microsoft Store",
+      "summary": "Per uno Store che non si apre, carica all'infinito, o non riesce a scaricare o aggiornare le app.",
+      "lead": "Per uno Store che non si apre, o non riesce a scaricare le app.",
+      "effect": "Avvia i servizi in background dello Store e ne svuota la cache. Resti connesso e conservi tutte le tue app. Lo Store viene registrato di nuovo (configurato di nuovo per il tuo account) solo se i suoi file mancano o sono danneggiati, o se un controllo successivo trova ancora un problema. Windows chiede l'autorizzazione dell'amministratore.",
+      "brief": "La cache dello Store viene svuotata; resti connesso",
+      "changes": {
+        "the-store-cache-is-cleared-and-its-services-are-started": {
+          "text": "La cache dello Store viene svuotata e i suoi servizi vengono avviati"
+        },
+        "the-store-is-set-up-again-for-your-account": {
+          "text": "Lo Store viene configurato di nuovo per il tuo account",
+          "detail": "Solo se i suoi file sono danneggiati, viene ancora trovato un problema o selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-apps": {
+          "text": "Le tue app"
+        },
+        "your-store-sign-in": {
+          "text": "Il tuo accesso allo Store"
+        }
+      },
+      "duration": "Un minuto",
+      "options": {
+        "reset": {
+          "label": "Svuota la cache dello Store",
+          "detail": "Avvia i servizi dello Store e svuota la cache ogni volta che esegui questa correzione. Deseleziona per limitarti a controllare lo Store senza svuotarne la cache, a meno che non venga trovato un problema."
+        },
+        "reregister": {
+          "label": "Registra di nuovo anche l'app Store, anche se sembra a posto",
+          "detail": "Registra di nuovo le app Microsoft Store e Store Purchase per il tuo account."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla stato, servizi, criteri e rete di Microsoft Store"
+        },
+        "check-packages": {
+          "title": "Controlla se i pacchetti dello Store devono essere registrati di nuovo"
+        },
+        "start-install-service": {
+          "title": "Avvia Microsoft Store Install Service"
+        },
+        "start-clipsvc": {
+          "title": "Avvia Client License Service"
+        },
+        "start-appxsvc": {
+          "title": "Avvia AppX Deployment Service"
+        },
+        "clear-the-store-cache": {
+          "title": "Svuota la cache dello Store"
+        },
+        "verify-wsreset": {
+          "title": "Verifica Microsoft Store dopo la pulizia della cache"
+        },
+        "register-store": {
+          "title": "Registra di nuovo Store e Purchase App"
+        },
+        "verify-final": {
+          "title": "Verifica lo stato di Microsoft Store dopo la nuova registrazione"
+        }
+      }
+    },
+    "repair-start-menu": {
+      "name": "Correggi menu Start e barra delle applicazioni",
+      "summary": "Per un menu Start o una casella di ricerca che non si apre, una barra delle applicazioni bloccata, o un'app Impostazioni che si chiude subito.",
+      "lead": "Per un menu Start, una casella di ricerca o una barra delle applicazioni bloccati.",
+      "effect": "Riavvia il menu Start, la ricerca ed Esplora file. La barra delle applicazioni scompare per pochi secondi. Le app shell integrate di Windows per queste funzioni vengono configurate di nuovo solo se mancano, sono danneggiate o restano guaste in seguito. Gli elementi aggiunti e le impostazioni vengono conservati.",
+      "brief": "La barra delle applicazioni scompare per pochi secondi",
+      "changes": {
+        "the-start-menu-search-and-file-explorer-restart": {
+          "text": "Menu Start, ricerca ed Esplora file vengono riavviati",
+          "detail": "La barra delle applicazioni scompare per pochi secondi."
+        },
+        "windows-own-apps-for-these-are-set-up-again": {
+          "text": "Le app di Windows per queste funzioni vengono configurate di nuovo",
+          "detail": "Solo se mancano, sono danneggiate o restano guaste, o se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-pinned-items-and-settings": {
+          "text": "I tuoi elementi aggiunti e le tue impostazioni"
+        }
+      },
+      "duration": "Da 1 a 3 minuti",
+      "options": {
+        "restart": {
+          "label": "Riavvia menu Start e barra delle applicazioni",
+          "detail": "Riavvia menu Start, ricerca ed Esplora file, così un menu bloccato si riprende anche senza un registro di arresto anomalo. Deseleziona per limitarti a controllarli, a meno che non venga trovato un problema."
+        },
+        "reregister": {
+          "label": "Registra di nuovo anche le app shell, anche se sembrano a posto",
+          "detail": "Registra di nuovo le app di menu Start, barra delle applicazioni, ricerca e Impostazioni per il tuo account."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla menu Start, app shell, arresti anomali, strumenti di personalizzazione di terze parti e servizi"
+        },
+        "check-packages": {
+          "title": "Controlla se i pacchetti delle app shell mancano o sono danneggiati"
+        },
+        "restart-shell-hosts": {
+          "title": "Riavvia gli host di menu Start, barra delle applicazioni e ricerca"
+        },
+        "restart-file-explorer": {
+          "title": "Riavvia Esplora file"
+        },
+        "verify-restart": {
+          "title": "Verifica menu Start ed Esplora file dopo il riavvio"
+        },
+        "register-shell-apps": {
+          "title": "Registra di nuovo le app di menu Start, barra delle applicazioni, ricerca e Impostazioni"
+        },
+        "restart-explorer-after-register": {
+          "title": "Riavvia Esplora file dopo la nuova registrazione"
+        },
+        "verify-final": {
+          "title": "Verifica menu Start e app shell dopo la nuova registrazione"
+        }
+      }
+    },
+    "rebuild-icon-cache": {
+      "name": "Correggi icone errate o vuote",
+      "summary": "Per icone che mostrano l'immagine sbagliata, icone bianche e vuote, o anteprime che non compaiono mai. Elimina le immagini salvate delle icone (la cache delle icone), così Windows le disegna di nuovo.",
+      "lead": "Per immagini errate, icone bianche o anteprime mancanti.",
+      "effect": "Chiude Esplora file, svuota le immagini salvate delle icone e riavvia Esplora file, così Windows ridisegna le tue icone. I tuoi file non vengono mai toccati. Disattiva l'opzione delle anteprime per conservare le anteprime di foto e video e correggere solo le icone.",
+      "brief": "Esplora file si riavvia; i tuoi file non vengono toccati",
+      "changes": {
+        "saved-icon-pictures-are-deleted-and-drawn-again": {
+          "text": "Le immagini salvate delle icone vengono eliminate e disegnate di nuovo",
+          "detail": "Esplora file si chiude e si riapre."
+        },
+        "photo-and-video-previews-are-too": {
+          "text": "Anche le anteprime di foto e video",
+          "detail": "Deseleziona l'opzione per conservarle."
+        }
+      },
+      "keeps": {
+        "your-files": {
+          "text": "I tuoi file"
+        }
+      },
+      "duration": "Meno di un minuto",
+      "options": {
+        "thumbnails": {
+          "label": "Elimina anche le anteprime di immagini e video",
+          "detail": "Le anteprime nelle cartelle di foto, video e documenti vengono disegnate di nuovo la prima volta che apri una cartella. Disattiva per conservarle e correggere solo le icone."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Esamina i file attuali della cache delle icone e delle anteprime"
+        },
+        "close-file-explorer": {
+          "title": "Chiudi Esplora file"
+        },
+        "delete-the-icon-cache": {
+          "title": "Elimina la vecchia cache delle icone"
+        },
+        "delete-the-saved-icons": {
+          "title": "Elimina le cache salvate delle icone"
+        },
+        "delete-the-saved-thumbnails": {
+          "title": "Elimina le cache salvate delle anteprime"
+        },
+        "start-file-explorer": {
+          "title": "Avvia Esplora file"
+        },
+        "verify": {
+          "title": "Verifica che Esplora file sia in esecuzione e che le cache delle icone siano state ricreate"
+        }
+      }
+    },
+    "reset-onedrive": {
+      "name": "Correggi OneDrive",
+      "summary": "Per OneDrive bloccato nella sincronizzazione, che mostra lo stato sbagliato, si arresta in modo anomalo o non si avvia. Riavvia prima OneDrive e lo reimposta solo se necessario, senza eliminare i tuoi file.",
+      "lead": "Per OneDrive bloccato nella sincronizzazione, che si arresta in modo anomalo o non si avvia.",
+      "effect": "Chiude e riavvia OneDrive senza ricontrollare tutti i tuoi file. Esegue una reimpostazione completa di OneDrive solo se il riavvio non lo ripristina o se selezioni l'opzione di reimpostazione completa. I tuoi file non vengono mai eliminati.",
+      "brief": "OneDrive si riavvia; i tuoi file non vengono mai eliminati",
+      "changes": {
+        "onedrive-restarts": {
+          "text": "OneDrive si riavvia"
+        },
+        "onedrive-is-reset": {
+          "text": "OneDrive viene reimpostato",
+          "detail": "Solo se un riavvio non lo ripristina o se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-files": {
+          "text": "I tuoi file",
+          "detail": "Non vengono mai eliminati."
+        }
+      },
+      "duration": "Un minuto, poi OneDrive si sincronizza di nuovo",
+      "options": {
+        "restart": {
+          "label": "Riavvia OneDrive",
+          "detail": "Chiude e riavvia OneDrive senza ricontrollare tutti i tuoi file. Deseleziona per limitarti a controllare OneDrive, a meno che non venga trovato un problema."
+        },
+        "full-reset": {
+          "label": "Esegui una reimpostazione completa di OneDrive",
+          "detail": "Reimposta i record locali di sincronizzazione di OneDrive. OneDrive ricontrollerà tutti i tuoi file, il che può richiedere tempo con un OneDrive di grandi dimensioni. Nessun file viene eliminato."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla stato, account, spazio su disco, criteri e arresti anomali di OneDrive"
+        },
+        "close-onedrive": {
+          "title": "Chiudi OneDrive"
+        },
+        "wait-for-onedrive-to-close": {
+          "title": "Attendi la chiusura di OneDrive"
+        },
+        "start-onedrive": {
+          "title": "Riavvia OneDrive"
+        },
+        "verify-restart": {
+          "title": "Verifica che OneDrive sia tornato dopo il riavvio"
+        },
+        "reset-onedrive": {
+          "title": "Correggi lo stato di sincronizzazione di OneDrive"
+        },
+        "start-onedrive-after-reset": {
+          "title": "Riavvia OneDrive se non si è avviato da solo"
+        },
+        "verify-reset": {
+          "title": "Verifica che OneDrive sia in esecuzione dopo la reimpostazione"
+        }
+      }
+    },
+    "repair-windows-security": {
+      "name": "Correggi una finestra vuota di Sicurezza di Windows",
+      "short": "Correggi Sicurezza di Windows",
+      "summary": "Per Sicurezza di Windows che si apre vuota, si chiude subito, o dice che serve una nuova app per aprirla.",
+      "lead": "Per una finestra di Sicurezza di Windows vuota o che si chiude subito.",
+      "effect": "Configura di nuovo l'app Sicurezza di Windows per il tuo account, e ne reimposta i dati salvati della schermata solo se resta guasta o se lo chiedi. Le impostazioni di protezione antivirus e le esclusioni vengono conservate.",
+      "brief": "L'app viene configurata di nuovo; le impostazioni di protezione restano",
+      "changes": {
+        "the-windows-security-app-is-set-up-again-for-your-account": {
+          "text": "L'app Sicurezza di Windows viene configurata di nuovo per il tuo account"
+        },
+        "its-saved-screen-data-is-reset": {
+          "text": "I suoi dati salvati della schermata vengono reimpostati",
+          "detail": "Solo se resta guasta o se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-protection-settings-and-exclusions": {
+          "text": "Le tue impostazioni di protezione e le esclusioni"
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "reregister": {
+          "label": "Registra di nuovo l'app Sicurezza di Windows",
+          "detail": "Registra di nuovo Sicurezza di Windows ogni volta che esegui questa correzione, il che risolve le finestre vuote anche quando l'app sembra a posto. Deseleziona per limitarti a controllarla, a meno che non venga trovato un problema."
+        },
+        "reset-data": {
+          "label": "Reimposta anche i dati dell'app Sicurezza di Windows",
+          "detail": "Svuota solo i dati salvati della schermata di Sicurezza di Windows (la sua cache dell'interfaccia). Le impostazioni di protezione antivirus di Microsoft Defender e le esclusioni vengono conservate."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla app, servizi, criteri e arresti anomali di Sicurezza di Windows"
+        },
+        "register-windows-security": {
+          "title": "Registra di nuovo l'app Sicurezza di Windows"
+        },
+        "verify-register": {
+          "title": "Verifica Sicurezza di Windows dopo la nuova registrazione"
+        },
+        "reset-windows-security-data": {
+          "title": "Reimposta i dati dell'app Sicurezza di Windows"
+        },
+        "verify-final": {
+          "title": "Verifica Sicurezza di Windows dopo la reimpostazione dei dati dell'app"
+        }
+      }
+    },
+    "repair-winget": {
+      "name": "Ripara WinGet e App Installer",
+      "summary": "Per il comando winget che ha smesso di funzionare dopo un aggiornamento, o che Windows non riconosce.",
+      "lead": "Per il comando winget che ha smesso di funzionare o non viene trovato.",
+      "effect": "Controlla winget e aggiorna i suoi elenchi di app. App Installer (il pacchetto che fornisce winget) viene configurato di nuovo solo se manca o è danneggiato. Nulla di ciò che hai installato viene toccato. Se un'origine resta guasta, ti indica il comando da amministratore per reimpostarla.",
+      "brief": "Nulla di ciò che hai installato viene toccato",
+      "changes": {
+        "the-app-lists-of-winget-are-refreshed": {
+          "text": "Gli elenchi di app di winget vengono aggiornati"
+        },
+        "app-installer-is-set-up-again": {
+          "text": "App Installer viene configurato di nuovo",
+          "detail": "Solo se manca o è danneggiato, o se selezioni l'opzione. È il pacchetto che contiene winget."
+        }
+      },
+      "keeps": {
+        "everything-you-installed": {
+          "text": "Tutto ciò che hai installato"
+        }
+      },
+      "note": "Se un'origine resta guasta, ti indica il comando per reimpostarla.",
+      "duration": "Meno di un minuto",
+      "options": {
+        "update-sources": {
+          "label": "Aggiorna gli elenchi di app di winget",
+          "detail": "Aggiorna gli elenchi locali di app di winget ogni volta che esegui questa correzione. Deseleziona per limitarti a controllare winget, a meno che non venga trovato un problema."
+        },
+        "reregister": {
+          "label": "Registra di nuovo anche App Installer, anche se sembra a posto",
+          "detail": "Configura di nuovo App Installer per il tuo account."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla App Installer, il comando winget, la sua versione e le origini"
+        },
+        "check-package": {
+          "title": "Controlla se App Installer deve essere registrato di nuovo"
+        },
+        "register-app-installer": {
+          "title": "Registra di nuovo App Installer"
+        },
+        "refresh-sources": {
+          "title": "Aggiorna gli elenchi di app di winget"
+        },
+        "verify": {
+          "title": "Verifica versione e origini di winget dopo la riparazione"
+        }
+      }
+    },
+    "repair-builtin-apps": {
+      "name": "Correggi le app di Windows che non si aprono",
+      "short": "Correggi le app integrate di Windows",
+      "summary": "Per Strumento di cattura, Foto, Calcolatrice, Blocco note, Paint, Terminale o Fotocamera che non si aprono.",
+      "lead": "Copre Foto, Blocco note, Calcolatrice e altre quattro app integrate.",
+      "effect": "Configura di nuovo qualsiasi app integrata trovata danneggiata o che si arresta in modo anomalo, oltre a qualsiasi app selezioni qui sotto. I tuoi file e le impostazioni delle app vengono conservati. Le app che hai rimosso non vengono riportate, e le app aperte vengono segnalate invece di essere chiuse.",
+      "brief": "I tuoi file e le impostazioni delle app vengono conservati",
+      "changes": {
+        "damaged-or-crashing-apps-are-set-up-again": {
+          "text": "Le app danneggiate o che si arrestano in modo anomalo vengono configurate di nuovo"
+        },
+        "so-is-any-app-you-tick": {
+          "text": "Così come qualsiasi app selezioni"
+        }
+      },
+      "keeps": {
+        "your-files-and-app-settings": {
+          "text": "I tuoi file e le impostazioni delle app"
+        },
+        "apps-you-removed-stay-removed": {
+          "text": "Le app che hai rimosso restano rimosse"
+        },
+        "open-apps-are-not-closed": {
+          "text": "Le app aperte non vengono chiuse"
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "snipping-tool": {
+          "label": "Ripara anche Strumento di cattura"
+        },
+        "photos": {
+          "label": "Ripara anche Foto"
+        },
+        "calculator": {
+          "label": "Ripara anche Calcolatrice"
+        },
+        "notepad": {
+          "label": "Ripara anche Blocco note"
+        },
+        "paint": {
+          "label": "Ripara anche Paint"
+        },
+        "terminal": {
+          "label": "Ripara anche Terminale Windows"
+        },
+        "camera": {
+          "label": "Ripara anche Fotocamera"
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla le app integrate di Windows, gli arresti anomali recenti e i pacchetti di supporto"
+        },
+        "repair-damaged": {
+          "title": "Ripara le app integrate trovate danneggiate o che si arrestano in modo anomalo"
+        },
+        "register-snipping-tool": {
+          "title": "Registra di nuovo Strumento di cattura"
+        },
+        "register-photos": {
+          "title": "Registra di nuovo Foto"
+        },
+        "register-calculator": {
+          "title": "Registra di nuovo Calcolatrice"
+        },
+        "register-notepad": {
+          "title": "Registra di nuovo Blocco note"
+        },
+        "register-paint": {
+          "title": "Registra di nuovo Paint"
+        },
+        "register-terminal": {
+          "title": "Registra di nuovo Terminale Windows"
+        },
+        "register-camera": {
+          "title": "Registra di nuovo Fotocamera"
+        },
+        "verify": {
+          "title": "Verifica app integrate di Windows e pacchetti di supporto dopo la riparazione"
+        }
+      }
+    },
+    "repair-gaming-services": {
+      "name": "Ripara app Xbox e Gaming Services",
+      "short": "Ripara Xbox e Gaming Services",
+      "summary": "Per l'app Xbox o giochi Game Pass che non si installano o non si avviano, o che aprono una pagina dello Store.",
+      "lead": "Per giochi Xbox o Game Pass che non si installano o non si avviano.",
+      "effect": "Avvia Gaming Services e i servizi in background Xbox e controlla i driver di gioco. Registra di nuovo le app Xbox e Gaming installate solo se qualcosa resta guasto in seguito. Nulla viene installato o rimosso.",
+      "brief": "Nulla viene installato o rimosso",
+      "changes": {
+        "gaming-services-and-xbox-services-are-started": {
+          "text": "Gaming Services e i servizi Xbox vengono avviati"
+        },
+        "xbox-and-gaming-apps-are-registered-again": {
+          "text": "Le app Xbox e Gaming vengono registrate di nuovo",
+          "detail": "Solo se qualcosa resta guasto o se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "your-games-and-apps": {
+          "text": "I tuoi giochi e le tue app",
+          "detail": "Nulla viene installato o rimosso."
+        }
+      },
+      "duration": "Pochi secondi",
+      "options": {
+        "force": {
+          "label": "Avvia i servizi Gaming e Xbox",
+          "detail": "Avvia Gaming Services e i servizi Xbox Live ogni volta che esegui questa correzione. Deseleziona per limitarti a controllarli, a meno che non venga trovato un problema."
+        },
+        "enable": {
+          "label": "Riattiva i servizi Xbox Live disabilitati",
+          "detail": "Riporta i servizi Xbox Live disabilitati a Manuale (l'impostazione predefinita di Windows), annullando la disattivazione dalla pagina Quiet."
+        },
+        "reregister": {
+          "label": "Registra di nuovo anche le app Xbox e Gaming installate",
+          "detail": "Registra di nuovo Gaming Services e le app Xbox già installate per il tuo account."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla Gaming Services, app Xbox, servizi e driver"
+        },
+        "enable-xbl-auth": {
+          "title": "Attiva Xbox Live Auth Manager se è disabilitato"
+        },
+        "enable-xbl-save": {
+          "title": "Attiva Xbox Live Game Save se è disabilitato"
+        },
+        "enable-xbox-net": {
+          "title": "Attiva Xbox Live Networking se è disabilitato"
+        },
+        "start-gaming-services": {
+          "title": "Avvia Gaming Services"
+        },
+        "start-gaming-services-net": {
+          "title": "Avvia Gaming Services Net"
+        },
+        "start-xbox-live-auth-manager": {
+          "title": "Avvia Xbox Live Auth Manager"
+        },
+        "start-xbox-live-game-save": {
+          "title": "Avvia Xbox Live Game Save"
+        },
+        "start-xbox-live-networking": {
+          "title": "Avvia Xbox Live Networking"
+        },
+        "verify-services": {
+          "title": "Verifica Gaming Services e servizi Xbox dopo l'avvio"
+        },
+        "register-gaming-apps": {
+          "title": "Registra di nuovo le app Xbox e Gaming"
+        },
+        "verify-final": {
+          "title": "Verifica Gaming Services e app Xbox dopo la nuova registrazione"
+        }
+      }
+    },
+    "fix-slow-explorer": {
+      "name": "Correggi Esplora file lento, bloccato o che si arresta in modo anomalo",
+      "short": "Correggi Esplora file",
+      "summary": "Per Esplora file che si blocca, è lento ad aprire i menu di scelta rapida, si blocca su Accesso rapido, o si arresta in modo anomalo.",
+      "lead": "Per Esplora file che si blocca, è lento o si arresta in modo anomalo.",
+      "effect": "Controlla gli arresti anomali di Esplora file, le estensioni di scelta rapida di terze parti, le sovrapposizioni delle icone (i piccoli badge sulle icone), le unità di rete e Accesso rapido, poi riavvia Esplora file. Non disabilita mai alcuna estensione da solo. Accesso rapido viene svuotato solo se selezioni quell'opzione, che rimuove le tue cartelle aggiunte ad Accesso rapido.",
+      "brief": "Esplora file si riavvia; nessuna estensione viene disattivata",
+      "changes": {
+        "file-explorer-restarts": {
+          "text": "Esplora file si riavvia"
+        },
+        "quick-access-is-cleared": {
+          "text": "Accesso rapido viene svuotato",
+          "detail": "Solo se selezioni l'opzione. Questo rimuove le cartelle che hai aggiunto."
+        }
+      },
+      "keeps": {
+        "extensions-from-other-programs": {
+          "text": "Estensioni di altri programmi",
+          "detail": "Vengono controllate, mai disattivate."
+        }
+      },
+      "duration": "Meno di un minuto",
+      "options": {
+        "restart": {
+          "label": "Riavvia Esplora file",
+          "detail": "Riavvia Esplora file ogni volta che esegui questa correzione, senza svuotare Accesso rapido. Deseleziona per limitarti a cercare le cause, a meno che non venga trovato un problema."
+        },
+        "clear-recent": {
+          "label": "Svuota Accesso rapido e Jump List (le tue cartelle aggiunte ad Accesso rapido verranno rimosse)",
+          "detail": "Svuota Accesso rapido e le Jump List (gli elenchi degli elementi recenti nei menu di scelta rapida) mentre Esplora file è chiuso. Le cartelle aggiunte ad Accesso rapido dovranno essere aggiunte di nuovo. I tuoi file veri non vengono mai toccati."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla arresti anomali di Esplora file, estensioni di scelta rapida, unità di rete e Accesso rapido"
+        },
+        "restart-explorer": {
+          "title": "Riavvia Esplora file"
+        },
+        "stop-explorer-for-recent": {
+          "title": "Chiudi Esplora file prima di svuotare Accesso rapido"
+        },
+        "clear-automatic-destinations": {
+          "title": "Svuota Accesso rapido e Jump List"
+        },
+        "start-explorer-after-recent": {
+          "title": "Avvia Esplora file"
+        },
+        "verify": {
+          "title": "Verifica che Esplora file sia in esecuzione senza problemi"
+        }
+      }
+    },
+    "fix-account-sign-in": {
+      "name": "Correggi l'accesso con account Microsoft e account di lavoro nelle app",
+      "short": "Correggi l'accesso con account Microsoft",
+      "summary": "Per errori di accesso in Microsoft 365, Teams, OneDrive, Store o Xbox. Riavvia prima i servizi di accesso di Windows, e corregge le app di accesso solo se sono guaste.",
+      "lead": "Per errori di accesso in Microsoft 365, Teams, Store o Xbox.",
+      "effect": "Riavvia i servizi di accesso di Windows e controlla le app di accesso, l'impostazione della connessione sicura (TLS 1.2), il servizio Ora di Windows e l'accesso ai server Microsoft. Le app di accesso vengono configurate di nuovo solo se mancano, sono danneggiate o continuano a non funzionare. Password salvate e chiavi di accesso (token) non vengono mai eliminate.",
+      "brief": "I servizi di accesso si riavviano; le password salvate restano",
+      "changes": {
+        "windows-sign-in-services-restart": {
+          "text": "I servizi di accesso di Windows vengono riavviati"
+        },
+        "sign-in-apps-are-set-up-again": {
+          "text": "Le app di accesso vengono configurate di nuovo",
+          "detail": "Solo se mancano, sono danneggiate o continuano a non funzionare, o se selezioni l'opzione."
+        }
+      },
+      "keeps": {
+        "saved-passwords-and-sign-in-keys": {
+          "text": "Password salvate e chiavi di accesso",
+          "detail": "Non vengono mai eliminate."
+        }
+      },
+      "duration": "Meno di un minuto",
+      "options": {
+        "restart": {
+          "label": "Riavvia i servizi di accesso di Windows",
+          "detail": "Riavvia Web Account Manager e Microsoft Account Sign-in Assistant ogni volta che esegui questa correzione. Deseleziona per limitarti a controllare lo stato dell'accesso, a meno che non venga trovato un problema."
+        },
+        "enable": {
+          "label": "Riattiva i servizi di accesso se qualcosa li ha disabilitati",
+          "detail": "Riporta Web Account Manager e Microsoft Account Sign-in Assistant a Manuale (l'impostazione predefinita di Windows) se erano disabilitati."
+        },
+        "reregister": {
+          "label": "Registra di nuovo anche le app di accesso, anche se sembrano a posto",
+          "detail": "Configura di nuovo le app di accesso con account Microsoft e account di lavoro senza eliminare password salvate o chiavi di accesso."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla servizi di accesso, app di supporto all'accesso, TLS (connessioni sicure), orologio e accesso ai server Microsoft"
+        },
+        "check-packages": {
+          "title": "Controlla se le app di supporto all'accesso devono essere registrate di nuovo"
+        },
+        "enable-tokenbroker": {
+          "title": "Attiva Web Account Manager se è disabilitato"
+        },
+        "enable-wlidsvc": {
+          "title": "Attiva Microsoft Account Sign-in Assistant se è disabilitato"
+        },
+        "stop-tokenbroker": {
+          "title": "Arresta Web Account Manager"
+        },
+        "stop-wlidsvc": {
+          "title": "Arresta Microsoft Account Sign-in Assistant"
+        },
+        "start-wlidsvc": {
+          "title": "Avvia Microsoft Account Sign-in Assistant"
+        },
+        "start-tokenbroker": {
+          "title": "Avvia Web Account Manager"
+        },
+        "verify-services": {
+          "title": "Verifica servizi di accesso e raggiungibilità dopo il riavvio"
+        },
+        "register-sign-in-apps": {
+          "title": "Configura di nuovo le app di supporto all'accesso di Windows"
+        },
+        "verify-final": {
+          "title": "Verifica i componenti di accesso dopo la nuova registrazione"
+        }
+      }
+    },
+    "repair-webview2": {
+      "name": "Correggi finestre vuote di Teams, Outlook, Widget e altre basate sul web",
+      "short": "Correggi Teams e Outlook vuoti",
+      "summary": "Per Teams, il nuovo Outlook, Widget o altre finestre basate sul web che si aprono vuote, bianche o nere, o si arrestano in modo anomalo all'avvio.",
+      "lead": "Per finestre di Teams, Outlook o Widget che si aprono vuote o si arrestano in modo anomalo.",
+      "effect": "Controlla WebView2 (il componente integrato usato da queste finestre), gli arresti anomali e lo stato grafico, poi riavvia le finestre WebView2 in esecuzione, così Teams, Outlook e Widget si ricaricano puliti. Nulla viene scaricato; se WebView2 manca o è danneggiato, ti indica quale programma di installazione procurarti da Microsoft.",
+      "brief": "Queste finestre si riavviano; nulla viene scaricato",
+      "changes": {
+        "open-teams-outlook-and-widgets-windows-reload": {
+          "text": "Le finestre aperte di Teams, Outlook e Widget si ricaricano",
+          "detail": "Si chiudono e si riaprono."
+        }
+      },
+      "keeps": {
+        "your-apps": {
+          "text": "Le tue app",
+          "detail": "Nulla viene scaricato."
+        }
+      },
+      "note": "Se la parte condivisa da queste finestre (WebView2) manca o è danneggiata, ti indica quale programma di installazione procurarti da Microsoft.",
+      "duration": "Pochi secondi",
+      "options": {
+        "restart": {
+          "label": "Riavvia le finestre WebView2 in esecuzione",
+          "detail": "Chiude le finestre WebView2 bloccate ogni volta che esegui questa correzione, così Teams, Outlook e Widget si ricaricano da zero. Deseleziona per limitarti a controllare WebView2, a meno che non venga trovato un problema."
+        }
+      },
+      "steps": {
+        "check": {
+          "title": "Controlla installazione, versione, arresti anomali e stato GPU di WebView2 Runtime"
+        },
+        "restart-webview2": {
+          "title": "Riavvia i processi host WebView2 bloccati"
+        },
+        "verify": {
+          "title": "Verifica lo stato di WebView2 Runtime dopo la riparazione"
+        }
+      }
+    },
+    "fix-file-associations": {
+      "name": "Correggi file o collegamenti che si aprono nell'app sbagliata o non si aprono affatto",
+      "short": "I file si aprono nell'app sbagliata",
+      "does": "Trova tipi di file e collegamenti che puntano a un'app mancante.",
+      "summary": "Per file o collegamenti web che si aprono nel programma sbagliato o non si aprono affatto.",
+      "lead": "Trova file e collegamenti che si aprono nell'app sbagliata, o non si aprono affatto.",
+      "effect": "Controlla .exe, .lnk, collegamenti web e tipi di file comuni per trovare impostazioni predefinite che puntano ad app non installate. Nulla viene modificato, perché Windows protegge le scelte delle app predefinite; quando alcune sono guaste, le elenca e ti indirizza a Impostazioni > App > App predefinite.",
+      "brief": "Nulla viene modificato; mostra che cosa correggere",
+      "note": "Windows protegge queste scelte, quindi ti mostra dove correggerle: Impostazioni > App > App predefinite.",
+      "duration": "Pochi secondi",
+      "steps": {
+        "check": {
+          "title": "Controlla .exe, .lnk, collegamenti web e associazioni dei file comuni"
+        }
+      }
+    }
+  }
+}
