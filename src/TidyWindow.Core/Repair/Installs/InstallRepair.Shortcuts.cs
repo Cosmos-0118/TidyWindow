@@ -30,6 +30,7 @@ public static partial class InstallRepair
     public static string? JudgeShortcut(IInstallSystem system, ShortcutFile file)
     {
         if (file.Unreadable) return "This copy is a OneDrive placeholder that Windows can no longer open.";
+        if (file.Blank) return "The shortcut file itself is empty or damaged, so it opens nothing.";
         if (file.Unparsed) return null;
         if (file.IsUrl)
         {
@@ -145,7 +146,7 @@ public static partial class InstallRepair
     /// Broken shortcuts, grouped the way a person thinks of them (one program's Start menu folder, one loose shortcut), with the companion links and the
     /// empty folders that go with them. Nothing here changes the PC.
     /// </summary>
-    public static IReadOnlyList<ShortcutGroup> StaleShortcuts(IInstallSystem system)
+    public static IReadOnlyList<ShortcutGroup> StaleShortcuts(IInstallSystem system, IReadOnlyList<ShortcutFile>? read = null)
     {
         var roots = system.ShortcutRoots();
         if (roots.Count == 0) return [];
@@ -157,7 +158,7 @@ public static partial class InstallRepair
             return slash < 0 ? null : relative[..slash];
         }
 
-        var files = system.Shortcuts();
+        var files = read ?? system.Shortcuts();
         var broken = new Dictionary<string, BrokenLink>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
             if (JudgeShortcut(system, file) is { } reason) broken[file.Path] = new(file, reason);
@@ -226,11 +227,13 @@ public static partial class InstallRepair
             static string List(IReadOnlyList<string> names) => names.Count <= 4 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(4))} and {names.Count - 4} more";
             // A placeholder cannot be read at all, so nothing is known about the program it once started: it may well still be installed.
             var placeholders = group.Links.Where(x => x.File.Unreadable).Select(x => Path.GetFileNameWithoutExtension(x.File.Path)).ToList();
-            var dead = group.Links.Where(x => !x.File.Unreadable).Select(x => Path.GetFileNameWithoutExtension(x.File.Path)).ToList();
+            var blank = group.Links.Where(x => x.File.Blank).Select(x => Path.GetFileNameWithoutExtension(x.File.Path)).ToList();
+            var dead = group.Links.Where(x => !x.File.Unreadable && !x.File.Blank).Select(x => Path.GetFileNameWithoutExtension(x.File.Path)).ToList();
             var detail = onlyFolders
                 ? "The program is gone and left an empty folder behind, which Windows still shows in the Start menu and in search."
                 : (dead.Count > 0 ? $"{List(dead)}: the program {(dead.Count == 1 ? "this starts is" : "these start is")} gone, but Windows still lists {(dead.Count == 1 ? "it" : "them")} in the Start menu and in search, and clicking one shows “Problem with Shortcut”." : "")
-                  + (placeholders.Count > 0 ? $"{(dead.Count > 0 ? " " : "")}{List(placeholders)}: {(placeholders.Count == 1 ? "this is a leftover OneDrive copy" : "these are leftover OneDrive copies")} of a shortcut that Windows can no longer open, because OneDrive is not installed. That says nothing about the program itself, which is not touched and may still be installed. Undo cannot bring {(placeholders.Count == 1 ? "it" : "them")} back." : "")
+                  + (blank.Count > 0 ? $"{(dead.Count > 0 ? " " : "")}{List(blank)}: the shortcut {(blank.Count == 1 ? "file is" : "files are")} empty or damaged, as a crash or a power cut leaves {(blank.Count == 1 ? "it" : "them")}, and {(blank.Count == 1 ? "opens" : "open")} nothing. The program itself is not touched and may still be installed." : "")
+                  + (placeholders.Count > 0 ? $"{(dead.Count + blank.Count > 0 ? " " : "")}{List(placeholders)}: {(placeholders.Count == 1 ? "this is a leftover OneDrive copy" : "these are leftover OneDrive copies")} of a shortcut that Windows can no longer open, because OneDrive is not installed. That says nothing about the program itself, which is not touched and may still be installed. Undo cannot bring {(placeholders.Count == 1 ? "it" : "them")} back." : "")
                   + (group.Review && placeholders.Count == 0 ? " It is in a place Windows or you may have set up on purpose, so check before removing it." : "")
                   + (group.Folders.Count > 0 && count > 0 ? " The empty folder left behind goes with them." : "");
             var evidence = onlyFolders ? group.Folders[0] : group.Links[0].Reason;

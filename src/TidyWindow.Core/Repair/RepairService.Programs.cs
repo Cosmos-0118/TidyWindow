@@ -53,26 +53,28 @@ public sealed partial class RepairService
     /// </summary>
     private RepairResult RestoreFiles(RepairFinding finding, Run run, Steps steps)
     {
-        var missing = finding.Missing ?? [];
-        var before = missing.Count(system.FileGone);
+        var missing = finding.Lost;
+        // A library may also come back in Windows itself, where the program finds it just as well.
+        bool Lost(string file) => system.UninstallerDamaged(file) || (system.FileGone(file) && !(finding.Product is null && system.LibraryElsewhere(file, Path.GetFileName(file))));
+        var before = missing.Count(Lost);
         if (before == 0) return Done(finding, "The files are back already.", steps);
-        steps.Add($"{Count(before, "program file is", "program files are")} missing: {string.Join(", ", missing.Take(4).Select(Path.GetFileName))}{(missing.Count > 4 ? "…" : "")}.");
+        steps.Add($"{Count(before, "program file is", "program files are")} missing or damaged: {string.Join(", ", missing.Take(4).Select(Path.GetFileName))}{(missing.Count > 4 ? "…" : "")}.");
         var result = finding.Product is { } product
             ? ops is null || string.IsNullOrWhiteSpace(product.LocalPackage) ? Failed(finding, "Windows Installer has no saved copy of this program's installer, so it cannot be repaired from here.", steps) : RepairInPlace(finding, product, run, steps)
             : ReinstallOver(finding, run, steps);
         if (result.Status == RepairStatus.NotFixed) return result;
 
         run.Doing("Checking that the files are back…");
-        var still = missing.Where(system.FileGone).ToList();
+        var still = missing.Where(Lost).ToList();
         if (still.Count == 0)
         {
-            steps.Add($"Checked afterwards: {(before == 1 ? "the missing file is" : $"all {before} missing files are")} back.");
-            return result with { Summary = $"{(before == 1 ? $"{Path.GetFileName(missing[0])} was" : $"{before} missing files were")} put back from the program's own installer." };
+            steps.Add($"Checked afterwards: {(before == 1 ? "the file is" : $"all {before} files are")} back and whole.");
+            return result with { Summary = $"{(before == 1 ? $"{Path.GetFileName(missing[0])} was" : $"{before} files were")} put back from the program's own installer." };
         }
         // A file in use is replaced when Windows restarts; only then can it be judged.
         if (result.Status == RepairStatus.FixedAfterRestart) return result;
-        steps.Add($"Checked afterwards: still missing {string.Join(", ", still.Take(4))}{(still.Count > 4 ? $" and {still.Count - 4} more" : "")}.");
-        return Failed(finding, $"The installer finished, but {Count(still.Count, "file is", "files are")} still missing. Uninstall the program and install it again.", steps);
+        steps.Add($"Checked afterwards: still missing or damaged: {string.Join(", ", still.Take(4))}{(still.Count > 4 ? $" and {still.Count - 4} more" : "")}.");
+        return Failed(finding, $"The installer finished, but {Count(still.Count, "file is", "files are")} still missing or damaged. Uninstall the program and install it again.", steps);
     }
 
     /// <summary>
@@ -82,7 +84,7 @@ public sealed partial class RepairService
     internal static IReadOnlyList<RepairFinding> ExecutablesFirst(IReadOnlyList<RepairFinding> findings)
     {
         static bool Damaged(RepairFinding x) => x.Kind == RepairKind.DamagedProgram;
-        static double Share(RepairFinding x) => x.Missing is { Count: > 0 } missing ? (double)missing.Count(y => y.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) / missing.Count : 0;
+        static double Share(RepairFinding x) => x.Lost is { Count: > 0 } missing ? (double)missing.Count(y => y.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) / missing.Count : 0;
         var ordered = new Queue<RepairFinding>(findings.Where(Damaged).OrderByDescending(Share));
         return [.. findings.Select(x => Damaged(x) ? ordered.Dequeue() : x)];
     }
@@ -116,7 +118,9 @@ public sealed partial class RepairService
         if (!run.Options.Download || fetcher is null)
             return Failed(finding, "Only the program's original installer can put the file back. Allow downloading it from WinGet, or install the program again yourself.", steps);
         run.Doing("Asking WinGet for this program's original installer…");
-        if (fetcher.Match(entry.Name, entry.Version, run.Token) is not { } match)
+        // A portable package's entry names the package itself, so nothing has to be matched by name.
+        var match = entry.WingetId.Length > 0 && PackageOutputParser.IsSafeId(entry.WingetId) && PackageOutputParser.IsSafeId(entry.Version) ? new(entry.WingetId, entry.Name, entry.Version) : fetcher.Match(entry.Name, entry.Version, run.Token);
+        if (match is null)
             return Failed(finding, $"WinGet does not list {entry.Name} {entry.Version}, so there is no original installer to get. Install the program again from its own website.", steps);
         steps.Add($"WinGet knows it as {match.Id} {match.Version}.");
         run.Doing($"Reinstalling {match.Id} {match.Version} over the program with WinGet. This can take a couple of minutes…");

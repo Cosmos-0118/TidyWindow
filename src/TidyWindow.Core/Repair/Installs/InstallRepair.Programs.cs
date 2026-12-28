@@ -1,7 +1,11 @@
 namespace TidyWindow.Next.Core;
 
-/// <summary>The program and library files Windows Installer put on the PC for one product (or every file, for a product with none of those): how many were looked at, and the ones that are certainly gone.</summary>
-public sealed record ProductFiles(int Checked, IReadOnlyList<string> Missing);
+/// <summary>The program and library files Windows Installer put on the PC for one product (or every file, for a product with none of those): how many were looked at, and the ones that are certainly gone or certainly broken.</summary>
+public sealed record ProductFiles(int Checked, IReadOnlyList<string> Missing)
+{
+    /// <summary>The files that are there but empty, cut short or blank inside.</summary>
+    public IReadOnlyList<string> Damaged { get; init; } = [];
+}
 
 public static partial class InstallRepair
 {
@@ -49,14 +53,37 @@ public static partial class InstallRepair
 
     /// <summary>
     /// Whether the files a product has lost mean it is broken. A library is never optional. Programs do drop an extra tool of their own now and then, so a lone program file counts only when it is the main one
-    /// (<paramref name="main"/>: what its shortcuts and its list entry point at) or at least half of the program went with it.
+    /// (<paramref name="main"/>: what its shortcuts and its list entry point at) or at least half of the program went with it. A file that is there and broken was never left out on purpose.
     /// </summary>
     internal static bool LooksDamaged(ProductFiles files, Func<string, bool> main) =>
-        files.Missing.Count > 0 && (files.Missing.Count >= 5 || files.Missing.Count * 2 >= files.Checked || files.Missing.Any(x => x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || main(x)));
+        files.Damaged.Count > 0 || (files.Missing.Count > 0 && (files.Missing.Count >= 5 || files.Missing.Count * 2 >= files.Checked || files.Missing.Any(x => Library(x) || main(x))));
 
-    /// <summary>Every product with a file gone, before it is judged. Nothing is looked at while something is installing: its files come and go.</summary>
-    private static List<(MsiProduct Product, ProductFiles Files)> LostFiles(IInstallSystem system, IReadOnlyList<MsiProduct> products) =>
-        system.InstallerBusy() ? [] : [.. products.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers).Select(x => (Product: x, Files: system.FilesOf(x))).Where(x => x.Files.Missing.Count > 0)];
+    /// <summary>A library, or a script that is the program itself: Python cannot start without os.py. Tests are the part of a program people do remove to save space.</summary>
+    private static bool Library(string file) =>
+        file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".pyd", StringComparison.OrdinalIgnoreCase) || (IsScript(file) && !TestFolder().IsMatch(file));
+
+    /// <summary>Whether a file is one a runtime runs, so a program that lost it is short of code and not of a document.</summary>
+    internal static bool IsScript(string file) => ScriptFiles.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\\(?:tests?|[^\\]*_tests?)\\", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex TestFolder();
+
+    /// <summary>Every product with a file gone or broken, before it is judged. Nothing is looked at while something is installing: its files come and go.</summary>
+    private static List<(MsiProduct Product, ProductFiles Files)> LostFiles(IInstallSystem system, IReadOnlyList<MsiProduct> products, IReadOnlyList<UninstallEntry> entries)
+    {
+        if (system.InstallerBusy()) return [];
+        var mains = entries.Where(x => ProductCode(x) is not null && MainFile(system, x) is { } file && !UninstallerLike().IsMatch(Path.GetFileName(file)))
+            .GroupBy(x => x.KeyName, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => MainFile(system, x.First())!, StringComparer.OrdinalIgnoreCase);
+        // Windows Installer notes one file of each part it installs, so the main program is also asked what it cannot start without.
+        ProductFiles Look(MsiProduct product)
+        {
+            var files = system.FilesOf(product);
+            if (!mains.TryGetValue(product.Code, out var main) || system.FileGone(main) || LostToStart(system, main) is not { Any: true } loss) return files;
+            var all = new Loss(files.Missing, files.Damaged).With(loss);
+            return new(files.Checked, all.Missing) { Damaged = all.Damaged };
+        }
+        return [.. products.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers).Select(x => (Product: x, Files: Look(x))).Where(x => x.Files.Missing.Count + x.Files.Damaged.Count > 0)];
+    }
 
     /// <summary>
     /// Adds the files dead shortcuts wait for that belong to a program Windows Installer still has. They need not be programs themselves (a script, a help file), but a shortcut is only a leftover when
@@ -70,7 +97,7 @@ public static partial class InstallRepair
             var at = lost.FindIndex(x => string.Equals(x.Product.Code, code, StringComparison.OrdinalIgnoreCase));
             if (at < 0 && products.FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)) is { } product) { at = lost.Count; lost.Add((product, system.FilesOf(product))); }
             if (at < 0 || lost[at].Files.Missing.Contains(file, StringComparer.OrdinalIgnoreCase)) continue;
-            lost[at] = (lost[at].Product, new(lost[at].Files.Checked + 1, [.. lost[at].Files.Missing, file]));
+            lost[at] = (lost[at].Product, new(lost[at].Files.Checked + 1, [.. lost[at].Files.Missing, file]) { Damaged = lost[at].Files.Damaged });
         }
     }
 
@@ -83,7 +110,9 @@ public static partial class InstallRepair
             var icon = entry is null ? null : MainFile(system, entry);
             if (!LooksDamaged(files, x => deadTargets.Contains(x) || string.Equals(x, icon, StringComparison.OrdinalIgnoreCase))) continue;
             var name = string.IsNullOrWhiteSpace(product.Name) ? entry?.Name ?? product.Code : product.Name;
-            var gone = files.Missing.Count == files.Checked
+            var gone = files.Damaged.Count > 0
+                ? $"{Tell(new(files.Missing, files.Damaged))}, so the program can fail to start or crash. A crash or a power cut while a file is being written can leave it like that."
+                : files.Missing.Count == files.Checked
                 ? $"Windows still lists this program as installed, but all of its files are gone ({Names(files.Missing)})."
                 : $"{files.Missing.Count} of the {files.Checked} program files its installer put on this PC {(files.Missing.Count == 1 ? "is" : "are")} missing ({Names(files.Missing)}), so it can fail to start or crash.";
             // Visual Studio's own packages refuse to be repaired one by one, so there is nothing to offer here but the way that works.
@@ -91,28 +120,7 @@ public static partial class InstallRepair
             yield return new($"files:{product.Code}", RepairKind.DamagedProgram, name,
                 studio ? $"{gone} Visual Studio installed it: open the Visual Studio Installer and choose Repair there."
                     : $"{gone} TidyWindow has Windows Installer put them back from the program's own installer, and checks afterwards that they are there. If you deleted the program on purpose, uninstall it instead.",
-                files.Missing[0], studio ? RepairLevel.Info : RepairLevel.Review, [], Product: product, Alive: true, Entry: entry, Missing: files.Missing);
-        }
-    }
-
-    /// <summary>Programs with their own installer (Inno Setup, NSIS and others) whose uninstaller works but whose main program file is gone.</summary>
-    private static IEnumerable<RepairFinding> DamagedEntries(IInstallSystem system, IReadOnlyList<UninstallEntry> entries)
-    {
-        if (system.InstallerBusy()) yield break;
-        foreach (var entry in entries)
-        {
-            if (string.IsNullOrWhiteSpace(entry.Name) || entry.IsUpdate || entry.SystemComponent || ProductCode(entry) is not null || VisualStudioEntries.InstallPath(entry) is not null) continue;
-            if (MainFile(system, entry) is not { } file || !system.FileGone(file)) continue;
-            // An icon that is only the uninstaller's says nothing about the program, and an entry without a working uninstaller is reported as that.
-            if (UninstallerLike().IsMatch(Path.GetFileName(file)) || !HasUninstaller(system, entry)) continue;
-            // A program that updates itself keeps each version in its own folder and may leave the entry naming the last one.
-            var folder = system.Expand(entry.InstallLocation.Trim().Trim('"')).TrimEnd('\\');
-            if (!ShortcutPlaces.Under(file, folder)) folder = Path.GetDirectoryName(file) ?? "";
-            if (Path.GetDirectoryName(folder) is { } parent && !system.FolderExists(folder) && IsSpecificFolder(parent)) folder = parent;
-            if (system.ContainsFile(folder, Path.GetFileName(file))) continue;
-            yield return new($"files:{entry.Key}", RepairKind.DamagedProgram, entry.Name,
-                $"Its main program file, {Path.GetFileName(file)}, is gone while the rest of the program is still installed, so it cannot start. An antivirus or a cleaner may have removed it. TidyWindow has WinGet install the same version over it, when downloading is allowed, and checks afterwards that the file is back.",
-                file, RepairLevel.Review, [], Alive: true, Entry: entry, Missing: [file]);
+                files.Missing.Concat(files.Damaged).First(), studio ? RepairLevel.Info : RepairLevel.Review, [], Product: product, Alive: true, Entry: entry, Missing: files.Missing, Damaged: files.Damaged);
         }
     }
 

@@ -110,6 +110,13 @@ public sealed class FakePc : IInstallSystem
     public IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) => [.. Owners.Where(x => files.Contains(x.File))];
     public HashSet<string> Anywhere = new(StringComparer.OrdinalIgnoreCase);
     public bool ContainsFile(string folder, string fileName) => Anywhere.Contains(fileName);
+    /// <summary>What each program is linked to, the libraries Windows itself has, what WinGet noted for a portable package, and the folders in a folder.</summary>
+    public Dictionary<string, string[]> Linked = new(StringComparer.OrdinalIgnoreCase), Portables = new(StringComparer.OrdinalIgnoreCase), SubFolders = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> WindowsHas = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<string> LibrariesOf(string program) => Linked.GetValueOrDefault(program) ?? [];
+    public bool LibraryElsewhere(string program, string library) => WindowsHas.Contains(library);
+    public IReadOnlyList<string> PortableFiles(UninstallEntry entry) => Portables.GetValueOrDefault(entry.KeyName) ?? [];
+    public IReadOnlyList<string> FoldersIn(string folder) => SubFolders.GetValueOrDefault(folder) ?? [];
     public IReadOnlyList<ShortcutRoot> LinkRoots = [];
     public IReadOnlyList<ShortcutFile> LinkFiles = [];
     public IReadOnlyList<ShortcutRoot> ShortcutRoots() => LinkRoots;

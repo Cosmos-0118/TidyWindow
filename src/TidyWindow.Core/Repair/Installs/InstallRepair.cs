@@ -8,7 +8,7 @@ public enum RepairLevel { Recommended, Review, Info }
 
 /// <summary>One program as Windows lists it in "Installed apps", read from the registry.</summary>
 public sealed record UninstallEntry(string Key, string Name, string Version, string Publisher, string UninstallString, string QuietUninstallString,
-    string InstallLocation, string DisplayIcon, bool WindowsInstaller, bool SystemComponent, bool NoRemove, bool IsUpdate, string BundleProvider = "", string InstallSource = "")
+    string InstallLocation, string DisplayIcon, bool WindowsInstaller, bool SystemComponent, bool NoRemove, bool IsUpdate, string BundleProvider = "", string InstallSource = "", string WingetId = "", bool Portable = false)
 {
     public string KeyName => Key[(Key.LastIndexOf('\\') + 1)..];
 
@@ -34,12 +34,15 @@ public sealed record RunningInstaller(int Id, string Name, DateTimeOffset? Start
 /// </summary>
 public sealed record DeadPatch(string Patch, string File, IReadOnlyList<string> Programs, IReadOnlyList<string> Keys, bool Damaged = false, IReadOnlyList<ValueRef>? TransformValues = null, IReadOnlyList<ValueRef>? MultiStringValues = null);
 
-/// <summary>Something wrong that a repair can fix, with exactly the registry keys that fixing it removes. <see cref="Missing"/> are the files an installed program has lost, which fixing it puts back.</summary>
+/// <summary>Something wrong that a repair can fix, with exactly the registry keys that fixing it removes. <see cref="Missing"/> and <see cref="Damaged"/> are the files an installed program has lost or that are broken, which fixing it puts back.</summary>
 public sealed record RepairFinding(string Id, RepairKind Kind, string Title, string Detail, string Evidence, RepairLevel Level, IReadOnlyList<string> Keys, int? ProcessId = null,
     FootprintRequest? Footprint = null, IReadOnlyList<ValueRef>? Links = null, MsiProduct? Product = null, bool Alive = false, bool ServiceStuck = false, UninstallEntry? Entry = null,
     IReadOnlyList<string>? Shortcuts = null, bool MachineShortcuts = false, IReadOnlyList<string>? Folders = null, bool MachineFolders = false, DeadPatch? Patch = null, bool ServiceDisabled = false,
-    IReadOnlyList<string>? Missing = null)
+    IReadOnlyList<string>? Missing = null, IReadOnlyList<string>? Damaged = null)
 {
+    /// <summary>Every file fixing this has to put back.</summary>
+    public IReadOnlyList<string> Lost => [.. Missing ?? [], .. Damaged ?? []];
+
     // A product's record always reaches Windows-wide keys, even a per-user one, because Windows Installer keeps its bookkeeping under UserData.
     // A Burn bundle's record is only its list entry and its dependency records, which sit in the same hive as the entry: a per-user bundle never reaches Windows-wide keys.
     public bool NeedsAdmin => (Footprint is not null && (Footprint.Kind != "bundle" || Keys.Any(InstallRepair.IsMachine))) || ServiceStuck || ServiceDisabled || MachineShortcuts || MachineFolders || Keys.Any(InstallRepair.IsMachine) || (Links?.Any(x => InstallRepair.IsMachine(x.Path)) ?? false)
@@ -79,6 +82,14 @@ public interface IInstallSystem
     IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) => [];
     /// <summary>Whether Windows says this file is not there. One it will not answer about (no permission, a drive that is not plugged in) is not called gone.</summary>
     bool FileGone(string path) => !FileExists(path) && !FolderExists(path) && DriveAvailable(path);
+    /// <summary>The libraries a program or library file is linked to by name, all of which Windows must find before the program can start; none when it cannot be read.</summary>
+    IReadOnlyList<string> LibrariesOf(string program) => [];
+    /// <summary>Whether Windows would find (or could find, when it cannot be told) a library outside the program's own folder: in Windows, on the PATH, in a folder the program is registered with.</summary>
+    bool LibraryElsewhere(string program, string library) => false;
+    /// <summary>The program files WinGet's own record says a portable package consists of.</summary>
+    IReadOnlyList<string> PortableFiles(UninstallEntry entry) => [];
+    /// <summary>The folders directly in a folder, or none when it cannot be read.</summary>
+    IReadOnlyList<string> FoldersIn(string folder) => [];
     /// <summary>Whether a file of this name is in the folder or a few levels below it.</summary>
     bool ContainsFile(string folder, string fileName) => false;
     /// <summary>A Burn bundle (by its own id) that still has installed Windows Installer products listing it as their dependent: its program is still on the PC.</summary>
@@ -172,6 +183,8 @@ public static partial class InstallRepair
         IReadOnlyList<UninstallEntry> entries = [];
         IReadOnlyList<MsiProduct> products = [];
         Together(() => entries = system.Entries(), () => products = system.Products());
+        // Which shortcuts there are says what a program is opened by, and which of them lead nowhere: they are read once for both.
+        var links = new Lazy<IReadOnlyList<ShortcutFile>>(() => shortcuts ? system.Shortcuts() : []);
 
         IReadOnlyList<ShortcutGroup> stale = [];
         List<(MsiProduct Product, ProductFiles Files)> lost = [];
@@ -183,15 +196,15 @@ public static partial class InstallRepair
             () => DeadPatches(system),
             () => DanglingLinks(system),
             () => StuckInstalls(system),
-            () => DamagedEntries(system, entries),
+            () => DamagedEntries(system, entries, links),
             () => shortcuts ? OrphanedInstallerFindings(system) : [],
             () => shortcuts ? OrphanedProgramFindings(system) : []
         ];
         var found = new List<RepairFinding>[checks.Length];
         Together([
             .. checks.Select((check, at) => (Action)(() => found[at] = [.. check()])),
-            () => lost = LostFiles(system, products),
-            () => { if (shortcuts) stale = StaleShortcuts(system); },
+            () => lost = LostFiles(system, products, entries),
+            () => { if (shortcuts) stale = StaleShortcuts(system, links.Value); },
             () => listed?.Invoke(entries, products)
         ]);
 
@@ -200,7 +213,7 @@ public static partial class InstallRepair
         var dead = stale.SelectMany(x => x.Links).SelectMany(x => NeededBy(system, x.File)).Where(system.FileGone).ToHashSet(StringComparer.OrdinalIgnoreCase);
         AddOwned(system, lost, products, dead);
         var damaged = DamagedProducts(system, [.. lost.Where(x => !recorded.Contains(x.Product.Code))], entries, dead).Concat(found[6]).ToList();
-        var coming = damaged.Where(x => x.CanFix).SelectMany(x => x.Missing ?? [])
+        var coming = damaged.Where(x => x.CanFix).SelectMany(x => x.Lost)
             // A program that also lost its uninstaller is reported for that, and is just as much still here.
             .Concat(found[0].Where(x => x is { Alive: true, Entry: not null }).Select(x => MainFile(system, x.Entry!)).OfType<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         found[6] = [.. damaged, .. StaleShortcutFindings(system, stale, coming)];
@@ -223,6 +236,14 @@ public static partial class InstallRepair
                 yield return new($"entry:{entry.Key}", RepairKind.BrokenEntry, entry.Name,
                     "Windows Installer has no record of this program any more, so removing or reinstalling it fails. Only the list entry is left over.",
                     entry.Key, RepairLevel.Recommended, [entry.Key]);
+                continue;
+            }
+
+            // WinGet removes a portable package itself, so its uninstall command always looks fine; with its folder gone there is nothing left to remove but the entry.
+            if (PortableGone(system, entry))
+            {
+                yield return new($"entry:{entry.Key}", RepairKind.BrokenEntry, entry.Name, "WinGet unpacked this program into a folder that is gone, so only the list entry is left over.",
+                    entry.Key, RepairLevel.Recommended, [entry.Key], Alive: false, Entry: entry);
                 continue;
             }
 

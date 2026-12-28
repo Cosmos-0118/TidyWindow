@@ -187,8 +187,8 @@ A later audit of the same PC compared the sweep with a manual forensic search an
 
 | | Before | Now |
 |---|---|---|
-| Problems scan, first | 3.6 to 4.0 s | about 0.9 s |
-| Problems scan, again | 3.6 s | about 0.35 s |
+| Problems scan, first | 3.6 to 4.0 s | about 1.2 s (0.95 s before damaged files were looked for) |
+| Problems scan, again | 3.6 s | about 0.55 s (0.38 s) |
 | Leftovers scan | 0.6 to 0.85 s | about 0.4 s |
 
 - `ComponentIndex` reads the keys with up to six threads of its own and native calls that reuse one buffer each. Threads of its own matter: on the shared pool the checks that wait for the list hold every thread, and one is left to read it. A live test compares every link with a plain read.
@@ -205,5 +205,17 @@ A later audit of the same PC compared the sweep with a manual forensic search an
 - A program with its own installer is judged by the program file its list entry shows, unless a file of that name is elsewhere in its folder (a program that updates itself moves it).
 
 The fix is Windows Installer's own repair from the saved copy, or WinGet installing the same version over the program. Nothing is removed, and each file is looked for afterwards: an installer that answers 0 without the files being back has not fixed it. After every repair on the Problems tab the PC is scanned again, and what the scan still finds is shown as not fixed.
+
+**Programs whose files are there but broken, or that miss something beside them.** A file that exists says little: after a power cut or a full disk it can be empty, cut short, or have its full size and hold only zeros. `ProgramBinary` reads the headers of a program file and calls it broken when a section ends past the end of the file, the header is blank, or the code it starts with is zeros. Tried on every program file Windows Installer put on this PC (45,897), it named the one that had been zeroed on purpose and no other.
+
+- Opening all of them takes 42 s on a cold PC, so a scan opens only what matters: each program's main file and the libraries that one is linked to, and files written in the last 30 days (what a crash breaks is what was being written). Empty files cost nothing to find, because listing a folder gives sizes.
+- **Before it can start.** The main program's list of linked libraries is followed through the libraries in its own folder. One that is in neither that folder, Windows, the PATH nor the program's `App Paths` folders is the "code execution cannot proceed" message. Libraries loaded later may be optional and are not judged.
+- **What the `.exe` only starts:** the `.dll` beside a .NET program, `data\app.so` of a Flutter one, `app.asar`, `ffmpeg.dll`, `icudtl.dat` and `resources.pak` of an Electron one.
+- **Squirrel** (Postman, Discord): the list entry has no icon, so the program is known by its shortcut and looked for in every `app-<version>` folder. One version that works is enough.
+- **WinGet portable packages** have no installer; WinGet's own record (`<package>.db` in the folder) lists the files, and the entry names the package id, so nothing is matched by name. With the folder gone only the entry is left, and it is removed. The PATH entry stays: WinGet itself keeps it, saying it cannot tell whose it is.
+- A lost script (`.py`, `.js`, `.jar`) counts like a library, except in test folders, which people remove to save space. Other files count when whole folders of them are gone.
+- A shortcut file that is empty or zeroed is called that, not a shortcut to a removed program.
+
+**Known limits.** A file older than 30 days that is not a program's main file or one of its libraries can be broken without being noticed. A file with the right shape and wrong contents (a flipped byte, a virus) is not noticed at all: that needs a hash of every file.
 
 **Left out:** services whose program is gone. One was found on this PC (`NEProtect`, an anti-cheat driver of a removed game). Removing it means letting the administrator helper delete, and Undo write back, keys under `SYSTEM\CurrentControlSet\Services`, which run programs as SYSTEM; that needs its own design.

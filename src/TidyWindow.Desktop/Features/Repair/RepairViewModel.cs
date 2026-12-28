@@ -139,7 +139,7 @@ public sealed partial class RepairViewModel(IInstallSystem system, RepairService
     LeftoverScanner? leftoverScanner = null, RecentUninstallStore? recentUninstalls = null) : ObservableState, IDisposable
 {
     private readonly IconService icons = iconService ?? IconService.Shared;
-    private static string[] GroupOrder => [L.Get("repair.programs_with_missing_files"), L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
+    private static string[] GroupOrder => [L.Get("repair.programs_with_damaged_files"), L.Get("repair.programs_windows_still_lists_but_cannot"), L.Get("repair.windows_installer_records"), L.Get("repair.installs_that_got_stuck"), L.Get("repair.shortcuts_and_start_menu_leftovers"), L.Get("repair.leftover_installer_files"), L.Get("repair.waiting_on_windows")];
     private readonly CancellationTokenSource lifetime = new();
     // One repair, undo or quarantine change at a time: its own token, linked to the page's, so Stop ends that one and closing the page ends everything.
     private CancellationTokenSource? operation;

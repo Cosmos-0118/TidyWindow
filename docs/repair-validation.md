@@ -133,6 +133,20 @@ Not run: a Windows-wide program with missing files through the administrator hel
 
 `scripts/live-repair-check.ps1 -Phase BreakFiles` repeats the second case. The script no longer touches a WinSCP, Streamlink or Python that was on the PC before it ran.
 
+## 4e. Programs with broken files, verified on the developer PC (28 Dec 2026)
+
+One program of each kind of installer was installed for the test, broken in four rounds, repaired with the app's own engine (the first round also through its window), compared file by file with the SHA-256 of the originals, and uninstalled. The per-user Environment, Uninstall, Run and Installer keys were identical before and after.
+
+| Program | Broken as | Before | Now |
+|---|---|---|---|
+| hyperfine (WinGet portable) | program deleted; emptied; whole folder deleted | not found | put back; put back; entry removed |
+| Yaak (NSIS) | program filled with zeros; the same with the uninstaller gone; folder deleted | not found; uninstaller only; entry | put back; both put back; entry and shortcuts removed |
+| LocalSend (Inno Setup, Flutter) | `flutter_windows.dll` deleted; `.exe` cut in half; that library cut in half and the uninstaller zeroed; `app.so` deleted; shortcut emptied | not found, except the uninstaller and the shortcut (wrong reason) | all put back |
+| Postman (Squirrel, Electron) | version folder emptied; `Postman.exe` cut in half; `app.asar` deleted; folder deleted | not found, except the last | put back; entry and shortcuts removed |
+| Python 3.12.10 (Burn, MSI) | `python312.dll` zeroed; `_ssl.pyd` deleted and emptied; `python.exe` cut in half; `Lib` deleted; `os.py` deleted | not found, except one file of `Lib` | all put back but `pip`, which no installer file holds |
+
+Windows was asked for its own verdict on the first round by starting each program: 0xC000012F (bad image) for Python, 1392 (corrupted) for Yaak, 0xC0000135 (library not found) for LocalSend, "file not found" for the other two. All five were on the page, and nothing else was. Python and hyperfine were started again after the repair; the other three were compared by hash only.
+
 ## 5. Read-only checks on any PC
 
 ```powershell

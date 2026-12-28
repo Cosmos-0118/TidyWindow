@@ -40,7 +40,8 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
                         entries.Add(new($@"{prefix}\{path}\{name}", Text(key, "DisplayName"), Text(key, "DisplayVersion"), Text(key, "Publisher"),
                             Text(key, "UninstallString"), Text(key, "QuietUninstallString"), Text(key, "InstallLocation"), Text(key, "DisplayIcon"),
                             Flag(key, "WindowsInstaller"), Flag(key, "SystemComponent"), Flag(key, "NoRemove"),
-                            parent.Length > 0 || Array.Exists(UpdateTypes, x => string.Equals(x, Text(key, "ReleaseType"), StringComparison.OrdinalIgnoreCase)), Text(key, "BundleProviderKey"), Text(key, "InstallSource")));
+                            parent.Length > 0 || Array.Exists(UpdateTypes, x => string.Equals(x, Text(key, "ReleaseType"), StringComparison.OrdinalIgnoreCase)), Text(key, "BundleProviderKey"), Text(key, "InstallSource"),
+                            Text(key, "WinGetPackageIdentifier"), string.Equals(Text(key, "WinGetInstallerType"), "portable", StringComparison.OrdinalIgnoreCase)));
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
                 }
@@ -94,16 +95,10 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     {
         try
         {
-            // A link (such as an app execution alias, an empty file by design) is never judged by its bytes.
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
             var extension = Path.GetExtension(path);
-            if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".dll", StringComparison.OrdinalIgnoreCase))
-            {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                // The smallest program Windows runs is bigger than this; "MZ" starts every one.
-                return stream.Length < 64 || stream.ReadByte() != 0x4D || stream.ReadByte() != 0x5A;
-            }
-            return extension.Equals(".msi", StringComparison.OrdinalIgnoreCase) && PackageHealth.BadShape(path);
+            if (BinaryFiles.Contains(extension, StringComparer.OrdinalIgnoreCase)) return ProgramBinary.Read(path).Damaged;
+            // A link is never judged by its bytes.
+            return extension.Equals(".msi", StringComparison.OrdinalIgnoreCase) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && PackageHealth.BadShape(path);
         }
         // A file that cannot be read right now (in use, no permission, gone) is not called damaged: calling a working program broken is worse than missing a broken one.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
@@ -191,13 +186,14 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
     private readonly ConcurrentDictionary<string, Lazy<ComponentIndex>> components = new(StringComparer.OrdinalIgnoreCase);
     private ConcurrentDictionary<string, bool> orphans = new(StringComparer.OrdinalIgnoreCase);
     private ConcurrentDictionary<string, string> onPath = new(StringComparer.OrdinalIgnoreCase);
+    private ConcurrentDictionary<string, bool> inWindows = new(StringComparer.OrdinalIgnoreCase);
 
     public void BeginScan()
     {
         // The registry says when a list changed; one that did not is as good as read again.
         foreach (var entry in components)
             if (entry.Value.IsValueCreated && entry.Value.Value.Changed && components.TryRemove(entry)) entry.Value.Value.Dispose();
-        orphans = new(StringComparer.OrdinalIgnoreCase); onPath = new(StringComparer.OrdinalIgnoreCase);
+        orphans = new(StringComparer.OrdinalIgnoreCase); onPath = new(StringComparer.OrdinalIgnoreCase); inWindows = new(StringComparer.OrdinalIgnoreCase);
         lock (studioGate) { studioRead = false; studioRecords = null; }
     }
 
@@ -216,7 +212,7 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         return false;
     }
 
-    private static readonly string[] BinaryFiles = [".exe", ".dll", ".ocx", ".sys", ".scr", ".cpl"];
+    private static readonly string[] BinaryFiles = [".exe", ".dll", ".ocx", ".sys", ".scr", ".cpl", ".pyd"];
 
     // Installers unpack helpers in a Temp folder and never clean up the record of them, so those are not part of the program.
     public ProductFiles FilesOf(MsiProduct product)
@@ -226,21 +222,101 @@ public sealed partial class WindowsInstallSystem : IInstallSystem
         var files = all.Where(x => Array.Exists(BinaryFiles, extension => x.EndsWith(extension, StringComparison.OrdinalIgnoreCase))).ToList();
         // A package of headers, fonts or scripts is judged only as a whole: people do edit and delete those one by one, but one with none of its files left is gone.
         if (files.Count == 0) return all.Count > 0 && all.All(FileGone) ? new(all.Count, all) : new(0, []);
-        return new(files.Count, [.. files.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase).SelectMany(x => GoneFrom(x.Key, [.. x]))]);
+        List<string> gone = [], damaged = [], recent = [];
+        var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in files.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, damaged, recent)) there.Add(folder.Key);
+        damaged.AddRange(recent.Take(MostRecent).Where(UninstallerDamaged));
+        // A script is only ever missing: an empty one can be meant to be (__init__.py), and people do edit them.
+        var scripts = all.Where(InstallRepair.IsScript).ToList();
+        foreach (var folder in scripts.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase)) if (Look(folder.Key, [.. folder], gone, [], [])) there.Add(folder.Key);
+        // Its other files (scripts, data) are not judged one by one either, but a program that lost whole folders of them is not the program any more: Python without its library starts and can do nothing.
+        // A developer kit has thousands of folders of nothing but headers, which would cost more than everything else here and stop no program.
+        var rest = all.GroupBy(x => Path.GetDirectoryName(x) ?? "", StringComparer.OrdinalIgnoreCase).Where(x => !there.Contains(x.Key)).ToList();
+        var others = rest.Count > MostFolders ? [] : rest.Where(x => FolderGone(x.Key)).SelectMany(x => x).ToList();
+        if (others.Count < 20 || others.Count * 10 < all.Count) return new(files.Count + scripts.Count, gone) { Damaged = damaged };
+        return new(all.Count, [.. gone.Union(others, StringComparer.OrdinalIgnoreCase)]) { Damaged = damaged };
     }
 
+    private bool FolderGone(string folder) => folder.Length > 3 && !FolderExists(folder) && FileGone(folder);
+
+    /// <summary>How many of a product's recent files are opened and folders without programs are asked about, and for how long a file counts as recent.</summary>
+    private const int MostRecent = 500, MostFolders = 100;
+    private static readonly TimeSpan Recently = TimeSpan.FromDays(30);
+
     // Tens of thousands of files sit in a few thousand folders: listing a folder once answers for all of them in a sixth of the time. A list only ever clears a file; one it does not name is asked about by itself.
-    private IEnumerable<string> GoneFrom(string folder, List<string> files)
+    // The list also says how big a file is and when it was written, for nothing: an empty program is broken, and one written lately is worth opening. Opening all of them would take most of a minute on a cold PC,
+    // and what a crash or a full disk breaks is what was being written then.
+    // Returns whether the folder is certainly there.
+    private bool Look(string folder, List<string> files, List<string> gone, List<string> damaged, List<string> recent)
     {
+        var (since, listed) = (DateTimeOffset.UtcNow - Recently, false);
+        void Judge(string path, long length, bool lately)
+        {
+            if (length == 0) { if (UninstallerDamaged(path)) damaged.Add(path); }
+            else if (lately) recent.Add(path);
+        }
         if (files.Count >= 4)
             try
             {
-                var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var name in new System.IO.Enumeration.FileSystemEnumerable<string>(folder, (ref System.IO.Enumeration.FileSystemEntry x) => x.FileName.ToString(), new EnumerationOptions { AttributesToSkip = 0 })) there.Add(name);
-                files.RemoveAll(x => there.Contains(Path.GetFileName(x)));
+                var there = new Dictionary<string, (long Length, bool Lately)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (name, length, lately) in new System.IO.Enumeration.FileSystemEnumerable<(string, long, bool)>(folder,
+                    (ref System.IO.Enumeration.FileSystemEntry x) => (x.FileName.ToString(), x.Length, x.CreationTimeUtc > since || x.LastWriteTimeUtc > since), new EnumerationOptions { AttributesToSkip = 0 })) there[name] = (length, lately);
+                listed = true;
+                files.RemoveAll(x => { if (!there.TryGetValue(Path.GetFileName(x), out var found)) return false; Judge(x, found.Length, found.Lately); return true; });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
-        return files.Where(FileGone);
+        foreach (var path in files)
+        {
+            if (FileGone(path)) { gone.Add(path); continue; }
+            try { if (new FileInfo(path) is { Exists: true } file) Judge(path, file.Length, file.CreationTimeUtc > since || file.LastWriteTimeUtc > since); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+            listed = true;
+        }
+        return listed;
+    }
+
+    public IReadOnlyList<string> LibrariesOf(string program) => ProgramBinary.Read(program).Imports;
+
+    // Windows keeps several versions of these side by side and picks one by the program's manifest, so a name alone does not say whether it is there.
+    [GeneratedRegex(@"^(?:msvc[rpm]\d{2}|mfc\d{2}|atl\d{2}|vcomp\d{2}|gdiplus|comctl32)u?\.dll$", RegexOptions.IgnoreCase)]
+    private static partial Regex SideBySide();
+
+    public bool LibraryElsewhere(string program, string library)
+    {
+        // Nearly every library asked about is one of Windows' own few, so what was found there is remembered until the next scan.
+        if (inWindows.ContainsKey(library)) return true;
+        if (new[] { "System32", "SysWOW64", "", "System32\\downlevel" }.Any(x => FileExists(Path.Combine(Windows, x, library)))) { inWindows[library] = true; return true; }
+        if (SideBySide().IsMatch(library) || FindOnPath(library) is not null) return true;
+        // A program can be registered with folders of its own to look in, and one that carries a private copy in a subfolder is left to know how to find it.
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            try
+            {
+                using var key = hive.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{Path.GetFileName(program)}");
+                if (key?.GetValue("Path") is string folders && folders.Split(';', StringSplitOptions.RemoveEmptyEntries).Any(x => FileExists(Path.Combine(Expand(x.Trim().Trim('"')), library)))) return true;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or ArgumentException) { }
+        return ContainsFile(Path.GetDirectoryName(program) ?? "", library);
+    }
+
+    public IReadOnlyList<string> PortableFiles(UninstallEntry entry)
+    {
+        var folder = Expand(entry.InstallLocation.Trim().Trim('"'));
+        try
+        {
+            if (folder.Length == 0 || Directory.EnumerateFiles(folder, "*.db").FirstOrDefault(x => string.Equals(Path.GetFileNameWithoutExtension(x), entry.KeyName, StringComparison.OrdinalIgnoreCase)) is not { } record) return [];
+            using var db = SqliteDb.OpenReadOnly(record);
+            // A file WinGet unpacked by itself (1), a folder of them (2), and the commands it made (3), each of which names the program file it starts. Whether the command's own link could be made is another matter.
+            var rows = db?.Query("SELECT filetype, filepath, symlinktarget FROM portable") ?? [];
+            return [.. rows.Select(x => x[0] switch { "1" => x[1], "3" => x[2], _ => null }).OfType<string>().Where(x => x.Length > 3 && x[1] == ':').Select(Path.GetFullPath)
+                .Where(x => BinaryFiles.Contains(Path.GetExtension(x), StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return []; }
+    }
+
+    public IReadOnlyList<string> FoldersIn(string folder)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetDirectories(folder) : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
     public IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) =>

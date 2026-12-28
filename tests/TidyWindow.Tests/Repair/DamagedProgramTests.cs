@@ -190,7 +190,7 @@ public sealed class DamagedProgramTests : IDisposable
 
         var result = Assert.Single(outcome.Results!);
         Assert.Equal(RepairStatus.Fixed, result.Status);
-        Assert.Contains("2 missing files were put back", result.Summary);
+        Assert.Contains("2 files were put back", result.Summary);
         Assert.Equal([Saved], ops.Reinstalled);
         Assert.Equal(0, unlocks[0]);
         Assert.Null(outcome.Batch);
@@ -205,7 +205,7 @@ public sealed class DamagedProgramTests : IDisposable
         var result = Assert.Single((await Service(pc, ops).FixAsync([Damage(pc)], "Repaired")).Results!);
 
         Assert.Equal(RepairStatus.NotFixed, result.Status);
-        Assert.Contains("1 file is still missing", result.Summary);
+        Assert.Contains("1 file is still missing or damaged", result.Summary);
         Assert.Contains(result.Steps, x => x.Contains(Dll));
     }
 
