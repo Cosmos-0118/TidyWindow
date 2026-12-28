@@ -41,15 +41,18 @@ public sealed class RegistryRepair : IKeyEditor
     private readonly RegistryRoots roots;
     private readonly string? userSid;
     private readonly bool privileged;
+    private readonly bool services;
 
     /// <param name="allowed">Key paths that may be removed or restored.</param>
     /// <param name="roots">Where the hives come from; the real ones unless a test supplies its own.</param>
     /// <param name="userSid">When set, HKCU means that user's hive, so a helper running as another administrator reaches the right one.</param>
     /// <param name="values">Single values that may be removed from a shared key, as key path and value name.</param>
     /// <param name="privileged">Use the backup and restore privileges when permissions say no. Only the elevated helper has them.</param>
+    /// <param name="services">Windows services whose program is gone may be removed too (see <see cref="IsDeadService"/>).</param>
     /// <param name="removable">Single values that may only be taken out and put back, never written: the startup lists, where a removed program left its entry. Writing one would start a program at every sign-in, so nothing here can set one.</param>
-    public RegistryRepair(IReadOnlyList<Regex> allowed, RegistryRoots? roots = null, string? userSid = null, IReadOnlyList<(Regex Path, Regex Name)>? values = null, bool privileged = false, IReadOnlyList<(Regex Path, Regex Name)>? removable = null)
+    public RegistryRepair(IReadOnlyList<Regex> allowed, RegistryRoots? roots = null, string? userSid = null, IReadOnlyList<(Regex Path, Regex Name)>? values = null, bool privileged = false, IReadOnlyList<(Regex Path, Regex Name)>? removable = null, bool services = false)
     {
+        this.services = services;
         this.removable = removable ?? [];
         this.allowed = allowed;
         this.roots = roots ?? RegistryRoots.Real;
@@ -180,7 +183,7 @@ public sealed class RegistryRepair : IKeyEditor
     ];
 
     /// <summary>Windows-wide keys. Only the elevated helper uses these.</summary>
-    public static RegistryRepair Machine { get; } = new([.. MachineRules()], values: [.. MachineValueRules()], removable: [.. MachineRemovableRules()]);
+    public static RegistryRepair Machine { get; } = new([.. MachineRules()], values: [.. MachineValueRules()], removable: [.. MachineRemovableRules()], services: true);
 
     /// <summary>Keys of the signed-in user, which need no administrator permission.</summary>
     public static RegistryRepair User { get; } = new([.. UserRules("HKCU")], values: [.. UserValueRules("HKCU")], removable: [.. UserRemovableRules("HKCU")]);
@@ -194,16 +197,47 @@ public sealed class RegistryRepair : IKeyEditor
     /// Another account's hive, loaded under HKU, is never on the list: the helper was started for this one account.
     /// </summary>
     public static RegistryRepair Elevated(string userSid, RegistryRoots? roots = null) =>
-        new([.. MachineRules(), .. UserRules(HiveOf(userSid))], roots, userSid, [.. MachineValueRules(), .. UserValueRules(HiveOf(userSid))], privileged: true, removable: [.. MachineRemovableRules(), .. UserRemovableRules(HiveOf(userSid))]);
+        new([.. MachineRules(), .. UserRules(HiveOf(userSid))], roots, userSid, [.. MachineValueRules(), .. UserValueRules(HiveOf(userSid))], privileged: true, removable: [.. MachineRemovableRules(), .. UserRemovableRules(HiveOf(userSid))], services: true);
 
-    public bool IsAllowed(string path) => !path.Contains("..") && allowed.Any(x => x.IsMatch(path));
+    public bool IsAllowed(string path) => !path.Contains("..") && (allowed.Any(x => x.IsMatch(path)) || (services && IsDeadService(path)));
+
+    private static readonly Regex Service = Rule(@"HKLM\\SYSTEM\\CurrentControlSet\\Services\\[^\\]+");
+
+    /// <summary>
+    /// The one part of the Windows services list that may change: a service whose own program is gone from a drive that is there. It is looked at here again, whoever asks, so no working service, driver or part
+    /// of Windows can be removed by asking for it.
+    /// </summary>
+    private bool IsDeadService(string path)
+    {
+        if (!Service.IsMatch(path)) return false;
+        try
+        {
+            var (root, sub) = Open(path);
+            using var parent = root;
+            using var key = OpenKey(parent, sub, false);
+            return key?.GetValue("Type") is int type && OwnProgram(type) && key.GetValue("ImagePath") is string command && WindowsInstallSystem.ServiceFile(command) is { } program && !program.Contains(@":\Windows\", StringComparison.OrdinalIgnoreCase)
+                && !File.Exists(program) && new WindowsInstallSystem().FileGone(program);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException) { return false; }
+    }
     public bool IsValueAllowed(string path, string name) => !path.Contains("..") && values.Any(x => x.Path.IsMatch(path) && x.Name.IsMatch(name));
     /// <summary>Whether this value may be taken out: what may also be changed, and the startup lists' values, which can only ever be removed.</summary>
     public bool IsValueRemovable(string path, string name) => IsValueAllowed(path, name) || (!path.Contains("..") && removable.Any(x => x.Path.IsMatch(path) && x.Name.IsMatch(name)));
 
+    /// <summary>A service that is a program of its own: not a driver, and not one of the copies Windows makes for each person.</summary>
+    private static bool OwnProgram(long type) => (type & 0x30) != 0 && (type & 0xC0) == 0;
+
+    /// <summary>A service that was removed is put back from its copy, and only where there is none of that name: a service that is there is never written over, and a driver is never made.</summary>
+    private bool IsRemovedService(KeyBackup backup)
+    {
+        if (!services || backup.Path.Contains("..") || backup.ValuesOnly || !Service.IsMatch(backup.Path)) return false;
+        var type = backup.Values.FirstOrDefault(x => string.Equals(x.Name, "Type", StringComparison.OrdinalIgnoreCase));
+        return (type?.Number ?? (type?.Bytes is { Length: 4 } bytes ? BitConverter.ToInt32(bytes) : 0)) is var kind && OwnProgram(kind) && !Exists(backup.Path);
+    }
+
     /// <summary>A copy may be put back when its key is on the list, or when it holds only values (and no keys under it) that are: a value taken out of a shared key is put back without that key being removable.</summary>
     public bool CanRestore(KeyBackup backup) =>
-        IsAllowed(backup.Path)
+        IsAllowed(backup.Path) || IsRemovedService(backup)
         || (backup.ValuesOnly && backup.Children.Count == 0 && backup.Values.Count + (backup.Absent?.Count ?? 0) > 0
             && backup.Values.All(x => IsValueRemovable(backup.Path, x.Name)) && (backup.Absent ?? []).All(x => IsValueAllowed(backup.Path, x)));
 
@@ -287,6 +321,8 @@ public sealed class RegistryRepair : IKeyEditor
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
             throw;
         }
+        // Windows keeps its own list of services in memory until it restarts: a name left in it makes the program's next installer fail with "the service already exists".
+        if (services && ReferenceEquals(roots, RegistryRoots.Real) && Service.IsMatch(path)) RegistryNative.ForgetService(path[(path.LastIndexOf('\\') + 1)..]);
         return copy;
     }
 

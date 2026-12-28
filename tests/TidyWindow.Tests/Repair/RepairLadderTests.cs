@@ -101,7 +101,42 @@ public sealed class FakePc : IInstallSystem
     public bool SavedCopyDamaged(MsiProduct product) => DamagedCopies.Contains(product.Code);
     public HashSet<string> NeedVisualStudio = new(StringComparer.OrdinalIgnoreCase);
     public bool RefusesWithoutVisualStudio(MsiProduct product) => NeedVisualStudio.Contains(product.Code);
-    public bool InstallerBusy() => false;
+    public bool Busy;
+    public bool InstallerBusy() => Busy;
+    /// <summary>What each product put on the PC: how many program files, and the ones that are gone until a repair adds them to <see cref="Files"/>.</summary>
+    public Dictionary<string, (int Checked, string[] Missing)> Owned = new(StringComparer.OrdinalIgnoreCase);
+    public ProductFiles FilesOf(MsiProduct product) => Owned.TryGetValue(product.Code, out var owned) ? new(owned.Checked, [.. owned.Missing.Where(x => !Files.Contains(x))]) : new(0, []);
+    public (string File, string Code)[] Owners = [];
+    public IReadOnlyList<(string File, string Code)> OwnersOf(IReadOnlyCollection<string> files) => [.. Owners.Where(x => files.Contains(x.File))];
+    public HashSet<string> Anywhere = new(StringComparer.OrdinalIgnoreCase);
+    public bool ContainsFile(string folder, string fileName) => Anywhere.Contains(fileName);
+    /// <summary>What each program is linked to, the libraries Windows itself has, what WinGet noted for a portable package, and the folders in a folder.</summary>
+    public Dictionary<string, string[]> Linked = new(StringComparer.OrdinalIgnoreCase), Portables = new(StringComparer.OrdinalIgnoreCase), SubFolders = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> WindowsHas = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<string> LibrariesOf(string program) => Linked.GetValueOrDefault(program) ?? [];
+    public bool LibraryElsewhere(string program, string library) => WindowsHas.Contains(library);
+    public IReadOnlyList<string> PortableFiles(UninstallEntry entry) => Portables.GetValueOrDefault(entry.KeyName) ?? [];
+    public IReadOnlyList<string> FoldersIn(string folder) => SubFolders.GetValueOrDefault(folder) ?? [];
+    /// <summary>What programs need besides their own files: the kind each program is, Windows' own copies of the runtimes, services, pips and Store-style apps.</summary>
+    public bool? Bits64;
+    public HashSet<string> Changed = new(StringComparer.OrdinalIgnoreCase), InWindows = new(StringComparer.OrdinalIgnoreCase), OtherBits = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Texts = new(StringComparer.OrdinalIgnoreCase);
+    public List<(string Name, Version Version)> DotNet = [];
+    public List<ServiceProgram> Services = [];
+    public List<PythonPip> Pips = [];
+    public List<BrokenStoreApp> Store = [];
+    public bool Altered(string path) => Changed.Contains(path);
+    public bool? Is64Bit(string program) => Bits64;
+    public bool LibraryInWindows(string library, bool bits64) => (bits64 == Bits64 ? InWindows : OtherBits).Contains(library);
+    public string? ReadSmallText(string path) => Texts.GetValueOrDefault(path);
+    public IReadOnlyList<(string Name, Version Version)> DotNetRuntimes(bool bits64) => DotNet;
+    public IReadOnlyList<ServiceProgram> ServicePrograms() => Services;
+    public IReadOnlyList<PythonPip> PythonPips() => Pips;
+    public IReadOnlyList<BrokenStoreApp> BrokenStoreApps() => Store;
+    public IReadOnlyList<ShortcutRoot> LinkRoots = [];
+    public IReadOnlyList<ShortcutFile> LinkFiles = [];
+    public IReadOnlyList<ShortcutRoot> ShortcutRoots() => LinkRoots;
+    public IReadOnlyList<ShortcutFile> Shortcuts() => LinkFiles;
     public IReadOnlyList<RunningInstaller> Installers() => [];
     public IReadOnlyList<string> PendingRestart() => [];
     public bool EndProcess(int id) { Ended.Add(id); return EndWorks; }
@@ -125,7 +160,8 @@ public sealed class FakePc : IInstallSystem
 
 public sealed class FakeFetcher : IInstallerFetcher
 {
-    public WingetMatch? Found;
+    public WingetMatch? Found, StoreFound;
+    public WingetMatch? MatchStoreApp(string title, CancellationToken cancellationToken = default) => StoreFound;
     public string[] Files = [];
     public int ReinstallExit;
     public Action? OnReinstall;
@@ -182,7 +218,9 @@ public sealed class FakeOps : IInstallerOps
     public Queue<int> Exits = new();
     public Queue<string> Outputs = new();
     public string Output = "Log: fake.log";
-    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) { Reinstalled.Add(msiPath); OnReinstall?.Invoke(); return new(Exits.Count > 0 ? Exits.Dequeue() : ExitCode, Outputs.Count > 0 ? Outputs.Dequeue() : Output); }
+    /// <summary>Answers for a package by its own file, when a test needs them to differ.</summary>
+    public Func<string, int>? Answer;
+    public RunResult Reinstall(string msiPath, MsiProduct product, CancellationToken cancellationToken = default) { Reinstalled.Add(msiPath); OnReinstall?.Invoke(); if (Answer is not null) return new(Answer(msiPath), Output); return new(Exits.Count > 0 ? Exits.Dequeue() : ExitCode, Outputs.Count > 0 ? Outputs.Dequeue() : Output); }
     public bool StopInstallerService() { ServiceStopped = true; return StopWorks; }
     // What the helper-only operations do: each records the call, and answers as the test sets it. A restore of a saved installer is refused unless a test lets it through.
     public bool EnableWorks = true, ServiceEnabled, HelperEndWorks = true;
@@ -199,6 +237,18 @@ public sealed class FakeOps : IInstallerOps
         return new(MsiExit, MsiExit == 0 ? "" : "refused");
     }
     public void ForgetCopies(IReadOnlyList<string> tokens) => Forgotten.AddRange(tokens);
+
+    public List<WingetMatch> Packaged = [], Wingets = [];
+    public int PackageExit, WingetExit = 87;
+    public Action? OnPackage, OnWinget, OnDirectX, OnPip;
+    public RunResult InstallPackage(WingetMatch match, CancellationToken cancellationToken = default) { Packaged.Add(match); if (PackageExit == 0) OnPackage?.Invoke(); return new(PackageExit, ""); }
+    public RunResult ReinstallFromWinget(WingetMatch match, MsiProduct product, CancellationToken cancellationToken = default) { Wingets.Add(match); if (WingetExit == 0) OnWinget?.Invoke(); return new(WingetExit, ""); }
+    public RunResult InstallDirectX(CancellationToken cancellationToken = default) { OnDirectX?.Invoke(); return new(0, ""); }
+    public List<string> PipsRestored = [];
+    public Queue<int> PipExits = new();
+    public RunResult RestorePip(string python, CancellationToken cancellationToken = default) { PipsRestored.Add(python); var exit = PipExits.TryDequeue(out var next) ? next : 0; if (exit == 0) OnPip?.Invoke(); return new(exit, ""); }
+    public List<(string App, bool Damaged)> Marks = [];
+    public RunResult MarkStoreApp(string fullName, bool damaged, CancellationToken cancellationToken = default) { Marks.Add((fullName, damaged)); return new(0, ""); }
 }
 
 /// <summary>Wraps an editor so a test can make one step fail, as a locked key or a vanished helper would.</summary>

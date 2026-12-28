@@ -50,6 +50,10 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         public readonly List<FolderBackup> Moved = [];
         /// <summary>The program's record was actually removed from the registry by the item being repaired (it can also be repaired in place, which removes nothing).</summary>
         public bool Removed;
+        /// <summary>The program's own installer was found, but it was never really tried: it could not be trusted, or Windows Installer was busy or out of reach. That says nothing about the program, which then keeps its record.</summary>
+        public bool Untried;
+        /// <summary>The package WinGet had that installer in.</summary>
+        public WingetMatch? Package;
         /// <summary>The program's folder that a removal of its list entry left in place: said in the summary unless the same run then set that folder aside.</summary>
         public string? LeftIn;
         /// <summary>Tokens of the helper's own copies that only an undo's own rollback used; they are let go when the undo ends, whatever its outcome.</summary>
@@ -69,7 +73,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         private string title = "", doing = "";
         private readonly List<string> done = [];
 
-        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; LeftIn = null; Send(); }
+        public void Begin(string itemTitle) { index++; title = itemTitle; done.Clear(); doing = ""; Removed = false; LeftIn = null; Untried = false; Package = null; Send(); }
         public void Doing(string text) { doing = text; Send(); }
         public void Finished(string line) { done.Add(line); Send(); }
         private void Send() => sink?.Report(new(index, Total, title, doing, done.TakeLast(4).ToList()));
@@ -100,6 +104,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             // The registry work waits on the helper for every key, so it runs off the caller's thread.
             await Task.Run(() =>
             {
+                findings = ExecutablesFirst(findings);
                 foreach (var finding in findings)
                 {
                     if (cancellationToken.IsCancellationRequested) { run.Stopped = "The repair was stopped."; break; }
@@ -107,6 +112,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
                     try { Persist(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Written again after the next item, and once more at the end. */ }
                     if (run.Stopped is not null) break;
                 }
+                RepairPartsAgain(findings, run);
             }, CancellationToken.None).ConfigureAwait(false);
         }
         finally { relock(); }
@@ -148,39 +154,8 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         }
         try
         {
-            // The saved copy is the cache a repair runs from. One that is gone or damaged cannot be repaired from, but the program's own installer puts it back.
-            var gone = !system.FileExists(package);
-            if (gone || system.SavedCopyDamaged(product))
-            {
-                steps.Add(gone ? "Windows Installer's saved copy of this program's installer is gone." : "Windows Installer's saved copy of this program's installer is damaged (empty, cut short or not its installer).");
-                return await Task.Run(() =>
-                {
-                    RestorePatchesOf(product, run, steps);
-                    return Recover(finding, product, run, steps)
-                        ?? Failed(finding, "Windows Installer's saved copy is " + (gone ? "gone" : "damaged") + ", and TidyWindow could not find the program's own installer to put it back. Use “Locate installer folder…” to point at it, or allow downloading it from WinGet, then try again.", steps);
-                }, CancellationToken.None).ConfigureAwait(false);
-            }
-            await Task.Run(() => RestorePatchesOf(product, run, steps), CancellationToken.None).ConfigureAwait(false);
-            run.Doing("Repairing the program with Windows Installer, from its saved installer file…");
-            var result = await Task.Run(() => elevate ? elevated!.Reinstall(package, product, run.Token) : ops.Reinstall(package, product, run.Token), CancellationToken.None).ConfigureAwait(false);
-            steps.Add($"Repaired it with Windows Installer; it returned {result.ExitCode}. {result.Output}".TrimEnd());
-            if (run.Token.IsCancellationRequested) { await Task.Run(() => ClearStaleLock(run, steps), CancellationToken.None).ConfigureAwait(false); return Failed(finding, "The repair was stopped before Windows Installer finished.", steps); }
-            if (result.ExitCode is 0 or 3010 or 1641)
-                return Done(finding, "Windows Installer checked the program and put back what was missing or changed.", steps, restart: result.ExitCode != 0);
-            var said = WhyItFailed(result.Output);
-            if (said is not null) steps.Add($"Windows Installer said: {said}");
-            // The saved copy was not enough: Windows Installer wanted files from the program's original installer. Look for that, the way a broken record is repaired.
-            // 1612, 1635, 1636, 1706 and 1714 are Windows Installer asking for a file of the original installer or an update, whether or not its log could be read.
-            var needsOriginal = (said is not null && NeedsOriginal().IsMatch(said)) || result.ExitCode is 1612 or 1635 or 1636 or 1706 or 1714;
-            if (needsOriginal)
-            {
-                // Looking through bundles and downloading take minutes: never on the thread that called, which is the screen's.
-                if (await Task.Run(() => Recover(finding, product, run, steps), CancellationToken.None).ConfigureAwait(false) is { } restored) return restored;
-                if (steps.Any(x => x.StartsWith("Found the program's own installer file at ", StringComparison.Ordinal)))
-                    return Failed(finding, steps[^1].TrimEnd('.') + ".", steps);
-            }
-            var hint = needsOriginal ? " Use “Locate installer folder…” to point at the program's original installer, or allow downloading it from WinGet, then try again." : "";
-            return Failed(finding, $"Windows Installer could not repair it ({(said is null ? Describe(result.ExitCode) : said.TrimEnd('.'))}).{hint}", steps);
+            // Looking through bundles, downloading and Windows Installer itself take minutes: never on the thread that called, which is the screen's.
+            return await Task.Run(() => RepairInPlace(finding, product, run, steps), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -268,6 +243,8 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
                 else steps.Add("Windows would not let TidyWindow end the Windows Installer process.");
                 return ended ? Done(finding, "It is no longer running.", steps) : Failed(finding, "Windows would not let TidyWindow end it.", steps);
             }
+            if (finding.Kind == RepairKind.DamagedProgram) return RestoreFiles(finding, run, steps);
+            if (finding.Runtime is { } runtime) return AddRuntime(finding, runtime, run, steps);
             if (finding.ServiceDisabled) return EnableService(finding, run, steps);
             if (finding.ServiceStuck) return StopService(finding, run, steps);
             if (finding.Shortcuts is { Count: > 0 } stale) return RemoveStale(finding, stale, run, steps);
@@ -386,7 +363,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             else
             {
                 run.Doing($"Reinstalling {match.Id} {match.Version} over the program with WinGet. This can take a couple of minutes…");
-                var result = fetcher.Reinstall(match, run.Token);
+                var result = InstallOver(entry, match, run);
                 steps.Add($"Ran the original installer over the program with WinGet; it returned {result.ExitCode}.");
                 if (result.ExitCode is 0 or 3010 or 1641 && Uninstallable(entry.Key))
                     return Done(finding, "The original installer was run over the program, which put its uninstaller back, so Windows can uninstall it normally.", steps, restart: result.ExitCode != 0);
@@ -512,6 +489,11 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             var recovered = Recover(finding, product, run, steps);
             if (recovered is not null) return recovered;
             if (run.Options.RestoreOnly) return LeftAlone(finding, steps);
+            if (run.Untried)
+            {
+                steps.Add("The program is still on this PC and its own installer exists, so its record was left as it was.");
+                return Failed(finding, "The program's own installer was found, but it could not be used now. Nothing was removed. Try again later, or install the same version again yourself.", steps);
+            }
         }
         return Purge(finding, request, run, steps);
     }
@@ -584,7 +566,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
             run.Doing($"Downloading {package.Id} {package.Version} from WinGet…");
             steps.Add($"WinGet knows {query.Name} as {package.Id} {package.Version}; downloaded that version.");
             var found = matching(fetcher.Download(package, Path.Combine(work, "download" + tried.Count), architecture, run.Token));
-            if (found is not null) return found;
+            if (found is not null) { run.Package = package with { Architecture = architecture }; return found; }
             steps.Add("What it downloaded is not this exact build of the program, so it was not used.");
         }
         if (tried.Count == 0) steps.Add("WinGet does not list this program at its installed version, so there is no original installer to get.");
@@ -598,6 +580,15 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         if (product.Context == "User") result = ops!.Reinstall(match, product, run.Token);
         else if (elevated is not null) { Elevate(run); result = elevated.Reinstall(match, product, run.Token); }
         else { steps.Add("Repairing a Windows-wide program needs the administrator helper, which is not available."); return null; }
+        // The helper does not use an installer from an ordinary folder without its publisher's signature. The same one, downloaded by the helper where nobody else can change it, needs none.
+        if (result.ExitCode == 87 && run.Package is { } package && product.Context != "User" && elevated is not null)
+        {
+            steps.Add(result.Output);
+            run.Doing("Having the administrator helper download the program's installer itself, where nothing can change it…");
+            result = elevated.ReinstallFromWinget(package, product, run.Token);
+        }
+        // Refused, out of time, out of reach, or another install is running.
+        run.Untried = result.ExitCode is 87 or 1460 or 1601 or 1618;
         steps.Add($"Repaired it with Windows Installer; it returned {result.ExitCode}. {result.Output}".TrimEnd());
         if (run.Token.IsCancellationRequested) { ClearStaleLock(run, steps); throw new OperationCanceledException(run.Token); }
 
@@ -679,7 +670,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
 
     private static string Describe(int code) => code switch
     {
-        1618 => "another install is running", 1612 => "the installer's source files are not all there", 1603 => "the install failed",
+        1601 => "Windows Installer stopped working on it. It may be looking for a file of another part of the same program: tick the other parts with missing files too and try again", 1618 => "another install is running", 1612 => "the installer's source files are not all there", 1603 => "the install failed",
         1605 => "Windows Installer does not know the program", 1925 => "it needs administrator rights", 87 => "that file does not match the program",
         1635 or 1636 => "an update's saved file cannot be opened", 1706 => "the program's own installer cannot be found", 1714 => "an update's saved file is missing", _ => "error " + code
     };
@@ -956,10 +947,16 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         return string.Join(" and ", parts);
     }
 
-    private RepairResult RemoveStale(RepairFinding finding, IReadOnlyList<string> paths, Run run, Steps steps)
+    private RepairResult RemoveStale(RepairFinding finding, IReadOnlyList<string> found, Run run, Steps steps)
     {
+        // The scan is a while ago, and something repaired just before this one may have brought the program back: a shortcut that works now is not removed.
+        var paths = StillStale(found);
+        if (paths.Count == 0) { steps.Add("Looked at it again before removing anything: it works again."); return Done(finding, "It works again, so it was kept.", steps); }
+        if (paths.Count < found.Count) steps.Add($"Kept {Describe([.. found.Except(paths)])} that works again.");
         run.Doing($"Removing {Describe(paths)} and saving a copy of each for Undo…");
         var done = new List<ShortcutBackup>();
+        // One that went with a program repaired just before this is not a copy that could not be made.
+        var present = paths.Count(x => IsShortcutFile(x) && File.Exists(x));
         try { Delete(paths, run, done); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
         {
@@ -970,7 +967,7 @@ public sealed partial class RepairService(IInstallSystem system, IKeyEditor user
         }
         system.ShellChanged(paths);
         run.Links.AddRange(done);
-        var unsaved = paths.Count(IsShortcutFile) - done.Count(x => x.Data is not null && IsShortcutFile(x.Path));
+        var unsaved = present - done.Count(x => x.Data is not null && IsShortcutFile(x.Path));
         steps.Add($"Removed {Describe(paths)}; told Windows, so the Start menu and search drop {(paths.Count == 1 ? "it" : "them")} now.");
         if (unsaved > 0) steps.Add($"{Count(unsaved, "file was", "files were")} OneDrive placeholders that could not be read, so there is no copy of {(unsaved == 1 ? "it" : "them")} to put back.");
         return Done(finding, $"Removed {Describe(paths)}.", steps);

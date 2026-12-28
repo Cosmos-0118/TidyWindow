@@ -58,6 +58,35 @@ public static partial class InstallerTrust
         }
     }
 
+    /// <summary>
+    /// Whether the file is certainly not what was signed: Windows reads all of it and finds that it does not match the signature it carries. Nothing goes online, and a signature that is
+    /// merely old, untrusted or not there says nothing about the contents.
+    /// </summary>
+    internal static bool ContentsChanged(string path)
+    {
+        var (file, data, name) = (IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var opened = false;
+        try
+        {
+            name = Marshal.StringToHGlobalUni(path);
+            file = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
+            Marshal.StructureToPtr(new WinTrustFileInfo { Size = (uint)Marshal.SizeOf<WinTrustFileInfo>(), FilePath = name }, file, false);
+            // WTD_UI_NONE, WTD_REVOKE_NONE, WTD_CHOICE_FILE, and WTD_CACHE_ONLY_URL_RETRIEVAL.
+            data = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustData>());
+            Marshal.StructureToPtr(new WinTrustData { Size = (uint)Marshal.SizeOf<WinTrustData>(), UiChoice = 2, UnionChoice = 1, File = file, StateAction = StateVerify, ProviderFlags = 0x1000 }, data, false);
+            var result = WinVerifyTrust(new IntPtr(-1), WintrustActionGenericVerifyV2, data);
+            opened = true;
+            // TRUST_E_BAD_DIGEST, and no other answer.
+            return result == unchecked((int)0x80096010);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException) { return false; }
+        finally
+        {
+            if (opened) CloseState(data);
+            foreach (var memory in new[] { data, file, name }) if (memory != IntPtr.Zero) Marshal.FreeHGlobal(memory);
+        }
+    }
+
     /// <summary>Why the file's signature does not vouch for it as the program's publisher's, or null when it does. The publisher check is skipped when the program's record names none.</summary>
     public static string? SignatureProblem(string path, string publisher)
     {

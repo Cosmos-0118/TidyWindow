@@ -16,6 +16,33 @@ internal static class RegistryNative
     private const int Success = 0, NoMoreItems = 259, MoreData = 234;
     private const uint BackupRestoreOption = 0x00000004;
 
+    /// <summary>Has Windows' service manager drop a service whose registration was just removed. It is only told; when it will not, the next restart does the same.</summary>
+    public static void ForgetService(string name)
+    {
+        const uint connect = 0x1, delete = 0x10000;
+        var manager = OpenSCManager(null, null, connect);
+        if (manager == IntPtr.Zero) return;
+        try
+        {
+            var service = OpenService(manager, name, delete);
+            if (service == IntPtr.Zero) return;
+            DeleteService(service);
+            CloseServiceHandle(service);
+        }
+        finally { CloseServiceHandle(manager); }
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "OpenSCManagerW")]
+    private static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "OpenServiceW")]
+    private static extern IntPtr OpenService(IntPtr manager, string name, uint access);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteService(IntPtr service);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+
     public static IReadOnlyList<ValueBackup> ReadValues(RegistryKey key)
     {
         var handle = key.Handle;

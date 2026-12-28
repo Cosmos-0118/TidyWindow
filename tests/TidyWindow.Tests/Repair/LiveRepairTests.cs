@@ -69,6 +69,45 @@ public sealed class LiveRepairTests(ITestOutputHelper output)
         foreach (var patch in patches) output.WriteLine($"  {patch.File} (damaged: {patch.Damaged}) worn by {string.Join(", ", patch.Programs)}");
     }
 
+    /// <summary>The scan reads Windows Installer's component list with several threads and native calls; the same list read the plain way, one key after another, has to agree on every link.</summary>
+    [LiveFact]
+    public void TheFastComponentReadAgreesWithAPlainReadOfTheRegistry()
+    {
+        const string path = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Components";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var index = ComponentIndex.Read(Microsoft.Win32.Registry.LocalMachine, path);
+        var fast = watch.ElapsedMilliseconds;
+        var links = index.Products.SelectMany(product => index.ComponentsOf(product).Zip(index.PathsOf(product), (component, file) => $"{component}|{product}|{file}")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        watch.Restart();
+        var plain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var list = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path)!;
+        foreach (var component in list.GetSubKeyNames())
+        {
+            using var key = list.OpenSubKey(component);
+            foreach (var product in key?.GetValueNames() ?? []) if (product.Length == 32) plain.Add($"{component}|{product}|{key!.GetValue(product) as string}");
+        }
+
+        output.WriteLine($"{links.Count} links: {fast} ms, against {watch.ElapsedMilliseconds} ms read one by one.");
+        // Office writes some of its codes in lower case; the registry does not tell the two apart.
+        Assert.Empty(plain.Except(links, StringComparer.OrdinalIgnoreCase));
+        Assert.Empty(links.Except(plain, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Every program the scan calls damaged is looked at again here, file by file: each one named really is missing, and its product really is installed.</summary>
+    [LiveFact]
+    public void EveryDamagedProgramOnThisPcReallyHasLostTheFilesItIsSaidToHaveLost()
+    {
+        var found = InstallRepair.ScanSettled(new WindowsInstallSystem()).Findings.Where(x => x.Kind == RepairKind.DamagedProgram).ToList();
+        output.WriteLine($"{found.Count} damaged programs.");
+        foreach (var finding in found)
+        {
+            output.WriteLine($"  {finding.Title}: {string.Join(", ", finding.Missing!)}");
+            Assert.All(finding.Missing!, file => Assert.False(File.Exists(file), file));
+            if (finding.Product is { } product) Assert.Equal(5, new WindowsInstallSystem().ProductState(product.Code));
+        }
+    }
+
     [LiveFact]
     public void EveryRealProductCodeSurvivesPackingAndUnpacking()
     {

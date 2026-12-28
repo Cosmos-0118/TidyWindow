@@ -57,9 +57,17 @@ public static class ShortcutReader
                 catch (IOException ex) when (cloudGone && ex.HResult is CantAccessFile or ProviderNotRunning) { return new(path, Unreadable: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(path, Unparsed: true); }
             }
-            return path.EndsWith(".url", StringComparison.OrdinalIgnoreCase) ? ReadUrl(path) : ReadLink(path);
+            return path.EndsWith(".url", StringComparison.OrdinalIgnoreCase) ? ReadUrl(path) : Blank(path) ? new(path, Unparsed: true, Blank: true) : ReadLink(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return new(path, Unparsed: true); }
+    }
+
+    /// <summary>A .lnk with nothing in it, or only zeros where every shortcut starts with its size (76): what a crash while it was written leaves.</summary>
+    private static bool Blank(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        Span<byte> head = stackalloc byte[4];
+        return stream.ReadAtLeast(head, 4, throwOnEndOfStream: false) < 4 || !head.ContainsAnyExcept((byte)0);
     }
 
     private static ShortcutFile ReadUrl(string path)

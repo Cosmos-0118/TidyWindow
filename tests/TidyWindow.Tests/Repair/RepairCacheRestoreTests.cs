@@ -381,14 +381,16 @@ public sealed class RepairCacheRestoreTests : IDisposable
     public async Task TheSameVersionInstalledOverTheProgramPutsTheInnoDataFileBack()
     {
         var pc = InnoWithoutData();
-        var fetcher = new FakeFetcher { Found = new("Maker.Fine", "Fine App", "2.1"), OnReinstall = () => pc.Files.Add(@"C:\Program Files\Fine\unins000.dat") };
+        var fetcher = new FakeFetcher { Found = new("Maker.Fine", "Fine App", "2.1") };
+        // Installed for everyone, so the administrator helper runs WinGet.
+        var ops = new FakeOps { OnPackage = () => pc.Files.Add(@"C:\Program Files\Fine\unins000.dat") };
         var before = sandbox.Dump();
 
-        var outcome = await Service(pc, new FakeOps(), fetcher: fetcher).FixAsync(InstallRepair.Scan(pc).Findings.ToList(), "Repaired", options: new(Download: true));
+        var outcome = await Service(pc, ops, fetcher: fetcher).FixAsync(InstallRepair.Scan(pc).Findings.ToList(), "Repaired", options: new(Download: true));
 
         var result = Assert.Single(outcome.Results!);
         Assert.Equal(RepairStatus.Fixed, result.Status);
-        Assert.Contains("reinstall Maker.Fine", fetcher.Calls);
+        Assert.Equal("Maker.Fine", Assert.Single(ops.Packaged).Id);
         Assert.Contains("cannot be rebuilt", string.Join(" ", result.Steps));
         // The entry's own uninstaller was never repointed at the same file it already named.
         RepairSandbox.AssertSame(before, sandbox.Dump());
@@ -400,6 +402,9 @@ public sealed class RepairCacheRestoreTests : IDisposable
     [InlineData("MSI (s) (A4:B0) [10:01:02:003]: Note: 1: 1722 2: CustomAction3 3: C:\\x.exe\r\nError 1722. There is a problem with this Windows Installer package.", true)]
     [InlineData("CustomAction FixUp returned actual error code 1603 (note this may not be 100% accurate if translation happened inside sandbox)", true)]
     [InlineData("MSI (s) (A4:B0) [10:01:02:003]: Note: 1: 1706 2: {X} 3: core.msi", false)]
+    [InlineData("CustomAction KillWidget returned actual error code 1603 but will be translated to success due to continue marking", false)]
+    [InlineData("CustomAction FixUp returned actual error code 1603\r\nError 1706. An installation package for the product Widget cannot be found.", false)]
+    [InlineData("Error 1722. There is a problem.\r\nMSI (s) (BC:20) [17:33:15:885]: SOURCEMGMT: Failed to resolve source", false)]
     [InlineData("Action ended 10:01:02: LaunchConditions. Return value 3.", false)]
     public void OnlyAFailedCustomActionIsWorthRunningAgainWithAWindow(string log, bool expected)
     {

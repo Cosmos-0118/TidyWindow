@@ -168,13 +168,25 @@ public sealed class WindowsLeftoverSystem(IInstallSystem install, IAppxInventory
     public ActiveFootprint Footprint()
     {
         lock (gate) { if (footprint is not null) return footprint; }
-        var libraries = ManagedAppReader.SteamLibraries(SteamRoots());
+        IReadOnlyList<UninstallEntry> entries = []; IReadOnlyList<MsiProduct> products = []; IReadOnlyList<AppxPackageInfo> packages = [];
+        IReadOnlyList<string> running = [], services = [], paths = [], games = [];
+        IReadOnlyList<ShortcutFile> links = [];
         var managed = new List<ManagedApp>();
+        // Each list comes from a different part of Windows and is only read, so they are read at the same time.
+        InstallRepair.Together(() => entries = Safe(install.Entries), () => products = Safe(install.Products), () => packages = Safe(() => appx?.Read() ?? []),
+            () => running = RunningFiles(), () => services = ServiceFiles(), () => links = AllShortcuts(), () => paths = PathFolders(), () => games = ReadManaged(managed));
+        var built = new ActiveFootprint(entries, products, packages, running, services, links, paths, managed, games);
+        lock (gate) return footprint ??= built;
+    }
+
+    /// <summary>Adds what Steam, Scoop and Chocolatey manage, and returns the folders Steam keeps its games in.</summary>
+    private IReadOnlyList<string> ReadManaged(List<ManagedApp> managed)
+    {
+        var libraries = ManagedAppReader.SteamLibraries(SteamRoots());
         managed.AddRange(ManagedAppReader.Steam(libraries));
         managed.AddRange(ManagedAppReader.Scoop(Candidates("SCOOP", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop"), "SCOOP_GLOBAL", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "scoop"))));
         managed.AddRange(ManagedAppReader.Chocolatey(Candidates("ChocolateyInstall", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "chocolatey"))));
-        var built = new ActiveFootprint(Safe(install.Entries), Safe(install.Products), Safe(() => appx?.Read() ?? []), RunningFiles(), ServiceFiles(), AllShortcuts(), PathFolders(), managed, ManagedAppReader.SteamCommonFolders(libraries));
-        lock (gate) return footprint ??= built;
+        return ManagedAppReader.SteamCommonFolders(libraries);
     }
 
     // Each argument is an environment variable's name (its folder is used) or a rooted folder, as given; the usual one follows the variable that may move it.

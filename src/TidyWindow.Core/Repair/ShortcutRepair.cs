@@ -10,7 +10,7 @@ public sealed record ShortcutRoot(string Path, ShortcutArea Area, bool Machine);
 /// <see cref="Target"/> is the stored path with its variables still in it, so they are expanded for the signed-in account and not for whoever read the file.
 /// </summary>
 public sealed record ShortcutFile(string Path, string Target = "", string Arguments = "", string WorkingDirectory = "", string Icon = "", string AppId = "", string Product = "",
-    bool ShellTarget = false, bool Unreadable = false, string Url = "", bool Unparsed = false)
+    bool ShellTarget = false, bool Unreadable = false, string Url = "", bool Unparsed = false, bool Blank = false)
 {
     public bool IsUrl => Path.EndsWith(".url", StringComparison.OrdinalIgnoreCase);
 }
